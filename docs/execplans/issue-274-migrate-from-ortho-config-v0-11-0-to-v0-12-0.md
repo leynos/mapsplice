@@ -177,9 +177,12 @@ budgets. Counts use `git diff --numstat`.
 - Configuration and manifests: at most 40 net lines (one manifest line plus
   the lockfile's three version lines), excluding unrelated dependabot churn.
   Reaching 80 requires escalation.
-- Documentation: at most 250 net lines of repository-owned prose, excluding
-  the five imported upstream files and this plan. Reaching 400 requires
-  escalation.
+- Documentation: at most 350 net lines of repository-owned prose, excluding
+  the five imported upstream files and this plan. The original 250-line
+  estimate was revised after review-driven navigation and migration notes; the
+  measured owned-documentation delta is 318 net lines, including Markdown
+  markup and blank lines. Reaching 400 requires escalation, and it was not
+  reached.
 - One lockfile only. If Cargo reports a second OrthoConfig version or resolves
   a Git source, stop and escalate.
 - If any gate fails for a reason not explained by the migration, stop and
@@ -303,12 +306,13 @@ budgets. Counts use `git diff --numstat`.
   byte-for-byte import; the provenance mapping and the fragment-bearing pointer
   in `docs/users-guide.md` provide the navigation without editing the imported
   bytes.
-- Decision: treat Windows configuration discovery as upstream-defined and
-  outside `mapsplice`'s documented and tested contract. Rationale: the users'
-  guide specifies Unix-like discovery only, CI is Linux, and no
-  Windows-specific discovery promise is made. The v0.12.0 refinement for a
-  drive-less rooted `HOME` is recorded in the users' guide instead of carrying
-  a Windows-only implementation.
+- Decision: treat Windows subcommand configuration discovery as upstream-
+  defined and outside `mapsplice`'s documented and tested contract. Rationale:
+  the users' guide specifies Unix-like discovery only, CI is Linux, and no
+  Windows-specific discovery promise is made. Global `in_place` discovery is
+  handwritten and is not covered by the upstream rules. The v0.12.0 refinement
+  for a drive-less rooted `HOME` is recorded in the users' guide instead of
+  carrying a Windows-only implementation.
 
 ## Conformance basis
 
@@ -335,21 +339,21 @@ Trace links:
 
 ## Applicability matrix
 
-| v0.12.0 guide item                           | Applicability                                     | Action and evidence                                                                                                                                                                                                                                                                                                                               |
-| -------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Update dependencies                          | Applicable                                        | Change `ortho_config` to `"0.12.0"`; targeted lockfile update; no direct `ortho_config_macros`, `ortho_l10n`, `ortho_config_test_helpers`, or `cargo-orthohelp` dependency exists.                                                                                                                                                                |
-| Check nested environment keys                | Not applicable to current fields                  | Every merged field is a top-level key (`AFTER`, `SUFFIX`); no field is a nested object, so no `__` sibling merge or scalar/object conflict is reachable. Sibling subcommand namespaces are covered by a coexistence test.                                                                                                                         |
-| Review CLI and key precedence                | Limited applicability                             | No merged field declares a Clap default, so an explicit CLI value cannot restate one. Explicit CLI over environment/file remains covered, including an explicit empty suffix equal to the effective default. No Serde aliases or append vectors exist.                                                                                            |
-| Handle missing required values               | Not applicable                                    | All configuration fields are `Option`; there is no required configuration key, no exact-message match on deserialization absence, and no handwritten loader.                                                                                                                                                                                      |
-| Update subcommand bounds                     | Applicable                                        | Add `RequiredConfigSchema` to `load_merged_config<C>`; the derive supplies it. A missing bound is a compile error (E0277).                                                                                                                                                                                                                        |
-| Check explicit configuration selectors       | Not applicable                                    | The repository never calls `ConfigDiscoveryBuilder::env_var`, `add_required_path`, `ConfigDiscovery::load_first`, or `compose_layers`. Subcommand path discovery has no selector; global discovery is handwritten.                                                                                                                                |
-| Review Windows path shapes                   | Upstream-defined; explicit compatibility decision | Discovery is documented and tested on Unix-like systems only, and there is no Windows CI. The users' guide now records that Windows follows upstream OrthoConfig rules, including v0.12.0's rejection of drive-less rooted and drive-relative home paths; no mapsplice-specific Windows discovery promise is made, so no code change is required. |
-| Check the inheritance limit                  | Applicable to user configuration                  | Add tests: a short `extends` chain loads, and a 65-file chain returns a configuration error naming the 64-file limit.                                                                                                                                                                                                                             |
-| Correct nested `cli(...)` keys and spellings | Not applicable                                    | No `cli(...)` attributes and no derive-generated flags; all flags are handwritten Clap attributes.                                                                                                                                                                                                                                                |
-| Update metadata construction                 | Not applicable                                    | No `DocMetadata`, `FieldMetadata`, `ProfilesDeclaration`, or `AgentCommand` literal exists.                                                                                                                                                                                                                                                       |
-| Update roff helper calls                     | Not applicable                                    | No `cargo_orthohelp` usage.                                                                                                                                                                                                                                                                                                                       |
-| Review generated documentation               | Not applicable                                    | No man pages, documentation IR, agent-context snapshots, `--root-type`, or locale summaries are generated. The roadmap export version is repository-owned and unaffected.                                                                                                                                                                         |
-| Adopt new capabilities                       | Not adopted                                       | Per-field environment parsers, structured-output declarations, profile redaction, skill-manifest validation, Cargo-subcommand templates, and Fluent isolation have no current application need; adopting them would expand the CLI contract.                                                                                                      |
+| v0.12.0 guide item                           | Applicability                                                              | Action and evidence                                                                                                                                                                                                                                                                                                                                                                          |
+| -------------------------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Update dependencies                          | Applicable                                                                 | Change `ortho_config` to `"0.12.0"`; targeted lockfile update; no direct `ortho_config_macros`, `ortho_l10n`, `ortho_config_test_helpers`, or `cargo-orthohelp` dependency exists.                                                                                                                                                                                                           |
+| Check nested environment keys                | Not applicable to current fields                                           | Every merged field is a top-level key (`AFTER`, `SUFFIX`); no field is a nested object, so no `__` sibling merge or scalar/object conflict is reachable. Sibling subcommand namespaces are covered by a coexistence test.                                                                                                                                                                    |
+| Review CLI and key precedence                | Limited applicability                                                      | No merged field declares a Clap default, so an explicit CLI value cannot restate one. Explicit CLI over environment/file remains covered, including an explicit empty suffix equal to the effective default. No Serde aliases or append vectors exist.                                                                                                                                       |
+| Handle missing required values               | Not applicable                                                             | All configuration fields are `Option`; there is no required configuration key, no exact-message match on deserialization absence, and no handwritten loader.                                                                                                                                                                                                                                 |
+| Update subcommand bounds                     | Applicable                                                                 | Add `RequiredConfigSchema` to `load_merged_config<C>`; the derive supplies it. A missing bound is a compile error (E0277).                                                                                                                                                                                                                                                                   |
+| Check explicit configuration selectors       | Not applicable                                                             | The repository never calls `ConfigDiscoveryBuilder::env_var`, `add_required_path`, `ConfigDiscovery::load_first`, or `compose_layers`. Subcommand path discovery has no selector; global discovery is handwritten.                                                                                                                                                                           |
+| Review Windows path shapes                   | Upstream-defined for subcommand discovery; explicit compatibility decision | Subcommand discovery is documented and tested on Unix-like systems only, and there is no Windows CI. The users' guide records that Windows `insert` and `complete` discovery follows upstream OrthoConfig rules, including v0.12.0's rejection of drive-less rooted and drive-relative home paths. Global `in_place` discovery is handwritten and unaffected, so no code change is required. |
+| Check the inheritance limit                  | Applicable to user configuration                                           | Add tests: a short `extends` chain loads, and a 65-file chain returns a configuration error naming the 64-file limit.                                                                                                                                                                                                                                                                        |
+| Correct nested `cli(...)` keys and spellings | Not applicable                                                             | No `cli(...)` attributes and no derive-generated flags; all flags are handwritten Clap attributes.                                                                                                                                                                                                                                                                                           |
+| Update metadata construction                 | Not applicable                                                             | No `DocMetadata`, `FieldMetadata`, `ProfilesDeclaration`, or `AgentCommand` literal exists.                                                                                                                                                                                                                                                                                                  |
+| Update roff helper calls                     | Not applicable                                                             | No `cargo_orthohelp` usage.                                                                                                                                                                                                                                                                                                                                                                  |
+| Review generated documentation               | Not applicable                                                             | No man pages, documentation IR, agent-context snapshots, `--root-type`, or locale summaries are generated. The roadmap export version is repository-owned and unaffected.                                                                                                                                                                                                                    |
+| Adopt new capabilities                       | Not adopted                                                                | Per-field environment parsers, structured-output declarations, profile redaction, skill-manifest validation, Cargo-subcommand templates, and Fluent isolation have no current application need; adopting them would expand the CLI contract.                                                                                                                                                 |
 
 ## Plan of work
 
@@ -481,9 +485,11 @@ contract preservation, one compile-time bound, and one upstream resource bound.
   one of 65. Evidence: the 64-file chain renders the inserted task; the 65-file
   chain exits non-zero with a configuration diagnostic naming the limit.
   Non-vacuity: an unbounded loader would succeed on 65 files, so the test fails
-  for the intended reason if the bound is absent. Negative control: the 0.11.0
-  crate source has no `MAX_EXTENDS_DEPTH`, and the v0.12.0 changelog records
-  the bound as new, so the 65-file case would pass before the upgrade.
+  for the intended reason if the bound is absent. Negative control (executed
+  2026-12-04): with `ortho_config` 0.11.0 restored, the 65-file case fails at
+  `assert_equal(&outcome.success, &false)` with `left: true`, `right: false`,
+  because the pre-migration loader accepts the chain; the failure is the
+  intended assertion, not a compilation error.
 - V6 byte-exact import. Method: `sha256sum`, `cmp`, and a `git diff --exit-code`
   check that the destination files are not post-edited. Non-vacuity: any
   Markdown auto-formatting changes the digest.
@@ -575,10 +581,13 @@ Evidence recorded during delivery:
   navigation, Windows-guidance scope, and short-flag coverage; all were fixed.
   The byte-for-byte constraint was recorded as the reason for not retargeting
   links inside the imported text.
-- The pre-migration depth negative control is the 0.11.0 crate source, which
-  has no `MAX_EXTENDS_DEPTH` and therefore no chain bound; the v0.12.0
-  changelog records the bound as new. This establishes that the 65-file test
-  would pass without the 0.12.0 limit.
+- The pre-migration depth negative control was executed on 2026-12-04 with
+  `ortho_config` 0.11.0 restored temporarily in the worktree. The 65-file test
+  failed with `assertion left == right failed: configuration value differs`
+  (`left: true`, `right: false`) because the 0.11.0 loader accepts the chain and
+  `insert` succeeds. The failure is the intended assertion, not a compilation
+  error. The tree was restored afterwards, and `Cargo.toml`, `Cargo.lock`, and
+  `src/cli.rs` match the migrated head.
 
 Lessons:
 
@@ -610,5 +619,9 @@ tests, the Clippy documentation fix, and the green gate evidence.
 Revised again on 2026-12-04 after the CodeRabbit assessments. The users' guide
 now carries a heading index for every reverse-direction fragment, the Windows
 guidance is scoped to the subcommand loaders, and progress and outcomes record
-the stable-head gates, hosted CI, review evidence, and the pre-migration depth
-negative control.
+the stable-head gates, hosted CI, and review evidence.
+
+Revised once more on 2026-12-04 after the third reassessment: the plan's
+Windows wording is narrowed to subcommand discovery, the documentation
+tolerance records the review-driven revision to 350 net lines (318 measured),
+and the executed pre-migration 65-file negative control is recorded.
