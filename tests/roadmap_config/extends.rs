@@ -1,7 +1,7 @@
 //! Configuration-file inheritance tests.
 //!
-//! `mapsplice` reads its subcommand configuration through OrthoConfig, so a
-//! TOML file may name a parent with `extends`. OrthoConfig v0.12.0 bounds one
+//! `mapsplice` reads its subcommand configuration through `OrthoConfig`, so a
+//! TOML file may name a parent with `extends`. `OrthoConfig` v0.12.0 bounds one
 //! chain to 64 files. These tests exercise a supported chain and the new
 //! failure boundary through the compiled binary.
 
