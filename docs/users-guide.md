@@ -490,12 +490,14 @@ global `in_place` setting, the `insert` command's `after` setting, and the
 
 Boolean configuration values use `true` or `false`.
 
-Discovery in this guide is specified for Unix-like systems. On Windows,
-OrthoConfig's platform rules apply. v0.12.0 treats only `Path::is_absolute()`
-as complete, so a drive-less rooted `HOME` such as `\users\alice` is skipped in
-favour of `USERPROFILE` or the platform fallback, and a drive-relative path is
-skipped. `mapsplice` has no Windows CI and makes no Windows-specific discovery
-promise beyond those upstream rules.
+Discovery in this guide is specified for Unix-like systems. For the `insert` and
+`complete` settings, OrthoConfig's platform rules apply on Windows: v0.12.0
+treats only `Path::is_absolute()` as complete, so a drive-less rooted `HOME`
+such as `\users\alice` is skipped in favour of `USERPROFILE` or the platform
+fallback, and a drive-relative path is skipped. The global `in_place` path is
+read by `mapsplice` itself and does not use those home-directory rules.
+`mapsplice` has no Windows CI and makes no Windows-specific discovery promise
+beyond these upstream rules.
 
 ### Global `in_place`
 
@@ -702,3 +704,105 @@ Coverage assigns its own flags and selects LLVM for instrumentation.
 frontend and `mold` flags, so it uses the platform linker. A bare
 `cargo build --release` uses discovered configuration unless an environment
 flag source is assigned, for example `RUSTFLAGS="" cargo build --release`.
+
+## Imported OrthoConfig guide index
+
+The imported OrthoConfig migration guides keep their original
+`users-guide.md#anchor` links. Those links resolve to this guide, so each
+anchor below forwards to the matching section of the imported library guide.
+
+### Use the generated message identifiers
+
+[Open the imported section](ortho-config-users-guide.md#use-the-generated-message-identifiers).
+
+### Export identifier artefacts for tooling
+
+[Open the imported section](ortho-config-users-guide.md#export-identifier-artefacts-for-tooling).
+
+### Switch a boolean off from the command line
+
+[Open the imported section](ortho-config-users-guide.md#switch-a-boolean-off-from-the-command-line).
+
+### Switch between named profiles
+
+[Open the imported section](ortho-config-users-guide.md#switch-between-named-profiles).
+
+### Declare how a command renders its output
+
+[Open the imported section](ortho-config-users-guide.md#declare-how-a-command-renders-its-output).
+
+### Collect bridge-cache metrics
+
+[Open the imported section](ortho-config-users-guide.md#collect-bridge-cache-metrics).
+
+### Run test subprocesses under a deadline
+
+[Open the imported section](ortho-config-users-guide.md#run-test-subprocesses-under-a-deadline).
+
+### Resolve discovery and merging without process state
+
+[Open the imported section](ortho-config-users-guide.md#resolve-discovery-and-merging-without-process-state).
+
+### Use one environment and inject the working directory
+
+[Open the imported section](ortho-config-users-guide.md#use-one-environment-and-inject-the-working-directory).
+
+### Merge nested environment variables
+
+[Open the imported section](ortho-config-users-guide.md#merge-nested-environment-variables).
+
+### Build the first layered CLI
+
+[Open the imported section](ortho-config-users-guide.md#build-the-first-layered-cli).
+
+### Recover from missing required values
+
+[Open the imported section](ortho-config-users-guide.md#recover-from-missing-required-values).
+
+### Report requirements inside nested types
+
+[Open the imported section](ortho-config-users-guide.md#report-requirements-inside-nested-types).
+
+### Give each subcommand its own settings
+
+[Open the imported section](ortho-config-users-guide.md#give-each-subcommand-its-own-settings).
+
+### Inject sources into a subcommand
+
+[Open the imported section](ortho-config-users-guide.md#inject-sources-into-a-subcommand).
+
+### Handle every `load_first` outcome
+
+[Open the imported section](ortho-config-users-guide.md#handle-every-load_first-outcome).
+
+### Test discovery without changing the process environment
+
+[Open the imported section](ortho-config-users-guide.md#test-discovery-without-changing-the-process-environment).
+
+### Keep profile values out of generated documentation
+
+[Open the imported section](ortho-config-users-guide.md#keep-profile-values-out-of-generated-documentation).
+
+### Choose locales
+
+[Open the imported section](ortho-config-users-guide.md#choose-locales).
+
+### Give one environment field its own value parser
+
+[Open the imported section](ortho-config-users-guide.md#give-one-environment-field-its-own-value-parser).
+
+### Declare structured output and exit classes
+
+[Open the imported section](ortho-config-users-guide.md#declare-structured-output-and-exit-classes).
+
+### Validate skill manifests against commands
+
+[Open the imported section](ortho-config-users-guide.md#validate-skill-manifests-against-commands).
+
+### Derive-based template
+
+[Open the imported section](ortho-config-users-guide.md#derive-based-template).
+
+### Remove Unicode isolation marks from localized output
+
+[Open the imported section](ortho-config-users-guide.md#remove-unicode-isolation-marks-from-localized-output).

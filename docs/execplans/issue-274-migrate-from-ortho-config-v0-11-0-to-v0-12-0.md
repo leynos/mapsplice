@@ -227,12 +227,14 @@ budgets. Counts use `git diff --numstat`.
       precedence, boolean spellings, and `extends` depth (2026-12-04).
 - [x] Update repository-owned configuration documentation with the new
       `extends` bound and the provenance pointer (2026-12-04).
-- [x] Run the focused configuration tests: 31 passed (2026-12-04).
-- [ ] Run the CodeRabbit review for the migration milestone.
-- [x] Run the full local commit gates: all eight passed at `11252d3`
-      (2026-12-04).
-- [ ] Observe the CI gates on the pull request.
-- [ ] Push, open a draft PR, and shepherd it to equilibrium and merge.
+- [x] Run the focused configuration tests: 32 passed (2026-12-04).
+- [x] Run the CodeRabbit reviews for the documentation and migration
+      milestones, and clear or evidence-justify every finding (2026-12-04).
+- [x] Run the full local commit gates: all eight passed at `11252d3`, and all
+      seven gates passed again at the stable head `b6d7cf9` (2026-12-04).
+- [x] Observe the CI gates on the pull request: `build-test`, `verify`, and
+      Gecko Security Review pass at `b6d7cf9` (2026-12-04).
+- [ ] Shepherd draft pull request #279 to equilibrium and merge.
 
 ## Surprises & discoveries
 
@@ -479,7 +481,9 @@ contract preservation, one compile-time bound, and one upstream resource bound.
   one of 65. Evidence: the 64-file chain renders the inserted task; the 65-file
   chain exits non-zero with a configuration diagnostic naming the limit.
   Non-vacuity: an unbounded loader would succeed on 65 files, so the test fails
-  for the intended reason if the bound is absent.
+  for the intended reason if the bound is absent. Negative control: the 0.11.0
+  crate source has no `MAX_EXTENDS_DEPTH`, and the v0.12.0 changelog records
+  the bound as new, so the 65-file case would pass before the upgrade.
 - V6 byte-exact import. Method: `sha256sum`, `cmp`, and a `git diff --exit-code`
   check that the destination files are not post-edited. Non-vacuity: any
   Markdown auto-formatting changes the digest.
@@ -531,9 +535,9 @@ output formats remain as documented.
 
 The migration delivered OrthoConfig 0.12.0 with the single source change the
 release requires, a byte-exact import of five authoritative guides with
-provenance, eight regression tests, and owned documentation for the new
-`extends` bound. Configuration precedence, the CLI surface, exit statuses,
-streams, and rendered and exported output are unchanged.
+provenance, eight regression test functions (ten cases), and owned
+documentation for the new `extends` bound. Configuration precedence, the CLI
+surface, exit statuses, streams, and rendered and exported output are unchanged.
 
 Evidence recorded during delivery:
 
@@ -547,15 +551,34 @@ Evidence recorded during delivery:
   rustdoc, Clippy, Whitaker, yamllint, actionlint), `test` (2279 s), `spelling`
   (7 s), `markdownlint` (3 s; 78 files), and `nixie` (3 s; four diagrams). All
   exited 0.
-- `make test` reported 915/915 nextest tests passed with 0 skipped, trybuild
-  5/5 fixtures, and 13 doctests passed with 5 ignored. The baseline was 907/907
-  with the same trybuild and doctest results; the eight-test difference is
-  exactly the new regression coverage.
+- The stable head `b6d7cf9` passed all seven gates again with a clean,
+  unchanged tree: `check-fmt` (3 s; 265 files), `typecheck` (66 s), `lint` (163
+  s; rustdoc, Clippy, Whitaker, yamllint, actionlint), `test` (581 s),
+  `spelling` (18 s), `markdownlint` (11 s; 79 files), and `nixie` (6 s; four
+  diagrams).
+- `make test` reported 916/916 nextest tests passed with 0 skipped at
+  `b6d7cf9`, trybuild 5/5 fixtures, and 13 doctests passed with 5 ignored. The
+  baseline was 907/907 with the same trybuild and doctest results; the
+  nine-test difference is exactly the new regression coverage.
+- Hosted CI at `b6d7cf9` passed `build-test`, `verify`, and Gecko Security
+  Review. Local `cs delta` reported no CodeScene issues.
 - The five imported files still match their upstream SHA-256 digests after all
   formatting and lint passes.
 - A Clippy `doc_markdown` finding in the new `extends` module documentation
   was caught by the commit hook, fixed in commit `11252d3`, and the full lint
   gate then passed.
+- CodeRabbit `review --agent` was run for the documentation milestone and the
+  migration milestone. The documentation review raised three minor findings
+  (file-limit exemption, merge ownership, imported-link navigation); all were
+  fixed. The migration review raised one broken `../CHANGELOG.md` link, fixed
+  with a root redirect. Later assessment reviews raised reverse-fragment
+  navigation, Windows-guidance scope, and short-flag coverage; all were fixed.
+  The byte-for-byte constraint was recorded as the reason for not retargeting
+  links inside the imported text.
+- The pre-migration depth negative control is the 0.11.0 crate source, which
+  has no `MAX_EXTENDS_DEPTH` and therefore no chain bound; the v0.12.0
+  changelog records the bound as new. This establishes that the 65-file test
+  would pass without the 0.12.0 limit.
 
 Lessons:
 
@@ -567,6 +590,9 @@ Lessons:
 - The imported guides pass the repository's Markdown and spelling gates
   byte-for-byte. Navigation for their original relative links belongs in
   repository-owned redirect files, not in edits to the imported text.
+- A pure-Markdown heading index is the only lint-clean way to give imported
+  `users-guide.md#anchor` links matching anchors in a repository-owned page;
+  raw HTML anchors fail the repository's MD033 rule.
 - The commit hook's independent gate run is useful: it caught the Clippy
   documentation lint that the first focused run had not enabled.
 
@@ -578,6 +604,11 @@ the repository configuration code and tests, and the prior issue-182 work.
 
 Revised on 2026-12-04 after implementation and full local validation. Progress,
 surprises, decision log, and outcomes now record the documentation import and
-its redirect navigation, the dependency and source migration, the eight
-regression tests, the Clippy documentation fix, and the green gate evidence.
-The pull request and CI evidence remain outstanding.
+its redirect navigation, the dependency and source migration, the regression
+tests, the Clippy documentation fix, and the green gate evidence.
+
+Revised again on 2026-12-04 after the CodeRabbit assessments. The users' guide
+now carries a heading index for every reverse-direction fragment, the Windows
+guidance is scoped to the subcommand loaders, and progress and outcomes record
+the stable-head gates, hosted CI, review evidence, and the pre-migration depth
+negative control.

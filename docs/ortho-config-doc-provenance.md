@@ -84,9 +84,11 @@ The imported text keeps its original relative links. Short redirect files at
 `docs/v0-11-0-migration-guide.md`, and `docs/v0-12-0-migration-guide.md`
 forward the links from the imported users' guide to the prefixed copies.
 `docs/users-guide.md` is the `mapsplice` guide, so it carries a short pointer
-back to the imported library guide for links in the imported migration guides.
-The imported links are intentionally not rewritten, because the task requires a
-byte-for-byte import; the mapping and the pointer carry the navigation instead.
+back to the imported library guide and a heading index whose headings reproduce
+every `users-guide.md#anchor` used by the imported migration guides. Each index
+entry links to the matching section of the imported library guide. The imported
+links are intentionally not rewritten, because the task requires a
+byte-for-byte import; the mapping and the index carry the navigation instead.
 The repository-root `CHANGELOG.md` is a redirect to the pinned upstream release
 record for the imported `../CHANGELOG.md` links.
 
