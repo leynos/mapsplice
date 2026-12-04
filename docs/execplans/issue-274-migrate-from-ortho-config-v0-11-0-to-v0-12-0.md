@@ -227,9 +227,11 @@ budgets. Counts use `git diff --numstat`.
       precedence, boolean spellings, and `extends` depth (2026-12-04).
 - [x] Update repository-owned configuration documentation with the new
       `extends` bound and the provenance pointer (2026-12-04).
-- [ ] Run the focused tests and the CodeRabbit review for the migration
-      milestone.
-- [ ] Run the full commit and CI gates.
+- [x] Run the focused configuration tests: 31 passed (2026-12-04).
+- [ ] Run the CodeRabbit review for the migration milestone.
+- [x] Run the full local commit gates: all eight passed at `11252d3`
+      (2026-12-04).
+- [ ] Observe the CI gates on the pull request.
 - [ ] Push, open a draft PR, and shepherd it to equilibrium and merge.
 
 ## Surprises & discoveries
@@ -516,10 +518,55 @@ output formats remain as documented.
 
 ## Outcomes & retrospective
 
-Pending implementation.
+The migration delivered OrthoConfig 0.12.0 with the single source change the
+release requires, a byte-exact import of five authoritative guides with
+provenance, eight regression tests, and owned documentation for the new
+`extends` bound. Configuration precedence, the CLI surface, exit statuses,
+streams, and rendered and exported output are unchanged.
+
+Evidence recorded during delivery:
+
+- `cargo update -p ortho_config --precise 0.12.0` changed only `ortho_config`,
+  `ortho_config_macros`, and `ortho_l10n`, each to 0.12.0 with the published
+  crate's checksum. No other lockfile entry moved.
+- `cargo tree -i` for each package and `cargo metadata --locked` resolve one
+  0.12.0 copy apiece; no 0.11.0 entry and no Git source remains.
+- The migrated candidate at `11252d3` passed, in order: `check-build-tools`
+  (0 s), `check-fmt` (3 s; 264 files), `typecheck` (104 s), `lint` (591 s;
+  rustdoc, Clippy, Whitaker, yamllint, actionlint), `test` (2279 s), `spelling`
+  (7 s), `markdownlint` (3 s; 78 files), and `nixie` (3 s; four diagrams). All
+  exited 0.
+- `make test` reported 915/915 nextest tests passed with 0 skipped, trybuild
+  5/5 fixtures, and 13 doctests passed with 5 ignored. The baseline was 907/907
+  with the same trybuild and doctest results; the eight-test difference is
+  exactly the new regression coverage.
+- The five imported files still match their upstream SHA-256 digests after all
+  formatting and lint passes.
+- A Clippy `doc_markdown` finding in the new `extends` module documentation
+  was caught by the commit hook, fixed in commit `11252d3`, and the full lint
+  gate then passed.
+
+Lessons:
+
+- The typed subcommand loader's `RequiredConfigSchema` bound is the only
+  compile-time change the v0.12.0 guide imposes here. Treating the version edit
+  as the migration would have missed it.
+- A shared editor language server can hold the worktree target lock; gates
+  must queue rather than restart or bypass admission.
+- The imported guides pass the repository's Markdown and spelling gates
+  byte-for-byte. Navigation for their original relative links belongs in
+  repository-owned redirect files, not in edits to the imported text.
+- The commit hook's independent gate run is useful: it caught the Clippy
+  documentation lint that the first focused run had not enabled.
 
 ## Revision note
 
 Initial revision written on 2026-12-04 before implementation edits, after
 reading the task packet, the upstream v0.12.0 changelog and migration guide,
 the repository configuration code and tests, and the prior issue-182 work.
+
+Revised on 2026-12-04 after implementation and full local validation. Progress,
+surprises, decision log, and outcomes now record the documentation import and
+its redirect navigation, the dependency and source migration, the eight
+regression tests, the Clippy documentation fix, and the green gate evidence.
+The pull request and CI evidence remain outstanding.
