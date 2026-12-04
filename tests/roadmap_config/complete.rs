@@ -164,50 +164,33 @@ fn complete_suffix_precedence(
     Ok(())
 }
 
-/// An explicitly empty environment value selects no suffix, overriding the file.
+/// An empty merged suffix selects no marker, overriding a file default.
 ///
-/// This records the observed `ortho-config` merge: environment values are
-/// parsed as present options even when empty, so the CLI adapter's blank-input
-/// rule turns the empty option into "no suffix" rather than falling back.
+/// The environment case records the observed `ortho-config` merge: an empty
+/// environment value is parsed as a present option. The command-line case
+/// records that an explicit empty value, which equals the effective default,
+/// still wins. The adapter's blank-input rule turns either into "no suffix"
+/// rather than falling back to the file.
 #[rstest]
-fn complete_suffix_empty_environment_overrides_file(
+#[case::environment(&[("MAPSPLICE_CMDS_COMPLETE_SUFFIX", "")], &[])]
+#[case::explicit_cli(&[], &["--suffix", ""])]
+fn complete_suffix_empty_value_overrides_file(
+    #[case] env: &[(&'static str, &'static str)],
+    #[case] flags: &[&str],
     workspace: TestResult<Workspace>,
 ) -> TestResult {
     let test_workspace = workspace?;
     test_workspace.write_local_config("[cmds.complete]\nsuffix = \"— file\"\n")?;
     let mut invocation = test_workspace.invocation()?;
-    invocation.set_env("MAPSPLICE_CMDS_COMPLETE_SUFFIX", "");
-
-    let stdout = complete_preview(&test_workspace, &invocation, &[])?;
-
-    assert_contains(&stdout, "- [x] 1.1.1. First task.");
-    if stdout.contains("— file") {
-        return Err(
-            format!("an empty environment suffix must suppress the file suffix: {stdout}").into(),
-        );
+    for (key, value) in env {
+        invocation.set_env(key, *value);
     }
-    Ok(())
-}
 
-/// An explicit empty command-line suffix overrides a file default.
-///
-/// The empty value equals the effective default (no suffix), and upstream
-/// v0.12.0 guarantees that an explicit command-line value still wins.
-#[rstest]
-fn complete_suffix_explicit_empty_cli_overrides_file(
-    workspace: TestResult<Workspace>,
-) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_local_config("[cmds.complete]\nsuffix = \"— file\"\n")?;
-    let invocation = test_workspace.invocation()?;
-
-    let stdout = complete_preview(&test_workspace, &invocation, &["--suffix", ""])?;
+    let stdout = complete_preview(&test_workspace, &invocation, flags)?;
 
     assert_contains(&stdout, "- [x] 1.1.1. First task.");
     if stdout.contains("— file") {
-        return Err(
-            format!("an explicit empty suffix must suppress the file suffix: {stdout}").into(),
-        );
+        return Err(format!("an empty suffix must suppress the file suffix: {stdout}").into());
     }
     Ok(())
 }
