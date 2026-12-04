@@ -8,9 +8,14 @@ maintainer. It is deliberately narrow: the tool understands a specific roadmap
 grammar and will reject documents that drift outside it.
 
 > The upstream OrthoConfig guides imported into this repository are separate.
-> If an imported migration guide's `users-guide.md` link brought you here, the
-> library guide is
-> [ortho-config-users-guide.md](ortho-config-users-guide.md).
+> If an imported migration guide's `users-guide.md#anchor` link brought you
+> here, follow the same anchor in
+> [ortho-config-users-guide.md](ortho-config-users-guide.md); for example,
+> [use the generated message identifiers](ortho-config-users-guide.md#use-the-generated-message-identifiers)
+> and
+> [export identifier artefacts](ortho-config-users-guide.md#export-identifier-artefacts-for-tooling).
+> The full link mapping is recorded in
+> [ortho-config-doc-provenance.md](ortho-config-doc-provenance.md).
 
 ## Installation
 

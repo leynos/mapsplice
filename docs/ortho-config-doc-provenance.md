@@ -63,7 +63,7 @@ files that were not imported; resolve them against the pinned upstream commit.
 
 | Link text in imported docs                                             | Destination in this repository                                                                                                                                   |
 | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `users-guide.md` and `users-guide.md#...`                              | `docs/ortho-config-users-guide.md` (same anchor)                                                                                                                 |
+| `users-guide.md` and `users-guide.md#...`                              | `docs/ortho-config-users-guide.md` (same anchor; `docs/users-guide.md` names the anchors in its pointer)                                                         |
 | `v0-12-0-migration-guide.md` and its anchors                           | `docs/ortho-config-v0-12-0-migration-guide.md` (same anchor)                                                                                                     |
 | `v0-11-0-migration-guide.md` and its anchors                           | `docs/ortho-config-v0-11-0-migration-guide.md` (same anchor)                                                                                                     |
 | `v0-10-0-migration-guide.md` and its anchors                           | `docs/ortho-config-v0-10-0-migration-guide.md` (same anchor)                                                                                                     |
@@ -85,6 +85,8 @@ The imported text keeps its original relative links. Short redirect files at
 forward the links from the imported users' guide to the prefixed copies.
 `docs/users-guide.md` is the `mapsplice` guide, so it carries a short pointer
 back to the imported library guide for links in the imported migration guides.
+The imported links are intentionally not rewritten, because the task requires a
+byte-for-byte import; the mapping and the pointer carry the navigation instead.
 The repository-root `CHANGELOG.md` is a redirect to the pinned upstream release
 record for the imported `../CHANGELOG.md` links.
 

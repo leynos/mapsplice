@@ -296,6 +296,11 @@ budgets. Counts use `git diff --numstat`.
   Rationale: the import must stay byte-for-byte, and a reader following a
   relative link inside an imported guide should reach the intended library
   guide.
+- Decision: keep imported `users-guide.md#anchor` links unchanged even when a
+  review suggests retargeting them. Rationale: the task requires a
+  byte-for-byte import; the provenance mapping and the fragment-bearing pointer
+  in `docs/users-guide.md` provide the navigation without editing the imported
+  bytes.
 
 ## Conformance basis
 
