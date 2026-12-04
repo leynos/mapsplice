@@ -490,6 +490,13 @@ global `in_place` setting, the `insert` command's `after` setting, and the
 
 Boolean configuration values use `true` or `false`.
 
+Discovery in this guide is specified for Unix-like systems. On Windows,
+OrthoConfig's platform rules apply. v0.12.0 treats only `Path::is_absolute()`
+as complete, so a drive-less rooted `HOME` such as `\users\alice` is skipped in
+favour of `USERPROFILE` or the platform fallback, and a drive-relative path is
+skipped. `mapsplice` has no Windows CI and makes no Windows-specific discovery
+promise beyond those upstream rules.
+
 ### Global `in_place`
 
 `in_place` controls whether successful edits rewrite the target file directly.
