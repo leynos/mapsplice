@@ -90,13 +90,13 @@ the floor and no compiler change is planned.
 
 Baseline gate evidence on commit `e47d08d` with the Rust sources unchanged:
 
-| Gate                | Result  | Evidence                                                                            |
-| ------------------- | ------- | ----------------------------------------------------------------------------------- |
-| `check-build-tools` | PASS    | exit 0                                                                              |
-| `check-fmt`         | PASS    | exit 0; `mdtablefix` reports 254 files left unchanged                               |
-| `typecheck`         | PASS    | exit 0 after 541 s in the shared compile queue                                      |
-| `lint`              | PASS    | exit 0; ledger/domain-purity/yamllint/actionlint 1 s, Clippy 1021 s, Whitaker 919 s |
-| `test`              | PENDING | the pristine-tree run is still compiling under shared-queue load                    |
+| Gate                | Result | Evidence                                                                            |
+| ------------------- | ------ | ----------------------------------------------------------------------------------- |
+| `check-build-tools` | PASS   | exit 0                                                                              |
+| `check-fmt`         | PASS   | exit 0; `mdtablefix` reports 254 files left unchanged                               |
+| `typecheck`         | PASS   | exit 0 after 541 s in the shared compile queue                                      |
+| `lint`              | PASS   | exit 0; ledger/domain-purity/yamllint/actionlint 1 s, Clippy 1021 s, Whitaker 919 s |
+| `test`              | PASS   | nextest 907/907 passed, 0 skipped; trybuild 1/1; doctests 13 passed, 5 ignored      |
 
 The package has no feature table of its own; the gates use `--all-features`,
 which is the default feature set. The only feature combination CI exercises is
@@ -104,10 +104,14 @@ therefore the default one. The published crate metadata at
 <https://docs.rs/crate/ortho_config/0.12.0> reports version `0.12.0` and
 `rust-version` 1.89, matching the tag imported here.
 
-The baseline `make test` inventory and its doctest stage are recorded in the
-revision that completes this milestone. Any reported skips and any unavailable
-check are listed in `Surprises & discoveries`; unexplained differences are not
-accepted.
+The baseline `make test` ran 907 nextest tests across 29 binaries and passed
+all of them with no skips. The trybuild compile-time contract passed 1/1, and
+the doctest stage passed 13 with 5 ignored. The baseline attempt was
+interrupted once by the harness background limit after its trybuild nested
+build completed; the incremental resume passed. No baseline failure or
+unexplained skip was observed. `check-fmt` covered 254 Markdown files at
+`e47d08d`; a later `check-fmt` at the documentation HEAD covered 264 files and
+also passed. Any unavailable check is listed in `Surprises & discoveries`.
 
 Recent history that shapes this work:
 
@@ -211,16 +215,20 @@ budgets. Counts use `git diff --numstat`.
       work (2026-12-04).
 - [x] Record baseline compiler identity and the `check-build-tools`,
       `check-fmt`, and `typecheck` results (2026-12-04).
-- [ ] Record the baseline `lint` and `test` results and test inventory.
-- [ ] Import the five authoritative upstream guides and write the provenance
-      record.
-- [ ] Update `Cargo.toml` and `Cargo.lock` to OrthoConfig 0.12.0.
-- [ ] Add the `RequiredConfigSchema` bound to the generic subcommand helper.
-- [ ] Add regression coverage for configuration namespaces, explicit CLI
-      precedence, boolean spellings, and `extends` depth.
-- [ ] Update repository-owned configuration documentation with the new
-      `extends` bound and the provenance pointer.
-- [ ] Run focused tests and CodeRabbit review after each milestone.
+- [x] Record the baseline `lint` and `test` results and test inventory
+      (2026-12-04).
+- [x] Import the five authoritative upstream guides and write the provenance
+      record (2026-12-04).
+- [x] Update `Cargo.toml` and `Cargo.lock` to OrthoConfig 0.12.0
+      (2026-12-04).
+- [x] Add the `RequiredConfigSchema` bound to the generic subcommand helper
+      (2026-12-04).
+- [x] Add regression coverage for configuration namespaces, explicit CLI
+      precedence, boolean spellings, and `extends` depth (2026-12-04).
+- [x] Update repository-owned configuration documentation with the new
+      `extends` bound and the provenance pointer (2026-12-04).
+- [ ] Run the focused tests and the CodeRabbit review for the migration
+      milestone.
 - [ ] Run the full commit and CI gates.
 - [ ] Push, open a draft PR, and shepherd it to equilibrium and merge.
 
@@ -241,6 +249,19 @@ budgets. Counts use `git diff --numstat`.
   installed 0.23.2 and the CI-pinned 0.22.1 both lint the five imported files
   with zero errors under the repository configuration. `mdtablefix` and `typos`
   also pass on the imported bytes.
+- A shared editor language server ran `cargo check` in this worktree and held
+  the target directory lock during the baseline lint. The queued Clippy step
+  waited without intervention and then passed; the lock was never broken or
+  bypassed.
+- The baseline `make test` was interrupted once by the harness background time
+  limit after its trybuild nested build had completed. The incremental resume
+  passed 907/907 nextest tests, so the result is recorded as a process
+  interruption rather than a test failure.
+- The first CodeRabbit review of the documentation milestone raised three minor
+  findings: the 400-line code rule needed an explicit documentation exemption,
+  the plan's merge-ownership wording was inconsistent with the task packet, and
+  imported relative links needed a navigation path. All three were addressed in
+  the follow-up commit without editing the imported bytes.
 
 ## Decision log
 
@@ -268,6 +289,11 @@ budgets. Counts use `git diff --numstat`.
   Rationale: its 0.10.0 baseline and source-injection seam conflict with main's
   0.11.0 tree and its child-process test policy; carrying its docs forward is
   the substantive part.
+- Decision: add four redirect files at the original migration-guide names and a
+  pointer in the mapsplice users' guide, rather than editing imported links.
+  Rationale: the import must stay byte-for-byte, and a reader following a
+  relative link inside an imported guide should reach the intended library
+  guide.
 
 ## Conformance basis
 
