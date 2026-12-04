@@ -180,6 +180,13 @@ Configuration behaviour has three current owners:
 - Required values such as target paths, anchors, and fragment paths remain
   command-line arguments.
 
+`InsertConfig` and `CompleteConfig` derive `OrthoConfig`, which provides the
+`RequiredConfigSchema` implementation required by the typed subcommand loader in
+`ortho_config` v0.12.0. A handwritten `OrthoConfig` implementation that used
+`load_and_merge_subcommand_for` would need that trait implemented explicitly.
+The pinned upstream guides and their provenance are recorded in
+[`docs/ortho-config-doc-provenance.md`](ortho-config-doc-provenance.md).
+
 Future optional configuration settings must document which loader owns their
 discovery path. Add or update `tests/roadmap_config.rs` coverage for every
 source and precedence claim before changing the users' guide.

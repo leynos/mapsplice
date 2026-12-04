@@ -600,6 +600,21 @@ empty environment value therefore suppresses a file default rather than falling
 back to it. A suffix containing a line break is rejected with a configuration
 error, because the insertion happens inside one Markdown paragraph.
 
+### Shared configuration files
+
+The files read for `after` and `suffix` may name a parent with `extends`. A
+relative parent path is resolved from the file that declares it, and the parent
+is merged before the child, so the child overrides only the keys it restates. A
+single chain may name at most 64 files, including the file `mapsplice` loads. A
+deeper chain fails with a configuration error naming the limit rather than
+being followed further.
+
+The global `in_place` discovery reads only the named
+`$XDG_CONFIG_HOME/mapsplice/config.toml` or `./.mapsplice.toml`; it does not
+follow `extends`. See
+[Share settings between files](ortho-config-users-guide.md#share-settings-between-files)
+for the upstream rules.
+
 ## Validation rules and failure cases
 
 `mapsplice` will fail fast when:

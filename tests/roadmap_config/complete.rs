@@ -189,6 +189,29 @@ fn complete_suffix_empty_environment_overrides_file(
     Ok(())
 }
 
+/// An explicit empty command-line suffix overrides a file default.
+///
+/// The empty value equals the effective default (no suffix), and upstream
+/// v0.12.0 guarantees that an explicit command-line value still wins.
+#[rstest]
+fn complete_suffix_explicit_empty_cli_overrides_file(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_local_config("[cmds.complete]\nsuffix = \"— file\"\n")?;
+    let invocation = test_workspace.invocation()?;
+
+    let stdout = complete_preview(&test_workspace, &invocation, &["--suffix", ""])?;
+
+    assert_contains(&stdout, "- [x] 1.1.1. First task.");
+    if stdout.contains("— file") {
+        return Err(
+            format!("an explicit empty suffix must suppress the file suffix: {stdout}").into(),
+        );
+    }
+    Ok(())
+}
+
 /// One invalid completion configuration.
 struct InvalidConfigCase {
     /// XDG configuration file contents, when the case uses a file.

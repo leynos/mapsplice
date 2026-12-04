@@ -158,8 +158,33 @@ fn insert_after_cli_flag_overrides_env_false(workspace: TestResult<Workspace>) -
     Ok(())
 }
 
+/// Both subcommand environment namespaces can coexist in one child process.
+#[rstest]
+fn subcommand_environment_namespaces_coexist(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    let mut invocation = test_workspace.invocation()?;
+    invocation.set_env("MAPSPLICE_CMDS_INSERT_AFTER", "true");
+    invocation.set_env("MAPSPLICE_CMDS_COMPLETE_SUFFIX", "— env");
+
+    let inserted = run_insert(&test_workspace, &invocation, &[])?.into_stdout()?;
+    assert_contains(&inserted, "- [ ] 1.1.2. Inserted task. Requires 1.1.2.");
+
+    test_workspace.write_target(TARGET_TWO_TASKS)?;
+    let completed = invocation
+        .run(&["complete", test_workspace.target.as_str(), "1.1.1"])?
+        .into_stdout()?;
+    assert_contains(&completed, "- [x] 1.1.1. First task — env.");
+    Ok(())
+}
+
+#[path = "roadmap_config/boolean_spelling.rs"]
+mod boolean_spelling;
+
 #[path = "roadmap_config/complete.rs"]
 mod complete;
+
+#[path = "roadmap_config/extends.rs"]
+mod extends;
 
 #[path = "roadmap_config/in_place.rs"]
 mod in_place;
