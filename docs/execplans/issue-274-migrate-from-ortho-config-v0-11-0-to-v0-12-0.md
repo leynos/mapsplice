@@ -153,11 +153,14 @@ Recent history that shapes this work:
 - Do not change the pinned compiler unless a test requires it. It does not.
 - Do not add a new dependency, adopt an optional v0.12 capability, add
   features, or change default-feature selection.
-- No file may exceed 400 lines. New test modules may be split by feature.
+- No code file may exceed 400 lines. New test modules may be split by feature.
+  This plan and the byte-for-byte upstream imports are documentation, not code,
+  and are exempt from the limit; the import constraint takes precedence.
 - Production code has no `unwrap`, `expect`, or panic path. Assertions carry
   custom diagnostics.
-- Commit after each milestone. Do not merge or publish a release; leave that
-  to the maintainer.
+- Commit after each milestone. The issue body leaves merge and release to the
+  maintainer; the task packet later authorizes the assigned agent to merge once
+  the pull request reaches equilibrium. Do not publish a release.
 
 ## Tolerances (exception triggers)
 
@@ -188,7 +191,7 @@ budgets. Counts use `git diff --numstat`.
   is wrong. Mitigation: record the code evidence and search for every discovery
   call before declaring non-applicability.
 - The typed subcommand loader now requires `RequiredConfigSchema`. If a
-  hand-written `OrthoConfig` implementation existed, it would need a manual
+  handwritten `OrthoConfig` implementation existed, it would need a manual
   implementation. Mitigation: all three derives are macro-generated, and the
   workspace compiles before tests run.
 - The lockfile update could pull unrelated packages. Mitigation: use
@@ -246,7 +249,7 @@ budgets. Counts use `git diff --numstat`.
   guides, "retain historical guides" requires them to exist, and issue #182's
   outstanding criteria name the v0.9.0 and v0.10.0 imports. The v0.11.0 guide
   covers the release the repository is currently on.
-- Decision: keep the hand-written global discovery in `src/cli_config.rs`.
+- Decision: keep the handwritten global discovery in `src/cli_config.rs`.
   Rationale: it is the documented behaviour, including the local-then-XDG order
   and the Unicode-XDG rule, and replacing it with OrthoConfig discovery would
   change observable contracts beyond the migration's scope.
@@ -296,12 +299,12 @@ Trace links:
 | Update dependencies                          | Applicable                         | Change `ortho_config` to `"0.12.0"`; targeted lockfile update; no direct `ortho_config_macros`, `ortho_l10n`, `ortho_config_test_helpers`, or `cargo-orthohelp` dependency exists.                                                                     |
 | Check nested environment keys                | Not applicable to current fields   | Every merged field is a top-level key (`AFTER`, `SUFFIX`); no field is a nested object, so no `__` sibling merge or scalar/object conflict is reachable. Sibling subcommand namespaces are covered by a coexistence test.                              |
 | Review CLI and key precedence                | Limited applicability              | No merged field declares a Clap default, so an explicit CLI value cannot restate one. Explicit CLI over environment/file remains covered, including an explicit empty suffix equal to the effective default. No Serde aliases or append vectors exist. |
-| Handle missing required values               | Not applicable                     | All configuration fields are `Option`; there is no required configuration key, no exact-message match on deserialization absence, and no hand-written loader.                                                                                          |
+| Handle missing required values               | Not applicable                     | All configuration fields are `Option`; there is no required configuration key, no exact-message match on deserialization absence, and no handwritten loader.                                                                                           |
 | Update subcommand bounds                     | Applicable                         | Add `RequiredConfigSchema` to `load_merged_config<C>`; the derive supplies it. A missing bound is a compile error (E0277).                                                                                                                             |
-| Check explicit configuration selectors       | Not applicable                     | The repository never calls `ConfigDiscoveryBuilder::env_var`, `add_required_path`, `ConfigDiscovery::load_first`, or `compose_layers`. Subcommand path discovery has no selector; global discovery is hand-written.                                    |
-| Review Windows path shapes                   | Not applicable in this environment | The affected ladder is subcommand discovery of `HOME`/`USERPROFILE`; CI runs Linux, and `/` is absolute there. The hand-written global discovery is unchanged. No Windows CI job exists to exercise it.                                                |
+| Check explicit configuration selectors       | Not applicable                     | The repository never calls `ConfigDiscoveryBuilder::env_var`, `add_required_path`, `ConfigDiscovery::load_first`, or `compose_layers`. Subcommand path discovery has no selector; global discovery is handwritten.                                     |
+| Review Windows path shapes                   | Not applicable in this environment | The affected ladder is subcommand discovery of `HOME`/`USERPROFILE`; CI runs Linux, and `/` is absolute there. The handwritten global discovery is unchanged. No Windows CI job exists to exercise it.                                                 |
 | Check the inheritance limit                  | Applicable to user configuration   | Add tests: a short `extends` chain loads, and a 65-file chain returns a configuration error naming the 64-file limit.                                                                                                                                  |
-| Correct nested `cli(...)` keys and spellings | Not applicable                     | No `cli(...)` attributes and no derive-generated flags; all flags are hand-written Clap attributes.                                                                                                                                                    |
+| Correct nested `cli(...)` keys and spellings | Not applicable                     | No `cli(...)` attributes and no derive-generated flags; all flags are handwritten Clap attributes.                                                                                                                                                     |
 | Update metadata construction                 | Not applicable                     | No `DocMetadata`, `FieldMetadata`, `ProfilesDeclaration`, or `AgentCommand` literal exists.                                                                                                                                                            |
 | Update roff helper calls                     | Not applicable                     | No `cargo_orthohelp` usage.                                                                                                                                                                                                                            |
 | Review generated documentation               | Not applicable                     | No man pages, documentation IR, agent-context snapshots, `--root-type`, or locale summaries are generated. The roadmap export version is repository-owned and unaffected.                                                                              |

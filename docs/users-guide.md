@@ -7,6 +7,11 @@ change at a time, then renumbering the affected roadmap items for the
 maintainer. It is deliberately narrow: the tool understands a specific roadmap
 grammar and will reject documents that drift outside it.
 
+> The upstream OrthoConfig guides imported into this repository are separate.
+> If an imported migration guide's `users-guide.md` link brought you here, the
+> library guide is
+> [ortho-config-users-guide.md](ortho-config-users-guide.md).
+
 ## Installation
 
 Install `mapsplice` from the repository root:

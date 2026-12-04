@@ -79,6 +79,13 @@ files that were not imported; resolve them against the pinned upstream commit.
 | `adrs/adr-0016-dual-renderer-metadata-surface.md`                      | `https://github.com/leynos/ortho-config/blob/00d273c3bf3fa0b8009195c67be354df907c4a41/docs/adrs/adr-0016-dual-renderer-metadata-surface.md`                      |
 | `adrs/adr-0029-windows-path-shapes-in-injected-working-directories.md` | `https://github.com/leynos/ortho-config/blob/00d273c3bf3fa0b8009195c67be354df907c4a41/docs/adrs/adr-0029-windows-path-shapes-in-injected-working-directories.md` |
 
+The imported text keeps its original relative links. Short redirect files at
+`docs/v0-9-0-migration-guide.md`, `docs/v0-10-0-migration-guide.md`,
+`docs/v0-11-0-migration-guide.md`, and `docs/v0-12-0-migration-guide.md`
+forward the links from the imported users' guide to the prefixed copies.
+`docs/users-guide.md` is the `mapsplice` guide, so it carries a short pointer
+back to the imported library guide for links in the imported migration guides.
+
 `docs/ortho-config-users-guide.md` replaces an earlier import from the initial
 tool work that documented v0.8.0-era behaviour and carried no provenance. The
 superseded file remains in Git history. No historical migration guides were
