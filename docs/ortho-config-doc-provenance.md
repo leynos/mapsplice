@@ -85,6 +85,8 @@ The imported text keeps its original relative links. Short redirect files at
 forward the links from the imported users' guide to the prefixed copies.
 `docs/users-guide.md` is the `mapsplice` guide, so it carries a short pointer
 back to the imported library guide for links in the imported migration guides.
+The repository-root `CHANGELOG.md` is a redirect to the pinned upstream release
+record for the imported `../CHANGELOG.md` links.
 
 `docs/ortho-config-users-guide.md` replaces an earlier import from the initial
 tool work that documented v0.8.0-era behaviour and carried no provenance. The
