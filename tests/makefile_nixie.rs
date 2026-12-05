@@ -68,8 +68,8 @@ fn assert_nixie_contract(
     assert_nixie_command_contains(output, "echo-merman");
     assert_nixie_command_contains(output, "-j");
     assert_nixie_command_contains(output, expected_concurrency);
-    assert_nixie_command_contains(output, "-i");
-    assert_nixie_command_contains(output, "-a");
+    assert_nixie_command_contains(output, "batch");
+    assert_nixie_command_contains(output, "-o");
 }
 
 fn assert_nixie_command_contains(output: &str, expected: &str) {

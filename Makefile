@@ -299,8 +299,8 @@ verus-selftest: check-prover-tools ## Confirm Verus rejects the deliberately fal
 nixie: ## Validate Mermaid diagrams
 	set -e; artefacts_dir="$$(mktemp -d)"; trap 'rm -rf "$$artefacts_dir"' EXIT; \
 	for path in $(NIXIE_PATHS); do \
-		RAYON_NUM_THREADS="$(NIXIE_RENDERER_THREADS)" $(MERMAN) $(NIXIE_FLAGS) \
-			-i "$$path" -a "$$artefacts_dir"; \
+		RAYON_NUM_THREADS="$(NIXIE_RENDERER_THREADS)" $(MERMAN) batch $(NIXIE_FLAGS) \
+			-o "$$(mktemp -d "$$artefacts_dir/XXXXXX")" "$$path"; \
 	done
 
 help: ## Show available targets
