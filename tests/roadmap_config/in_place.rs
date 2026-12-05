@@ -69,3 +69,25 @@ fn in_place_env_false_overrides_local_config_true(workspace: TestResult<Workspac
     invocation.set_env("MAPSPLICE_IN_PLACE", "false");
     assert_delete_default(&test_workspace, &invocation, false)
 }
+
+/// An explicit in-place flag, long or short, overrides an environment `false`.
+#[rstest]
+#[case::long_flag("--in-place")]
+#[case::short_flag("-i")]
+fn in_place_cli_flag_overrides_env_false(
+    #[case] in_place_flag: &str,
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(TARGET_TWO_PHASES)?;
+    let mut invocation = test_workspace.invocation()?;
+    invocation.set_env("MAPSPLICE_IN_PLACE", "false");
+
+    let stdout = invocation
+        .run(&[in_place_flag, "delete", test_workspace.target.as_str(), "1"])?
+        .into_stdout()?;
+
+    assert_equal(&stdout, &String::new());
+    assert_contains(&test_workspace.read_target()?, "## 1. Phase two");
+    Ok(())
+}

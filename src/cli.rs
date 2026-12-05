@@ -13,7 +13,7 @@ use std::ffi::OsString;
 
 use camino::Utf8PathBuf;
 use clap::{ArgAction, ArgMatches, Args, CommandFactory, FromArgMatches, Parser, Subcommand};
-use ortho_config::{OrthoConfig, load_and_merge_subcommand_for};
+use ortho_config::{OrthoConfig, RequiredConfigSchema, load_and_merge_subcommand_for};
 use serde::{Deserialize, Serialize};
 
 pub use self::cli_export::ExportFormat;
@@ -338,7 +338,7 @@ impl ReplaceArgs {
 /// Merge CLI, environment, and configuration-file values for one config type.
 fn load_merged_config<C>(config: &C) -> Result<C>
 where
-    C: CommandFactory + Default + OrthoConfig + Serialize,
+    C: CommandFactory + Default + OrthoConfig + RequiredConfigSchema + Serialize,
 {
     load_and_merge_subcommand_for(config).map_err(|error| configuration_error(&error))
 }
