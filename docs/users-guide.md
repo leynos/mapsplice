@@ -806,3 +806,23 @@ anchor below forwards to the matching section of the imported library guide.
 ### Remove Unicode isolation marks from localized output
 
 [Open the imported section](ortho-config-users-guide.md#remove-unicode-isolation-marks-from-localized-output).
+
+### Agent-native policy checking
+
+[Open the imported section](ortho-config-users-guide.md#agent-native-policy-checking).
+
+### Cargo external-subcommand entry points
+
+[Open the imported section](ortho-config-users-guide.md#cargo-external-subcommand-entry-points).
+
+### Choose the file-discovery source
+
+[Open the imported section](ortho-config-users-guide.md#choose-the-file-discovery-source).
+
+### Control which configuration files become layers
+
+[Open the imported section](ortho-config-users-guide.md#control-which-configuration-files-become-layers).
+
+### Declare behaviour metadata for agents
+
+[Open the imported section](ortho-config-users-guide.md#declare-behaviour-metadata-for-agents).

@@ -83,14 +83,28 @@ The imported text keeps its original relative links. Short redirect files at
 `docs/v0-9-0-migration-guide.md`, `docs/v0-10-0-migration-guide.md`,
 `docs/v0-11-0-migration-guide.md`, and `docs/v0-12-0-migration-guide.md`
 forward the links from the imported users' guide to the prefixed copies.
-`docs/users-guide.md` is the `mapsplice` guide, so it carries a short pointer
-back to the imported library guide and a heading index whose headings reproduce
-every `users-guide.md#anchor` used by the imported migration guides. Each index
-entry links to the matching section of the imported library guide. The imported
+Forwarding pages at the imported targets resolve the remaining missing files:
+`docs/cargo-orthohelp-api-guide.md`, `docs/cargo-orthohelp-design.md`,
+`docs/adrs/adr-0004-cargo-external-subcommand-entry-point.md`,
+`docs/adrs/adr-0016-dual-renderer-metadata-surface.md`,
+`docs/adrs/adr-0029-windows-path-shapes-in-injected-working-directories.md`,
+`docs/ortho_l10n/README.md`, and `examples/hello_world/README.md`.
+`docs/users-guide.md` carries a heading index whose headings reproduce every
+`users-guide.md#anchor` used by the imported migration guides; each entry links
+to the matching imported section. `docs/developers-guide.md` and `README.md`
+carry forwarding sections for their own imported fragments. The repository-root
+`CHANGELOG.md` redirects to the pinned upstream release record. The imported
 links are intentionally not rewritten, because the task requires a
-byte-for-byte import; the mapping and the index carry the navigation instead.
-The repository-root `CHANGELOG.md` is a redirect to the pinned upstream release
-record for the imported `../CHANGELOG.md` links.
+byte-for-byte import; the mapping, redirects, forwarding pages, and heading
+index carry the navigation instead.
+
+## Known upstream documentation defects
+
+The imported text is preserved byte-for-byte. One upstream example in
+`docs/ortho-config-users-guide.md` calls `get_flag("verbose")` for an optional
+flag and panics when `--verbose` is absent. The defect is in the upstream
+example, not in `mapsplice`; it is recorded here instead of being patched into
+the imported bytes.
 
 `docs/ortho-config-users-guide.md` replaces an earlier import from the initial
 tool work that documented v0.8.0-era behaviour and carried no provenance. The

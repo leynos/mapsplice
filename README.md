@@ -11,6 +11,10 @@ would rather automate the fiddly bits. It parses a constrained roadmap format,
 applies structural edits, renumbers the affected items, and rewrites matching
 dependency references on the way out.
 
+> The OrthoConfig guides imported into `docs/` link here as `../README.md`.
+> This is the `mapsplice` README; the upstream project README is
+> [pinned to OrthoConfig v0.12.0](https://github.com/leynos/ortho-config/blob/00d273c3bf3fa0b8009195c67be354df907c4a41/README.md).
+
 ______________________________________________________________________
 
 ## Why mapsplice?
@@ -139,3 +143,10 @@ ______________________________________________________________________
 
 Contributions are welcome. Please read [AGENTS.md](AGENTS.md) before opening a
 pull request so the repository's gate and commit workflow stays intact.
+
+## Install the documentation generator
+
+The imported OrthoConfig user's guide keeps its original relative link to this
+heading. See
+[Install the documentation generator](https://github.com/leynos/ortho-config/blob/00d273c3bf3fa0b8009195c67be354df907c4a41/README.md#install-the-documentation-generator)
+in the pinned upstream README.

@@ -3,6 +3,11 @@
 This guide is for maintainers and contributors changing `mapsplice` internals,
 library APIs, command-line behaviour, tests, or build tooling.
 
+> The imported OrthoConfig guides in `docs/` link here as `developers-guide.md`.
+> This is the `mapsplice` developers' guide; the upstream developer guide is
+> [pinned to OrthoConfig v0.12.0](https://github.com/leynos/ortho-config/blob/00d273c3bf3fa0b8009195c67be354df907c4a41/docs/developers-guide.md).
+> See [Imported OrthoConfig reference](#imported-orthoconfig-reference).
+
 ## Spelling policy
 
 Run `make spelling` to enforce en-GB-oxendict prose spelling. The gate
@@ -931,3 +936,23 @@ change what the lint reports). CI installs the same pinned versions with the
 `install-yaml-lint` action of `leynos/shared-actions` before it runs
 `make lint`. The `YAMLLINT` and `ACTIONLINT` variables name the commands when
 they are not on `PATH`.
+
+## Imported OrthoConfig reference
+
+The imported OrthoConfig guides keep their original relative links to this
+filename. The upstream developer guide is the one published with OrthoConfig
+v0.12.0:
+
+- [OrthoConfig developer's guide](https://github.com/leynos/ortho-config/blob/00d273c3bf3fa0b8009195c67be354df907c4a41/docs/developers-guide.md)
+
+### Development build standard
+
+See
+[the development build standard](https://github.com/leynos/ortho-config/blob/00d273c3bf3fa0b8009195c67be354df907c4a41/docs/developers-guide.md#development-build-standard)
+in the pinned upstream guide.
+
+### The manual requirement schema contract
+
+See
+[the manual requirement schema contract](https://github.com/leynos/ortho-config/blob/00d273c3bf3fa0b8009195c67be354df907c4a41/docs/developers-guide.md#the-manual-requirement-schema-contract)
+in the pinned upstream guide.
