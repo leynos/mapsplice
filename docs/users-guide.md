@@ -7,6 +7,16 @@ change at a time, then renumbering the affected roadmap items for the
 maintainer. It is deliberately narrow: the tool understands a specific roadmap
 grammar and will reject documents that drift outside it.
 
+> The upstream OrthoConfig guides imported into this repository are separate.
+> If an imported migration guide's `users-guide.md#anchor` link brought you
+> here, follow the same anchor in
+> [ortho-config-users-guide.md](ortho-config-users-guide.md); for example,
+> [use the generated message identifiers](ortho-config-users-guide.md#use-the-generated-message-identifiers)
+> and
+> [export identifier artefacts](ortho-config-users-guide.md#export-identifier-artefacts-for-tooling).
+> The full link mapping is recorded in
+> [ortho-config-doc-provenance.md](ortho-config-doc-provenance.md).
+
 ## Installation
 
 Install `mapsplice` from the repository root:
@@ -480,6 +490,15 @@ global `in_place` setting, the `insert` command's `after` setting, and the
 
 Boolean configuration values use `true` or `false`.
 
+Discovery in this guide is specified for Unix-like systems. For the `insert` and
+`complete` settings, OrthoConfig's platform rules apply on Windows: v0.12.0
+treats only `Path::is_absolute()` as complete, so a drive-less rooted `HOME`
+such as `\users\alice` is skipped in favour of `USERPROFILE` or the platform
+fallback, and a drive-relative path is skipped. The global `in_place` path is
+read by `mapsplice` itself and does not use those home-directory rules.
+`mapsplice` has no Windows CI and makes no Windows-specific discovery promise
+beyond these upstream rules.
+
 ### Global `in_place`
 
 `in_place` controls whether successful edits rewrite the target file directly.
@@ -595,6 +614,21 @@ empty environment value therefore suppresses a file default rather than falling
 back to it. A suffix containing a line break is rejected with a configuration
 error, because the insertion happens inside one Markdown paragraph.
 
+### Shared configuration files
+
+The files read for `after` and `suffix` may name a parent with `extends`. A
+relative parent path is resolved from the file that declares it, and the parent
+is merged before the child, so the child overrides only the keys it restates. A
+single chain may name at most 64 files, including the file `mapsplice` loads. A
+deeper chain fails with a configuration error naming the limit rather than
+being followed further.
+
+The global `in_place` discovery reads only the named
+`$XDG_CONFIG_HOME/mapsplice/config.toml` or `./.mapsplice.toml`; it does not
+follow `extends`. See
+[Share settings between files](ortho-config-users-guide.md#share-settings-between-files)
+for the upstream rules.
+
 ## Validation rules and failure cases
 
 `mapsplice` will fail fast when:
@@ -670,3 +704,125 @@ Coverage assigns its own flags and selects LLVM for instrumentation.
 frontend and `mold` flags, so it uses the platform linker. A bare
 `cargo build --release` uses discovered configuration unless an environment
 flag source is assigned, for example `RUSTFLAGS="" cargo build --release`.
+
+## Imported OrthoConfig guide index
+
+The imported OrthoConfig migration guides keep their original
+`users-guide.md#anchor` links. Those links resolve to this guide, so each
+anchor below forwards to the matching section of the imported library guide.
+
+### Use the generated message identifiers
+
+[Open the imported section](ortho-config-users-guide.md#use-the-generated-message-identifiers).
+
+### Export identifier artefacts for tooling
+
+[Open the imported section](ortho-config-users-guide.md#export-identifier-artefacts-for-tooling).
+
+### Switch a boolean off from the command line
+
+[Open the imported section](ortho-config-users-guide.md#switch-a-boolean-off-from-the-command-line).
+
+### Switch between named profiles
+
+[Open the imported section](ortho-config-users-guide.md#switch-between-named-profiles).
+
+### Declare how a command renders its output
+
+[Open the imported section](ortho-config-users-guide.md#declare-how-a-command-renders-its-output).
+
+### Collect bridge-cache metrics
+
+[Open the imported section](ortho-config-users-guide.md#collect-bridge-cache-metrics).
+
+### Run test subprocesses under a deadline
+
+[Open the imported section](ortho-config-users-guide.md#run-test-subprocesses-under-a-deadline).
+
+### Resolve discovery and merging without process state
+
+[Open the imported section](ortho-config-users-guide.md#resolve-discovery-and-merging-without-process-state).
+
+### Use one environment and inject the working directory
+
+[Open the imported section](ortho-config-users-guide.md#use-one-environment-and-inject-the-working-directory).
+
+### Merge nested environment variables
+
+[Open the imported section](ortho-config-users-guide.md#merge-nested-environment-variables).
+
+### Build the first layered CLI
+
+[Open the imported section](ortho-config-users-guide.md#build-the-first-layered-cli).
+
+### Recover from missing required values
+
+[Open the imported section](ortho-config-users-guide.md#recover-from-missing-required-values).
+
+### Report requirements inside nested types
+
+[Open the imported section](ortho-config-users-guide.md#report-requirements-inside-nested-types).
+
+### Give each subcommand its own settings
+
+[Open the imported section](ortho-config-users-guide.md#give-each-subcommand-its-own-settings).
+
+### Inject sources into a subcommand
+
+[Open the imported section](ortho-config-users-guide.md#inject-sources-into-a-subcommand).
+
+### Handle every `load_first` outcome
+
+[Open the imported section](ortho-config-users-guide.md#handle-every-load_first-outcome).
+
+### Test discovery without changing the process environment
+
+[Open the imported section](ortho-config-users-guide.md#test-discovery-without-changing-the-process-environment).
+
+### Keep profile values out of generated documentation
+
+[Open the imported section](ortho-config-users-guide.md#keep-profile-values-out-of-generated-documentation).
+
+### Choose locales
+
+[Open the imported section](ortho-config-users-guide.md#choose-locales).
+
+### Give one environment field its own value parser
+
+[Open the imported section](ortho-config-users-guide.md#give-one-environment-field-its-own-value-parser).
+
+### Declare structured output and exit classes
+
+[Open the imported section](ortho-config-users-guide.md#declare-structured-output-and-exit-classes).
+
+### Validate skill manifests against commands
+
+[Open the imported section](ortho-config-users-guide.md#validate-skill-manifests-against-commands).
+
+### Derive-based template
+
+[Open the imported section](ortho-config-users-guide.md#derive-based-template).
+
+### Remove Unicode isolation marks from localized output
+
+[Open the imported section](ortho-config-users-guide.md#remove-unicode-isolation-marks-from-localized-output).
+
+### Agent-native policy checking
+
+[Open the imported section](ortho-config-users-guide.md#agent-native-policy-checking).
+
+### Cargo external-subcommand entry points
+
+[Open the imported section](ortho-config-users-guide.md#cargo-external-subcommand-entry-points).
+
+### Choose the file-discovery source
+
+[Open the imported section](ortho-config-users-guide.md#choose-the-file-discovery-source).
+
+### Control which configuration files become layers
+
+[Open the imported section](ortho-config-users-guide.md#control-which-configuration-files-become-layers).
+
+### Declare behaviour metadata for agents
+
+[Open the imported section](ortho-config-users-guide.md#declare-behaviour-metadata-for-agents).
