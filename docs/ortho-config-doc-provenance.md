@@ -88,7 +88,7 @@ Forwarding pages at the imported targets resolve the remaining missing files:
 `docs/adrs/adr-0004-cargo-external-subcommand-entry-point.md`,
 `docs/adrs/adr-0016-dual-renderer-metadata-surface.md`,
 `docs/adrs/adr-0029-windows-path-shapes-in-injected-working-directories.md`,
-`docs/ortho_l10n/README.md`, and `examples/hello_world/README.md`.
+`ortho_l10n/README.md`, and `examples/hello_world/README.md`.
 `docs/users-guide.md` carries a heading index whose headings reproduce every
 `users-guide.md#anchor` used by the imported migration guides; each entry links
 to the matching imported section. `docs/developers-guide.md` and `README.md`
