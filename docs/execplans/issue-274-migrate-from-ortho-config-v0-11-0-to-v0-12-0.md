@@ -181,10 +181,12 @@ budgets. Counts use `git diff --numstat`.
   the five imported upstream files and this plan. The original 250-line
   estimate was revised to 350 after review-driven navigation and migration
   notes, then to 450 after the formal review required forwarding pages for
-  imported links. The measured owned-documentation delta at `9161ed4` is 418
-  net lines, including Markdown markup and blank lines. The excess over the
-  earlier 400-line escalation threshold is accepted and recorded in the
-  decision log; no further escalation is required below 450.
+  imported links. The measured owned-documentation delta at `45b38f7` is 443
+  net lines, including Markdown markup and blank lines; the earlier 418-line
+  count omitted the root README, the Hello World forwarding page, and the
+  `ortho_l10n` forwarding page. The excess over the earlier 400-line escalation
+  threshold is accepted and recorded in the decision log; no further escalation
+  is required below 450.
 - One lockfile only. If Cargo reports a second OrthoConfig version or resolves
   a Git source, stop and escalate.
 - If any gate fails for a reason not explained by the migration, stop and
@@ -315,7 +317,7 @@ budgets. Counts use `git diff --numstat`.
   handwritten and is not covered by the upstream rules. The v0.12.0 refinement
   for a drive-less rooted `HOME` is recorded in the users' guide instead of
   carrying a Windows-only implementation.
-- Decision: accept the 418-net-line documentation delta after the formal review
+- Decision: accept the 443-net-line documentation delta after the formal review
   required forwarding pages and anchors for imported links. Rationale: the
   original 250-line estimate and the 350-line revision predated those review
   findings; the added lines are navigation-only forwarding material, and the
@@ -634,6 +636,6 @@ tolerance records the review-driven revision to 350 net lines (318 measured),
 and the executed pre-migration 65-file negative control is recorded.
 
 Revised on 2026-12-05 after the formal review navigation repairs: the
-documentation tolerance is revised to 450 net lines (418 measured), the excess
+documentation tolerance is revised to 450 net lines (443 measured), the excess
 over the earlier escalation threshold is accepted, and the provenance record
 corrects the `ortho_l10n/README.md` forwarding path.
