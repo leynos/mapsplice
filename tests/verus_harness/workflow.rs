@@ -51,7 +51,9 @@ fn job_names(lines: &[Line]) -> Vec<&str> {
         .iter()
         .position(|line| line.key() == Some("jobs"))
         .map_or(lines.len(), |position| position + 1);
-    lines[start..]
+    lines
+        .get(start..)
+        .unwrap_or_default()
         .iter()
         .filter(|line| line.indent() == 2 && line.value().is_none())
         .filter_map(Line::key)
@@ -68,12 +70,12 @@ fn step_containing<'a>(lines: &'a [Line], needle: &str) -> Vec<&'a Line> {
     };
     let start = (0..=index)
         .rev()
-        .find(|position| lines[*position].opens_item())
+        .find(|position| lines.get(*position).is_some_and(Line::opens_item))
         .unwrap_or(index);
     let end = (index + 1..lines.len())
-        .find(|position| lines[*position].opens_item())
+        .find(|position| lines.get(*position).is_some_and(Line::opens_item))
         .unwrap_or(lines.len());
-    lines[start..end].iter().collect()
+    lines.get(start..end).unwrap_or_default().iter().collect()
 }
 
 #[test]

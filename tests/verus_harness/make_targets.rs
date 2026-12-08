@@ -58,7 +58,7 @@ fn assert_no_install(invocation: &Invocation, target: &str) -> TestResult {
 
 /// Assert one invocation received the configured solver.
 fn assert_solver(invocation: &Invocation, target: &str) -> TestResult {
-    let solver = invocation.first().map(String::as_str).unwrap_or_default();
+    let solver = invocation.first().map_or_default(String::as_str);
     require(
         solver.starts_with("VERUS_Z3_PATH=") && solver.ends_with("/.verus/z3/z3"),
         format!("{target} must point Verus at the installed Z3; argv was {invocation:?}"),
@@ -72,7 +72,9 @@ fn assert_proof(invocation: &Invocation, proof_file: &str, target: &str) -> Test
         .iter()
         .position(|argument| argument == "verus")
         .ok_or_else(|| format!("{target} did not invoke the runner; argv was {invocation:?}"))?;
-    let body = &invocation[start..];
+    let body = invocation
+        .get(start..)
+        .ok_or_else(|| format!("{target} did not invoke the runner; argv was {invocation:?}"))?;
     require(
         body.starts_with(&expected.map(str::to_owned)),
         format!("{target} must run through the pinned runner; argv was {invocation:?}"),
@@ -99,7 +101,10 @@ fn make_verus_runs_the_library_proof_without_installing() -> TestResult {
         invocations.len() == 1,
         format!("make verus must invoke the runner once; observed {invocations:?}"),
     )?;
-    assert_proof(&invocations[0], "verus/lib.rs", "verus")
+    let invocation = invocations
+        .first()
+        .ok_or("make verus must invoke the runner once")?;
+    assert_proof(invocation, "verus/lib.rs", "verus")
 }
 
 #[rstest]
@@ -129,7 +134,10 @@ fn make_verus_selftest_accepts_only_an_attributed_rejection(
         invocations.len() == 1,
         format!("make verus-selftest must invoke the runner once; observed {invocations:?}"),
     )?;
-    assert_proof(&invocations[0], "verus/smoke.rs", "verus-selftest")?;
+    let invocation = invocations
+        .first()
+        .ok_or("make verus-selftest must invoke the runner once")?;
+    assert_proof(invocation, "verus/smoke.rs", "verus-selftest")?;
     if !expected_outcome.is_empty() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         require(
