@@ -84,8 +84,21 @@ impl WrappedBackslashCase {
     Some("— done"),
     "- [x] 1.1.1. Finish &amp; scope — done."
 ))]
-fn block_shaped_suffixes_are_treated_as_inline_text(#[case] case: CompletionCase) {
+fn block_shaped_and_encoded_suffixes_are_inline_text(#[case] case: CompletionCase) {
     assert_completion_case(&case);
+}
+
+#[test]
+fn an_entity_encoded_prefix_separator_is_ordinary_body() {
+    let source = completion_source("- [ ] 1.1.1&#46; Finish the scope.");
+
+    let error = complete_ok(&source, "1.1.1", None)
+        .expect_err("an encoded separator must not create a structural task");
+
+    assert!(
+        matches!(error, MapspliceError::AnchorNotFound { .. }),
+        "unexpected error: {error}"
+    );
 }
 
 #[rstest]

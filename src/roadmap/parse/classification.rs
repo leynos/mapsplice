@@ -215,21 +215,33 @@ fn classify_event(event: &BlockEvent, source: &str) -> Result<Option<AnchorParts
 }
 
 /// Derive one-based source coordinates for a byte offset.
+///
+/// Columns are byte columns, matching `markdown` 1.0.0's `Position`. Both LF
+/// and a lone CR advance the line; a CRLF pair counts once.
 fn location_at(source: &str, offset: usize) -> SourceLocation {
+    let bytes = source.as_bytes();
+    let offset = offset.min(bytes.len());
     let mut line = 1usize;
-    let mut column = 1usize;
-    for (index, character) in source.char_indices() {
-        if index >= offset {
-            break;
+    let mut line_start = 0usize;
+    let mut index = 0usize;
+    while index < offset {
+        match bytes.get(index) {
+            Some(b'\n') => {
+                line += 1;
+                line_start = index + 1;
+            }
+            Some(b'\r') if bytes.get(index + 1) != Some(&b'\n') => {
+                line += 1;
+                line_start = index + 1;
+            }
+            _ => {}
         }
-        if character == '\n' {
-            line += 1;
-            column = 1;
-        } else {
-            column += 1;
-        }
+        index += 1;
     }
-    SourceLocation { line, column }
+    SourceLocation {
+        line,
+        column: offset - line_start + 1,
+    }
 }
 
 /// Construct a roadmap validation error.
@@ -340,6 +352,21 @@ mod tests {
         assert!(
             matches!(error, crate::MapspliceError::InvalidRoadmap { .. }),
             "the classifier must return InvalidRoadmap"
+        );
+    }
+
+    #[test]
+    fn malformed_prefix_locations_use_byte_columns() {
+        let source = "α\r\n  - [ ] 01.1.1. Bad\n";
+        let offset = source
+            .find("0")
+            .expect("the fixture has a malformed prefix");
+        let location = super::location_at(source, offset);
+
+        assert_eq!(location.line, 2, "CRLF advances one line");
+        assert_eq!(
+            location.column, 9,
+            "the column counts the bytes before the prefix on its line"
         );
     }
 

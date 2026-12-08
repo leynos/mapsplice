@@ -71,15 +71,14 @@ pub fn parse_fragment(markdown: &str) -> Result<RoadmapFragment> {
     }
 
     if let Node::List(list) = first {
-        return match classify_root_list(list, markdown) {
-            Ok(RootListClass::Task) => {
-                validate_fragment(parse_task_fragment_root(root, &source_text))
-            }
-            Ok(RootListClass::SubTask) => {
+        let class = classify_root_list(list, markdown)
+            .map_err(|error| locate(error, list.position.as_ref()))?;
+        return match class {
+            RootListClass::Task => validate_fragment(parse_task_fragment_root(root, &source_text)),
+            RootListClass::SubTask => {
                 validate_fragment(parse_sub_task_fragment_root(root, &source_text))
             }
-            Ok(RootListClass::Body) => Err(fragment_start_error()),
-            Err(error) => Err(error),
+            RootListClass::Body => Err(fragment_start_error()),
         };
     }
 

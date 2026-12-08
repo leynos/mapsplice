@@ -237,6 +237,10 @@ fn positions_are_byte_offsets_and_byte_columns() {
         "columns are byte columns in markdown 1.0.0, not scalar indices"
     );
     assert_eq!(
+        position.end.column, 19,
+        "the end column counts the two bytes of α, so it differs from a scalar index"
+    );
+    assert_eq!(
         slice(source, paragraph_position(item)),
         "1.1.1. Tαsk",
         "the source span must slice back to the decoded heading text exactly"

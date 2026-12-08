@@ -161,8 +161,9 @@ item is body; one that contains a numbered task item must consist only of
 numbered task items. A task's nested list is the exception: body runs and
 sub-tasks may alternate, and their order is preserved. A numeric prefix on a
 checkbox item that is malformed, or whose level does not match its container,
-is rejected rather than demoted to body text. These rules keep the parser and
-the export adapter on one classification.
+is rejected rather than demoted to body text. These rules keep the parser's
+structural classification and the export adapter aligned; checkbox details
+inside task bodies remain a separately recorded adapter boundary.
 
 ## 5. Fidelity guarantees
 

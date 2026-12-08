@@ -31,6 +31,7 @@ mod render_contract {
     //! parse-of-print lemma while the value proof remains open.
 
     use proptest::prelude::*;
+    use rstest::rstest;
 
     use super::render_component;
 
@@ -42,6 +43,31 @@ mod render_contract {
             .get(start..start + length)
             .expect("the renderer must return an in-bounds slice")
             .to_vec()
+    }
+
+    #[rstest]
+    #[case(1)]
+    #[case(9)]
+    #[case(10)]
+    #[case(99)]
+    #[case(100)]
+    #[case(1_000)]
+    #[case(10_000)]
+    #[case(100_000)]
+    #[case(1_000_000)]
+    #[case(10_000_000)]
+    #[case(100_000_000)]
+    #[case(1_000_000_000)]
+    #[case(1_010_101)]
+    #[case(4_294_967_295)]
+    fn deterministic_rendering_boundaries(#[case] value: u32) {
+        let expected = value.to_string();
+        let actual = rendered(value);
+        assert_eq!(
+            actual.as_slice(),
+            expected.as_bytes(),
+            "digit-count boundary {value} must render as its standard spelling"
+        );
     }
 
     proptest! {

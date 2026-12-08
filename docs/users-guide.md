@@ -77,7 +77,7 @@ bounded by `u32`; an overlong digit run is rejected rather than wrapped.
 
 The parser recognizes a structural prefix from the **original source bytes**,
 not from the decoded Markdown text node. A checkbox item whose source begins
-with a backslash-escaped or entity-encoded prefix (`1\\.1\\.1\\.` or
+with a backslash-escaped or entity-encoded prefix (`1\.1\.1\.` or
 `1&#46;1&#46;1&#46;`) is ordinary body text, even though the decoded value
 reads like a number. This keeps literal numbering from acquiring a structural
 role.
@@ -95,9 +95,13 @@ runs and sub-tasks. That mixed shape is the behaviour pinned by
 
 A checkbox item whose source prefix is numeric but malformed, or whose level
 does not match its container, is rejected with an `InvalidRoadmap` diagnostic
-rather than treated as body text. This aligns the parser with the export
-adapter, which has always rejected such prefixes. Non-checkbox bullets remain
-ordinary body content even when their text starts with a number.
+rather than treated as body text. The separator after the final component must
+be a literal dot and space; a tab, line break, or end of the opening text in
+that position is malformed. This aligns the parser's structural classification
+with the export adapter, which has always rejected such prefixes; checkbox
+details inside task bodies remain a separate adapter boundary recorded in the
+verification ledger. Non-checkbox bullets remain ordinary body content even
+when their text starts with a number.
 
 Sub-task and fragment identities must be unique within their source. A fragment
 that repeats an anchor, or a structural list that would produce two items with

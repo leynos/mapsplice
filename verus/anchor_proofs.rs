@@ -4,11 +4,13 @@
 // body remains domain-owned in `src/roadmap/anchor_kernel.macro.rs`; only the
 // proof-side definitions and the verified expansion live here.
 //
-// The central claim is LEM-ANCHOR-PARSE-PRINT: an accepted byte range is one
-// to four positive canonical decimal components, and the production canonical
-// rendering parses back to the same components and level. The specification
-// `spec_remaining` is the grammar; it is recursive over bytes and independent
-// of the loop that implements it.
+// The parser half of LEM-ANCHOR-PARSE-PRINT is proved here: an accepted byte
+// range is one to four positive canonical decimal components. The print half —
+// that the production rendering parses back to the same components and level —
+// remains open because the renderer's decimal-value relation is only witnessed
+// by the property and boundary tests. The specification `spec_remaining` is the
+// grammar; it is recursive over bytes and independent of the loop that
+// implements it.
 
 use vstd::{
     prelude::*,

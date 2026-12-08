@@ -407,6 +407,9 @@ fn parse_rejects_mixed_step_level_lists(#[case] items: &str, #[case] expected: &
 #[case::empty_component("- [ ] 1..1. Empty component\n")]
 #[case::too_many_components("- [ ] 1.1.1.1.1. Too many\n")]
 #[case::overflow("- [ ] 99999999999.1.1. Overflow\n")]
+#[case::trailing_dot_at_end("- [ ] 1.1.1.\n")]
+#[case::trailing_dot_before_tab("- [ ] 1.1.1.\tTitle\n")]
+#[case::trailing_dot_before_newline("- [ ] 1.1.1.\n  Title\n")]
 fn parse_rejects_malformed_numbered_checkbox_prefixes(#[case] item: &str) {
     let roadmap = format!("## 1. Phase one\n\n### 1.1. Step one\n\n{item}");
     let error = parse_roadmap_text(&roadmap).expect_err("a malformed prefix must fail closed");

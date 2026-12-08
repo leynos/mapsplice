@@ -207,4 +207,9 @@ fn renumber_plan_rejects_a_duplicate_source_local_mapping() {
         matches!(error, MapspliceError::InvalidRoadmap { .. }),
         "a duplicate identity must be an InvalidRoadmap error, got {error:?}"
     );
+    assert_eq!(
+        plan.resolve(SourceId::Target, old),
+        Some(anchor("1.1.1")),
+        "a rejected duplicate must not overwrite the first mapping"
+    );
 }

@@ -254,7 +254,7 @@ macro_rules! anchor_kernel {
             /// Fills `buffer` from the right and reports the first nonzero
             /// digit's position, so the returned suffix is the canonical
             /// spelling. The value relation is witnessed by
-            /// `render_component_matches_decimal_formatting`.
+            /// `kernel_rendering_matches_the_standard_library`.
             #[expect(
                 clippy::integer_division_remainder_used,
                 clippy::indexing_slicing,
@@ -335,6 +335,7 @@ macro_rules! anchor_kernel {
                     return Ok(None);
                 }
                 let mut index = head_start;
+                let mut saw_dot = false;
             }
             proof_before {
                 assert(bytes@ == source.spec_bytes());
@@ -360,7 +361,13 @@ macro_rules! anchor_kernel {
                     return Ok(Some((parts, offset)));
                 }
                 if !(b'0' <= byte && byte <= b'9') && byte != b'.' {
+                    if saw_dot && index > head_start && bytes[index - 1] == b'.' {
+                        return Err(AnchorError::NonCanonical);
+                    }
                     return Ok(None);
+                }
+                if byte == b'.' {
+                    saw_dot = true;
                 }
                 index += 1;
             }
@@ -370,7 +377,12 @@ macro_rules! anchor_kernel {
             }
             proof_after {
             }
-            after { Ok(None) }
+            after {
+                if saw_dot && index > head_start && bytes[index - 1] == b'.' {
+                    return Err(AnchorError::NonCanonical);
+                }
+                Ok(None)
+            }
         }
     };
 }
