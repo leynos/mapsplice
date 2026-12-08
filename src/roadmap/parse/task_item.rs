@@ -77,9 +77,11 @@ fn split_task_children(
                 .map_err(|error| locate(error, list.position.as_ref()))?;
             if classes.iter().any(Option::is_some) {
                 nested_task_list::parse_sub_task_list(
-                    list,
-                    &classes,
-                    parent,
+                    nested_task_list::NestedList {
+                        list,
+                        classes: &classes,
+                        parent,
+                    },
                     context,
                     &mut task_children,
                 )?;

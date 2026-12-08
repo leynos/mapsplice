@@ -94,37 +94,53 @@ pub(super) fn classify_root_list(list: &List, source: &str) -> Result<RootListCl
     if structural == 0 {
         return Ok(RootListClass::Body);
     }
-    if classes.iter().flatten().all(|parts| parts.count == 3) {
-        if list.ordered {
-            return Err(invalid(
-                "roadmap task lists must be unordered checklist items",
-            ));
-        }
-    } else if classes.iter().flatten().all(|parts| parts.count == 4) {
-        if list.ordered {
-            return Err(invalid(
-                "roadmap sub-task lists must be unordered checklist items",
-            ));
-        }
-    } else if list.ordered {
-        return Err(invalid(
-            "roadmap fragments must use unordered checklist items",
-        ));
+    let level = root_level(&classes)?;
+    if list.ordered {
+        return Err(unordered_error(level));
     }
     if structural != classes.len() {
         return Err(invalid(
             "fragment lists cannot mix numbered checklist items with ordinary bullets",
         ));
     }
-    if classes.iter().flatten().all(|parts| parts.count == 3) {
-        return Ok(RootListClass::Task);
+    Ok(level)
+}
+
+/// Return the single structural level a fragment list uses.
+fn root_level(classes: &[Option<AnchorParts>]) -> Result<RootListClass> {
+    let mut structural = classes.iter().flatten();
+    let Some(first) = structural.next() else {
+        return Err(invalid(
+            "a fragment list must contain numbered checklist items",
+        ));
+    };
+    let level = match first.count {
+        3 => RootListClass::Task,
+        4 => RootListClass::SubTask,
+        _ => {
+            return Err(invalid(
+                "a fragment list must contain items from one structural level",
+            ));
+        }
+    };
+    if structural.all(|parts| parts.count == first.count) {
+        Ok(level)
+    } else {
+        Err(invalid(
+            "a fragment list must contain items from one structural level",
+        ))
     }
-    if classes.iter().flatten().all(|parts| parts.count == 4) {
-        return Ok(RootListClass::SubTask);
+}
+
+/// Return the ordered-list diagnostic for a fragment level.
+fn unordered_error(level: RootListClass) -> MapspliceError {
+    match level {
+        RootListClass::Task => invalid("roadmap task lists must be unordered checklist items"),
+        RootListClass::SubTask => {
+            invalid("roadmap sub-task lists must be unordered checklist items")
+        }
+        RootListClass::Body => invalid("roadmap fragments must use unordered checklist items"),
     }
-    Err(invalid(
-        "a fragment list must contain items from one structural level",
-    ))
 }
 
 /// Classify each item of a task's nested list.
@@ -296,9 +312,11 @@ mod tests {
         let classes =
             classify_task_child_list(nested, source).expect("the #149 shape must classify");
         assert_eq!(classes.len(), 2, "both nested items must be classified");
-        assert!(classes[0].is_none(), "the body bullet stays ordinary");
+        let body = classes.first().expect("the body bullet is classified");
+        let sub_task = classes.get(1).expect("the addendum is classified");
+        assert!(body.is_none(), "the body bullet stays ordinary");
         assert_eq!(
-            classes[1].map(|parts| parts.count),
+            sub_task.map(|parts| parts.count),
             Some(4),
             "the addendum keeps its sub-task level"
         );

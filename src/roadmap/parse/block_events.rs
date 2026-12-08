@@ -58,10 +58,10 @@ fn item_event(index: usize, item: &ListItem, ordered: bool) -> BlockEvent {
     let head = head_text(item).and_then(|text| text.position.as_ref());
     BlockEvent {
         index,
-        start: position.map_or(0, |position| position.start.offset),
-        end: position.map_or(0, |position| position.end.offset),
-        head_start: head.map(|position| position.start.offset),
-        head_end: head.map(|position| position.end.offset),
+        start: position.map_or(0, |point| point.start.offset),
+        end: position.map_or(0, |point| point.end.offset),
+        head_start: head.map(|point| point.start.offset),
+        head_end: head.map(|point| point.end.offset),
         checked: item.checked,
         ordered,
     }
@@ -159,10 +159,9 @@ mod tests {
             vec![0, 1],
             "event indices must preserve source order"
         );
-        assert!(
-            events[0].start < events[1].start,
-            "event spans must be monotone"
-        );
+        let first = events.first().expect("the fixture has a first event");
+        let second = events.get(1).expect("the fixture has a second event");
+        assert!(first.start < second.start, "event spans must be monotone");
         validate_events(&events, source).expect("adapter events must validate");
     }
 
@@ -171,13 +170,14 @@ mod tests {
         let source = "- [ ] 1.1.1. Tαsk\n";
         let (events, _list) = events(source);
 
+        let event = events.first().expect("the fixture has one event");
         assert_eq!(
-            events[0].head_start,
+            event.head_start,
             Some(6),
             "the head starts after the checkbox marker"
         );
         assert_eq!(
-            events[0].head_end,
+            event.head_end,
             Some(18),
             "α contributes two bytes to the head end"
         );
@@ -188,7 +188,10 @@ mod tests {
     fn a_head_span_outside_its_item_is_rejected() {
         let source = "- [ ] 1.1.1. One\n";
         let (mut events, _list) = events(source);
-        events[0].head_start = Some(40);
+        let Some(event) = events.first_mut() else {
+            panic!("the fixture has one event");
+        };
+        event.head_start = Some(40);
 
         let error = validate_events(&events, source).expect_err("out-of-bounds head must fail");
         assert!(

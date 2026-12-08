@@ -16,19 +16,30 @@ use super::{
 };
 use crate::{error::Result, roadmap::anchor_kernel::AnchorParts};
 
+/// One nested list, its per-item classes and its owning task.
+pub(super) struct NestedList<'a> {
+    /// The nested list being parsed.
+    pub(super) list: &'a List,
+    /// Per-item classification: `Some` is an addendum sub-task.
+    pub(super) classes: &'a [Option<AnchorParts>],
+    /// Parent task that owns the list.
+    pub(super) parent: TaskNumber,
+}
+
 /// Parse a nested checklist and enforce consecutive sub-task ordinals.
 ///
-/// `classes` is the per-item classification produced by the shared
-/// classifier: `Some(parts)` marks an addendum sub-task, `None` an ordinary
-/// body bullet. The partition gives every item exactly one owner while
-/// preserving source order.
+/// The partition gives every item exactly one owner while preserving source
+/// order.
 pub(super) fn parse_sub_task_list(
-    list: &List,
-    classes: &[Option<AnchorParts>],
-    parent: TaskNumber,
+    nested: NestedList<'_>,
     context: ParseContext<'_>,
     task_children: &mut TaskChildren,
 ) -> Result<()> {
+    let NestedList {
+        list,
+        classes,
+        parent,
+    } = nested;
     if list.ordered {
         return Err(locate(
             crate::error::MapspliceError::InvalidRoadmap {

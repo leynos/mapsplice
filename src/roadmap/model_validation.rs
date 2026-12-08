@@ -73,38 +73,56 @@ impl RoadmapDocument {
     pub(crate) fn validate_canonical_numbering(&self) -> Result<()> {
         for (phase_index, phase) in self.phases.iter().enumerate() {
             check_number(phase.number.get(), phase_index + 1, "phase")?;
-            for (step_index, step) in phase.steps.iter().enumerate() {
-                check_number(step.number.step(), step_index + 1, "step")?;
-                if step.number.phase() != phase.number {
-                    return Err(invalid(&format!(
-                        "step `{}` does not belong to phase `{}`",
-                        step.number, phase.number
-                    )));
-                }
-                for (task_index, task) in step.tasks().iter().enumerate() {
-                    check_number(task.number().task(), task_index + 1, "task")?;
-                    if task.number().step_number() != step.number {
-                        return Err(invalid(&format!(
-                            "task `{}` does not belong to step `{}`",
-                            task.number(),
-                            step.number
-                        )));
-                    }
-                    for (sub_task_index, sub_task) in task.sub_tasks().iter().enumerate() {
-                        check_number(sub_task.number.sub_task(), sub_task_index + 1, "sub-task")?;
-                        if sub_task.number.task_number() != task.number() {
-                            return Err(invalid(&format!(
-                                "sub-task `{}` does not belong to task `{}`",
-                                sub_task.number,
-                                task.number()
-                            )));
-                        }
-                    }
-                }
-            }
+            validate_canonical_steps(phase)?;
         }
         Ok(())
     }
+}
+
+/// Validate contiguously numbered steps within one phase.
+fn validate_canonical_steps(phase: &PhaseSection) -> Result<()> {
+    for (step_index, step) in phase.steps.iter().enumerate() {
+        check_number(step.number.step(), step_index + 1, "step")?;
+        if step.number.phase() != phase.number {
+            return Err(invalid(&format!(
+                "step `{}` does not belong to phase `{}`",
+                step.number, phase.number
+            )));
+        }
+        validate_canonical_tasks(step)?;
+    }
+    Ok(())
+}
+
+/// Validate contiguously numbered tasks within one step.
+fn validate_canonical_tasks(step: &StepSection) -> Result<()> {
+    for (task_index, task) in step.tasks().iter().enumerate() {
+        check_number(task.number().task(), task_index + 1, "task")?;
+        if task.number().step_number() != step.number {
+            return Err(invalid(&format!(
+                "task `{}` does not belong to step `{}`",
+                task.number(),
+                step.number
+            )));
+        }
+        validate_canonical_sub_tasks(task)?;
+    }
+    Ok(())
+}
+
+/// Validate contiguously numbered sub-tasks within one task.
+fn validate_canonical_sub_tasks(task: &TaskEntry) -> Result<()> {
+    for (sub_task_index, sub_task) in task.sub_tasks().iter().enumerate() {
+        check_number(sub_task.number.sub_task(), sub_task_index + 1, "sub-task")?;
+        if sub_task.number.task_number() != task.number() {
+            return Err(invalid(&format!(
+                "sub-task `{}` does not belong to task `{}`",
+                sub_task.number,
+                task.number()
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Validate one step, its tasks and their children.
@@ -197,171 +215,9 @@ fn validate_child_correspondence(task: &TaskEntry) -> Result<()> {
     }
 }
 
-impl RoadmapFragment {
-    /// Validate a fragment's level, parentage, uniqueness and source scope.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`MapspliceError::InvalidRoadmap`] for an empty fragment,
-    /// duplicate anchors, a `Target` identity, mixed parents or unaligned
-    /// Markdown collections.
-    pub(crate) fn validate_well_formed(&self) -> Result<()> {
-        match self {
-            Self::Phase(phases) => validate_phase_fragment(phases),
-            Self::Step(steps) => validate_step_fragment(steps),
-            Self::Task(tasks) => validate_task_fragment(tasks),
-            Self::SubTask(sub_tasks) => validate_sub_task_fragment(sub_tasks),
-        }
-    }
-}
-
-/// Validate a phase fragment.
-fn validate_phase_fragment(phases: &[PhaseSection]) -> Result<()> {
-    if phases.is_empty() {
-        return Err(invalid("phase fragment must contain at least one phase"));
-    }
-    let mut identities = BTreeSet::new();
-    for phase in phases {
-        check_fragment_identity(&mut identities, phase.identity, "phase")?;
-        check_markdown(&phase.title, "phase title")?;
-        check_markdown(&phase.body, "phase body")?;
-        check_markdown(&phase.trailing, "phase trailing content")?;
-        for step in &phase.steps {
-            validate_fragment_step(step, &mut identities)?;
-        }
-    }
-    Ok(())
-}
-
-/// Validate one step inside a phase fragment.
-fn validate_fragment_step(
-    step: &StepSection,
-    identities: &mut BTreeSet<(SourceId, RoadmapAnchor)>,
-) -> Result<()> {
-    check_fragment_identity(identities, step.identity, "step")?;
-    check_markdown(&step.title, "step title")?;
-    check_markdown(&step.body, "step body")?;
-    check_markdown(&step.trailing, "step trailing content")?;
-    for task in step.tasks() {
-        validate_fragment_task(task, identities)?;
-    }
-    Ok(())
-}
-
-/// Validate one task inside a fragment.
-fn validate_fragment_task(
-    task: &TaskEntry,
-    identities: &mut BTreeSet<(SourceId, RoadmapAnchor)>,
-) -> Result<()> {
-    check_fragment_identity(identities, task.identity, "task")?;
-    check_markdown(&task.summary, "task summary")?;
-    for body in task.body_children() {
-        check_markdown(body, "task body")?;
-    }
-    for sub_task in task.sub_tasks() {
-        check_fragment_identity(identities, sub_task.identity, "sub-task")?;
-        check_markdown(&sub_task.summary, "sub-task summary")?;
-        check_markdown(&sub_task.body, "sub-task body")?;
-    }
-    validate_child_correspondence(task)
-}
-
-/// Validate a step fragment.
-fn validate_step_fragment(steps: &[StepSection]) -> Result<()> {
-    let Some(first) = steps.first() else {
-        return Err(invalid("step fragment must contain at least one step"));
-    };
-    let mut identities = BTreeSet::new();
-    for step in steps {
-        if step.number.phase() != first.number.phase() {
-            return Err(invalid("step fragments must contain steps from one phase"));
-        }
-        validate_fragment_step(step, &mut identities)?;
-    }
-    Ok(())
-}
-
-/// Validate a task fragment.
-fn validate_task_fragment(tasks: &[TaskEntry]) -> Result<()> {
-    let Some(first) = tasks.first() else {
-        return Err(invalid("task fragment must contain at least one task"));
-    };
-    let mut identities = BTreeSet::new();
-    for task in tasks {
-        if task.number().step_number() != first.number().step_number() {
-            return Err(invalid("task fragments must contain tasks from one step"));
-        }
-        validate_fragment_task(task, &mut identities)?;
-    }
-    Ok(())
-}
-
-/// Validate an addendum sub-task fragment.
-fn validate_sub_task_fragment(sub_tasks: &[SubTaskEntry]) -> Result<()> {
-    let Some(first) = sub_tasks.first() else {
-        return Err(invalid(
-            "sub-task fragment must contain at least one sub-task",
-        ));
-    };
-    let mut identities = BTreeSet::new();
-    for sub_task in sub_tasks {
-        if sub_task.number.task_number() != first.number.task_number() {
-            return Err(invalid(
-                "sub-task fragments must contain sub-tasks from one task",
-            ));
-        }
-        check_fragment_identity(&mut identities, sub_task.identity, "sub-task")?;
-        check_markdown(&sub_task.summary, "sub-task summary")?;
-        check_markdown(&sub_task.body, "sub-task body")?;
-    }
-    Ok(())
-}
-
-/// Insert one document identity and reject a duplicate.
-fn check_identity(
-    identities: &mut BTreeSet<(SourceId, RoadmapAnchor)>,
-    identity: ItemIdentity,
-    level: &str,
-) -> Result<()> {
-    if identity.source != SourceId::Target {
-        return Err(invalid(&format!(
-            "document {level} `{}` must carry a target identity",
-            identity.anchor
-        )));
-    }
-    if !identities.insert((identity.source, identity.anchor)) {
-        return Err(invalid(&format!(
-            "duplicate {level} identity `{}` in one source",
-            identity.anchor
-        )));
-    }
-    Ok(())
-}
-
-/// Insert one fragment identity and reject a duplicate or target identity.
-fn check_fragment_identity(
-    identities: &mut BTreeSet<(SourceId, RoadmapAnchor)>,
-    identity: ItemIdentity,
-    level: &str,
-) -> Result<()> {
-    if identity.source != SourceId::Fragment {
-        return Err(invalid(&format!(
-            "fragment {level} `{}` must carry a fragment identity",
-            identity.anchor
-        )));
-    }
-    if !identities.insert((identity.source, identity.anchor)) {
-        return Err(invalid(&format!(
-            "duplicate {level} anchor `{}` in one fragment",
-            identity.anchor
-        )));
-    }
-    Ok(())
-}
-
 /// Require a number to equal its one-based position.
-fn check_number(actual: u32, expected: usize, level: &str) -> Result<()> {
-    let expected = u32::try_from(expected).map_err(|_| {
+fn check_number(actual: u32, expected_index: usize, level: &str) -> Result<()> {
+    let expected = u32::try_from(expected_index).map_err(|_| {
         invalid(&format!(
             "{level} count exceeds the supported numbering range"
         ))
@@ -376,7 +232,7 @@ fn check_number(actual: u32, expected: usize, level: &str) -> Result<()> {
 }
 
 /// Require a node collection and its preserved-source collection to align.
-fn check_markdown(markdown: &MarkdownNodes, what: &str) -> Result<()> {
+pub(super) fn check_markdown(markdown: &MarkdownNodes, what: &str) -> Result<()> {
     if markdown.is_aligned() {
         Ok(())
     } else {
@@ -387,7 +243,7 @@ fn check_markdown(markdown: &MarkdownNodes, what: &str) -> Result<()> {
 }
 
 /// Construct a roadmap validation error.
-fn invalid(message: &str) -> MapspliceError {
+pub(super) fn invalid(message: &str) -> MapspliceError {
     MapspliceError::InvalidRoadmap {
         message: message.to_owned(),
         location: None,

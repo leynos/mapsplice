@@ -37,7 +37,9 @@ macro_rules! anchor_kernel {
             /// `u32::MAX` is rejected.
             #[expect(
                 clippy::indexing_slicing,
-                reason = "the loop guard bounds index by end, which the caller bounds by len"
+                clippy::manual_range_contains,
+                clippy::cast_lossless,
+                reason = "the loop guard bounds indexing; the verified kernel keeps primitive range and cast spellings that Verus models"
             )]
             #[expect(
                 unused_assignments,
@@ -254,10 +256,10 @@ macro_rules! anchor_kernel {
             /// spelling. The value relation is witnessed by
             /// `render_component_matches_decimal_formatting`.
             #[expect(
-                clippy::integer_division,
                 clippy::integer_division_remainder_used,
                 clippy::indexing_slicing,
-                reason = "decimal rendering requires division and the guard bounds the index"
+                clippy::cast_possible_truncation,
+                reason = "decimal rendering requires remainder, a bounded digit cast and a guarded index"
             )]
             #[must_use]
             pub(crate) fn render_component(
@@ -315,7 +317,8 @@ macro_rules! anchor_kernel {
             /// looks numeric but is not canonical is an error.
             #[expect(
                 clippy::indexing_slicing,
-                reason = "the loop guard keeps index + 1 below head_end"
+                clippy::manual_range_contains,
+                reason = "the loop guard keeps index + 1 below head_end; the verified kernel keeps the primitive range spelling"
             )]
             #[must_use]
             pub(crate) fn split_numbered_prefix_source(

@@ -65,8 +65,11 @@ mod tests {
                 index, position,
                 "the partition must preserve source order without dropping or duplicating an index"
             );
+            let is_flagged_structural = *flags
+                .get(position)
+                .expect("every slot has a classification flag");
             assert_eq!(
-                is_structural, flags[position],
+                is_structural, is_flagged_structural,
                 "each slot's owner must match the item's classification"
             );
         }
@@ -111,7 +114,10 @@ mod tests {
                     ChildSlot::SubTask(index) => (index, true),
                 };
                 prop_assert_eq!(index, position);
-                prop_assert_eq!(structural, flags[position]);
+                let is_flagged_structural = *flags
+                    .get(position)
+                    .expect("every slot has a classification flag");
+                prop_assert_eq!(structural, is_flagged_structural);
             }
         }
     }

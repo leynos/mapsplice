@@ -244,9 +244,9 @@ fn parse_numbered_paragraph(
         })?;
     let removed_chars = removed.chars().count();
     let mut summary = paragraph.children.clone();
-    if let Some(Node::Text(text)) = summary.first_mut() {
-        text.value = remainder;
-        advance_text_start(text, removed.len(), removed_chars);
+    if let Some(Node::Text(summary_text)) = summary.first_mut() {
+        summary_text.value = remainder;
+        advance_text_start(summary_text, removed.len(), removed_chars);
     }
     Ok((anchor, summary))
 }
@@ -258,7 +258,7 @@ fn parse_numbered_paragraph(
 /// the value, so the start must move with it or every token would be reported
 /// before its real column. Numbered prefixes never contain a line break, so
 /// only the column changes.
-fn advance_text_start(text: &mut Text, removed_bytes: usize, removed_chars: usize) {
+const fn advance_text_start(text: &mut Text, removed_bytes: usize, removed_chars: usize) {
     let Some(position) = text.position.as_mut() else {
         return;
     };

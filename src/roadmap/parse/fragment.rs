@@ -88,9 +88,9 @@ pub fn parse_fragment(markdown: &str) -> Result<RoadmapFragment> {
 
 /// Validate a parsed fragment before returning it to the caller.
 fn validate_fragment(fragment: Result<RoadmapFragment>) -> Result<RoadmapFragment> {
-    let fragment = fragment?;
-    fragment.validate_well_formed()?;
-    Ok(fragment)
+    let validated = fragment?;
+    validated.validate_well_formed()?;
+    Ok(validated)
 }
 
 /// Construct the diagnostic for a node that cannot start a fragment.

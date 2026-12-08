@@ -74,8 +74,8 @@ fn strip_heading_prefix(
     };
     let (anchor, remainder) = split_numbered_prefix(source_text, text, level)?;
     let mut title = children.to_vec();
-    if let Some(Node::Text(text)) = title.first_mut() {
-        text.value = remainder;
+    if let Some(Node::Text(title_text)) = title.first_mut() {
+        title_text.value = remainder;
     }
     Ok((anchor, title))
 }

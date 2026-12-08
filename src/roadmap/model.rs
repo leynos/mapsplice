@@ -330,7 +330,7 @@ impl MarkdownNodes {
 
     /// Return whether every node has one aligned preserved-source slot.
     #[must_use]
-    pub(crate) fn is_aligned(&self) -> bool { self.nodes.len() == self.original_blocks.len() }
+    pub(crate) const fn is_aligned(&self) -> bool { self.nodes.len() == self.original_blocks.len() }
 
     /// Return the contained nodes for parse/render adapters.
     #[must_use]

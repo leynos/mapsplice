@@ -4,6 +4,7 @@ mod anchor;
 mod anchor_kernel;
 pub(crate) mod export;
 mod model;
+mod model_fragment_validation;
 mod model_validation;
 pub(crate) mod numbered_detail;
 mod ops;
