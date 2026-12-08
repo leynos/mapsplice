@@ -220,11 +220,11 @@ fn classify_event(event: &BlockEvent, source: &str) -> Result<Option<AnchorParts
 /// and a lone CR advance the line; a CRLF pair counts once.
 fn location_at(source: &str, offset: usize) -> SourceLocation {
     let bytes = source.as_bytes();
-    let offset = offset.min(bytes.len());
+    let limit = offset.min(bytes.len());
     let mut line = 1usize;
     let mut line_start = 0usize;
     let mut index = 0usize;
-    while index < offset {
+    while index < limit {
         match bytes.get(index) {
             Some(b'\n') => {
                 line += 1;
@@ -240,7 +240,7 @@ fn location_at(source: &str, offset: usize) -> SourceLocation {
     }
     SourceLocation {
         line,
-        column: offset - line_start + 1,
+        column: limit - line_start + 1,
     }
 }
 
