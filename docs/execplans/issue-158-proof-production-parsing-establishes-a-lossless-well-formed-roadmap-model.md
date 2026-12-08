@@ -178,7 +178,9 @@ complement, not replace, them.
   rows registered as Conditional/Open; two anchor body mutations run and
   recorded (leading-zero and overflow-wrap, both rejected at the grammar
   invariant).
-- [ ] Final gates, draft PR, CodeRabbit and merge.
+- [x] 2026-12-08: Draft PR https://github.com/leynos/mapsplice/pull/286
+  opened; CI in progress.
+- [ ] Final gates, CodeRabbit and merge.
 - [x] 2026-12-08: M3 — `BlockEvent` adapter, per-item classification,
   fail-closed homogeneous lists, ordered child partition with conservation
   witnesses, and `TaskEntry.body` removed.
@@ -189,7 +191,9 @@ complement, not replace, them.
   rows registered as Conditional/Open; two anchor body mutations run and
   recorded (leading-zero and overflow-wrap, both rejected at the grammar
   invariant).
-- [ ] Final gates, draft PR, CodeRabbit and merge.
+- [x] 2026-12-08: Draft PR https://github.com/leynos/mapsplice/pull/286
+  opened; CI in progress.
+- [ ] Final gates, CodeRabbit and merge.
 
 ## Surprises & discoveries
 

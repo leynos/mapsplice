@@ -28,7 +28,7 @@ use markdown::{
     to_mdast,
     unist::Position,
 };
-pub(super) use numbered_prefix::{SourcePrefix, source_prefix_span, split_numbered_prefix};
+use numbered_prefix::split_numbered_prefix;
 use sub_task_fragment::parse_sub_task_fragment_list;
 use task_item::parse_sub_task_item_unchecked;
 
