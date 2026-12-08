@@ -86,10 +86,14 @@ fn head_text(item: &ListItem) -> Option<&Text> {
 pub(super) fn validate_events(events: &[BlockEvent], source: &str) -> Result<()> {
     let mut previous_start = 0usize;
     for event in events {
-        if event.start > event.end || event.end > source.len() || event.start < previous_start {
-            return Err(invalid(
-                "list item events are not ordered and within the source",
-            ));
+        if event.start > event.end {
+            return Err(invalid("a list item event must end at or after it starts"));
+        }
+        if event.end > source.len() {
+            return Err(invalid("a list item event must lie within the source"));
+        }
+        if event.start < previous_start {
+            return Err(invalid("list item events must be in source order"));
         }
         if !source.is_char_boundary(event.start) || !source.is_char_boundary(event.end) {
             return Err(invalid(
@@ -97,14 +101,17 @@ pub(super) fn validate_events(events: &[BlockEvent], source: &str) -> Result<()>
             ));
         }
         if let (Some(head_start), Some(head_end)) = (event.head_start, event.head_end) {
-            if head_start > head_end
-                || head_start < event.start
-                || head_end > event.end
-                || !source.is_char_boundary(head_start)
-                || !source.is_char_boundary(head_end)
-            {
+            if head_start > head_end {
                 return Err(invalid(
-                    "a list item's head span must sit inside its item on character boundaries",
+                    "a list item head span must end at or after it starts",
+                ));
+            }
+            if head_start < event.start || head_end > event.end {
+                return Err(invalid("a list item head span must sit inside its item"));
+            }
+            if !source.is_char_boundary(head_start) || !source.is_char_boundary(head_end) {
+                return Err(invalid(
+                    "a list item head span must land on character boundaries",
                 ));
             }
         } else if event.head_start != event.head_end {

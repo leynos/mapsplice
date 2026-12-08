@@ -52,13 +52,7 @@ impl RoadmapDocument {
         check_markdown(&self.preamble, "preamble")?;
         let mut identities = BTreeSet::new();
         for phase in &self.phases {
-            check_markdown(&phase.title, "phase title")?;
-            check_markdown(&phase.body, "phase body")?;
-            check_markdown(&phase.trailing, "phase trailing content")?;
-            check_identity(&mut identities, phase.identity, "phase")?;
-            for step in &phase.steps {
-                validate_step(step, phase, &mut identities)?;
-            }
+            validate_document_phase(phase, &mut identities)?;
         }
         Ok(())
     }
@@ -120,6 +114,21 @@ fn validate_canonical_sub_tasks(task: &TaskEntry) -> Result<()> {
                 task.number()
             )));
         }
+    }
+    Ok(())
+}
+
+/// Validate one phase of a document.
+fn validate_document_phase(
+    phase: &PhaseSection,
+    identities: &mut BTreeSet<(SourceId, RoadmapAnchor)>,
+) -> Result<()> {
+    check_markdown(&phase.title, "phase title")?;
+    check_markdown(&phase.body, "phase body")?;
+    check_markdown(&phase.trailing, "phase trailing content")?;
+    check_identity(identities, phase.identity, "phase")?;
+    for step in &phase.steps {
+        validate_step(step, phase, identities)?;
     }
     Ok(())
 }

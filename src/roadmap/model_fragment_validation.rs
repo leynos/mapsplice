@@ -41,13 +41,22 @@ fn validate_phase_fragment(phases: &[PhaseSection]) -> Result<()> {
     }
     let mut identities = BTreeSet::new();
     for phase in phases {
-        check_fragment_identity(&mut identities, phase.identity, "phase")?;
-        check_markdown(&phase.title, "phase title")?;
-        check_markdown(&phase.body, "phase body")?;
-        check_markdown(&phase.trailing, "phase trailing content")?;
-        for step in &phase.steps {
-            validate_fragment_step(step, &mut identities)?;
-        }
+        validate_fragment_phase(phase, &mut identities)?;
+    }
+    Ok(())
+}
+
+/// Validate one phase inside a phase fragment.
+fn validate_fragment_phase(
+    phase: &PhaseSection,
+    identities: &mut BTreeSet<(SourceId, RoadmapAnchor)>,
+) -> Result<()> {
+    check_fragment_identity(identities, phase.identity, "phase")?;
+    check_markdown(&phase.title, "phase title")?;
+    check_markdown(&phase.body, "phase body")?;
+    check_markdown(&phase.trailing, "phase trailing content")?;
+    for step in &phase.steps {
+        validate_fragment_step(step, identities)?;
     }
     Ok(())
 }
