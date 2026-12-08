@@ -23,11 +23,21 @@ use mapsplice::{
 };
 use phase_support::PHASE_FRAGMENT;
 use rstest::rstest;
-use sub_task_support::{TARGET_WITH_SUB_TASKS, assert_render_order, sub_task_numbers};
+use sub_task_support::{assert_render_order, sub_task_numbers};
 use workspace_support::{TestResult, Workspace, workspace};
 
 const TARGET_PHASE_EIGHT_WITH_SUB_TASK: &str =
     include_str!("fixtures/roadmap_sub_tasks/target_phase_eight_with_sub_task.txt");
+
+const TARGET_WITH_SUB_TASKS: &str = concat!(
+    "# Example\n\n",
+    "## 1. Phase one\n\n",
+    "### 1.1. Step one\n\n",
+    "- [ ] 1.1.1. Parent task. Requires 1.1.1.1.\n",
+    "  - [ ] 1.1.1.1. First sub-task. Requires 1.1.1.\n",
+    "  - [x] 1.1.1.2. Second sub-task.\n",
+    "- [ ] 1.1.2. Sibling task. Requires 1.1.1.2.\n",
+);
 
 fn render_after_inserting_before_parent(
     mut roadmap: RoadmapDocument,
