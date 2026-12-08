@@ -34,16 +34,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      # The shared action installs the Verus release named in
-      # `tools/verus/VERSION`, and the Z3 solver beside it, through the pinned
-      # rust-prover-tools. It checks the digest in `tools/verus/SHA256SUMS`,
-      # caches the verified archives, and caches the Cargo registry. The Make
-      # targets below install no prover; the runner still ensures the Rust
-      # toolchain Verus builds with.
+      # The development linker and the Cargo registry cache come from the
+      # pinned shared action. The manifest's mutation control compiles the
+      # exported copy, so the linker must be present before that step runs.
       - name: Setup Rust
         uses: leynos/shared-actions/.github/actions/setup-rust@82feb2b7aac45b7efff40c9c4bb632551b14521c
         with:
           install-mold: 'true'
+      # The shared action installs the Verus release named in
+      # `tools/verus/VERSION`, and the Z3 solver beside it, through the pinned
+      # rust-prover-tools. It checks the digest in `tools/verus/SHA256SUMS` and
+      # caches the verified archives. The Make targets below install no prover;
+      # the runner still ensures the Rust toolchain Verus builds with.
       - name: Install Verus
         uses: leynos/shared-actions/.github/actions/install-prover-tools@a0519a1476ab769ca7b8badfa794f3751213f1ea
         with:
