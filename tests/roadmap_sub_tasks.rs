@@ -109,7 +109,9 @@ fn parse_roadmap_keeps_nested_numbered_sub_tasks_structural() {
         .get(1)
         .expect("task should have a second sub-task");
 
-    let body_length: usize = task.body_children().map(|body| body.len()).sum();
+    let body_length = task
+        .body_children()
+        .fold(0usize, |total, body| total + body.len());
     assert_eq!(
         body_length, 0,
         "a task with only sub-tasks has no body runs"
