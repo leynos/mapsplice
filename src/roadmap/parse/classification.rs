@@ -359,7 +359,7 @@ mod tests {
     fn malformed_prefix_locations_use_byte_columns() {
         let source = "α\r\n  - [ ] 01.1.1. Bad\n";
         let offset = source
-            .find("0")
+            .find('0')
             .expect("the fixture has a malformed prefix");
         let location = super::location_at(source, offset);
 
