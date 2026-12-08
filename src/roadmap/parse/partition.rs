@@ -8,7 +8,7 @@
 //! can be tested and later proved independently of mdast.
 //!
 //! The partition is total: every index appears exactly once, in order. It
-//! carries no payload, so a caller can materialise items by indexing the
+//! carries no payload, so a caller can materialize items by indexing the
 //! original list without risking an index that was dropped or duplicated.
 
 /// The owner of one nested list item.
