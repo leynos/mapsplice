@@ -4,6 +4,8 @@
 mod assertions;
 #[path = "roadmap_ops/dependency_locations.rs"]
 mod dependency_locations;
+#[path = "roadmap_ops/metrics.rs"]
+mod metrics;
 #[path = "roadmap_ops/nested_requires.rs"]
 mod nested_requires;
 #[path = "roadmap_ops/assertions.rs"]
