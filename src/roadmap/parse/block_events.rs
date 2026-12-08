@@ -207,18 +207,21 @@ mod tests {
     #[test]
     fn reversed_and_out_of_order_events_are_rejected() {
         let reversed = event(3, 1);
-        let error = validate_events(&[reversed], "abc").expect_err("a reversed event must fail");
+        let reversed_error =
+            validate_events(&[reversed], "abc").expect_err("a reversed event must fail");
         assert!(
-            error.to_string().contains("end at or after it starts"),
-            "unexpected error: {error}"
+            reversed_error
+                .to_string()
+                .contains("end at or after it starts"),
+            "unexpected error: {reversed_error}"
         );
 
         let out_of_order = [event(2, 3), event(1, 2)];
-        let error =
+        let order_error =
             validate_events(&out_of_order, "abc").expect_err("out-of-order events must fail");
         assert!(
-            error.to_string().contains("source order"),
-            "unexpected error: {error}"
+            order_error.to_string().contains("source order"),
+            "unexpected error: {order_error}"
         );
     }
 
@@ -239,29 +242,32 @@ mod tests {
         let mut reversed = event(0, 3);
         reversed.head_start = Some(2);
         reversed.head_end = Some(1);
-        let error =
+        let head_order_error =
             validate_events(&[reversed], "abc").expect_err("a reversed head span must fail");
         assert!(
-            error.to_string().contains("head span must end"),
-            "unexpected error: {error}"
+            head_order_error.to_string().contains("head span must end"),
+            "unexpected error: {head_order_error}"
         );
 
         let mut outside = event(1, 2);
         outside.head_start = Some(0);
         outside.head_end = Some(2);
-        let error =
+        let head_containment_error =
             validate_events(&[outside], "abc").expect_err("a head span outside its item must fail");
         assert!(
-            error.to_string().contains("sit inside its item"),
-            "unexpected error: {error}"
+            head_containment_error
+                .to_string()
+                .contains("sit inside its item"),
+            "unexpected error: {head_containment_error}"
         );
 
         let mut partial = event(0, 1);
         partial.head_start = Some(0);
-        let error = validate_events(&[partial], "abc").expect_err("a half head span must fail");
+        let head_partial_error =
+            validate_events(&[partial], "abc").expect_err("a half head span must fail");
         assert!(
-            error.to_string().contains("supply both ends"),
-            "unexpected error: {error}"
+            head_partial_error.to_string().contains("supply both ends"),
+            "unexpected error: {head_partial_error}"
         );
     }
 
