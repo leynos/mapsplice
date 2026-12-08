@@ -131,6 +131,21 @@ def test_the_control_times_out_instead_of_accepting_a_hang(tmp_path: Path) -> No
     assert_failed_with(repo, result, "timeout")
 
 
+def test_the_cargo_leg_ignores_a_callers_build_configuration(tmp_path: Path) -> None:
+    """The exported copy's Cargo config supplies the linker and frontend flags."""
+    repo = synthetic_repository(tmp_path)
+    result = run_mutation(
+        repo,
+        recorders(tmp_path),
+        extra_env={
+            "RUSTFLAGS": "-D warnings",
+            "CARGO_ENCODED_RUSTFLAGS": "-Dwarnings",
+            "CARGO_BUILD_TARGET": "x86_64-unknown-linux-gnu",
+        },
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_the_cargo_leg_times_out_instead_of_accepting_a_hang(tmp_path: Path) -> None:
     """A Cargo witness that never answers is a timeout, not a failed witness."""
     repo = synthetic_repository(tmp_path)

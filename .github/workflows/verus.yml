@@ -40,6 +40,9 @@ jobs:
       - name: Setup Rust
         uses: leynos/shared-actions/.github/actions/setup-rust@82feb2b7aac45b7efff40c9c4bb632551b14521c
         with:
+          # Let the exported copy's `.cargo/config.toml` supply the development
+          # frontend and linker flags to the mutation Cargo leg.
+          rustflags: ''
           install-mold: 'true'
       # The shared action installs the Verus release named in
       # `tools/verus/VERSION`, and the Z3 solver beside it, through the pinned

@@ -130,10 +130,26 @@ def cargo_leg(
     )
 
 
+def cargo_environment() -> dict[str, str]:
+    """Return the environment for a mutation Cargo leg.
+
+    The exported copy carries the repository's `.cargo/config.toml`, which is
+    the source of the development frontend and linker flags. A caller's
+    `RUSTFLAGS` or target selection replaces that configuration, so the control
+    removes them and lets the repository config apply. `RUSTC_WRAPPER` and the
+    rest of the process environment, including compile admission, are
+    inherited.
+    """
+    environment = os.environ.copy()
+    for key in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_TARGET"):
+        environment.pop(key, None)
+    return environment
+
+
 def cargo_gate(root: Path, cargo: str, mutation: dict, timeout: float) -> LegResult:
     """Require the body-only edit to fail at the const self-check."""
     argv = command_prefix(cargo) + ["check", "--lib", "--target-dir", str(root / "target")]
-    result = run_command(argv, root, timeout)
+    result = run_command(argv, root, timeout, cargo_environment())
     if result.timed_out:
         return LegResult(
             name="cargo-gate",
@@ -172,7 +188,7 @@ def cargo_witness(root: Path, cargo: str, witness: dict, timeout: float) -> Comm
     else:
         argv += ["--test", witness["cargo_target"]]
     argv += [witness["cargo_filter"], "--target-dir", str(root / "target")]
-    return run_command(argv, root, timeout)
+    return run_command(argv, root, timeout, cargo_environment())
 
 
 def witness_outcome(result: CommandResult, witness: dict) -> str:

@@ -73,6 +73,9 @@ if root_log:
     with open(root_log, "a", encoding="utf-8") as handle:
         handle.write(str(cwd) + "\\n")
 mode = os.environ.get("FAKE_CARGO_MODE", "faithful")
+if os.environ.get("RUSTFLAGS") or os.environ.get("CARGO_ENCODED_RUSTFLAGS") or os.environ.get("CARGO_BUILD_TARGET"):
+    print("error: the cargo leg inherited a caller's build configuration")
+    raise SystemExit(9)
 if mode == "sleep":
     time.sleep(30)
 macro = (cwd / "src/selector.macro.rs").read_text(encoding="utf-8")
@@ -292,6 +295,7 @@ def run_mutation(
     verus_mode: str = "faithful",
     cargo_mode: str = "faithful",
     extra_arguments: list[str] | None = None,
+    extra_env: dict[str, str] | None = None,
     timeout: float = TIMEOUT_SECONDS,
 ) -> subprocess.CompletedProcess[str]:
     """Run the mutation control against the synthetic repository."""
@@ -316,6 +320,7 @@ def run_mutation(
                 "FAKE_VERUS_MODE": verus_mode,
                 "FAKE_CARGO_MODE": cargo_mode,
                 "FAKE_ROOT_LOG": str(repo / "roots.log"),
+                **(extra_env or {}),
             }
         ),
         capture_output=True,
