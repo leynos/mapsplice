@@ -17,6 +17,7 @@ use super::{
 use crate::{error::Result, roadmap::anchor_kernel::AnchorParts};
 
 /// One nested list, its per-item classes and its owning task.
+#[derive(Clone, Copy)]
 pub(super) struct NestedList<'a> {
     /// The nested list being parsed.
     pub(super) list: &'a List,

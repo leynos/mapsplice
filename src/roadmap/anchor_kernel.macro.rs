@@ -258,8 +258,7 @@ macro_rules! anchor_kernel {
             #[expect(
                 clippy::integer_division_remainder_used,
                 clippy::indexing_slicing,
-                clippy::cast_possible_truncation,
-                reason = "decimal rendering requires remainder, a bounded digit cast and a guarded index"
+                reason = "decimal rendering requires remainder and a guarded index"
             )]
             #[must_use]
             pub(crate) fn render_component(
