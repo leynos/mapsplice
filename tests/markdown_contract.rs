@@ -76,6 +76,10 @@ fn paragraph_position(item: &ListItem) -> &Position {
 }
 
 #[test]
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the contract fixture asserts the exact document shape"
+)]
 fn same_marker_items_share_one_list() {
     let source = "- [ ] 1.1.1. One\n- [ ] 1.1.2. Two\n";
     let root = parse(source);
@@ -94,6 +98,10 @@ fn same_marker_items_share_one_list() {
 }
 
 #[test]
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the contract fixture asserts the exact document shape"
+)]
 fn changing_the_bullet_marker_starts_a_second_list() {
     let source = "- [ ] 1.1.1. One\n* [ ] 1.1.2. Two\n";
     let root = parse(source);
@@ -118,6 +126,10 @@ fn changing_the_bullet_marker_starts_a_second_list() {
 }
 
 #[test]
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the contract fixture asserts the exact document shape"
+)]
 fn a_blank_line_between_same_marker_items_keeps_one_loose_list() {
     let source = "- [ ] 1.1.1. One\n\n- [ ] 1.1.2. Two\n";
     let root = parse(source);
@@ -144,6 +156,10 @@ fn a_blank_line_between_same_marker_items_keeps_one_loose_list() {
 }
 
 #[test]
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the contract fixture asserts the exact document shape"
+)]
 fn mixed_body_and_addendum_items_share_one_list() {
     let source = concat!(
         "- [ ] 1.1.2. Parent.\n",
@@ -185,6 +201,10 @@ fn mixed_body_and_addendum_items_share_one_list() {
 }
 
 #[test]
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the contract fixture asserts the exact document shape"
+)]
 fn positions_are_byte_offsets_and_byte_columns() {
     let source = "## 1. Phase α\n\n- [ ] 1.1.1. Tαsk\n";
     let root = parse(source);
@@ -224,6 +244,10 @@ fn positions_are_byte_offsets_and_byte_columns() {
 }
 
 #[test]
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the contract fixture asserts the exact document shape"
+)]
 fn crlf_positions_count_carriage_return_bytes() {
     let source = "## 1. Phase\r\n\r\n### 1.1. Step\r\n\r\n- [ ] 1.1.1. Task\r\n";
     let root = parse(source);
@@ -250,6 +274,10 @@ fn crlf_positions_count_carriage_return_bytes() {
 }
 
 #[test]
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the contract fixture asserts the exact document shape"
+)]
 fn escaped_numbered_prefix_decodes_but_the_source_keeps_its_backslashes() {
     let source = "- [ ] 1\\.1\\.1\\. Not structural\n";
     let root = parse(source);
@@ -271,6 +299,10 @@ fn escaped_numbered_prefix_decodes_but_the_source_keeps_its_backslashes() {
 }
 
 #[test]
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the contract fixture asserts the exact document shape"
+)]
 fn entity_encoded_numbered_prefix_decodes_but_the_source_keeps_its_entities() {
     let source = "- [ ] 1&#46;1&#46;1&#46; Not structural\n";
     let root = parse(source);
@@ -292,6 +324,10 @@ fn entity_encoded_numbered_prefix_decodes_but_the_source_keeps_its_entities() {
 }
 
 #[test]
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the contract fixture asserts the exact document shape"
+)]
 fn unordered_lists_report_ordered_false_and_a_tight_list_is_unspread() {
     let source = "- [ ] 1.1.1. One\n- [ ] 1.1.2. Two\n";
     let root = parse(source);
