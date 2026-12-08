@@ -24,7 +24,6 @@ use std::collections::BTreeSet;
 use super::{
     RoadmapAnchor,
     RoadmapDocument,
-    RoadmapFragment,
     SubTaskEntry,
     model::{
         ItemIdentity,
@@ -191,7 +190,7 @@ fn validate_sub_task(
 }
 
 /// Require exactly one structural marker per sub-task, in the same order.
-fn validate_child_correspondence(task: &TaskEntry) -> Result<()> {
+pub(super) fn validate_child_correspondence(task: &TaskEntry) -> Result<()> {
     let markers = task
         .children()
         .iter()
@@ -213,6 +212,27 @@ fn validate_child_correspondence(task: &TaskEntry) -> Result<()> {
             task.number()
         )))
     }
+}
+
+/// Insert one document identity and reject a duplicate.
+fn check_identity(
+    identities: &mut BTreeSet<(SourceId, RoadmapAnchor)>,
+    identity: ItemIdentity,
+    level: &str,
+) -> Result<()> {
+    if identity.source != SourceId::Target {
+        return Err(invalid(&format!(
+            "document {level} `{}` must carry a target identity",
+            identity.anchor
+        )));
+    }
+    if !identities.insert((identity.source, identity.anchor)) {
+        return Err(invalid(&format!(
+            "duplicate {level} identity `{}` in one source",
+            identity.anchor
+        )));
+    }
+    Ok(())
 }
 
 /// Require a number to equal its one-based position.

@@ -10,20 +10,18 @@ use std::collections::BTreeSet;
 use super::{
     RoadmapAnchor,
     RoadmapFragment,
-    SourceId,
     SubTaskEntry,
-    TaskEntry,
-    model::{ItemIdentity, PhaseSection, StepSection},
-    model_validation::{check_markdown, invalid},
+    model::{ItemIdentity, PhaseSection, SourceId, StepSection, TaskEntry},
+    model_validation::{check_markdown, invalid, validate_child_correspondence},
 };
-use crate::error::{MapspliceError, Result};
+use crate::error::Result;
 
 impl RoadmapFragment {
     /// Validate a fragment's level, parentage, uniqueness and source scope.
     ///
     /// # Errors
     ///
-    /// Returns [`MapspliceError::InvalidRoadmap`] for an empty fragment,
+    /// Returns [`crate::MapspliceError::InvalidRoadmap`] for an empty fragment,
     /// duplicate anchors, a `Target` identity, mixed parents or unaligned
     /// Markdown collections.
     pub(crate) fn validate_well_formed(&self) -> Result<()> {
@@ -134,27 +132,6 @@ fn validate_sub_task_fragment(sub_tasks: &[SubTaskEntry]) -> Result<()> {
         check_fragment_identity(&mut identities, sub_task.identity, "sub-task")?;
         check_markdown(&sub_task.summary, "sub-task summary")?;
         check_markdown(&sub_task.body, "sub-task body")?;
-    }
-    Ok(())
-}
-
-/// Insert one document identity and reject a duplicate.
-fn check_identity(
-    identities: &mut BTreeSet<(SourceId, RoadmapAnchor)>,
-    identity: ItemIdentity,
-    level: &str,
-) -> Result<()> {
-    if identity.source != SourceId::Target {
-        return Err(invalid(&format!(
-            "document {level} `{}` must carry a target identity",
-            identity.anchor
-        )));
-    }
-    if !identities.insert((identity.source, identity.anchor)) {
-        return Err(invalid(&format!(
-            "duplicate {level} identity `{}` in one source",
-            identity.anchor
-        )));
     }
     Ok(())
 }
