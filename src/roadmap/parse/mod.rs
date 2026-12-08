@@ -36,6 +36,7 @@ use super::{
     RoadmapAnchor,
     RoadmapDocument,
     RoadmapItemLevel,
+    StepNumber,
     SubTaskNumber,
     TaskNumber,
     model::{SourceId, TaskEntry},

@@ -3,12 +3,11 @@
 use markdown::mdast::{Heading, Node};
 
 use super::{
-    super::PhaseNumber,
+    super::{PhaseNumber, StepNumber},
     MapspliceError,
     Result,
     RoadmapAnchor,
     RoadmapItemLevel,
-    StepNumber,
     numbered_prefix::split_numbered_prefix,
 };
 
