@@ -140,7 +140,8 @@ fn dependency_reference_text_rewrite_scopes_mapped_references(
         SourceId::Target,
         parse_anchor("2.1.1").expect("old test anchor should parse"),
         parse_anchor("1.1.1").expect("new test anchor should parse"),
-    );
+    )
+    .expect("mapping should be recorded");
 
     let report = rewrite_text_value(value, SourceId::Target, &plan);
 

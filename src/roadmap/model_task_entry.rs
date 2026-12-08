@@ -45,7 +45,6 @@ impl TaskEntry {
             number: parts.number,
             checked: parts.checked,
             summary: parts.summary,
-            body: parts.body,
             original_source: parts.original_source,
             source_span: parts.source_span,
             sub_tasks: parts.sub_tasks,
@@ -89,11 +88,21 @@ impl TaskEntry {
     #[must_use]
     pub(crate) fn children(&self) -> &[TaskChild] { &self.children }
 
+    /// Return the body blocks as an immutable iterator.
+    ///
+    /// Non-structural [`TaskChild::Body`] runs hold all of a task's nested
+    /// body Markdown; there is no separate body field.
+    pub fn body_children(&self) -> impl Iterator<Item = &MarkdownNodes> {
+        self.children.iter().filter_map(|child| match child {
+            TaskChild::Body(body) => Some(body),
+            TaskChild::SubTask(_) => None,
+        })
+    }
+
     /// Return the mutable body blocks for dependency rewriting.
     ///
     /// Non-structural [`TaskChild::Body`] blocks hold the task's nested body
-    /// Markdown: [`TaskEntry::body`] is drained into these children during
-    /// parsing, so body text is only reachable through this accessor.
+    /// Markdown, so body text is only reachable through this accessor.
     ///
     /// Only the body blocks are yielded, and only as Markdown nodes. Handing
     /// back `&mut [TaskChild]` would let a caller reorder or replace child

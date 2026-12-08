@@ -66,6 +66,44 @@ Anchors on the command line map directly to those levels:
 Fragments supplied to `insert` and `replace` must contain one or more sibling
 items at the same level as the target anchor.
 
+### Anchor and list recognition
+
+An anchor is one to four dot-separated decimal components, and every component
+is a positive integer written in canonical decimal form: `8`, `8.2`, `8.2.3` and
+`8.2.3.1` are anchors; `0`, `08`, `8.02`, `8.`, `8..2` and `8.2.3.4.5` are
+not. There are no accepted noncanonical spellings, and an anchor rendered
+canonically parses back to the same components and level. Component values are
+bounded by `u32`; an overlong digit run is rejected rather than wrapped.
+
+The parser recognizes a structural prefix from the **original source bytes**,
+not from the decoded Markdown text node. A checkbox item whose source begins
+with a backslash-escaped or entity-encoded prefix (`1\\.1\\.1\\.` or
+`1&#46;1&#46;1&#46;`) is ordinary body text, even though the decoded value
+reads like a number. This keeps literal numbering from acquiring a structural
+role.
+
+Structural list items must be unordered checklist items. A step-level list that
+contains a numbered task item must contain only numbered task items; a
+step-level list with no numbered task item is ordinary step body. Items may not
+mix structural and non-structural roles at that level, in either order, and a
+list that hides a structural item after an ordinary bullet is rejected rather
+than preserved as body. The same rule applies to a fragment's root list. A list
+nested beneath a task is the one exception: ordinary body bullets and addendum
+sub-tasks may share it, and their source order is preserved as alternating body
+runs and sub-tasks. That mixed shape is the behaviour pinned by
+[#149](https://github.com/leynos/mapsplice/issues/149).
+
+A checkbox item whose source prefix is numeric but malformed, or whose level
+does not match its container, is rejected with an `InvalidRoadmap` diagnostic
+rather than treated as body text. This aligns the parser with the export
+adapter, which has always rejected such prefixes. Non-checkbox bullets remain
+ordinary body content even when their text starts with a number.
+
+Sub-task and fragment identities must be unique within their source. A fragment
+that repeats an anchor, or a structural list that would produce two items with
+the same identity, is rejected instead of allowing a later mapping step to
+overwrite one identity silently.
+
 ## Command overview
 
 `mapsplice` supports five edit operations and a read-only export:
@@ -635,6 +673,14 @@ for the upstream rules.
 
 - the target roadmap does not follow the supported phase/step/task grammar
 - a fragment starts at the wrong structural level for the requested anchor
+- a structural list mixes numbered and ordinary items at step level or at a
+  fragment root
+- a checkbox item carries a malformed numeric prefix, or a valid anchor at the
+  wrong structural level for its container
+- a fragment repeats a structural anchor, or a document would produce two items
+  with the same identity in one source
+- an anchor component is zero, has a leading zero, is empty, is not decimal
+  digits, or does not fit in `u32`
 - a step appears before the first phase
 - a task list appears without a containing step
 - a `complete` anchor names a phase or step, which has no checkbox
@@ -675,6 +721,34 @@ script that ignored the exit status and relied on the write will need updating.
 
 No other behaviour changes. Section references such as `§2.1`, version numbers,
 ordered-list numbering, and fenced code examples keep their bytes.
+
+### Parser recognition and identity rules
+
+Structural recognition now reads the original source bytes. A checkbox item
+whose source spells its prefix with a backslash escape or a character reference
+is ordinary body text; previously the decoded text value could make it
+structural. If you relied on escaped numbering to create a task or addendum,
+write the prefix literally instead.
+
+A step-level or fragment-root list that mixes numbered checklist items with
+ordinary bullets is now rejected. Previously the decision depended on the first
+item alone, so a list whose structural item came later could be preserved as
+body and its numbering silently ignored. Keep structural items in a list of
+their own, or make the whole list ordinary, and the document parses again. A
+task's nested list still accepts the mixed body-bullet/addendum shape.
+
+A checkbox item with a malformed numeric prefix, such as `01.2.3. Detail`, or
+with a valid anchor at the wrong level for its container, is now rejected at
+parse time. The export adapter already rejected these shapes; the parser now
+fails closed at the same boundary instead of preserving the item as body.
+
+Renumbering now rejects two items that claim the same old identity in one
+source instead of letting the later mapping overwrite the earlier one. Library
+callers that apply several edits to one in-memory document keep working: a
+successful edit re-anchors every surviving identity to its current number, so
+the next edit starts from the committed numbering. The identity rebase happens
+only after the staged edit and its dependency rewrite succeed; a failed edit
+leaves the input document unchanged.
 
 ## Contributing
 

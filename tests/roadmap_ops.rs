@@ -19,6 +19,7 @@ use mapsplice::{
     metrics_snapshot,
     parse_fragment,
     parse_roadmap,
+    render_roadmap,
     run_from_args,
 };
 use ops_assertions::{assert_anchor_not_found, assert_equal, assert_level_mismatch};
@@ -416,4 +417,50 @@ fn missing_anchor_is_rejected(workspace: TestResult<Workspace>) -> TestResult {
 
     assert_anchor_not_found(&error);
     Ok(())
+}
+
+/// A committed edit rebases identities so a second edit starts from the
+/// rendered numbering; both independently parsed phase-1 fragments survive.
+#[rstest]
+fn successive_appends_rebase_identities_and_keep_both_phases() {
+    let mut roadmap = parse_roadmap(concat!(
+        "## 1. Base\n\n",
+        "### 1.1. Base step\n\n",
+        "- [ ] 1.1.1. Base task.\n",
+    ))
+    .expect("the target should parse");
+    let first = parse_fragment(concat!(
+        "## 1. First added\n\n",
+        "### 1.1. Added step\n\n",
+        "- [ ] 1.1.1. First added task. Requires 1.1.1.\n",
+    ))
+    .expect("the first fragment should parse");
+    apply_command(&mut roadmap, RoadmapOperation::Append, Some(first))
+        .expect("the first append should succeed");
+    let second = parse_fragment(concat!(
+        "## 1. Second added\n\n",
+        "### 1.1. Added step\n\n",
+        "- [ ] 1.1.1. Second added task. Requires 1.1.1.\n",
+    ))
+    .expect("the second fragment should parse");
+    apply_command(&mut roadmap, RoadmapOperation::Append, Some(second))
+        .expect("the second append should succeed");
+
+    let rendered = render_roadmap(&roadmap).expect("the committed roadmap should render");
+    assert!(
+        rendered.contains("## 2. First added"),
+        "the first appended phase must survive the second edit:\n{rendered}"
+    );
+    assert!(
+        rendered.contains("## 3. Second added"),
+        "the second appended phase must be appended after the first:\n{rendered}"
+    );
+    assert!(
+        rendered.contains("- [ ] 2.1.1. First added task. Requires 2.1.1."),
+        "the first fragment's reference must follow its own committed identity:\n{rendered}"
+    );
+    assert!(
+        rendered.contains("- [ ] 3.1.1. Second added task. Requires 3.1.1."),
+        "the second fragment's reference must resolve from the rebased document:\n{rendered}"
+    );
 }

@@ -1,8 +1,10 @@
 //! Roadmap parsing, mutation, renumbering, and rendering.
 
 mod anchor;
+mod anchor_kernel;
 pub(crate) mod export;
 mod model;
+mod model_validation;
 pub(crate) mod numbered_detail;
 mod ops;
 mod parse;

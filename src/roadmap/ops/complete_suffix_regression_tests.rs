@@ -79,10 +79,10 @@ impl WrappedBackslashCase {
     Some("- done"),
     "- [x] 1.1.1. Finish done - done."
 ))]
-#[case::an_encoded_prefix_separator_still_takes_a_suffix(CompletionCase::new(
-    "- [ ] 1.1.1&#46; Finish the scope.",
+#[case::an_encoded_title_character_keeps_the_task_structural(CompletionCase::new(
+    "- [ ] 1.1.1. Finish &amp; scope.",
     Some("— done"),
-    "- [x] 1.1.1&#46; Finish the scope — done."
+    "- [x] 1.1.1. Finish &amp; scope — done."
 ))]
 fn block_shaped_suffixes_are_treated_as_inline_text(#[case] case: CompletionCase) {
     assert_completion_case(&case);

@@ -1,0 +1,59 @@
+//! Verifiable anchor parsing, rendering and source-prefix recognition.
+//!
+//! The parser decides whether a heading, task or sub-task begins with a
+//! canonical anchor, and the renderer writes the same anchors back out. Both
+//! decisions used to live in `super::anchor` and `super::parse`, where a
+//! property test could sample them and a proof could not reach them.
+//!
+//! This module owns the executable implementation. The bodies are written once
+//! in [`anchor_kernel.macro.rs`] and expanded in ordinary Rust here and in the
+//! verified form by `verus/anchor_proofs.rs`. The domain owns the kernel and
+//! the proof reaches into `src/` for it, so production names no proof path.
+//!
+//! Recognition reads the original source bytes. A decoded Markdown value can
+//! read like an anchor after a backslash escape or a character reference has
+//! been resolved, while the source still spells a literal. The kernel therefore
+//! takes byte ranges and separators, and the adapter supplies the span of the
+//! opening text node.
+//!
+//! Byte offsets are the unit throughout; no scalar index or display column is
+//! accepted or produced.
+
+include!("verified_function.macro.rs");
+include!("anchor_kernel_types.macro.rs");
+include!("anchor_kernel.macro.rs");
+
+anchor_kernel!(exec);
+#[cfg(test)]
+mod render_contract {
+    //! Witness that the shared renderer prints the same decimal spelling as
+    //! the standard library, which is the adapter relation behind the
+    //! parse-of-print lemma while the value proof remains open.
+
+    use proptest::prelude::*;
+
+    use super::render_component;
+
+    /// Render one value through the kernel and return the digit slice.
+    fn rendered(value: u32) -> Vec<u8> {
+        let mut buffer = [0u8; 10];
+        let (start, length) = render_component(value, &mut buffer);
+        buffer
+            .get(start..start + length)
+            .expect("the renderer must return an in-bounds slice")
+            .to_vec()
+    }
+
+    proptest! {
+        #[test]
+        fn kernel_rendering_matches_the_standard_library(value in 1u32..=u32::MAX) {
+            let expected = value.to_string();
+            let actual = rendered(value);
+            prop_assert_eq!(
+                actual.as_slice(),
+                expected.as_bytes(),
+                "rendered digits must match the standard decimal spelling",
+            );
+        }
+    }
+}

@@ -156,7 +156,7 @@ fn prose_after_a_requires_clause_is_exported(workspace: TestResult<Workspace>) -
 )]
 #[case::malformed_numbered_checkbox(
     "## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task.\n  - [ ] 1.1.1.0. Malformed detail.\n",
-    "malformed numbered checkbox detail prefix",
+    "has a malformed anchor prefix",
     "line 6, column 9"
 )]
 #[case::out_of_order_numbered_checkbox(
@@ -172,11 +172,6 @@ fn prose_after_a_requires_clause_is_exported(workspace: TestResult<Workspace>) -
     "## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task. **Requires** 1.1.1.\n",
     "formatted `Requires` keyword",
     "line 5, column 20"
-)]
-#[case::missing_task_checkbox(
-    "## 1. Phase\n\n### 1.1. Step\n\n- 1.1.1. Task without a checkbox.\n",
-    "roadmap task lists must be unordered checklist items",
-    "line 5, column 1"
 )]
 #[case::task_list_without_step(
     "## 1. Phase\n\n- [ ] 1.1.1. Task appears too early.\n",

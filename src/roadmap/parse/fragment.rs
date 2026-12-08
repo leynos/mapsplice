@@ -4,11 +4,11 @@ use markdown::mdast::{List, Node, Root};
 
 use super::{
     SourceText,
+    classification::{ListClass, RootListClass, classify_root_list, classify_step_list},
     document::parse_document_root,
     is_phase_heading,
     is_step_heading,
-    looks_like_sub_task_list,
-    looks_like_task_list,
+    locate,
     parse_root,
     parse_step_heading,
     parse_sub_task_fragment_list,
@@ -62,50 +62,61 @@ pub fn parse_fragment(markdown: &str) -> Result<RoadmapFragment> {
             location: None,
         })?;
 
-    if is_phase_fragment_start(first) {
-        return parse_phase_fragment(root, &source_text);
+    if is_phase_fragment_start(first, markdown) {
+        return validate_fragment(parse_phase_fragment(root, &source_text));
     }
 
-    if is_step_fragment_start(first) {
-        return parse_step_fragment_root(root, &source_text);
+    if is_step_fragment_start(first, markdown) {
+        return validate_fragment(parse_step_fragment_root(root, &source_text));
     }
 
-    if is_task_fragment_start(first) {
-        return parse_task_fragment_root(root, &source_text);
+    if let Node::List(list) = first {
+        return match classify_root_list(list, markdown) {
+            Ok(RootListClass::Task) => {
+                validate_fragment(parse_task_fragment_root(root, &source_text))
+            }
+            Ok(RootListClass::SubTask) => {
+                validate_fragment(parse_sub_task_fragment_root(root, &source_text))
+            }
+            Ok(RootListClass::Body) => Err(fragment_start_error()),
+            Err(error) => Err(error),
+        };
     }
 
-    if is_sub_task_fragment_start(first) {
-        return parse_sub_task_fragment_root(root, &source_text);
-    }
+    Err(fragment_start_error())
+}
 
-    Err(MapspliceError::InvalidRoadmap {
+/// Validate a parsed fragment before returning it to the caller.
+fn validate_fragment(fragment: Result<RoadmapFragment>) -> Result<RoadmapFragment> {
+    let fragment = fragment?;
+    fragment.validate_well_formed()?;
+    Ok(fragment)
+}
+
+/// Construct the diagnostic for a node that cannot start a fragment.
+fn fragment_start_error() -> MapspliceError {
+    MapspliceError::InvalidRoadmap {
         message: concat!(
             "fragment must start with a phase heading, step heading, numbered ",
             "task list, or numbered sub-task list"
         )
         .to_owned(),
         location: None,
-    })
+    }
 }
 
 /// Return whether the first fragment node starts a phase fragment.
-fn is_phase_fragment_start(node: &Node) -> bool {
-    matches!(node, Node::Heading(heading) if is_phase_heading(heading))
+fn is_phase_fragment_start(node: &Node, source_text: &str) -> bool {
+    matches!(node, Node::Heading(heading) if is_phase_heading(heading, source_text))
 }
 
 /// Return whether the first fragment node starts a step fragment.
-fn is_step_fragment_start(node: &Node) -> bool {
-    matches!(node, Node::Heading(heading) if heading.depth == 3 && parse_step_heading(heading).is_ok())
-}
-
-/// Return whether the first fragment node starts a task fragment.
-fn is_task_fragment_start(node: &Node) -> bool {
-    matches!(node, Node::List(list) if looks_like_task_list(list))
-}
-
-/// Return whether the first fragment node starts an addendum sub-task fragment.
-fn is_sub_task_fragment_start(node: &Node) -> bool {
-    matches!(node, Node::List(list) if looks_like_sub_task_list(list))
+fn is_step_fragment_start(node: &Node, source_text: &str) -> bool {
+    matches!(
+        node,
+        Node::Heading(heading)
+            if heading.depth == 3 && parse_step_heading(heading, source_text).is_ok()
+    )
 }
 
 /// Parse one or more sibling phases from a fragment root.
@@ -127,8 +138,8 @@ fn parse_step_fragment_root(root: Root, source_text: &SourceText) -> Result<Road
 
     for node in root.children {
         match node {
-            Node::Heading(heading) if is_step_heading(&heading) => {
-                let (number, title) = parse_step_heading(&heading)?;
+            Node::Heading(heading) if is_step_heading(&heading, source_text) => {
+                let (number, title) = parse_step_heading(&heading, source_text)?;
                 accumulator.begin_step(number, title, &mut steps);
             }
             Node::Heading(_) => {
@@ -137,8 +148,13 @@ fn parse_step_fragment_root(root: Root, source_text: &SourceText) -> Result<Road
                     location: None,
                 });
             }
-            Node::List(list) if looks_like_task_list(&list) => {
-                accumulator.append_task_list(&list)?;
+            Node::List(list) => {
+                let class = classify_step_list(&list, source_text)
+                    .map_err(|error| locate(error, list.position.as_ref()))?;
+                match class {
+                    ListClass::Structural => accumulator.append_task_list(&list)?,
+                    ListClass::Body => accumulator.push_non_structural_node(Node::List(list))?,
+                }
             }
             other => accumulator.push_non_structural_node(other)?,
         }

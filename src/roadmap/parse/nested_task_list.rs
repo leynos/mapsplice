@@ -7,43 +7,53 @@ use markdown::{
 
 use super::{
     ParseContext,
-    RoadmapItemLevel,
     SourceText,
     TaskNumber,
     locate,
+    partition::{ChildSlot, child_slots},
     task_children::TaskChildren,
-    task_item::{looks_like_numbered_item, parse_sub_task_item, reject_nested_numbered_detail},
+    task_item::{parse_sub_task_item, reject_nested_numbered_detail},
 };
-use crate::error::{MapspliceError, Result};
+use crate::{error::Result, roadmap::anchor_kernel::AnchorParts};
 
 /// Parse a nested checklist and enforce consecutive sub-task ordinals.
+///
+/// `classes` is the per-item classification produced by the shared
+/// classifier: `Some(parts)` marks an addendum sub-task, `None` an ordinary
+/// body bullet. The partition gives every item exactly one owner while
+/// preserving source order.
 pub(super) fn parse_sub_task_list(
     list: &List,
+    classes: &[Option<AnchorParts>],
     parent: TaskNumber,
     context: ParseContext<'_>,
     task_children: &mut TaskChildren,
 ) -> Result<()> {
     if list.ordered {
         return Err(locate(
-            MapspliceError::InvalidRoadmap {
+            crate::error::MapspliceError::InvalidRoadmap {
                 message: "roadmap sub-task lists must be unordered checklist items".to_owned(),
                 location: None,
             },
             list.position.as_ref(),
         ));
     }
+    let structural = classes.iter().map(Option::is_some).collect::<Vec<_>>();
     let mut body_run = Vec::new();
-    for node in &list.children {
-        let Node::ListItem(item) = node else {
+    for slot in child_slots(&structural) {
+        let index = match slot {
+            ChildSlot::Body(index) | ChildSlot::SubTask(index) => index,
+        };
+        let Some(Node::ListItem(item)) = list.children.get(index) else {
             return Err(locate(
-                MapspliceError::InvalidRoadmap {
+                crate::error::MapspliceError::InvalidRoadmap {
                     message: "roadmap sub-task lists must contain only list items".to_owned(),
                     location: None,
                 },
-                node.position(),
+                list.position.as_ref(),
             ));
         };
-        if looks_like_numbered_item(item, RoadmapItemLevel::SubTask) {
+        if matches!(slot, ChildSlot::SubTask(_)) {
             push_body_list_run(list, &mut body_run, context.source_text, task_children)?;
             let expected_ordinal = task_children.next_sub_task_ordinal()?;
             let sub_task = parse_sub_task_item(item, parent, expected_ordinal, context)

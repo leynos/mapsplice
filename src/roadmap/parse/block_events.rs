@@ -1,0 +1,199 @@
+//! Domain-owned list-item events built from the Markdown AST.
+//!
+//! Recognition and partitioning are decisions the proof programme wants to
+//! reach. mdast nodes cannot cross that boundary, so the adapter reduces each
+//! list item to a [`BlockEvent`] carrying only the fields those decisions use:
+//! the item's index, byte spans, checkbox state and the containing list's
+//! ordered flag.
+//!
+//! The mdast traversal and the relation between a node and its event stay
+//! adapter-owned. `docs/verification.md` records that boundary as conditional
+//! rather than proved; the kernels below trust the fields once
+//! [`validate_events`] has checked their ordering, bounds and character
+//! alignment against the source.
+//!
+//! A head span names the opening plain-text node, which is where a structural
+//! prefix lives. An item without one is ordinary body content for
+//! classification, even if a later paragraph or nested block is numbered.
+
+use markdown::mdast::{List, ListItem, Node, Paragraph, Text};
+
+use crate::error::{MapspliceError, Result};
+
+/// One list item, reduced to the fields recognition and partitioning use.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct BlockEvent {
+    /// Position of the item in its containing list.
+    pub(super) index: usize,
+    /// First byte of the whole item, including its marker.
+    pub(super) start: usize,
+    /// First byte after the whole item.
+    pub(super) end: usize,
+    /// First byte of the opening plain-text head, when one exists.
+    pub(super) head_start: Option<usize>,
+    /// First byte after the opening plain-text head.
+    pub(super) head_end: Option<usize>,
+    /// Checklist state supplied by the Markdown parser.
+    pub(super) checked: Option<bool>,
+    /// Whether the containing list is ordered.
+    pub(super) ordered: bool,
+}
+
+/// Build one event per list item, preserving source order.
+#[must_use]
+pub(super) fn list_item_events(list: &List) -> Vec<BlockEvent> {
+    list.children
+        .iter()
+        .enumerate()
+        .filter_map(|(index, node)| match node {
+            Node::ListItem(item) => Some(item_event(index, item, list.ordered)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Reduce one mdast list item to its event.
+fn item_event(index: usize, item: &ListItem, ordered: bool) -> BlockEvent {
+    let position = item.position.as_ref();
+    let head = head_text(item).and_then(|text| text.position.as_ref());
+    BlockEvent {
+        index,
+        start: position.map_or(0, |position| position.start.offset),
+        end: position.map_or(0, |position| position.end.offset),
+        head_start: head.map(|position| position.start.offset),
+        head_end: head.map(|position| position.end.offset),
+        checked: item.checked,
+        ordered,
+    }
+}
+
+/// Return the opening paragraph's first text node, when it has one.
+fn head_text(item: &ListItem) -> Option<&Text> {
+    let Some(Node::Paragraph(Paragraph { children, .. })) = item.children.first() else {
+        return None;
+    };
+    children.first().and_then(|node| match node {
+        Node::Text(text) => Some(text),
+        _ => None,
+    })
+}
+
+/// Validate event order, bounds, character alignment and head containment.
+///
+/// Returns [`MapspliceError::InvalidRoadmap`] when an event lies outside the
+/// source, runs backwards, starts before its predecessor, does not land on a
+/// UTF-8 character boundary, or has a head span outside its item.
+pub(super) fn validate_events(events: &[BlockEvent], source: &str) -> Result<()> {
+    let mut previous_start = 0usize;
+    for event in events {
+        if event.start > event.end || event.end > source.len() || event.start < previous_start {
+            return Err(invalid(
+                "list item events are not ordered and within the source",
+            ));
+        }
+        if !source.is_char_boundary(event.start) || !source.is_char_boundary(event.end) {
+            return Err(invalid(
+                "list item event spans must land on UTF-8 character boundaries",
+            ));
+        }
+        if let (Some(head_start), Some(head_end)) = (event.head_start, event.head_end) {
+            if head_start > head_end
+                || head_start < event.start
+                || head_end > event.end
+                || !source.is_char_boundary(head_start)
+                || !source.is_char_boundary(head_end)
+            {
+                return Err(invalid(
+                    "a list item's head span must sit inside its item on character boundaries",
+                ));
+            }
+        } else if event.head_start != event.head_end {
+            return Err(invalid("a list item head span must supply both ends"));
+        }
+        previous_start = event.start;
+    }
+    Ok(())
+}
+
+/// Construct a located-free roadmap validation error.
+fn invalid(message: &str) -> MapspliceError {
+    MapspliceError::InvalidRoadmap {
+        message: message.to_owned(),
+        location: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Adapter witnesses for the mdast-to-event relation.
+
+    use markdown::{ParseOptions, mdast::Node, to_mdast};
+
+    use super::{list_item_events, validate_events};
+
+    /// Parse a list and return its events.
+    fn events(source: &str) -> (Vec<super::BlockEvent>, markdown::mdast::List) {
+        let Node::Root(root) = to_mdast(source, &ParseOptions::gfm()).expect("source parses")
+        else {
+            panic!("a document parses into a root node");
+        };
+        let Some(Node::List(list)) = root.children.into_iter().next() else {
+            panic!("the fixture must contain a list");
+        };
+        let events = list_item_events(&list);
+        (events, list)
+    }
+
+    #[test]
+    fn events_cover_every_item_in_source_order() {
+        let source = "- [ ] 1.1.1. One\n- [ ] 1.1.2. Two\n";
+        let (events, list) = events(source);
+
+        assert_eq!(
+            events.len(),
+            list.children.len(),
+            "every list item must produce exactly one event"
+        );
+        assert_eq!(
+            events.iter().map(|event| event.index).collect::<Vec<_>>(),
+            vec![0, 1],
+            "event indices must preserve source order"
+        );
+        assert!(
+            events[0].start < events[1].start,
+            "event spans must be monotone"
+        );
+        validate_events(&events, source).expect("adapter events must validate");
+    }
+
+    #[test]
+    fn a_multibyte_head_span_stays_on_character_boundaries() {
+        let source = "- [ ] 1.1.1. Tαsk\n";
+        let (events, _list) = events(source);
+
+        assert_eq!(
+            events[0].head_start,
+            Some(6),
+            "the head starts after the checkbox marker"
+        );
+        assert_eq!(
+            events[0].head_end,
+            Some(18),
+            "α contributes two bytes to the head end"
+        );
+        validate_events(&events, source).expect("UTF-8 boundaries must validate");
+    }
+
+    #[test]
+    fn a_head_span_outside_its_item_is_rejected() {
+        let source = "- [ ] 1.1.1. One\n";
+        let (mut events, _list) = events(source);
+        events[0].head_start = Some(40);
+
+        let error = validate_events(&events, source).expect_err("out-of-bounds head must fail");
+        assert!(
+            matches!(error, crate::MapspliceError::InvalidRoadmap { .. }),
+            "the adapter must fail closed with InvalidRoadmap"
+        );
+    }
+}
