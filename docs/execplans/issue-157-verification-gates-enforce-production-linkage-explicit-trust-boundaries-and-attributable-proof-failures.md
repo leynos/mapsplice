@@ -99,15 +99,24 @@ that must be maintained alongside each new proof.
 
 ## Progress
 
-- [ ] M1: Obligation manifest, static gate, ledger IDs, and Makefile
-      registration.
-- [ ] M2: Cause-based Verus outcome classification with captured pinned-release
+- [x] M1: Obligation manifest, static gate, ledger IDs, and Makefile
+      registration. `verus/obligations.toml`, six standard-library Python
+      modules, `make check-verification-manifest`, ledger IDs, and 33 negative
+      and positive contract tests are in place.
+- [x] M2: Cause-based Verus outcome classification with captured pinned-release
       diagnostics, routed through `make verus` and `make verus-selftest`.
-- [ ] M3: Revision-attributed mutation controls with branch-specific production
-      witnesses, plus the positive fallback and precedence witnesses.
+      Nine outcomes, ten fixtures with provenance, interpreter-launched stubs,
+      and exact invocation-count assertions are in place.
+- [x] M3: Revision-attributed mutation controls with branch-specific production
+      witnesses, plus the positive fallback and precedence witnesses. The four
+      manifest mutations, `git archive` attribution, JSON evidence, and 14
+      synthetic-repository tests are in place.
 - [ ] M4: Mandatory mutation evidence in the Verus workflow, workflow contract
       tests, and documentation of evidence categories, review items, and trust
-      boundaries.
+      boundaries. The workflow, the dispatch input, the build-standard and
+      workflow contract tests, the evidence/linkage tables, the developers'
+      guide, the contributing guide, and the ADR amendment are written; the
+      remaining work is the full gate run.
 
 ## Surprises & discoveries
 
@@ -127,6 +136,16 @@ that must be maintained alongside each new proof.
   `result == select_resolution_spec(...)`.
 - `Verus proofs failed (exit 1).` is printed for verification rejections and
   for compiler failures alike, so the banner alone cannot distinguish them.
+- The pinned release prints a second `error:` line,
+  `error: aborting due to 1 previous error`, after the verification summary.
+  The classifier must ignore that line when pairing failures with locations, or
+  every real rejection looks like two failures.
+- Several new modules crossed the repository's 400-line limit on their first
+  draft. They were split by responsibility (records, witnesses, recorders, test
+  support) rather than by trimming documentation.
+- The host's shared Cargo build-directory lock was held by other agents'
+  builds for an extended period. The gate was left queued rather than starting
+  a second build, as the compile-admission policy requires.
 
 ## Decision log
 

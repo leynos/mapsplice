@@ -1,0 +1,164 @@
+# Provenance and observed markers for the pinned-release Verus diagnostics.
+#
+# These files are classifier fixtures, not a supported machine interface. They
+# were captured from the pinned release and normalized only by replacing the
+# scratch root with `<scratch>`, the repository root with `<repo>`, and ANSI
+# colour escapes with nothing. Recapture them after a Verus pin bump:
+#
+# 1. Run `make verus-install`.
+# 2. Export the tracked tree with `git archive HEAD`.
+# 3. Run the proof entry points and the mutation bodies from
+#    `verus/obligations.toml` with the pinned runner.
+# 4. Record the raw combined output and the mutation diff here.
+#
+# The classifier reads banners, summaries, compiler and parser diagnostics,
+# unsupported-feature notes, and failure locations. A change to any of those
+# spellings is a classifier change and needs review, not a silent fixture edit.
+
+schema = 1
+verus = "0.2026.09.06.8dea4a2"
+runner = "592558f7183b554fc749696246984c5d7300d029"
+toolchain = "1.98.0-x86_64-unknown-linux-gnu"
+host = "x86_64-unknown-linux-gnu"
+captured_at = "2026-12-08"
+captured_revision = "aebf1d71b649d24ccdf9198463f1caf667ccfd5d"
+
+[[fixture]]
+name = "installation"
+file = "installation.txt"
+command = "make verus-install"
+exit_code = 0
+summary = ""
+banner = false
+compiler = false
+parse = false
+unsupported = false
+obligation = ""
+location = ""
+notes = "The pinned runner and solver install and print their paths. This is provisioning evidence, not a proof outcome."
+
+[[fixture]]
+name = "verified_clean"
+file = "verified_clean.txt"
+command = "prover-tools verus run --repo-root . --no-install-missing --proof-file verus/lib.rs"
+exit_code = 0
+summary = "24 verified, 0 errors"
+banner = false
+compiler = false
+parse = false
+unsupported = false
+obligation = ""
+location = ""
+notes = "The clean baseline for verus/lib.rs on the pin."
+
+[[fixture]]
+name = "smoke_rejected"
+file = "smoke_rejected.txt"
+command = "prover-tools verus run --repo-root . --no-install-missing --proof-file verus/smoke.rs"
+exit_code = 1
+summary = "0 verified, 1 errors"
+banner = true
+compiler = false
+parse = false
+unsupported = false
+obligation = "assertion failed"
+location = "verus/smoke.rs:11:12"
+notes = "The deliberate false proof is rejected by the verifier; this is runner liveness, not a non-vacuity witness for every theorem."
+
+[[fixture]]
+name = "guard_drop_rejected"
+file = "guard_drop_rejected.txt"
+command = "the selector-fragment-guard-dropped mutation in verus/obligations.toml"
+exit_code = 1
+summary = "23 verified, 1 errors"
+banner = true
+compiler = false
+parse = false
+unsupported = false
+obligation = "postcondition not satisfied"
+location = "verus/lib.rs:108:9"
+notes = "The shared selector body drops its fragment guard; the select_resolution ensures fails."
+
+[[fixture]]
+name = "local_precedence_rejected"
+file = "local_precedence_rejected.txt"
+command = "the selector-local-precedence-lost mutation in verus/obligations.toml"
+exit_code = 1
+summary = "23 verified, 1 errors"
+banner = true
+compiler = false
+parse = false
+unsupported = false
+obligation = "postcondition not satisfied"
+location = "verus/lib.rs:108:9"
+notes = "The local branch returns the cross-source value; the select_resolution ensures fails."
+
+[[fixture]]
+name = "syntax_error"
+file = "syntax_error.txt"
+command = "a proof file containing an unclosed delimiter"
+exit_code = 1
+summary = ""
+banner = true
+compiler = true
+parse = true
+unsupported = false
+obligation = ""
+location = ""
+notes = "The banner is present but the run never reached verification; compiler errors take precedence."
+
+[[fixture]]
+name = "type_error"
+file = "type_error.txt"
+command = "a proof file with a mismatched return type"
+exit_code = 1
+summary = ""
+banner = true
+compiler = true
+parse = false
+unsupported = false
+obligation = ""
+location = ""
+notes = "A rustc E0308 diagnostic; the banner must not be read as a verification rejection."
+
+[[fixture]]
+name = "unsupported_feature"
+file = "unsupported_feature.txt"
+command = "a proof that calls str::get, whose contract vstd does not provide"
+exit_code = 1
+summary = ""
+banner = true
+compiler = false
+parse = false
+unsupported = true
+obligation = ""
+location = ""
+notes = "Verus reports core::str::impl&%0::get is not supported; this is not a proof failure."
+
+[[fixture]]
+name = "missing_install"
+file = "missing_install.txt"
+command = "prover-tools verus run --no-install-missing against an unprovisioned root"
+exit_code = 1
+summary = ""
+banner = false
+compiler = false
+parse = false
+unsupported = false
+obligation = ""
+location = ""
+notes = "The runner exits non-zero without a banner or summary. A future runner must not be allowed to pass this as a verification."
+
+[[fixture]]
+name = "empty_proof"
+file = "empty_proof.txt"
+command = "prover-tools verus run --proof-file an empty proof file"
+exit_code = 0
+summary = "0 verified, 0 errors"
+banner = false
+compiler = false
+parse = false
+unsupported = false
+obligation = ""
+location = ""
+notes = "Zero obligations is an empty proof set, not a successful verification of the module baseline."

@@ -52,6 +52,9 @@ ignore = [
     '"install-mold:true"',
     '          install-mold: \\',
     "`install-mold`",
+    # upload-artifact is the GitHub action's fixed name; the common noun is
+    # spelled "artefact" everywhere else in this repository.
+    "actions/upload-artifact@",
     'word\.contains\("mold"\)',
     "NEGATED_LINUX_WITH_MOLD",
     "command -v mold",

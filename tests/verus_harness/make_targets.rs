@@ -2,29 +2,27 @@
 //!
 //! `make verus` and `make verus-selftest` run on an installed verifier and
 //! must not install one: continuous integration installs through the shared
-//! action, and a second install would be a second, unaudited source.
-//! `make verus-selftest` must also fail loudly in the two ways that matter:
-//! when the smoke proof is accepted, and when the runner fails for a reason
-//! that is not the verifier's own rejection. A selftest that passes because
-//! the tool was missing is worse than no selftest, because it reads as
-//! evidence.
+//! action, and a second install would be a second, unaudited source. Both
+//! targets route the run through `scripts/verification_gate.py classify`, and
+//! the fake runner serves the captured diagnostics under
+//! `tests/data/verus_output/`. Each case therefore asserts the cause the
+//! classifier attributes, not merely that `make` failed.
+//!
+//! The fake runner is launched through `bash` and logs NUL-separated argv, so
+//! a file still open for writing cannot fail the run with `ETXTBSY`, and the
+//! tests assert exact invocation counts rather than substring presence.
 //!
 //! Failures are reported as `Err` rather than by panicking, because
 //! `clippy::panic_in_result_fn` is denied across the workspace.
 
-use std::process::Command;
+use std::process::{Command, Output};
 
 use rstest::rstest;
 
-use crate::prover_harness::{
-    TestResult,
-    fake_mutation_runner,
-    fake_prover_tools,
-    manifest_dir,
-    open_dir,
-    read_repo_file,
-    utf8,
-};
+use crate::prover_harness::{TestResult, fake_prover_tools, manifest_dir, read_repo_file};
+
+/// One observed invocation of the fake runner.
+type Invocation = Vec<String>;
 
 /// Return an error when `condition` does not hold.
 fn require(condition: bool, reason: String) -> TestResult {
@@ -35,83 +33,141 @@ fn require(condition: bool, reason: String) -> TestResult {
     }
 }
 
-/// Run `make <target>` against a fake runner and return its output.
-fn run_make(target: &str, smoke_mode: &'static str) -> TestResult<std::process::Output> {
-    let runner = fake_prover_tools(smoke_mode)?;
+/// Run `make <target>` against a fake runner and return its output and log.
+fn run_make(target: &str, mode: &'static str) -> TestResult<(Output, Vec<Invocation>)> {
+    let runner = fake_prover_tools(mode)?;
     let output = runner
         .make(target)
         .output()
         .map_err(|error| format!("run make {target}: {error}"))?;
-    let log = runner.log()?;
-    assert_ran_without_installing(&log, target)?;
-    Ok(output)
+    let invocations = runner.invocations()?;
+    for invocation in &invocations {
+        assert_no_install(invocation, target)?;
+        assert_solver(invocation, target)?;
+    }
+    Ok((output, invocations))
 }
 
-/// Assert the runner was asked to run the target's proof file, and never to install.
-fn assert_ran_without_installing(log: &str, target: &str) -> TestResult {
-    let proof_file = match target {
-        "verus" => "verus/lib.rs",
-        "verus-selftest" => "verus/smoke.rs",
-        other => return Err(format!("unexpected target {other}").into()),
-    };
+/// Assert one invocation asked for no install and names the solver.
+fn assert_no_install(invocation: &Invocation, target: &str) -> TestResult {
     require(
-        !log.lines().any(|line| line.contains(" install")),
-        format!("{target} must not install a prover; log was {log:?}"),
+        !invocation.iter().any(|argument| argument == "install"),
+        format!("{target} must not install a prover; argv was {invocation:?}"),
+    )
+}
+
+/// Assert one invocation received the configured solver.
+fn assert_solver(invocation: &Invocation, target: &str) -> TestResult {
+    let solver = invocation.first().map(String::as_str).unwrap_or_default();
+    require(
+        solver.starts_with("VERUS_Z3_PATH=") && solver.ends_with("/.verus/z3/z3"),
+        format!("{target} must point Verus at the installed Z3; argv was {invocation:?}"),
+    )
+}
+
+/// Assert the invocation names `proof_file` and carries the pinned runner flags.
+fn assert_proof(invocation: &Invocation, proof_file: &str, target: &str) -> TestResult {
+    let expected = ["verus", "run", "--repo-root", ".", "--no-install-missing"];
+    let start = invocation
+        .iter()
+        .position(|argument| argument == "verus")
+        .ok_or_else(|| format!("{target} did not invoke the runner; argv was {invocation:?}"))?;
+    let body = &invocation[start..];
+    require(
+        body.starts_with(&expected.map(str::to_owned)),
+        format!("{target} must run through the pinned runner; argv was {invocation:?}"),
     )?;
-    // The Makefile's own runner configuration is under test, so the log must
-    // show it asks for no install and names the solver it was configured with.
-    let expected =
-        format!("verus run --repo-root . --no-install-missing --proof-file {proof_file}");
+    let expected_tail = ["--proof-file".to_owned(), proof_file.to_owned()];
     require(
-        log.lines().any(|line| line == expected),
-        format!("{target} must run the proof through the pinned runner; log was {log:?}"),
-    )?;
-    require(
-        log.lines()
-            .any(|line| line.starts_with("VERUS_Z3_PATH=") && line.ends_with("/.verus/z3/z3")),
-        format!("{target} must point Verus at the installed Z3; log was {log:?}"),
+        body.ends_with(&expected_tail),
+        format!("{target} must run {proof_file}; argv was {invocation:?}"),
     )
 }
 
 #[test]
 fn make_verus_runs_the_library_proof_without_installing() -> TestResult {
-    let output = run_make("verus", "rejected")?;
+    let (output, invocations) = run_make("verus", "faithful")?;
     require(
         output.status.success(),
-        format!("make verus should succeed, exited {}", output.status),
-    )
+        format!(
+            "make verus should succeed, exited {}; stderr was {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        ),
+    )?;
+    require(
+        invocations.len() == 1,
+        format!("make verus must invoke the runner once; observed {invocations:?}"),
+    )?;
+    assert_proof(&invocations[0], "verus/lib.rs", "verus")
 }
 
 #[rstest]
-#[case::rejected_proof("rejected", true, None)]
-#[case::accepted_proof("accepted", false, Some("Verus smoke proof unexpectedly succeeded"))]
-#[case::unrelated_runner_failure(
-    "unrelated_failure",
-    false,
-    Some("Verus smoke proof did not reach the verifier")
-)]
-fn make_verus_selftest_accepts_only_a_rejected_smoke_proof(
-    #[case] smoke_mode: &'static str,
+#[case::faithful_rejection("faithful", true, "")]
+#[case::forged_success("accepted", false, "unexpected_acceptance")]
+#[case::compiler_error("compiler_error", false, "compiler_error")]
+#[case::unsupported_feature("unsupported_feature", false, "unsupported_feature")]
+#[case::empty_proof_set("empty_proof_set", false, "empty_proof_set")]
+#[case::startup_failure("startup_failure", false, "startup_failure")]
+#[case::wrong_obligation("unexpected_rejection", false, "unexpected_rejection")]
+fn make_verus_selftest_accepts_only_an_attributed_rejection(
+    #[case] mode: &'static str,
     #[case] should_succeed: bool,
-    #[case] expected_diagnostic: Option<&str>,
+    #[case] expected_outcome: &'static str,
 ) -> TestResult {
-    let output = run_make("verus-selftest", smoke_mode)?;
+    let (output, invocations) = run_make("verus-selftest", mode)?;
     require(
         output.status.success() == should_succeed,
         format!(
-            "smoke mode {smoke_mode:?} should {}; exited {}",
+            "mode {mode:?} should {}; exited {}; stderr was {}",
             if should_succeed { "pass" } else { "fail" },
-            output.status
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
         ),
     )?;
-    if let Some(expected) = expected_diagnostic {
+    require(
+        invocations.len() == 1,
+        format!("make verus-selftest must invoke the runner once; observed {invocations:?}"),
+    )?;
+    assert_proof(&invocations[0], "verus/smoke.rs", "verus-selftest")?;
+    if !expected_outcome.is_empty() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         require(
-            stderr.contains(expected),
-            format!("expected diagnostic {expected:?}, got {stderr:?}"),
+            stderr.contains(&format!("verification outcome: {expected_outcome}")),
+            format!("mode {mode:?} should classify as {expected_outcome}; stderr was {stderr}"),
         )?;
     }
     Ok(())
+}
+
+#[test]
+fn make_verus_rejects_an_empty_proof_set() -> TestResult {
+    let (output, invocations) = run_make("verus", "empty_proof_set")?;
+    require(
+        !output.status.success(),
+        "an empty proof set must not pass as a successful verification".to_owned(),
+    )?;
+    require(
+        invocations.len() == 1,
+        format!("make verus must invoke the runner once; observed {invocations:?}"),
+    )?;
+    require(
+        String::from_utf8_lossy(&output.stderr).contains("verification outcome: empty_proof_set"),
+        "an empty proof set must be named".to_owned(),
+    )
+}
+
+#[test]
+fn make_verus_rejects_a_startup_failure() -> TestResult {
+    let (output, _invocations) = run_make("verus", "startup_failure")?;
+    require(
+        !output.status.success(),
+        "a runner that produced no summary must not pass".to_owned(),
+    )?;
+    require(
+        String::from_utf8_lossy(&output.stderr).contains("verification outcome: startup_failure"),
+        "a summary-less run must be classified as a startup failure".to_owned(),
+    )
 }
 
 #[test]
@@ -129,9 +185,11 @@ fn verus_targets_are_declared_and_phony() -> TestResult {
         "verus",
         "verus-selftest",
         "verus-mutation",
+        "verus-mutation-controls",
         "verus-install",
         "check-prover-tools",
         "check-verification-ledger",
+        "check-verification-manifest",
     ] {
         require(
             makefile.contains(&format!("\n{target}:")),
@@ -149,63 +207,6 @@ fn verus_targets_are_declared_and_phony() -> TestResult {
 }
 
 #[test]
-fn make_verus_mutation_runs_the_control_without_installing() -> TestResult {
-    let runner = fake_mutation_runner()?;
-    let log_directory = tempfile::TempDir::new()
-        .map_err(|error| format!("create mutation log scratch: {error}"))?;
-    let log_root = utf8(log_directory.path())?;
-    let log = log_root.join("mutation.log");
-    let output = Command::new("make")
-        .arg("--no-print-directory")
-        .arg("verus-mutation")
-        .arg("VERUS_MUTATION_FLAGS=--verus-only")
-        .current_dir(manifest_dir())
-        .env("PROVER_TOOLS", runner.path())
-        .env("FAKE_MUTATION_MODE", "faithful")
-        .env("FAKE_MUTATION_LOG", &log)
-        .output()
-        .map_err(|error| format!("run make verus-mutation: {error}"))?;
-    require(
-        output.status.success(),
-        format!(
-            "make verus-mutation should succeed, exited {}; stderr was {}",
-            output.status,
-            String::from_utf8_lossy(&output.stderr)
-        ),
-    )?;
-    let text = open_dir(log_root)?
-        .read_to_string("mutation.log")
-        .map_err(|error| format!("read mutation runner log: {error}"))?;
-    // Check the complete log before filtering: an installation attempt is an
-    // error wherever it appears, not only among the lines that look like proof
-    // runs.
-    require(
-        !text.lines().any(|line| line.contains(" install")),
-        format!("the target must install no prover; log was {text:?}"),
-    )?;
-    let runs = text
-        .lines()
-        .filter(|line| line.starts_with("verus run "))
-        .collect::<Vec<_>>();
-    require(
-        runs.len() == 3,
-        format!("the target must run the control and both mutations; log was {text:?}"),
-    )?;
-    for line in &runs {
-        require(
-            line.contains("--no-install-missing"),
-            format!("every run must forbid installation; log was {text:?}"),
-        )?;
-    }
-    require(
-        text.lines()
-            .filter(|line| line.starts_with("VERUS_Z3_PATH="))
-            .all(|line| line.ends_with("/.verus/z3/z3")),
-        format!("every run must receive the configured solver; log was {text:?}"),
-    )
-}
-
-#[test]
 fn running_a_target_under_a_missing_runner_fails_before_make_runs_it() -> TestResult {
     // `check-prover-tools` is the guard that turns a missing runner into a
     // clear message rather than a shell "command not found" further down.
@@ -214,6 +215,9 @@ fn running_a_target_under_a_missing_runner_fails_before_make_runs_it() -> TestRe
         .arg("check-prover-tools")
         .current_dir(manifest_dir())
         .env("PROVER_TOOLS", "definitely-not-a-real-runner-binary")
+        .env_remove("MAKEFLAGS")
+        .env_remove("MFLAGS")
+        .env_remove("MAKELEVEL")
         .output()
         .map_err(|error| format!("run make check-prover-tools: {error}"))?;
     require(

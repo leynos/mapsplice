@@ -1,0 +1,79 @@
+note: automatically chose triggers for this expression:
+   --> <scratch>/verus/source_span_proofs.rs:160:5
+    |
+160 | /     forall|position: int| 0 <= position < spans.len() ==> spec_span_matches(
+161 | |         spans[position],
+162 | |         spec_task_item_span(starts, list_end, bytes, position),
+163 | |     )
+    | |_____^
+
+note:   trigger 1 of 1:
+   --> <scratch>/verus/source_span_proofs.rs:161:9
+    |
+161 |         spans[position],
+    |         ^^^^^^^^^^^^^^^
+
+note: automatically chose triggers for this expression:
+   --> <scratch>/verus/source_span_proofs.rs:198:9
+    |
+198 |         forall|i: int| index <= i < offset ==> !is_line_terminator(bytes[i]),
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+note:   trigger 1 of 1:
+   --> <scratch>/verus/source_span_proofs.rs:198:68
+    |
+198 |         forall|i: int| index <= i < offset ==> !is_line_terminator(bytes[i]),
+    |                                                                    ^^^^^^^^
+
+note: automatically chose triggers for this expression:
+   --> <scratch>/verus/../src/roadmap/source_span_kernel.macro.rs:57:17
+    |
+ 57 |                 forall|i: int| index <= i < offset as int ==> !is_line_terminator(bytes@[i]),
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+   ::: <scratch>/verus/lib.rs:228:1
+    |
+228 | source_span_kernel!(verified);
+    | ----------------------------- in this macro invocation
+    |
+    = note: this note originates in the macro `source_span_kernel` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+note:   trigger 1 of 1:
+   --> <scratch>/verus/../src/roadmap/source_span_kernel.macro.rs:57:83
+    |
+ 57 |                 forall|i: int| index <= i < offset as int ==> !is_line_terminator(bytes@[i]),
+    |                                                                                   ^^^^^^^^^
+    |
+   ::: <scratch>/verus/lib.rs:228:1
+    |
+228 | source_span_kernel!(verified);
+    | ----------------------------- in this macro invocation
+    |
+    = note: this note originates in the macro `source_span_kernel` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+note: Verus printed one or more automatically chosen quantifier triggers
+      because it had low confidence in the chosen triggers.
+      To suppress these messages, do one of the following:
+        (1) manually annotate a single desired trigger using #[trigger]
+            (example: forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)),
+        (2) manually annotate multiple desired triggers using #![trigger ...]
+            (example: forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)),
+        (3) accept the automatically chosen trigger using #![auto]
+            (example: forall|i: int, j: int| #![auto] f(i) && g(i) && h(j))
+        (4) use the --triggers-mode silent command-line option to suppress all printing of triggers.
+      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;
+      the theorem prover instantiates a quantifier whenever some expression matches the
+      pattern specified by one of the quantifier's triggers.)
+   --> <scratch>/verus/../src/roadmap/source_span_kernel.macro.rs:57:17
+    |
+ 57 |                 forall|i: int| index <= i < offset as int ==> !is_line_terminator(bytes@[i]),
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+   ::: <scratch>/verus/lib.rs:228:1
+    |
+228 | source_span_kernel!(verified);
+    | ----------------------------- in this macro invocation
+    |
+    = note: this note originates in the macro `source_span_kernel` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+verification results:: 24 verified, 0 errors

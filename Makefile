@@ -1,9 +1,10 @@
 .PHONY: help all clean test build release lint lint-clippy lint-whitaker fmt check-fmt markdownfmt \
 	markdownlint markdownlint-paths nixie typecheck test-workflow-contracts \
 	spelling interrogate install-build-tools check-build-tools check-ripgrep \
-	check-markdown-tools check-verification-ledger check-domain-purity \
-	check-prover-tools \
-	verus-install verus verus-selftest verus-mutation
+	check-markdown-tools check-verification-ledger check-verification-manifest \
+	check-domain-purity check-prover-tools \
+	verus-install verus verus-selftest verus-mutation verus-mutation-all \
+	verus-mutation-controls
 
 # A composite gate must not overlap its Cargo invocations under `make -j`.
 .NOTPARALLEL:
@@ -12,6 +13,16 @@
 TARGET ?= mapsplice
 
 CARGO ?= cargo
+# The manifest gate and the Verus outcomes classifier are standard-library
+# Python 3.11+ programs. `make lint` runs before the workflow-contract uv setup
+# in CI, so this is the system interpreter rather than a uv-managed one.
+PYTHON ?= python3
+VERIFICATION_GATE ?= $(PYTHON) -I scripts/verification_gate.py
+VERUS_CLASSIFY_TIMEOUT ?= 900
+# A mutation control compiles the exported copy from cold, so its Cargo timeout
+# is wider than the proof timeout. Raise either value on a slower host.
+VERUS_MUTATION_TIMEOUT_VERUS ?= 900
+VERUS_MUTATION_TIMEOUT_CARGO ?= 1800
 WHITAKER ?= whitaker
 WHITAKER_PACKAGES ?= mapsplice
 WHITAKER_LIBRARY ?= whitaker_suite
@@ -159,7 +170,7 @@ target/release/$(TARGET): ## Build the production binary with LLVM
 	CARGO_ENCODED_RUSTFLAGS="$(call append_filtered_encoded_rust_flags,$(RUST_FLAGS))" RUSTFLAGS="$(RUST_FLAGS)" CARGO_PROFILE_RELEASE_CODEGEN_BACKEND=llvm \
 		$(CARGO) build $(BUILD_JOBS) --release --bin $(TARGET)
 
-lint: check-verification-ledger check-domain-purity lint-clippy lint-whitaker yamllint actionlint ## Run Clippy, then the Whitaker Dylint suite
+lint: check-verification-ledger check-verification-manifest check-domain-purity lint-clippy lint-whitaker yamllint actionlint ## Run Clippy, then the Whitaker Dylint suite
 
 lint-clippy: check-build-tools ## Check Rust documentation and run Clippy
 	CARGO_ENCODED_RUSTFLAGS="$(call append_filtered_encoded_rust_flags,$(GATE_RUSTFLAGS_BASE))" RUSTFLAGS="$(GATE_RUSTFLAGS_BASE)" RUSTDOCFLAGS="$(RUSTDOC_FLAGS)" $(CARGO) doc --workspace --no-deps
@@ -253,6 +264,9 @@ check-markdown-tools: ## Verify formatters used by the golden round-trip tests
 check-verification-ledger: check-ripgrep ## Verify verification-ledger symbols exist
 	@RG='$(RG)' scripts/check-verification-ledger.sh .
 
+check-verification-manifest: ## Verify the obligation manifest and production linkage
+	$(VERIFICATION_GATE) check-manifest
+
 check-domain-purity: check-ripgrep ## Verify the roadmap domain reaches no infrastructure
 	@RG='$(RG)' scripts/check-domain-purity.sh .
 
@@ -267,34 +281,40 @@ verus-install: check-prover-tools ## Install the pinned Verus release and Z3 sol
 	$(PROVER_TOOLS) z3 install --repo-root . --install-dir .verus/z3 --cache-dir .verus/z3-archive
 
 verus: check-prover-tools ## Verify the production-used Verus proof entry point
-	$(VERUS_RUN) --proof-file verus/lib.rs
+	$(VERIFICATION_GATE) classify --expect verified --module verus/lib.rs \
+		--timeout $(VERUS_CLASSIFY_TIMEOUT) -- $(VERUS_RUN) --proof-file verus/lib.rs
 
-# The control mutates only the shared executable kernel text in a temporary
-# copy of the tracked tree and requires the verifier, then the runtime
-# regressions, to reject it. It installs no prover, like the targets above, and
-# it is deliberately not a dependency of `make verus`: a full run needs a Cargo
-# build as well as a verifier, so CI and the harness tests invoke it explicitly.
-VERUS_MUTATION_FLAGS ?=
-verus-mutation: check-prover-tools ## Confirm a shared-kernel regression is rejected
+# The controls mutate only a production-used shared body in a temporary
+# `git archive` copy and require the verifier, then the production witnesses,
+# to reject the defect. They install no prover, like the targets above, and
+# they are deliberately not dependencies of `make verus`: a full run needs a
+# Cargo build as well as a verifier, so CI invokes them explicitly.
+# `verus-mutation-controls` is the scoped continuous-integration set;
+# `verus-mutation` keeps the source-span controls available by hand, and
+# `verus-mutation-all` runs every registered mutation.
+verus-mutation-controls: check-prover-tools ## Confirm the mandatory production-body mutation is rejected
 	@VERUS_RUN='$(VERUS_RUN)' CARGO='$(CARGO)' \
-		bash scripts/check-source-span-mutation.sh $(VERUS_MUTATION_FLAGS)
+		$(VERIFICATION_GATE) mutate --mandatory \
+		--timeout-verus $(VERUS_MUTATION_TIMEOUT_VERUS) \
+		--timeout-cargo $(VERUS_MUTATION_TIMEOUT_CARGO)
+
+verus-mutation: check-prover-tools ## Confirm the source-span body mutations are rejected
+	@VERUS_RUN='$(VERUS_RUN)' CARGO='$(CARGO)' \
+		$(VERIFICATION_GATE) mutate \
+		--id source-span-cr-terminator-dropped \
+		--id source-span-return-index-advanced \
+		--timeout-verus $(VERUS_MUTATION_TIMEOUT_VERUS) \
+		--timeout-cargo $(VERUS_MUTATION_TIMEOUT_CARGO)
+
+verus-mutation-all: check-prover-tools ## Confirm every manifest mutation is rejected
+	@VERUS_RUN='$(VERUS_RUN)' CARGO='$(CARGO)' $(VERIFICATION_GATE) mutate --all \
+		--timeout-verus $(VERUS_MUTATION_TIMEOUT_VERUS) \
+		--timeout-cargo $(VERUS_MUTATION_TIMEOUT_CARGO)
 
 verus-selftest: check-prover-tools ## Confirm Verus rejects the deliberately false smoke proof
-	@output="$$(mktemp)"; \
-	if $(VERUS_RUN) --proof-file verus/smoke.rs >"$$output" 2>&1; then \
-		cat "$$output"; \
-		rm -f "$$output"; \
-		echo "Verus smoke proof unexpectedly succeeded" >&2; \
-		exit 1; \
-	fi; \
-	if ! grep -Fq "Verus proofs failed" "$$output"; then \
-		cat "$$output"; \
-		rm -f "$$output"; \
-		echo "Verus smoke proof did not reach the verifier" >&2; \
-		exit 1; \
-	fi; \
-	cat "$$output"; \
-	rm -f "$$output"
+	$(VERIFICATION_GATE) classify --expect expected_rejection --module verus/smoke.rs \
+		--obligation smoke_must_fail --timeout $(VERUS_CLASSIFY_TIMEOUT) -- \
+		$(VERUS_RUN) --proof-file verus/smoke.rs
 
 nixie: ## Validate Mermaid diagrams
 	set -e; artefacts_dir="$$(mktemp -d)"; trap 'rm -rf "$$artefacts_dir"' EXIT; \

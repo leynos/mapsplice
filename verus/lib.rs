@@ -165,7 +165,7 @@ proof fn target_text_keeps_its_source_local_mapping<T>(
 // battery over `select_resolution_spec` confirmed it — the theorem survived
 // every one, while each of its three neighbours was rejected by at least one.
 // The defects and the obligations that reject them are tabulated in
-// `docs/verification.md`, whose Table 2 is the evidence for that claim.
+// `docs/verification.md`, whose Table 3 is the evidence for that claim.
 //
 // Deleted-target rejection is still guaranteed; it is just not this file's
 // guarantee. In kernel form it is checked by `target_text_never_uses_the_cross_source_fallback`

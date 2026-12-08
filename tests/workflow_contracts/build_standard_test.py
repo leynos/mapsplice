@@ -305,6 +305,82 @@ def test_mutation_setup_regressions_are_detected(mutation: str) -> None:
         validate_mutation_setup(job)
 
 
+def verus_run_commands(job: dict[str, object]) -> list[str]:
+    """Return the Verus job's run commands in step order."""
+    return [
+        step["run"]
+        for step in job["steps"]
+        if isinstance(step, dict) and isinstance(step.get("run"), str)
+    ]
+
+
+def validate_verus_mutation_setup(document: dict[str, object]) -> None:
+    """Check the Verus job installs and preflights before its mutation run."""
+    job = document["jobs"]["verify"]
+    commands = verus_run_commands(job)
+    proofs = commands.index("make verus")
+    selftest = commands.index("make verus-selftest")
+    install = commands.index("make install-build-tools")
+    path = commands.index('echo "$HOME/.local/bin" >> "$GITHUB_PATH"')
+    check = commands.index("make check-build-tools")
+    mutation = next(
+        index
+        for index, command in enumerate(commands)
+        if "make verus-mutation-controls" in command
+    )
+    assert proofs < selftest < install < path < check < mutation, (
+        "the Verus job must verify, install build tools, register PATH, preflight, then mutate; "
+        f"observed order {commands!r}"
+    )
+    mutation_step = next(
+        step
+        for step in job["steps"]
+        if "make verus-mutation-controls" in step.get("run", "")
+    )
+    assert "if" not in mutation_step and "continue-on-error" not in mutation_step, (
+        "the mutation step must run unconditionally and must not continue on error; "
+        f"observed {mutation_step!r}"
+    )
+    assert "make verus-mutation-all" in mutation_step["run"], (
+        "a dispatch must be able to run every registered mutation; "
+        f"observed {mutation_step['run']!r}"
+    )
+
+
+def test_verus_job_provisions_before_the_mutation_controls() -> None:
+    """The Verus job installs and preflights the Cargo tools before mutating."""
+    validate_verus_mutation_setup(workflow("verus.yml"))
+
+
+@pytest.mark.parametrize("mutation", ["remove", "reorder", "soften", "no_dispatch"])
+def test_verus_mutation_setup_regressions_are_detected(mutation: str) -> None:
+    """The Verus job cannot silently lose a mutation prerequisite."""
+    document = copy.deepcopy(workflow("verus.yml"))
+    steps = document["jobs"]["verify"]["steps"]
+    if mutation == "remove":
+        steps[:] = [
+            step for step in steps if step.get("run") != "make install-build-tools"
+        ]
+    elif mutation == "reorder":
+        install = next(step for step in steps if step.get("run") == "make install-build-tools")
+        steps.remove(install)
+        steps.append(install)
+    elif mutation == "soften":
+        next(
+            step
+            for step in steps
+            if "make verus-mutation-controls" in step.get("run", "")
+        )["continue-on-error"] = True
+    else:
+        next(
+            step
+            for step in steps
+            if "make verus-mutation-controls" in step.get("run", "")
+        )["run"] = "make verus-mutation-controls"
+    with pytest.raises((AssertionError, ValueError, StopIteration)):
+        validate_verus_mutation_setup(document)
+
+
 def test_missing_tool_reports_an_installation_route(tmp_path: Path) -> None:
     """The local preflight must fail before compilation if Rust is absent."""
     result = subprocess.run(

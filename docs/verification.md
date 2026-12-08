@@ -2,39 +2,49 @@
 
 `mapsplice` uses Verus to prove narrow kernels that the renumbering,
 dependency-rewrite and source-preservation paths call in production. This
-ledger records every claimed proof result and every obligation that is not yet
-proved, with its executable function, input domain, external contracts, and
-result class. A kernel may not be represented by a separate `proofs/`
-implementation unless a refinement proof connects it to the production function.
+ledger records every non-open claim with its claim ID, executable function,
+input domain, external contracts, and evidence category. The obligation
+manifest in `verus/obligations.toml` holds the full claim record, including
+production callers, proof entry points, trust dependencies, witnesses, negative
+controls, and the open completion items. A kernel may not be represented by a
+separate `proofs/` implementation unless a refinement proof connects it to the
+production function.
 
 ## Claim ledger
 
-| Claim                                                                                           | Executable function  | Input domain                                                                                       | Unverified external contracts                                                                                                                                                                  | Result class      |
-| ----------------------------------------------------------------------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
-| Identity preservation: a target-text reference never resolves through the cross-source fallback | `select_resolution`  | `Option<T>` and `Option<T>` for any `T: Copy`, plus a `bool` source flag; no allocation, no lookup | None: the function has no external calls                                                                                                                                                       | Local correctness |
-| Local-mapping precedence: a target-text reference with its own mapping keeps it                 | `select_resolution`  | As above                                                                                           | None                                                                                                                                                                                           | Local correctness |
-| Non-vacuity: fragment text does consult the cross-source fallback                               | `select_resolution`  | As above, with the local option absent and the cross-source option present                         | None                                                                                                                                                                                           | Local correctness |
-| Line start: the scan returns exactly the offset after the last CR or LF before the offset       | `line_start_offset`  | Any `&str` and a byte offset at or below its byte length                                           | `str::as_bytes`, `str::len`                                                                                                                                                                    | Local correctness |
-| Line-start rejection: an out-of-range or non-boundary offset yields `None`                      | `checked_line_start` | Any `&str` and any `usize`                                                                         | `str::is_char_boundary`                                                                                                                                                                        | Local correctness |
-| Span validation: the first failing check is the one reported, in the documented order           | `checked_line_span`  | Any `&str` and any pair of `usize` offsets                                                         | `str::is_char_boundary`                                                                                                                                                                        | Local correctness |
-| Span bounds and boundaries: a successful span is ordered, in range and boundary-aligned         | `checked_line_span`  | As above                                                                                           | `str::is_char_boundary`                                                                                                                                                                        | Local correctness |
-| Extraction: the copied text is exactly the source subrange of the line-widened span             | `extract_line_span`  | Any `&str` and a validated span                                                                    | `str::split_at`, `str::to_owned`                                                                                                                                                               | Local correctness |
-| Task-item spans: each item resolves to the next checked line start or the list end              | `task_item_spans`    | Any slice of optional item starts, an optional list end and a source                               | `str::split_at`, `str::to_owned`, slice `len`/`get`, `Vec::with_capacity`, `Vec::push`                                                                                                         | Local correctness |
-| Identity continuity: a surviving target reference to an in-place replacement still resolves     | Pending              | Exactly one fragment item at the addressed level and anchor, with descendants paired by anchor     | Alias construction, fragment cardinality, and descendant pairing; tracked by [#160](https://github.com/leynos/mapsplice/issues/160) and [#162](https://github.com/leynos/mapsplice/issues/162) | Pending           |
+| Claim ID                    | Executable function    | Claim                                                                                           | Input domain                                                                                       | Unverified external contracts                                                          | Result class               |
+| --------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | -------------------------- |
+| `SEL-IDENTITY`              | `select_resolution`    | Identity preservation: a target-text reference never resolves through the cross-source fallback | `Option<T>` and `Option<T>` for any `T: Copy`, plus a `bool` source flag; no allocation, no lookup | None: the function has no external calls                                               | Proved (local correctness) |
+| `SEL-LOCAL-PRECEDENCE`      | `select_resolution`    | Local-mapping precedence: a target-text reference with its own mapping keeps it                 | As above                                                                                           | None                                                                                   | Proved (local correctness) |
+| `SEL-FRAGMENT-FALLBACK`     | `select_resolution`    | Non-vacuity: fragment text does consult the cross-source fallback                               | As above, with the local option absent and the cross-source option present                         | None                                                                                   | Proved (local correctness) |
+| `SPAN-LINE-START`           | `line_start_offset`    | Line start: the scan returns exactly the offset after the last CR or LF before the offset       | Any `&str` and a byte offset at or below its byte length                                           | `str::as_bytes`, `str::len`                                                            | Proved (local correctness) |
+| `SPAN-LINE-START-REJECTION` | `checked_line_start`   | Line-start rejection: an out-of-range or non-boundary offset yields `None`                      | Any `&str` and any `usize`                                                                         | `str::is_char_boundary`                                                                | Proved (local correctness) |
+| `SPAN-VALIDATION`           | `checked_line_span`    | Span validation: the first failing check is the one reported, in the documented order           | Any `&str` and any pair of `usize` offsets                                                         | `str::is_char_boundary`                                                                | Proved (local correctness) |
+| `SPAN-BOUNDS`               | `checked_line_span`    | Span bounds and boundaries: a successful span is ordered, in range and boundary-aligned         | As above                                                                                           | `str::is_char_boundary`                                                                | Proved (local correctness) |
+| `SPAN-EXTRACTION`           | `extract_line_span`    | Extraction: the copied text is exactly the source subrange of the line-widened span             | Any `&str` and a validated span                                                                    | `str::split_at`, `str::to_owned`                                                       | Proved (local correctness) |
+| `SPAN-TASK-ITEMS`           | `task_item_spans`      | Task-item spans: each item resolves to the next checked line start or the list end              | Any slice of optional item starts, an optional list end and a source                               | `str::split_at`, `str::to_owned`, slice `len`/`get`, `Vec::with_capacity`, `Vec::push` | Proved (local correctness) |
+| `SEL-CONST-CONTEXT`         | `select_resolution`    | Type-enforced usability: the kernel evaluates in a constant context                             | The three input classes exercised by the const block                                               | None                                                                                   | Type-enforced              |
+| `INPLACE-FAIL-CLOSED`       | `apply_command`        | Checked output: a rejected in-place edit leaves the target byte-identical                       | Any edit whose dependency rewrite reports an unresolved anchor                                     | Filesystem and output-stream semantics, outside the proof                              | Checked output             |
+| `RECOGNIZER-SAMPLED`        | `rewrite_dependencies` | Sampled: the dependency-clause recognizer covers the documented positions                       | Nested bullets, continuations, inline clauses, fenced examples, sigils and version-like numbers    | The markdown parser's positions                                                        | Sampled                    |
+| `ORACLE-SAMPLED-166`        | `task_item_spans`      | Sampled: independent oracles and generated edits agree with the production pipeline             | Generated roadmaps and edits from the property suites                                              | The markdown parser and the filesystem                                                 | Sampled                    |
 
 _Table 1: The verification claim ledger._
 
-Each row is discharged by the executable function's own `ensures` clause in the
-verified expansion, supported by the named lemmas in `verus/lib.rs` or in the
-included `verus/source_span_proofs.rs`, all of which run under `make verus`.
-The titles above name the obligation; the specification comment in the proof
-states its premise. A row whose executable-function cell reads `Pending`
-declares an obligation with no theorem yet; its evidence is the tests described
-below rather than a proof. `make verus-selftest` runs `verus/smoke.rs`, whose
-assertion is deliberately unprovable, and fails unless Verus rejects it — so a
-run in which the verifier never started cannot pass as a successful one.
-`scripts/check-verification-ledger.sh`, wired into `make lint`, fails when a
-claim names a function that no longer exists in `src/`.
+Proved rows are discharged by the executable function's own `ensures` clause in
+the verified expansion, supported by the named lemmas in `verus/lib.rs` or in
+the included `verus/source_span_proofs.rs`, all of which run under
+`make verus`. The manifest records each proved claim's theorem names, and the
+manifest gate requires them to exist inside a `verus!` block in the proof
+closure. Type-enforced, checked-output, and sampled rows record guarantees
+checked at compile time, at run time, or by the named tests rather than by a
+theorem. Open obligations live only in the manifest, so a claim cannot leave
+the open set without a reviewed proof and a ledger row. `make verus-selftest`
+runs `verus/smoke.rs`, whose assertion is deliberately unprovable, and fails
+unless Verus rejects it — so a run in which the verifier never started cannot
+pass as a successful one. `scripts/check-verification-ledger.sh`, wired into
+`make lint`, fails when a claim names a function that no longer exists in
+`src/`; `scripts/verification_gate.py check-manifest` also fails when a
+non-open claim has no row here or a row names no manifest claim.
 
 The proofs run under Verus `0.2026.09.06.8dea4a2`, the release pinned in
 `tools/verus/VERSION`, and `make verus` reports twenty-four verified items with
@@ -129,8 +139,8 @@ proof boundary — it depends on the fragment holding exactly one item, on that
 item carrying the addressed anchor, and on unique descendant pairing — and the
 kernel cannot observe any of those. The golden cases, CLI regressions, and
 property oracle exercise the premise, including its counterexamples: a changed
-anchor and a multi-item fragment both retire the identity. The final ledger row
-records the premise as Pending under #160 and #162 rather than as proved.
+anchor and a multi-item fragment both retire the identity. The manifest records
+the premise as open under #160 and #162 rather than as proved.
 
 ## How the kernels connect to production
 
@@ -186,12 +196,61 @@ statements about dead code. Likewise, `original_position_source` and
 offsets themselves, so the kernel's rejection branches are reachable from the
 product.
 
+## Outcome classification
+
+`make verus` and `make verus-selftest` run through
+`scripts/verification_gate.py classify`. Exit status and the runner's banner
+alone cannot distinguish a genuine rejection from a syntax error, a missing
+install, a timeout, or an unrelated obligation, so the classifier reduces every
+run to exactly one outcome.
+
+  | Outcome                 | Meaning                                                                                                                                                                                                     |
+  | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `verified`              | Exit 0, a summary, zero errors, and a positive verified count equal to the module's recorded baseline.                                                                                                      |
+  | `expected_rejection`    | Non-zero exit, the runner's banner and summary, no compiler or parser diagnostic, the recorded error count, a conserved item total, and the recorded obligation at a location inside the recorded function. |
+  | `unexpected_acceptance` | A run expected to reject verified cleanly.                                                                                                                                                                  |
+  | `unexpected_rejection`  | A run reached Verus but did not meet the accepted contract, including a count, location, or obligation mismatch.                                                                                            |
+  | `compiler_error`        | A rustc or Verus compiler or parser diagnostic; this takes precedence over the banner.                                                                                                                      |
+  | `unsupported_feature`   | Verus reports an unsupported language or library feature.                                                                                                                                                   |
+  | `empty_proof_set`       | The summary accounts for no verified item or error.                                                                                                                                                         |
+  | `startup_failure`       | The runner failed or exited without a Verus summary.                                                                                                                                                        |
+  | `timeout`               | The subprocess exceeded its configured timeout.                                                                                                                                                             |
+
+  _Table 2: The nine classified outcomes._
+
+The diagnostic text is an observed interface, not a supported one. The fixtures
+under `tests/data/verus_output/` are captured from the pinned release and carry
+a `provenance.toml` record of the command, exit status, observed markers, and
+the mutation diffs. After a Verus pin bump, recapture them with the same
+procedure; a classifier change is a review item, not a fixture edit. A stub
+that serves a fixture is launched through its interpreter, so a file still open
+for writing cannot fail with `ETXTBSY`.
+
 ## Policy
 
 - No `assume`, admitted lemma, or `external_body` may assert the property under
   proof. Neither kernel needs one: the selector calls nothing, and the
   source-span kernel reaches only vstd-specified `str`, slice and `Vec`
   operations.
+- Every claim is sorted into one evidence category, and the category is the
+  honest label that the manifest, the ledger, and this document repeat.
+
+  | Category       | Meaning                                                                                                               | Current claims                             |
+  | -------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+  | Proved         | An executable-body refinement or local-correctness theorem whose `ensures` ties the shared body to its specification. | The nine `SEL-*` and `SPAN-*` claims       |
+  | Type-enforced  | A fact the compiler establishes from a type or a `const` evaluation, not a theorem about an algorithm.                | `SEL-CONST-CONTEXT`                        |
+  | Checked output | A runtime guard whose effect is checked by named tests rather than proved.                                            | `INPLACE-FAIL-CLOSED`                      |
+  | Sampled        | Evidence from named fixtures, properties, or generators over a sampled input space.                                   | `RECOGNIZER-SAMPLED`, `ORACLE-SAMPLED-166` |
+  | Open           | An obligation with no reviewed proof.                                                                                 | Issues #158–#165 and #167                  |
+
+  _Table 6: Evidence categories and their current claims._
+
+  A theorem that holds only on an empty or impossible domain does not discharge
+  a behavioural issue. The manifest records each proved claim's input domain
+  and prerequisites, and the witnesses exercise the non-empty branches.
+  Congruence of a pure function and facts forced by a type remain useful facts;
+  they are not counted as proofs of unrelated algorithms.
+
 - Byte offsets and Unicode scalar indices are distinct concerns. `ByteSpan`
   measures UTF-8 byte offsets; markdown 1.0.0 reports byte columns, while
   `src/roadmap/source_location.rs` derives scalar columns for its own
@@ -206,7 +265,7 @@ product.
   selector theorem was checked by injecting a defect and confirming the proof
   is rejected, and the source-span kernel is checked by a scripted control. A
   theorem that survives every injected defect is removed rather than listed,
-  which is why the ledger has nine rows and not more.
+  which is why the ledger has nine proved rows and not more.
 
   Two kinds of defect were injected into the selector, and the distinction
   matters. A **specification defect** changes `select_resolution_spec`, the
@@ -226,7 +285,7 @@ product.
   | Fragment text ignores the cross-source fallback  | `fragment_text_uses_the_cross_source_fallback`     |
   | Both branches resolve to nothing                 | `fragment_text_uses_the_cross_source_fallback`     |
 
-  _Table 2: Injected specification defects and the obligations that reject
+  _Table 3: Injected specification defects and the obligations that reject
   them._
 
   One selector body defect was injected: the macro dropping its fragment guard
@@ -236,28 +295,42 @@ product.
   specification. A body defect this file could not catch would mean the splice
   had silently stopped reaching production.
 
-- The source-span kernel carries a scripted negative control because its body
-  is larger than a two-line selector. `make verus-mutation` copies the tracked
-  tree, mutates one executable slot in the copied kernel and leaves the
-  specification intact. Two mutations are used:
+- The manifest carries the negative controls. Each control mutates one
+  production-used shared body and leaves the specification unchanged.
+  `scripts/verification_gate.py mutate` exports the tracked revision with
+  `git archive HEAD`, links the pre-provisioned `.verus/` tree into the copy,
+  passes `VERUS_Z3_PATH` explicitly, uses a temporary Cargo target directory,
+  and never installs a prover. The mutations are:
 
-  | Mutation                                 | Rejecting obligation                          |
-  | ---------------------------------------- | --------------------------------------------- |
-  | CR test removed from the loop condition  | `invariant not satisfied at end of loop body` |
-  | Returned index moved past the line start | `postcondition not satisfied`                 |
+  | Mutation ID                         | Mutated body                                     | Rejecting obligation                                |
+  | ----------------------------------- | ------------------------------------------------ | --------------------------------------------------- |
+  | `selector-fragment-guard-dropped`   | The fragment guard is removed from the selector. | The `select_resolution` `ensures` (mandatory in CI) |
+  | `selector-local-precedence-lost`    | The local branch returns the cross-source value. | The `select_resolution` `ensures`                   |
+  | `source-span-cr-terminator-dropped` | The CR test is removed from the scan condition.  | `line_start_offset`'s loop invariant                |
+  | `source-span-return-index-advanced` | The returned index moves past the line start.    | `line_start_offset`'s postcondition                 |
 
-  _Table 3: Injected source-span body defects and their rejecting obligations._
+  _Table 4: Injected production-body defects and their rejecting obligations._
 
-  Both are attributed to `line_start_offset` by source line. A loop-based scan
-  cannot produce a postcondition failure from the first mutation: any invariant
-  strong enough to prove the postcondition also describes the skipped region,
-  so the defect is caught at the end of the loop body first. The second
-  mutation is therefore the postcondition control. The runtime mapping follows
-  the same split: the CR mutation is observed by the CR-only unit and append
-  regressions, and the return mutation by the extraction regression. The
-  control requires each selected regression to pass on the unmutated copy and
-  to fail with its own test name after its mutation, so the shipped product is
-  shown to be sensitive to the same defect the proof rejects.
+  The selector controls first require the body-only edit to fail the
+  module-level const self-check in `remap_kernel.rs`, then remove only that
+  self-check with a named auxiliary edit and require every recorded production
+  witness to fail with its own test name. The guard-drop witness is the
+  replace-sub-task `DanglingDependency` test; the local-precedence witness is
+  the `c3_nested_bullet_requires_rewrite` golden. The
+  `insert_before_task_rewrites_nested_bullet_dependency` test is deliberately
+  not a guard-drop witness: it can pass for the wrong reason. The source-span
+  split is unchanged: a loop-based scan cannot produce a postcondition failure
+  from the CR mutation, so the return mutation is the postcondition control,
+  and each selected regression must pass on the unmutated copy and fail with
+  its own test name after its mutation.
+
+  `make verus-mutation-controls` runs the mandatory selector control on pull
+  requests, `make verus-mutation` runs the two source-span controls by hand, and
+  `make verus-mutation-all` runs every manifest mutation on dispatch. The JSON
+  evidence records the source revision, the Verus and runner pins, the solver
+  digest, each diff, the classified outcomes, and a digest of every log. A
+  control that fails, times out, or reports a bypass writes its logs and
+  evidence before the temporary root is removed.
 
 - The obligations are not all the same shape, and the ledger should not imply
   they are. Three selector theorems state properties of
@@ -322,7 +395,7 @@ product.
   | Annotation supplied by a second macro around a shared body | expected `{`, found `invariant`              | expected `{`, found `invariant`            |
   | Whole-function macro with mode tokens, loop invariant      | not tried                                    | 24 verified, 0 errors                      |
 
-  _Table 4: Span-kernel formulations tested, by pinned release._
+  _Table 5: Span-kernel formulations tested, by pinned release._
 
   The last two rows of the old pin are worth stating precisely, because they
   ruled out the most promising route at the time. Sharing executable text with
@@ -343,11 +416,49 @@ product.
   leaves the target byte-identical. Those tests remain; the proof is added
   beside them rather than counted in place of them.
 
-- Every claim row must name a function that exists in `src/`. The checker
-  matches a line-initial declaration, which is why each kernel declaration is
-  written on its own line inside the macro invocation. The check is textual, so
-  it cannot tell whether the named function is the one the proofs are about;
-  the splice convention above — one body file, textually shared — is the actual
-  guarantee.
+- The linkage properties split into tooling checks, review items, and trusted
+  components. No static check is a call-graph proof.
+
+  | Property                                                                               | Checked by                        | Kind              |
+  | -------------------------------------------------------------------------------------- | --------------------------------- | ----------------- |
+  | The claim, proof module, witness, and mutation are registered                          | `check-manifest`                  | Tooling           |
+  | The proof and the product include the same shared body and expand it in their own mode | `check-manifest`                  | Tooling           |
+  | The production module is registered without `cfg` gating                               | `check-manifest`                  | Tooling           |
+  | Named theorems exist as `proof fn` inside a `verus!` block                             | `check-manifest`                  | Tooling           |
+  | The Make target routes the module through the classifier                               | `make -n` with a recording runner | Tooling           |
+  | Witness files, functions, attributes, and registration exist                           | `check-manifest`                  | Tooling           |
+  | Every local trust construct is inventoried with `asserts_obligation = false`           | `check-manifest`                  | Tooling           |
+  | Ledger claim IDs equal the non-open manifest claims                                    | `check-manifest`                  | Tooling           |
+  | A run reached Verus for the recorded obligation and counts                             | `classify`                        | Tooling           |
+  | A mutation is rejected for the recorded obligation and the production witnesses fail   | `mutate`                          | Tooling           |
+  | The clean and rejected runs share one source revision                                  | JSON evidence (`source_revision`) | Tooling           |
+  | Argument preparation at each production caller                                         | Review                            | Review aid        |
+  | Trust semantics and the completeness of the external inventory                         | Review                            | Review aid        |
+  | Ghost erasure: the two macro arms emit the same executable slots                       | Review                            | Review aid        |
+  | Witness relevance to the theorem's input domain                                        | Review                            | Review aid        |
+  | Whether an open item has met its acceptance criteria                                   | Review                            | Review aid        |
+  | vstd contracts, including `Option::is_some` and its transitive activation              | Trusted                           | Trusted component |
+  | Verus, Z3/SMT, and rustc semantics                                                     | Trusted                           | Trusted component |
+  | `rust-prover-tools` resolution and invocation                                          | Trusted                           | Trusted component |
+  | mdast parser positions, the filesystem, and output streams                             | Trusted                           | Trusted component |
+
+  _Table 7: Tooling checks, review items, and trusted components._
+
+  The caller table is a static review aid: a name match is not a call-graph
+  proof, and the manifest says so. Production reachability is evidenced by the
+  integration witnesses and by the mutation controls; both are test evidence,
+  not formal proofs. The mutation controls are the only check that shows a
+  production-body edit changes a verified outcome and the shipped behaviour
+  together.
+
+- Every claim row must name a function that exists in `src/`. The ledger
+  checker matches a line-initial declaration, which is why each kernel
+  declaration is written on its own line inside the macro invocation. The check
+  is textual, so it cannot tell whether the named function is the one the
+  proofs are about; the manifest's include and expansion checks and the splice
+  convention above — one body file, textually shared — narrow that gap, and the
+  mutation controls are the evidence that closes it. The ledger's claim IDs
+  must equal the manifest's non-open claims, so a claim cannot disappear from
+  one record while surviving in the other.
 
 [`Position`]: https://docs.rs/markdown/1.0.0/markdown/unist/struct.Position.html
