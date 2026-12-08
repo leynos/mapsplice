@@ -106,7 +106,7 @@ fn parse_fragment_detects_supported_level(
 )]
 #[case::non_checklist_task_item(
     "- 9.9.1. Missing checklist marker.\n",
-    "fragment must start with a phase heading, step heading, numbered task list, or numbered      \
+    "fragment must start with a phase heading, step heading, numbered task list, or numbered \
      sub-task list"
 )]
 #[case::task_paragraph_without_plain_text(
