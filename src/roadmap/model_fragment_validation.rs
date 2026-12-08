@@ -165,3 +165,98 @@ fn check_fragment_identity(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    //! Error-path coverage for the fragment boundary validator.
+
+    use super::*;
+    use crate::roadmap::{TaskNumber, parse_anchor, parse_fragment};
+
+    #[test]
+    fn empty_fragments_are_rejected() {
+        for fragment in [
+            RoadmapFragment::Phase(Vec::new()),
+            RoadmapFragment::Step(Vec::new()),
+            RoadmapFragment::Task(Vec::new()),
+            RoadmapFragment::SubTask(Vec::new()),
+        ] {
+            let error = fragment
+                .validate_well_formed()
+                .expect_err("an empty fragment is not well formed");
+            assert!(
+                error.to_string().contains("at least one"),
+                "unexpected error: {error}"
+            );
+        }
+    }
+
+    #[test]
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "the validation fixture has an exact known shape"
+    )]
+    fn a_target_identity_in_a_fragment_is_rejected() {
+        let mut fragment = parse_fragment("- [ ] 1.1.1. Task.\n").expect("the fixture parses");
+        let RoadmapFragment::Task(tasks) = &mut fragment else {
+            panic!("the fixture is a task fragment");
+        };
+        tasks[0].identity.source = SourceId::Target;
+        let error = fragment
+            .validate_well_formed()
+            .expect_err("a fragment may not carry a target identity");
+
+        assert!(
+            error.to_string().contains("must carry a fragment identity"),
+            "unexpected error: {error}"
+        );
+    }
+
+    #[test]
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "the validation fixture has an exact known shape"
+    )]
+    fn duplicate_fragment_anchors_are_rejected() {
+        let mut fragment = parse_fragment(concat!("- [ ] 1.1.1. One.\n", "- [ ] 1.1.2. Two.\n",))
+            .expect("the fixture parses");
+        let RoadmapFragment::Task(tasks) = &mut fragment else {
+            panic!("the fixture is a task fragment");
+        };
+        tasks[1].identity.anchor = tasks[0].identity.anchor;
+        let error = fragment
+            .validate_well_formed()
+            .expect_err("two fragment items may not share one anchor");
+
+        assert!(
+            error.to_string().contains("duplicate task anchor"),
+            "unexpected error: {error}"
+        );
+    }
+
+    #[test]
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "the validation fixture has an exact known shape"
+    )]
+    fn mixed_task_fragment_parents_are_rejected() {
+        let mut fragment = parse_fragment(concat!("- [ ] 1.1.1. One.\n", "- [ ] 1.1.2. Two.\n",))
+            .expect("the fixture parses");
+        let RoadmapFragment::Task(tasks) = &mut fragment else {
+            panic!("the fixture is a task fragment");
+        };
+        let other_step: TaskNumber = match parse_anchor("1.2.1").expect("anchor") {
+            RoadmapAnchor::Task(number) => number,
+            other => panic!("expected a task anchor, got {other:?}"),
+        };
+        tasks[1].set_number(other_step);
+        let error = fragment
+            .validate_well_formed()
+            .expect_err("task fragments must share one step");
+
+        assert!(
+            error.to_string().contains("tasks from one step"),
+            "unexpected error: {error}"
+        );
+    }
+}

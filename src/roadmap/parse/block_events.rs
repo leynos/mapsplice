@@ -191,6 +191,80 @@ mod tests {
         validate_events(&events, source).expect("UTF-8 boundaries must validate");
     }
 
+    /// Build a bare event with the supplied span.
+    const fn event(start: usize, end: usize) -> super::BlockEvent {
+        super::BlockEvent {
+            index: 0,
+            start,
+            end,
+            head_start: None,
+            head_end: None,
+            checked: None,
+            ordered: false,
+        }
+    }
+
+    #[test]
+    fn reversed_and_out_of_order_events_are_rejected() {
+        let reversed = event(3, 1);
+        let error = validate_events(&[reversed], "abc").expect_err("a reversed event must fail");
+        assert!(
+            error.to_string().contains("end at or after it starts"),
+            "unexpected error: {error}"
+        );
+
+        let out_of_order = [event(2, 3), event(1, 2)];
+        let error =
+            validate_events(&out_of_order, "abc").expect_err("out-of-order events must fail");
+        assert!(
+            error.to_string().contains("source order"),
+            "unexpected error: {error}"
+        );
+    }
+
+    #[test]
+    fn event_spans_must_land_on_character_boundaries() {
+        let source = "aα";
+        let error = validate_events(&[event(0, 2)], source)
+            .expect_err("an event ending inside a scalar must fail");
+
+        assert!(
+            error.to_string().contains("character boundaries"),
+            "unexpected error: {error}"
+        );
+    }
+
+    #[test]
+    fn head_spans_must_be_ordered_contained_and_aligned() {
+        let mut reversed = event(0, 3);
+        reversed.head_start = Some(2);
+        reversed.head_end = Some(1);
+        let error =
+            validate_events(&[reversed], "abc").expect_err("a reversed head span must fail");
+        assert!(
+            error.to_string().contains("head span must end"),
+            "unexpected error: {error}"
+        );
+
+        let mut outside = event(1, 2);
+        outside.head_start = Some(0);
+        outside.head_end = Some(2);
+        let error =
+            validate_events(&[outside], "abc").expect_err("a head span outside its item must fail");
+        assert!(
+            error.to_string().contains("sit inside its item"),
+            "unexpected error: {error}"
+        );
+
+        let mut partial = event(0, 1);
+        partial.head_start = Some(0);
+        let error = validate_events(&[partial], "abc").expect_err("a half head span must fail");
+        assert!(
+            error.to_string().contains("supply both ends"),
+            "unexpected error: {error}"
+        );
+    }
+
     #[test]
     fn a_head_span_outside_its_item_is_rejected() {
         let source = "- [ ] 1.1.1. One\n";
