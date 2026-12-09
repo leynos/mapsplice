@@ -238,6 +238,40 @@ fn a_domain_source_reading_the_build_environment_is_rejected() -> TestResult {
 }
 
 #[test]
+fn a_domain_source_naming_a_boundary_error_is_rejected() -> TestResult {
+    // The domain returns its own error type. Naming the crate-wide command
+    // error or the export-contract error would make the domain depend on the
+    // boundaries that convert it, which is the dependency direction the gate
+    // exists to prevent.
+    assert_rejected("error.rs", "use crate::MapspliceError;\n")?;
+    assert_rejected("error.rs", "use crate::ExportError;\n")?;
+    assert_rejected("error.rs", "use crate::error::{MapspliceError, Result};\n")?;
+    assert_rejected(
+        "render.rs",
+        "pub fn fail() -> crate::MapspliceError { todo!() }\n",
+    )?;
+    // A crate-rooted brace group that names only the error module is still a
+    // dependency on the boundary module, even without a boundary type name.
+    assert_rejected(
+        "error.rs",
+        "use crate::{error::Result, roadmap::RoadmapDocument};\n",
+    )?;
+    // The accepted counterpart, plus whole-identifier near misses: the rule is
+    // about naming a boundary type, and a longer name is a different type.
+    assert_accepted(
+        "error.rs",
+        "use crate::roadmap::error::{RoadmapError, RoadmapResult};\n",
+    )?;
+    assert_accepted(
+        "error.rs",
+        "use crate::{roadmap::error::RoadmapError, roadmap::RoadmapDocument};\n",
+    )?;
+    assert_accepted("error.rs", "pub struct MapspliceErrorKind;\n")?;
+    assert_accepted("error.rs", "pub struct ExportErrors;\n")?;
+    assert_accepted("error.rs", "mod errors { pub struct Marker; }\n")
+}
+
+#[test]
 fn a_domain_source_reading_a_file_at_build_time_is_rejected() -> TestResult {
     assert_rejected(
         "render.rs",
