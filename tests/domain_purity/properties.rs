@@ -29,9 +29,9 @@ proptest! {
     fn a_boundary_error_name_is_rejected_only_as_a_whole_identifier(
         prefix in "[A-Za-z0-9_]{0,8}",
         suffix in "[A-Za-z0-9_]{0,8}",
-        which in 0usize..BOUNDARY_NAMES.len(),
+        boundary in proptest::sample::select(BOUNDARY_NAMES.as_slice()),
     ) {
-        let name = format!("{prefix}{}{suffix}", BOUNDARY_NAMES[which]);
+        let name = format!("{prefix}{boundary}{suffix}");
         let source = format!("pub struct {name};\n");
         let accepted = purity_verdict("error.rs", &source)
             .expect("the purity gate should run on a generated source");
@@ -67,8 +67,11 @@ proptest! {
         // identifier must be accepted, so a rejection above is attributable to
         // the reserved name rather than to the generated members.
         let near_miss = source.replace(member, "errors");
-        let accepted = purity_verdict("error.rs", &near_miss)
+        let near_miss_accepted = purity_verdict("error.rs", &near_miss)
             .expect("the purity gate should run on a generated source");
-        prop_assert!(accepted, "a longer identifier must be accepted: {near_miss:?}");
+        prop_assert!(
+            near_miss_accepted,
+            "a longer identifier must be accepted: {near_miss:?}"
+        );
     }
 }
