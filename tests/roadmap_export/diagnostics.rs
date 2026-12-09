@@ -5,7 +5,7 @@
 //! source offset. These cases drive the real export command and compare its
 //! reported coordinates against positions counted from the generated source.
 
-use mapsplice::{MapspliceError, run_from_args};
+use mapsplice::{MapspliceError, RoadmapError, run_from_args};
 use proptest::{prelude::*, test_runner::TestCaseError};
 
 use crate::workspace_support::create_workspace;
@@ -72,7 +72,8 @@ proptest! {
 
         let error = run_from_args(["mapsplice", "export", workspace.target.as_str()])
             .expect_err("a dangling wrapped dependency must fail the export");
-        let MapspliceError::DanglingDependency { anchor, location } = error else {
+        let MapspliceError::Roadmap(RoadmapError::DanglingDependency { anchor, location }) = error
+            else {
             return Err(TestCaseError::fail(format!(
                 "expected a dangling dependency, got {error:?}"
             )));
@@ -122,7 +123,8 @@ proptest! {
 
         let error = run_from_args(["mapsplice", "export", workspace.target.as_str()])
             .expect_err("a dangling wrapped dependency must fail the export");
-        let MapspliceError::DanglingDependency { anchor, location } = error else {
+        let MapspliceError::Roadmap(RoadmapError::DanglingDependency { anchor, location }) = error
+            else {
             return Err(TestCaseError::fail(format!(
                 "expected a dangling dependency, got {error:?}"
             )));

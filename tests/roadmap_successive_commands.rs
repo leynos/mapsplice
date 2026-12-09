@@ -8,9 +8,9 @@
 //! continues an identity, and an ordinary renumbering shift.
 
 use mapsplice::{
-    Result,
     RoadmapDocument,
     RoadmapOperation,
+    RoadmapResult,
     apply_command,
     parse_anchor,
     parse_fragment,
@@ -85,7 +85,7 @@ fn append_after_renumbering_insert_resolves_rewritten_references() {
 }
 
 /// Append one phase through the public mutation API.
-fn append_phase(document: &mut RoadmapDocument) -> Result<()> {
+fn append_phase(document: &mut RoadmapDocument) -> RoadmapResult<()> {
     let fragment = parse_fragment(APPENDED_PHASE_FRAGMENT)?;
     apply_command(document, RoadmapOperation::Append, Some(fragment)).map(|_| ())
 }

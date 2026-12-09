@@ -28,7 +28,7 @@
 //!
 //! Every offset is checked against the source and the parser's checkbox state
 //! before a byte is replaced. The patched text is reparsed and rejected with
-//! [`MapspliceError::UnsafeCompletionEdit`] unless the anchor set is unchanged
+//! [`RoadmapError::UnsafeCompletionEdit`] unless the anchor set is unchanged
 //! and the addressed item is checked with its suffix at the title end.
 
 use std::collections::BTreeSet;
@@ -45,7 +45,7 @@ use super::{
     },
     complete_suffix::{insert_suffix, normalize_suffix, title_has_suffix},
 };
-use crate::error::{MapspliceError, Result};
+use crate::roadmap::error::{RoadmapError, RoadmapResult};
 
 #[cfg(test)]
 #[path = "complete_property_tests.rs"]
@@ -73,9 +73,9 @@ mod tests;
 ///
 /// # Errors
 ///
-/// Returns [`MapspliceError::UnsupportedAnchorLevel`] for phase and step
-/// anchors, [`MapspliceError::AnchorNotFound`] when the anchor is absent, and
-/// [`MapspliceError::UnsafeCompletionEdit`] when the retained span, the
+/// Returns [`RoadmapError::UnsupportedAnchorLevel`] for phase and step
+/// anchors, [`RoadmapError::AnchorNotFound`] when the anchor is absent, and
+/// [`RoadmapError::UnsafeCompletionEdit`] when the retained span, the
 /// checkbox marker, or the reparsed patch disagrees with the request.
 ///
 /// # Examples
@@ -91,7 +91,7 @@ pub(crate) fn complete_item(
     source: &str,
     anchor: RoadmapAnchor,
     suffix: Option<&str>,
-) -> Result<String> {
+) -> RoadmapResult<String> {
     let target = find_target(roadmap, anchor)?;
     let span = target
         .span
@@ -142,7 +142,10 @@ struct CompletionTarget<'roadmap> {
 }
 
 /// Resolve the addressed task or sub-task, rejecting anchors without checkboxes.
-fn find_target(roadmap: &RoadmapDocument, anchor: RoadmapAnchor) -> Result<CompletionTarget<'_>> {
+fn find_target(
+    roadmap: &RoadmapDocument,
+    anchor: RoadmapAnchor,
+) -> RoadmapResult<CompletionTarget<'_>> {
     match anchor {
         RoadmapAnchor::Task(target) => find_task(roadmap, target).map(|task| CompletionTarget {
             checked: task.checked(),
@@ -157,7 +160,7 @@ fn find_target(roadmap: &RoadmapDocument, anchor: RoadmapAnchor) -> Result<Compl
             })
         }
         RoadmapAnchor::Phase(_) | RoadmapAnchor::Step(_) => {
-            Err(MapspliceError::UnsupportedAnchorLevel {
+            Err(RoadmapError::UnsupportedAnchorLevel {
                 anchor,
                 level: anchor.level(),
             })
@@ -175,10 +178,10 @@ fn tasks(roadmap: &RoadmapDocument) -> impl Iterator<Item = &TaskEntry> {
 }
 
 /// Find a task by its rendered number.
-fn find_task(roadmap: &RoadmapDocument, target: TaskNumber) -> Result<&TaskEntry> {
+fn find_task(roadmap: &RoadmapDocument, target: TaskNumber) -> RoadmapResult<&TaskEntry> {
     tasks(roadmap)
         .find(|task| task.number() == target)
-        .ok_or(MapspliceError::AnchorNotFound {
+        .ok_or_else(|| RoadmapError::AnchorNotFound {
             anchor: target.into(),
         })
 }
@@ -187,16 +190,16 @@ fn find_task(roadmap: &RoadmapDocument, target: TaskNumber) -> Result<&TaskEntry
 ///
 /// A missing parent is reported as the requested sub-task anchor, so the
 /// diagnostic names the anchor the caller asked for rather than its prefix.
-fn find_sub_task(roadmap: &RoadmapDocument, target: SubTaskNumber) -> Result<&SubTaskEntry> {
+fn find_sub_task(roadmap: &RoadmapDocument, target: SubTaskNumber) -> RoadmapResult<&SubTaskEntry> {
     let task = tasks(roadmap)
         .find(|task| task.number() == target.task_number())
-        .ok_or(MapspliceError::AnchorNotFound {
+        .ok_or_else(|| RoadmapError::AnchorNotFound {
             anchor: target.into(),
         })?;
     task.sub_tasks()
         .iter()
         .find(|sub_task| sub_task.number == target)
-        .ok_or(MapspliceError::AnchorNotFound {
+        .ok_or_else(|| RoadmapError::AnchorNotFound {
             anchor: target.into(),
         })
 }
@@ -210,7 +213,7 @@ fn checkbox_marker_offset(
     span: ItemSourceSpan,
     checked: bool,
     anchor: RoadmapAnchor,
-) -> Result<usize> {
+) -> RoadmapResult<usize> {
     let region = source
         .get(span.item_start..span.title_start)
         .ok_or_else(|| unsafe_edit(anchor, "the item marker lies outside the target text"))?;
@@ -245,7 +248,7 @@ fn validate_patch(
     roadmap: &RoadmapDocument,
     anchor: RoadmapAnchor,
     suffix: Option<&str>,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     let reparsed = parse_roadmap(patched).map_err(|error| {
         unsafe_edit(
             anchor,
@@ -301,8 +304,8 @@ fn collect_task_anchors(step: &StepSection, anchors: &mut BTreeSet<RoadmapAnchor
 }
 
 /// Build the fail-closed error for an edit that cannot be applied safely.
-fn unsafe_edit(anchor: RoadmapAnchor, reason: impl Into<String>) -> MapspliceError {
-    MapspliceError::UnsafeCompletionEdit {
+fn unsafe_edit(anchor: RoadmapAnchor, reason: impl Into<String>) -> RoadmapError {
+    RoadmapError::UnsafeCompletionEdit {
         anchor,
         reason: reason.into(),
     }

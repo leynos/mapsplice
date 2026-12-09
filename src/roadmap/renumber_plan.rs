@@ -18,7 +18,7 @@ use super::{
     RoadmapAnchor,
     model::{ItemIdentity, SourceId},
 };
-use crate::error::{MapspliceError, Result};
+use crate::roadmap::error::{RoadmapError, RoadmapResult};
 
 /// Old-to-new renumbering lookup.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -111,17 +111,17 @@ impl RenumberPlan {
     ///
     /// # Errors
     ///
-    /// Returns [`MapspliceError::InvalidRoadmap`] when `old` is already
+    /// Returns [`RoadmapError::InvalidRoadmap`] when `old` is already
     /// mapped in `source`.
     pub(crate) fn record_mapping(
         &mut self,
         source: SourceId,
         old: RoadmapAnchor,
         new: RoadmapAnchor,
-    ) -> Result<()> {
+    ) -> RoadmapResult<()> {
         let mapping = self.by_source.entry(source).or_default();
         if mapping.contains_key(&old) {
-            return Err(MapspliceError::InvalidRoadmap {
+            return Err(RoadmapError::InvalidRoadmap {
                 message: format!("duplicate identity `{old}` in one source"),
                 location: None,
             });

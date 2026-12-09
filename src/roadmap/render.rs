@@ -27,7 +27,7 @@ use super::{
     model::{MarkdownNodes, StepSection, SubTaskEntry, TaskChild, TaskEntry},
     preservation_events::PreservationReport,
 };
-use crate::error::{MapspliceError, Result};
+use crate::roadmap::error::{RoadmapError, RoadmapResult};
 /// Render a parsed roadmap back to Markdown.
 ///
 /// # Errors
@@ -35,7 +35,7 @@ use crate::error::{MapspliceError, Result};
 /// Returns an error when the document contains unsupported Markdown or an
 /// inconsistent task-child reference that cannot be rendered.
 #[tracing::instrument(skip_all, fields(phases = roadmap.phases.len()))]
-pub fn render_roadmap(roadmap: &RoadmapDocument) -> Result<String> {
+pub fn render_roadmap(roadmap: &RoadmapDocument) -> RoadmapResult<String> {
     render_roadmap_with_report(roadmap).map(|(rendered, _)| rendered)
 }
 
@@ -45,7 +45,7 @@ pub fn render_roadmap(roadmap: &RoadmapDocument) -> Result<String> {
 /// process-wide observability. Errors leave the partial report unobserved.
 pub(crate) fn render_roadmap_with_report(
     roadmap: &RoadmapDocument,
-) -> Result<(String, PreservationReport)> {
+) -> RoadmapResult<(String, PreservationReport)> {
     roadmap.validate_well_formed()?;
     let mut report = PreservationReport::default();
     let mut blocks = Vec::new();
@@ -76,7 +76,7 @@ pub(crate) fn render_roadmap_with_report(
 /// Returns an error when a task cannot be rendered or its structural child
 /// sequence is invalid. Per-item render decisions are added to `report` only
 /// when the whole task-list source is unavailable.
-fn render_step(step: &StepSection, report: &mut PreservationReport) -> Result<Vec<String>> {
+fn render_step(step: &StepSection, report: &mut PreservationReport) -> RoadmapResult<Vec<String>> {
     let mut blocks = vec![format!(
         "### {}. {}",
         step.number,
@@ -94,7 +94,7 @@ fn render_step(step: &StepSection, report: &mut PreservationReport) -> Result<Ve
 ///
 /// Returns an error when preserved source cannot be validated or a canonical
 /// task render encounters invalid Markdown.
-fn render_step_tasks(step: &StepSection, report: &mut PreservationReport) -> Result<String> {
+fn render_step_tasks(step: &StepSection, report: &mut PreservationReport) -> RoadmapResult<String> {
     let tasks = step.tasks.iter().collect::<Vec<_>>();
     step.task_list_source().map_or_else(
         || render_tasks(&tasks, report),
@@ -106,7 +106,7 @@ fn render_step_tasks(step: &StepSection, report: &mut PreservationReport) -> Res
 }
 
 /// Render task entries and join them as one canonical task-list body.
-fn render_tasks(tasks: &[&TaskEntry], report: &mut PreservationReport) -> Result<String> {
+fn render_tasks(tasks: &[&TaskEntry], report: &mut PreservationReport) -> RoadmapResult<String> {
     let mut rendered = String::new();
     for task in tasks {
         if !rendered.is_empty() && !rendered.ends_with('\n') {
@@ -117,7 +117,7 @@ fn render_tasks(tasks: &[&TaskEntry], report: &mut PreservationReport) -> Result
     Ok(trim_preserved_task_source(&rendered).to_owned())
 }
 /// Validate every task before reusing a preserved task-list source.
-fn validate_tasks_for_render(tasks: &[&TaskEntry]) -> Result<()> {
+fn validate_tasks_for_render(tasks: &[&TaskEntry]) -> RoadmapResult<()> {
     tasks
         .iter()
         .try_for_each(|task| validate_task_for_render(task))
@@ -126,7 +126,7 @@ fn validate_tasks_for_render(tasks: &[&TaskEntry]) -> Result<()> {
 ///
 /// Returns an error when a child is not renderable or references a missing
 /// sub-task.
-fn validate_task_for_render(task: &TaskEntry) -> Result<()> {
+fn validate_task_for_render(task: &TaskEntry) -> RoadmapResult<()> {
     render_inline(task.summary.nodes())?;
     task.children().iter().try_for_each(|child| match child {
         TaskChild::Body(body) => render_nested_body(body, 2).map(drop),
@@ -136,7 +136,7 @@ fn validate_task_for_render(task: &TaskEntry) -> Result<()> {
     })
 }
 /// Check that a sub-task summary and body can render canonically.
-fn validate_sub_task_for_render(sub_task: &SubTaskEntry) -> Result<()> {
+fn validate_sub_task_for_render(sub_task: &SubTaskEntry) -> RoadmapResult<()> {
     render_inline(sub_task.summary.nodes())?;
     render_nested_body(&sub_task.body, 4)?;
     Ok(())
@@ -154,7 +154,7 @@ const fn checkbox_marker(checked: Option<bool>) -> &'static str {
 }
 
 /// Render task body blocks while retaining required blank separators.
-fn render_nested_body(markdown: &MarkdownNodes, indent: usize) -> Result<Vec<String>> {
+fn render_nested_body(markdown: &MarkdownNodes, indent: usize) -> RoadmapResult<Vec<String>> {
     let rendered_blocks = render_markdown_nodes(markdown, indent)?;
     let paragraph_count = markdown
         .nodes()
@@ -202,7 +202,7 @@ fn render_item_summary(summary: &str, continuation_indent: usize) -> String {
 }
 
 /// Reuse preserved blocks where available and render the others canonically.
-fn render_markdown_nodes(markdown: &MarkdownNodes, indent: usize) -> Result<Vec<String>> {
+fn render_markdown_nodes(markdown: &MarkdownNodes, indent: usize) -> RoadmapResult<Vec<String>> {
     markdown
         .nodes()
         .iter()
@@ -217,7 +217,7 @@ fn render_markdown_nodes(markdown: &MarkdownNodes, indent: usize) -> Result<Vec<
 }
 
 /// Render a sequence of Markdown block nodes at one indentation level.
-fn render_blocks(nodes: &[Node], indent: usize) -> Result<Vec<String>> {
+fn render_blocks(nodes: &[Node], indent: usize) -> RoadmapResult<Vec<String>> {
     nodes
         .iter()
         .map(|node| render_block(node, indent))
@@ -225,7 +225,7 @@ fn render_blocks(nodes: &[Node], indent: usize) -> Result<Vec<String>> {
 }
 
 /// Render one supported Markdown block or reject an unsupported node.
-fn render_block(node: &Node, indent: usize) -> Result<String> {
+fn render_block(node: &Node, indent: usize) -> RoadmapResult<String> {
     match node {
         Node::Paragraph(paragraph) => {
             Ok(indent_block(&render_inline(&paragraph.children)?, indent))
@@ -254,7 +254,7 @@ fn render_block(node: &Node, indent: usize) -> Result<String> {
         Node::Html(html) => Ok(indent_block(&html.value, indent)),
         Node::Table(table) => render_table(table, indent),
         Node::ThematicBreak(_) => Ok(indent_block("---", indent)),
-        other => Err(MapspliceError::InvalidRoadmap {
+        other => Err(RoadmapError::InvalidRoadmap {
             message: format!(
                 "unsupported block node `{}` in rendered roadmap",
                 node_name(other)
@@ -279,11 +279,11 @@ fn render_blockquote_parts(parts: Vec<String>) -> String {
 }
 
 /// Render an ordered or unordered Markdown list.
-fn render_list(list: &List, indent: usize) -> Result<String> {
+fn render_list(list: &List, indent: usize) -> RoadmapResult<String> {
     let mut rendered = Vec::new();
     for (index, node) in list.children.iter().enumerate() {
         let Node::ListItem(item) = node else {
-            return Err(MapspliceError::InvalidRoadmap {
+            return Err(RoadmapError::InvalidRoadmap {
                 message: "lists must contain only list items".to_owned(),
                 location: None,
             });
@@ -299,12 +299,17 @@ fn render_list(list: &List, indent: usize) -> Result<String> {
 }
 
 /// Render one list item with the given marker state.
-fn render_list_item(item: &ListItem, indent: usize, ordered: bool, ordinal: u32) -> Result<String> {
+fn render_list_item(
+    item: &ListItem,
+    indent: usize,
+    ordered: bool,
+    ordinal: u32,
+) -> RoadmapResult<String> {
     let prefix = list_item_prefix(item, ordered, ordinal);
     let first = item
         .children
         .first()
-        .ok_or_else(|| MapspliceError::InvalidRoadmap {
+        .ok_or_else(|| RoadmapError::InvalidRoadmap {
             message: "list items must contain at least one child block".to_owned(),
             location: None,
         })?;
@@ -326,7 +331,7 @@ fn list_item_prefix(item: &ListItem, ordered: bool, ordinal: u32) -> String {
 }
 
 /// Render a list item's first block after its marker, inlining a leading paragraph.
-fn render_first_item_block(first: &Node, prefix: &str) -> Result<String> {
+fn render_first_item_block(first: &Node, prefix: &str) -> RoadmapResult<String> {
     let body = match first {
         Node::Paragraph(paragraph) => render_inline(&paragraph.children)?,
         other => render_block(other, 0)?,
@@ -335,8 +340,8 @@ fn render_first_item_block(first: &Node, prefix: &str) -> Result<String> {
 }
 
 /// Convert a zero-based list index into a renderable ordinal offset.
-fn list_offset(index: usize) -> Result<u32> {
-    u32::try_from(index).map_err(|_| MapspliceError::InvalidRoadmap {
+fn list_offset(index: usize) -> RoadmapResult<u32> {
+    u32::try_from(index).map_err(|_| RoadmapError::InvalidRoadmap {
         message: "list item count exceeds supported numbering range".to_owned(),
         location: None,
     })

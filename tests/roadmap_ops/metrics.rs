@@ -2,13 +2,16 @@
 //!
 //! Each public failure path must record exactly one failure with its stable
 //! class: roadmap parsing, roadmap operations, export validation, filesystem
-//! access, and Clap argument validation. Help and version output are excluded
-//! and are covered beside these cases in the parent module.
+//! access, and Clap argument validation. Requested help and version output are
+//! excluded and are asserted here beside those cases.
 
 use mapsplice::{MapspliceError, metrics_snapshot, run_from_args};
 use rstest::rstest;
 
-use super::support::{TARGET_TWO_PHASES, TestResult, Workspace, workspace};
+use super::{
+    ops_assertions::assert_equal,
+    support::{TARGET_TWO_PHASES, TestResult, Workspace, workspace},
+};
 
 /// One failure path driven through the command-line boundary.
 #[derive(Clone, Copy, Debug)]
@@ -111,9 +114,11 @@ fn trigger(scenario: FailureScenario, workspace: &Workspace) -> MapspliceError {
 fn failing_commands_record_one_failure(
     #[case] scenario: FailureScenario,
     workspace: TestResult<Workspace>,
-) -> TestResult {
-    let test_workspace = workspace?;
-    scenario.prepare(&test_workspace)?;
+) {
+    let test_workspace = workspace.expect("the workspace should be created");
+    scenario
+        .prepare(&test_workspace)
+        .expect("the scenario fixture should be prepared");
 
     let before = metrics_snapshot();
     let error = trigger(scenario, &test_workspace);
@@ -129,5 +134,21 @@ fn failing_commands_record_one_failure(
         scenario.expected_class(),
         "{scenario:?}: the scenario should reach its intended error class"
     );
-    Ok(())
+}
+
+/// Requested help and version output exits through Clap without a failure.
+#[rstest]
+#[serial_test::serial(observability_metrics)]
+fn help_and_version_do_not_record_failures() {
+    let before = metrics_snapshot();
+
+    let help_error = run_from_args(["mapsplice", "--help"])
+        .expect_err("help should be surfaced as clap display");
+    let version_error = run_from_args(["mapsplice", "--version"])
+        .expect_err("version should be surfaced as clap display");
+    let after = metrics_snapshot();
+
+    assert!(matches!(help_error, MapspliceError::Clap(_)));
+    assert!(matches!(version_error, MapspliceError::Clap(_)));
+    assert_equal(&after.failures, &before.failures);
 }

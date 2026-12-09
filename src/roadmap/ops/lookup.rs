@@ -13,26 +13,32 @@ use super::super::{
     TaskNumber,
     model::{PhaseSection, StepSection, SubTaskEntry, TaskEntry},
 };
-use crate::error::{MapspliceError, Result};
+use crate::roadmap::error::{RoadmapError, RoadmapResult};
 
 /// Locate a numbered phase or report its anchor as missing.
-pub(super) fn find_phase_index(roadmap: &RoadmapDocument, target: PhaseNumber) -> Result<usize> {
+pub(super) fn find_phase_index(
+    roadmap: &RoadmapDocument,
+    target: PhaseNumber,
+) -> RoadmapResult<usize> {
     roadmap
         .phases
         .iter()
         .position(|phase| phase.number == target)
-        .ok_or(MapspliceError::AnchorNotFound {
+        .ok_or_else(|| RoadmapError::AnchorNotFound {
             anchor: target.into(),
         })
 }
 
 /// Borrow a numbered phase, reporting a missing anchor.
-pub(super) fn find_phase(roadmap: &RoadmapDocument, target: PhaseNumber) -> Result<&PhaseSection> {
+pub(super) fn find_phase(
+    roadmap: &RoadmapDocument,
+    target: PhaseNumber,
+) -> RoadmapResult<&PhaseSection> {
     let index = find_phase_index(roadmap, target)?;
     roadmap
         .phases
         .get(index)
-        .ok_or(MapspliceError::AnchorNotFound {
+        .ok_or_else(|| RoadmapError::AnchorNotFound {
             anchor: target.into(),
         })
 }
@@ -43,20 +49,26 @@ fn steps(roadmap: &RoadmapDocument) -> impl Iterator<Item = &StepSection> {
 }
 
 /// Borrow a numbered step, reporting a missing anchor.
-pub(super) fn find_step(roadmap: &RoadmapDocument, target: StepNumber) -> Result<&StepSection> {
+pub(super) fn find_step(
+    roadmap: &RoadmapDocument,
+    target: StepNumber,
+) -> RoadmapResult<&StepSection> {
     steps(roadmap)
         .find(|step| step.number == target)
-        .ok_or(MapspliceError::AnchorNotFound {
+        .ok_or_else(|| RoadmapError::AnchorNotFound {
             anchor: target.into(),
         })
 }
 
 /// Borrow a numbered task, reporting a missing anchor.
-pub(super) fn find_task(roadmap: &RoadmapDocument, target: TaskNumber) -> Result<&TaskEntry> {
+pub(super) fn find_task(
+    roadmap: &RoadmapDocument,
+    target: TaskNumber,
+) -> RoadmapResult<&TaskEntry> {
     steps(roadmap)
         .flat_map(StepSection::tasks)
         .find(|task| task.number() == target)
-        .ok_or(MapspliceError::AnchorNotFound {
+        .ok_or_else(|| RoadmapError::AnchorNotFound {
             anchor: target.into(),
         })
 }
@@ -65,7 +77,7 @@ pub(super) fn find_task(roadmap: &RoadmapDocument, target: TaskNumber) -> Result
 pub(super) fn find_sub_task(
     roadmap: &RoadmapDocument,
     target: SubTaskNumber,
-) -> Result<&SubTaskEntry> {
+) -> RoadmapResult<&SubTaskEntry> {
     steps(roadmap)
         .flat_map(StepSection::tasks)
         .find_map(|task| {
@@ -73,7 +85,7 @@ pub(super) fn find_sub_task(
                 .iter()
                 .find(|sub_task| sub_task.number == target)
         })
-        .ok_or(MapspliceError::AnchorNotFound {
+        .ok_or_else(|| RoadmapError::AnchorNotFound {
             anchor: target.into(),
         })
 }
@@ -82,7 +94,7 @@ pub(super) fn find_sub_task(
 pub(super) fn find_step_parent_mut(
     roadmap: &mut RoadmapDocument,
     target: StepNumber,
-) -> Result<(usize, &mut PhaseSection, usize)> {
+) -> RoadmapResult<(usize, &mut PhaseSection, usize)> {
     let (phase_index, step_index) = roadmap
         .phases
         .iter()
@@ -94,15 +106,16 @@ pub(super) fn find_step_parent_mut(
                 .position(|step| step.number == target)
                 .map(|step_index| (phase_index, step_index))
         })
-        .ok_or(MapspliceError::AnchorNotFound {
+        .ok_or_else(|| RoadmapError::AnchorNotFound {
             anchor: target.into(),
         })?;
-    let phase = roadmap
-        .phases
-        .get_mut(phase_index)
-        .ok_or(MapspliceError::AnchorNotFound {
-            anchor: target.into(),
-        })?;
+    let phase =
+        roadmap
+            .phases
+            .get_mut(phase_index)
+            .ok_or_else(|| RoadmapError::AnchorNotFound {
+                anchor: target.into(),
+            })?;
     Ok((phase_index, phase, step_index))
 }
 
@@ -110,7 +123,7 @@ pub(super) fn find_step_parent_mut(
 pub(super) fn find_task_parent_mut(
     roadmap: &mut RoadmapDocument,
     target: TaskNumber,
-) -> Result<(usize, usize, &mut StepSection, usize)> {
+) -> RoadmapResult<(usize, usize, &mut StepSection, usize)> {
     let (phase_index, step_index, task_index) = roadmap
         .phases
         .iter()
@@ -127,14 +140,14 @@ pub(super) fn find_task_parent_mut(
                         .map(|task_index| (phase_index, step_index, task_index))
                 })
         })
-        .ok_or(MapspliceError::AnchorNotFound {
+        .ok_or_else(|| RoadmapError::AnchorNotFound {
             anchor: target.into(),
         })?;
     let step = roadmap
         .phases
         .get_mut(phase_index)
         .and_then(|phase| phase.steps.get_mut(step_index))
-        .ok_or(MapspliceError::AnchorNotFound {
+        .ok_or_else(|| RoadmapError::AnchorNotFound {
             anchor: target.into(),
         })?;
     Ok((phase_index, step_index, step, task_index))

@@ -57,7 +57,7 @@ use super::{
     model::{PhaseSection, StepSection, TaskEntry},
     preservation_events::PreservationReport,
 };
-use crate::error::{MapspliceError, Result};
+use crate::roadmap::error::{RoadmapError, RoadmapResult};
 
 /// Library-level roadmap mutation request.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -134,7 +134,7 @@ pub fn apply_command(
     roadmap: &mut RoadmapDocument,
     operation: RoadmapOperation,
     fragment: Option<RoadmapFragment>,
-) -> Result<u64> {
+) -> RoadmapResult<u64> {
     apply_command_with_report(roadmap, operation, fragment)
         .map(|(dependency_rewrites, _)| dependency_rewrites)
 }
@@ -149,7 +149,7 @@ pub(crate) fn apply_command_with_report(
     roadmap: &mut RoadmapDocument,
     operation: RoadmapOperation,
     fragment: Option<RoadmapFragment>,
-) -> Result<(u64, PreservationReport)> {
+) -> RoadmapResult<(u64, PreservationReport)> {
     roadmap.validate_well_formed()?;
     let mut staged = roadmap.clone();
     let mut report = PreservationReport::default();
@@ -190,11 +190,14 @@ pub(crate) fn apply_command_with_report(
 }
 
 /// Append phase-level fragment content to the roadmap.
-fn append_fragment(roadmap: &mut RoadmapDocument, fragment: Option<RoadmapFragment>) -> Result<()> {
+fn append_fragment(
+    roadmap: &mut RoadmapDocument,
+    fragment: Option<RoadmapFragment>,
+) -> RoadmapResult<()> {
     let fragment_document = required_fragment("append", fragment)?;
     let found = fragment_document.level();
     let RoadmapFragment::Phase(phases) = fragment_document else {
-        return Err(MapspliceError::AppendLevelMismatch {
+        return Err(RoadmapError::AppendLevelMismatch {
             expected: RoadmapItemLevel::Phase,
             found,
         });
@@ -212,7 +215,7 @@ fn insert_fragment(
     roadmap: &mut RoadmapDocument,
     request: InsertionRequest,
     report: &mut PreservationReport,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     let InsertionRequest {
         anchor,
         after,
@@ -238,7 +241,7 @@ fn insert_fragment(
             SubTaskInsertion { after, sub_tasks },
             report,
         ),
-        _ => Err(MapspliceError::LevelMismatch {
+        _ => Err(RoadmapError::LevelMismatch {
             anchor,
             expected: anchor.level(),
             found,
@@ -252,7 +255,7 @@ fn insert_phases(
     target: PhaseNumber,
     after: bool,
     phases: Vec<PhaseSection>,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     let index = find_phase_index(roadmap, target)?;
     roadmap.phases.splice(
         index + usize::from(after)..index + usize::from(after),
@@ -267,7 +270,7 @@ fn insert_steps(
     target: StepNumber,
     after: bool,
     steps: Vec<StepSection>,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     let (_, phase, step_index) = find_step_parent_mut(roadmap, target)?;
     phase.steps.splice(
         step_index + usize::from(after)..step_index + usize::from(after),
@@ -282,7 +285,7 @@ fn insert_tasks(
     target: TaskNumber,
     after: bool,
     tasks: Vec<TaskEntry>,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     let (_, _, step, task_index) = find_task_parent_mut(roadmap, target)?;
     step.clear_task_list_source();
     step.tasks.splice(
@@ -300,7 +303,7 @@ fn delete_anchor(
     roadmap: &mut RoadmapDocument,
     anchor: RoadmapAnchor,
     report: &mut PreservationReport,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     match anchor {
         RoadmapAnchor::Phase(target) => delete_phase(roadmap, target),
         RoadmapAnchor::Step(target) => delete_step(roadmap, target),
@@ -319,7 +322,7 @@ fn replace_anchor(
     anchor: RoadmapAnchor,
     fragment: Option<RoadmapFragment>,
     report: &mut PreservationReport,
-) -> Result<ContinuityPlan> {
+) -> RoadmapResult<ContinuityPlan> {
     let fragment_document = required_fragment("replace", fragment)?;
     let found = fragment_document.level();
     validate_fragment_level(anchor, found)?;
@@ -337,7 +340,7 @@ fn replace_anchor(
         (RoadmapAnchor::SubTask(target), RoadmapFragment::SubTask(sub_tasks)) => {
             replace_sub_task_with_continuity(roadmap, target, sub_tasks, report)
         }
-        _ => Err(MapspliceError::LevelMismatch {
+        _ => Err(RoadmapError::LevelMismatch {
             anchor,
             expected: anchor.level(),
             found,
@@ -349,17 +352,17 @@ fn replace_anchor(
 fn required_fragment(
     command: &'static str,
     fragment: Option<RoadmapFragment>,
-) -> Result<RoadmapFragment> {
-    fragment.ok_or(MapspliceError::MissingFragment { command })
+) -> RoadmapResult<RoadmapFragment> {
+    fragment.ok_or(RoadmapError::MissingFragment { command })
 }
 
 /// Reject fragment content at a different roadmap level from the anchor.
-fn validate_fragment_level(anchor: RoadmapAnchor, found: RoadmapItemLevel) -> Result<()> {
+fn validate_fragment_level(anchor: RoadmapAnchor, found: RoadmapItemLevel) -> RoadmapResult<()> {
     let expected = anchor.level();
     if expected == found {
         Ok(())
     } else {
-        Err(MapspliceError::LevelMismatch {
+        Err(RoadmapError::LevelMismatch {
             anchor,
             expected,
             found,

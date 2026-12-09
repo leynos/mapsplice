@@ -15,7 +15,7 @@ pub mod observability;
 mod roadmap;
 
 use camino::Utf8PathBuf;
-pub use error::{ExportError, MapspliceError, Result, SourceLocation};
+pub use error::{ExportError, MapspliceError, Result};
 use fs::{read_utf8, rewrite_utf8};
 use noop::replacement_is_noop;
 use roadmap::{
@@ -264,7 +264,7 @@ fn load_fragment(request: &CliRequest) -> Result<Option<roadmap::RoadmapFragment
         Some(path) => {
             tracing::debug!(path = %path, "loading roadmap fragment");
             let fragment_text = read_utf8(path)?;
-            parse_fragment_inner(&fragment_text).map(Some)
+            Ok(Some(parse_fragment_inner(&fragment_text)?))
         }
         None => Ok(None),
     }
@@ -365,9 +365,12 @@ pub use roadmap::{
     PhaseNumber,
     RoadmapAnchor,
     RoadmapDocument,
+    RoadmapError,
     RoadmapFragment,
     RoadmapItemLevel,
     RoadmapOperation,
+    RoadmapResult,
+    SourceLocation,
     StepNumber,
     SubTaskEntry,
     SubTaskNumber,

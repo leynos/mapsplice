@@ -4,14 +4,12 @@ use super::{
     continuity::{ContinuityPlan, ItemPosition, Replacement, RetiredSubtree, continuity_for},
     lookup::{find_sub_task, find_task_parent_mut},
 };
-use crate::{
-    error::{MapspliceError, Result},
-    roadmap::{
-        RoadmapDocument,
-        SubTaskNumber,
-        model::{ItemIdentity, StepSection, SubTaskEntry, SubTaskSplice, TaskChild, TaskEntry},
-        preservation_events::{PreservationInvalidationReason, PreservationReport},
-    },
+use crate::roadmap::{
+    RoadmapDocument,
+    SubTaskNumber,
+    error::{RoadmapError, RoadmapResult},
+    model::{ItemIdentity, StepSection, SubTaskEntry, SubTaskSplice, TaskChild, TaskEntry},
+    preservation_events::{PreservationInvalidationReason, PreservationReport},
 };
 
 /// Placement and validated descendants for one sub-task insertion.
@@ -31,7 +29,7 @@ pub(super) fn insert_sub_tasks(
     target: SubTaskNumber,
     insertion: SubTaskInsertion,
     report: &mut PreservationReport,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     let SubTaskInsertion { after, sub_tasks } = insertion;
     mutate_addressed_sub_task(roadmap, target, report, |task, splice| {
         task.insert_sub_tasks(splice, after, sub_tasks)
@@ -47,7 +45,7 @@ pub(super) fn delete_sub_task(
     roadmap: &mut RoadmapDocument,
     target: SubTaskNumber,
     report: &mut PreservationReport,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     mutate_addressed_sub_task(roadmap, target, report, |task, splice| {
         task.delete_sub_task(splice)
     })?;
@@ -63,7 +61,7 @@ pub(super) fn replace_sub_task(
     target: SubTaskNumber,
     sub_tasks: Vec<SubTaskEntry>,
     report: &mut PreservationReport,
-) -> Result<Replacement> {
+) -> RoadmapResult<Replacement> {
     let count = sub_tasks.len();
     let (phase_index, step_index, task_index, sub_task_index) =
         mutate_addressed_sub_task(roadmap, target, report, |task, splice| {
@@ -90,14 +88,14 @@ fn mutate_addressed_sub_task(
     target: SubTaskNumber,
     report: &mut PreservationReport,
     mutate: impl FnOnce(&mut TaskEntry, SubTaskSplice) -> bool,
-) -> Result<(usize, usize, usize, usize)> {
+) -> RoadmapResult<(usize, usize, usize, usize)> {
     let (phase_index, step_index, step, task_index, sub_task_index) =
         find_sub_task_parent_mut(roadmap, target)?;
     {
         let task = step
             .tasks
             .get_mut(task_index)
-            .ok_or(MapspliceError::AnchorNotFound {
+            .ok_or_else(|| RoadmapError::AnchorNotFound {
                 anchor: target.task_number().into(),
             })?;
         let target_identity = sub_task_identity(task, sub_task_index)?;
@@ -116,7 +114,7 @@ pub(super) fn replace_sub_task_with_continuity(
     target: SubTaskNumber,
     sub_tasks: Vec<SubTaskEntry>,
     report: &mut PreservationReport,
-) -> Result<ContinuityPlan> {
+) -> RoadmapResult<ContinuityPlan> {
     let retired = RetiredSubtree::sub_task(find_sub_task(roadmap, target)?);
     let replacement = replace_sub_task(roadmap, target, sub_tasks, report)?;
     Ok(continuity_for(roadmap, &retired, replacement))
@@ -126,18 +124,18 @@ pub(super) fn replace_sub_task_with_continuity(
 fn find_sub_task_parent_mut(
     roadmap: &mut RoadmapDocument,
     target: SubTaskNumber,
-) -> Result<(usize, usize, &mut StepSection, usize, usize)> {
+) -> RoadmapResult<(usize, usize, &mut StepSection, usize, usize)> {
     let (phase_index, step_index, step, task_index) =
         find_task_parent_mut(roadmap, target.task_number())?;
     let sub_task_index = {
         let task = step
             .tasks
             .get(task_index)
-            .ok_or(MapspliceError::AnchorNotFound {
+            .ok_or_else(|| RoadmapError::AnchorNotFound {
                 anchor: target.task_number().into(),
             })?;
         task.find_sub_task_index(target)
-            .ok_or(MapspliceError::AnchorNotFound {
+            .ok_or_else(|| RoadmapError::AnchorNotFound {
                 anchor: target.into(),
             })?
     };
@@ -145,11 +143,11 @@ fn find_sub_task_parent_mut(
 }
 
 /// Resolve a sub-task identity from its index in the parent task.
-fn sub_task_identity(task: &TaskEntry, sub_task_index: usize) -> Result<ItemIdentity> {
+fn sub_task_identity(task: &TaskEntry, sub_task_index: usize) -> RoadmapResult<ItemIdentity> {
     task.sub_tasks()
         .get(sub_task_index)
         .map(|sub_task| sub_task.identity)
-        .ok_or_else(|| MapspliceError::InvalidRoadmap {
+        .ok_or_else(|| RoadmapError::InvalidRoadmap {
             message: format!("sub-task `{}` is missing from parent task", task.number),
             location: None,
         })
@@ -160,12 +158,12 @@ fn find_sub_task_splice(
     task: &TaskEntry,
     sub_task_index: usize,
     identity: ItemIdentity,
-) -> Result<SubTaskSplice> {
+) -> RoadmapResult<SubTaskSplice> {
     let child_index = task
         .children()
         .iter()
         .position(|child| matches!(child, TaskChild::SubTask(candidate) if *candidate == identity))
-        .ok_or_else(|| MapspliceError::InvalidRoadmap {
+        .ok_or_else(|| RoadmapError::InvalidRoadmap {
             message: format!(
                 "sub-task `{}` is missing from task child order",
                 task.number

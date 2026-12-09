@@ -14,10 +14,7 @@ use rstest::rstest;
 use tempfile::tempdir;
 
 use super::{render_roadmap, text::escape_markdown};
-use crate::{
-    error::MapspliceError,
-    roadmap::{model::TaskEntry, parse_roadmap},
-};
+use crate::roadmap::{error::RoadmapError, model::TaskEntry, parse_roadmap};
 
 #[test]
 fn exact_nested_sub_task_round_trip() {
@@ -98,7 +95,7 @@ fn render_fails_when_task_child_references_missing_sub_task() {
     let direct = roadmap
         .validate_well_formed()
         .expect_err("model validation must reject the orphaned child directly");
-    let MapspliceError::InvalidRoadmap {
+    let RoadmapError::InvalidRoadmap {
         message: direct_message,
         ..
     } = &direct
@@ -112,7 +109,7 @@ fn render_fails_when_task_child_references_missing_sub_task() {
     let error =
         render_roadmap(&roadmap).expect_err("orphaned sub-task child should fail rendering");
 
-    let MapspliceError::InvalidRoadmap { message, .. } = error else {
+    let RoadmapError::InvalidRoadmap { message, .. } = error else {
         panic!("expected InvalidRoadmap for orphaned sub-task child");
     };
     assert_eq!(

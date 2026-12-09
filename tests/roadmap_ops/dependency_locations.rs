@@ -4,7 +4,7 @@
 //! has the continuation indentation stripped. Diagnostics must still name the
 //! token's column in the original Markdown, not in the normalized value.
 
-use mapsplice::{MapspliceError, run_from_args};
+use mapsplice::{MapspliceError, RoadmapError, run_from_args};
 use rstest::rstest;
 
 use super::{
@@ -39,7 +39,8 @@ fn wrapped_dangling_dependency_reports_its_source_column(
     ])
     .expect_err("an unresolved wrapped dependency must fail");
 
-    let MapspliceError::DanglingDependency { anchor, location } = error else {
+    let MapspliceError::Roadmap(RoadmapError::DanglingDependency { anchor, location }) = error
+    else {
         return Err(format!("expected dangling dependency error, got {error:?}").into());
     };
     assert_equal(&anchor.to_string(), &"99.1.1".to_owned());

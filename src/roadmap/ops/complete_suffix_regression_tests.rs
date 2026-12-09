@@ -16,10 +16,7 @@ use super::{
     super::complete_suffix::title_has_suffix,
     test_support::{CompletionCase, assert_completion_case, complete_ok, completion_source},
 };
-use crate::{
-    error::MapspliceError,
-    roadmap::{model::MarkdownNodes, parse_roadmap},
-};
+use crate::roadmap::{error::RoadmapError, model::MarkdownNodes, parse_roadmap};
 
 /// Return the parsed summary of the first task in a completed roadmap.
 fn first_task_summary(source: &str) -> MarkdownNodes {
@@ -96,7 +93,7 @@ fn an_entity_encoded_prefix_separator_is_ordinary_body() {
         .expect_err("an encoded separator must not create a structural task");
 
     assert!(
-        matches!(error, MapspliceError::AnchorNotFound { .. }),
+        matches!(error, RoadmapError::AnchorNotFound { .. }),
         "unexpected error: {error}"
     );
 }
@@ -207,7 +204,7 @@ fn unsafe_suffix_layouts_fail_closed() {
             .expect_err("a suffix that does not fit must fail closed");
 
         assert!(
-            matches!(error, MapspliceError::UnsafeCompletionEdit { .. }),
+            matches!(error, RoadmapError::UnsafeCompletionEdit { .. }),
             "{reason} must produce a typed unsafe-edit error: {error:?}"
         );
     }

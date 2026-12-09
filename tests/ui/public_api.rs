@@ -8,6 +8,8 @@ use mapsplice::{
     GlobalOptions,
     MapspliceError,
     RoadmapAnchor,
+    RoadmapError,
+    RoadmapResult,
     parse_anchor,
     parse_fragment_text,
     parse_roadmap_text,
@@ -21,6 +23,12 @@ const fn export_class(error: &ExportError) -> &'static str { ExportError::class(
 
 /// `MapspliceError::class` must stay callable from a `const fn` body.
 const fn mapsplice_class(error: &MapspliceError) -> &'static str { MapspliceError::class(error) }
+
+/// `RoadmapError::class` must stay callable from a `const fn` body.
+const fn roadmap_class(error: &RoadmapError) -> &'static str { RoadmapError::class(error) }
+
+/// The domain result alias must remain usable in a public signature.
+fn parse_public_anchor(value: &str) -> RoadmapResult<RoadmapAnchor> { parse_anchor(value) }
 
 fn main() {
     assert_eq!(JSON_FORMAT, "json");
@@ -47,7 +55,14 @@ fn main() {
         mapsplice_class(&MapspliceError::Export(serialization)),
         "json_serialization"
     );
-    let anchor: RoadmapAnchor = parse_anchor("1.2.3").expect("anchor should parse");
+
+    let roadmap_error = RoadmapError::UnexpectedFragment { command: "delete" };
+    assert_eq!(roadmap_class(&roadmap_error), "unexpected_fragment");
+    let boundary: MapspliceError = roadmap_error.into();
+    assert_eq!(mapsplice_class(&boundary), "unexpected_fragment");
+
+    let anchor: RoadmapAnchor =
+        parse_public_anchor("1.2.3").expect("anchor should parse through the domain alias");
     let _command = CommandKind::Delete { anchor };
     let _complete = CommandKind::Complete {
         anchor,

@@ -3,16 +3,16 @@
 use markdown::mdast::{AlignKind, Node, Table};
 
 use super::{indent_block, render_inline};
-use crate::error::{MapspliceError, Result};
+use crate::roadmap::error::{RoadmapError, RoadmapResult};
 
 /// Render a GitHub-flavoured Markdown table.
-pub(super) fn render_table(table: &Table, indent: usize) -> Result<String> {
+pub(super) fn render_table(table: &Table, indent: usize) -> RoadmapResult<String> {
     let rows = table
         .children
         .iter()
         .map(render_table_row)
-        .collect::<Result<Vec<_>>>()?;
-    let header = rows.first().ok_or_else(|| MapspliceError::InvalidRoadmap {
+        .collect::<RoadmapResult<Vec<_>>>()?;
+    let header = rows.first().ok_or_else(|| RoadmapError::InvalidRoadmap {
         message: "tables must contain at least one row".to_owned(),
         location: None,
     })?;
@@ -26,10 +26,10 @@ pub(super) fn render_table(table: &Table, indent: usize) -> Result<String> {
 }
 
 /// Ensure table rows all have the same cell count as the header.
-fn validate_table_widths(rows: &[Vec<String>], width: usize) -> Result<()> {
+fn validate_table_widths(rows: &[Vec<String>], width: usize) -> RoadmapResult<()> {
     for row in rows.iter().skip(1) {
         if row.len() != width {
-            return Err(MapspliceError::InvalidRoadmap {
+            return Err(RoadmapError::InvalidRoadmap {
                 message: "table rows must have the same width as the header".to_owned(),
                 location: None,
             });
@@ -39,9 +39,9 @@ fn validate_table_widths(rows: &[Vec<String>], width: usize) -> Result<()> {
 }
 
 /// Render one mdast table row into cell text.
-fn render_table_row(node: &Node) -> Result<Vec<String>> {
+fn render_table_row(node: &Node) -> RoadmapResult<Vec<String>> {
     let Node::TableRow(row) = node else {
-        return Err(MapspliceError::InvalidRoadmap {
+        return Err(RoadmapError::InvalidRoadmap {
             message: "tables must contain only table rows".to_owned(),
             location: None,
         });
@@ -49,13 +49,13 @@ fn render_table_row(node: &Node) -> Result<Vec<String>> {
     row.children
         .iter()
         .map(render_table_cell)
-        .collect::<Result<Vec<_>>>()
+        .collect::<RoadmapResult<Vec<_>>>()
 }
 
 /// Render one mdast table cell.
-fn render_table_cell(node: &Node) -> Result<String> {
+fn render_table_cell(node: &Node) -> RoadmapResult<String> {
     let Node::TableCell(cell) = node else {
-        return Err(MapspliceError::InvalidRoadmap {
+        return Err(RoadmapError::InvalidRoadmap {
             message: "table rows must contain only table cells".to_owned(),
             location: None,
         });

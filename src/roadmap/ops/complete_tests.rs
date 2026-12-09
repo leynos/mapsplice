@@ -6,10 +6,7 @@ use super::{
     complete_item,
     test_support::{complete_ok, completion_source},
 };
-use crate::{
-    error::MapspliceError,
-    roadmap::{RoadmapItemLevel, parse_anchor, parse_roadmap},
-};
+use crate::roadmap::{RoadmapItemLevel, error::RoadmapError, parse_anchor, parse_roadmap};
 
 const ROADMAP: &str = concat!(
     "# Example\n\n",
@@ -229,7 +226,7 @@ fn phase_and_step_anchors_have_no_checkbox_to_complete(
         .expect_err("phase and step anchors should be rejected");
 
     match error {
-        MapspliceError::UnsupportedAnchorLevel {
+        RoadmapError::UnsupportedAnchorLevel {
             anchor: reported_anchor,
             level,
         } => {
@@ -252,7 +249,7 @@ fn a_missing_anchor_reports_the_requested_anchor(#[case] anchor: &str) {
         .expect_err("an absent anchor should be rejected");
 
     match error {
-        MapspliceError::AnchorNotFound { anchor: reported } => assert_eq!(
+        RoadmapError::AnchorNotFound { anchor: reported } => assert_eq!(
             reported, requested,
             "the diagnostic should name the anchor that was asked for"
         ),
