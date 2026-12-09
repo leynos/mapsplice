@@ -291,10 +291,6 @@ fn crlf_positions_count_carriage_return_bytes() {
     "1&#46;1&#46;1&#46; Not structural",
     "character references decode in the text value"
 )]
-#[expect(
-    clippy::indexing_slicing,
-    reason = "the contract fixture asserts the exact document shape"
-)]
 fn literal_numbered_prefixes_decode_but_the_source_keeps_its_bytes(
     #[case] source: &str,
     #[case] decoded: &str,
@@ -303,7 +299,8 @@ fn literal_numbered_prefixes_decode_but_the_source_keeps_its_bytes(
 ) {
     let root = parse(source);
     let lists = top_level_lists(&root);
-    let item = items(lists[0])[0];
+    let list = lists.first().expect("the document has one list");
+    let item = items(list).first().expect("the list has one item");
     let text = head_text(item);
     let position = text.position.as_ref().expect("text must have a position");
 
