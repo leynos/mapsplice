@@ -121,14 +121,19 @@ history of repeated budget increases exists in this repository.
       and `nixie` pass.
 - [x] (2026-12-09 03:30Z) `EP-M4` purity gate, documentation, and migration
       notes updated.
-- [x] (2026-12-09 05:15Z) `make test` passed: 923 tests and 13 doctests,
-      with no failures or skips, after refreshing the verification-ledger
-      fixture.
+- [x] (2026-12-09 05:15Z) `make test` passed on the pre-rebase candidate:
+      923 tests and 13 doctests, with no failures or skips, after refreshing
+      the verification-ledger fixture.
 - [x] (2026-12-09 06:45Z) Four CodeRabbit agent-review rounds completed and
       every finding addressed: validation wording, the `source()` invariant,
       bare/renamed and post-nested boundary imports, `rstest` verdict cases,
       the purity-gate limit note, the `make fmt`/`make nixie` gate sequence,
       and `TestResult` propagation in the shared contract builders.
+- [x] (2026-12-09 07:55Z) Rebased onto `origin/main` `bc8f2b1` (#158 proof
+      parsing), applied the error split to the new anchor-kernel, validation,
+      classification, block-event, and numbered-prefix modules, and adapted
+      the new structural tests. All seven gates pass at `ffefa87` with 1017
+      tests and 13 doctests.
 - [ ] Open the draft PR, reach equilibrium, and merge.
 
 ## Surprises & discoveries
@@ -487,6 +492,13 @@ involved. The compile admission pool may queue builds; that is normal.
   the warm rerun pass 923 tests and 13 doctests with no failures or skips. The
   local `merman-cli` was upgraded from 0.7.0 to the CI-pinned 0.8.0 because
   only 0.8.0 supports the Makefile's `batch` form.
+- Rebase evidence (2026-12-09): main advanced to `bc8f2b1` (#158) before merge,
+  changing the anchor kernel, document validation, parse classification, block
+  events, and numbered prefixes. The rebase preserved the error split by
+  migrating those new modules and adapting `tests/roadmap_parse_structure.rs`.
+  All seven gates pass at `ffefa87`: `typecheck` 12m55s, `lint` 29m36s,
+  `make test` 1017/1017 plus 13 doctests, and the fast formatting, Markdown,
+  spelling, and Mermaid gates.
 
 ## Interfaces and dependencies
 
@@ -541,6 +553,11 @@ and the existing `ExportError` class delegation.
 - 2026-12-09: Corrected the D7 note and the related discovery to distinguish
   first-level `error` members, which the gate matches, from the deeper
   `roadmap::{error::...}` grouping, which it does not.
+- 2026-12-09: Rebased onto `origin/main` `bc8f2b1` (#158 proof parsing). The
+  rebase preserved the error split while adopting the new anchor kernel,
+  document validation, parse classification, block events, and numbered
+  prefixes, and adapted the new structural tests. All seven gates pass at
+  `ffefa87` with 1017 tests and 13 doctests.
 - 2026-12-09: Addressed the fourth CodeRabbit round: added `make fmt` and
   `make nixie` to the plan's gate sequence and acceptance list, and returned
   the four contract builders to `TestResult` with `?` propagation so shared
