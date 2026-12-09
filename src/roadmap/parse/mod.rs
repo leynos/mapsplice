@@ -2,11 +2,15 @@
 
 use std::sync::Arc;
 
+mod block_events;
 mod checklist;
+mod classification;
 mod document;
 mod fragment;
 mod headings;
 mod nested_task_list;
+mod numbered_prefix;
+mod partition;
 mod step_accumulator;
 mod sub_task_body;
 mod sub_task_fragment;
@@ -24,8 +28,9 @@ use markdown::{
     to_mdast,
     unist::Position,
 };
+use numbered_prefix::split_numbered_prefix;
 use sub_task_fragment::parse_sub_task_fragment_list;
-use task_item::{looks_like_sub_task_list, looks_like_task_list, parse_sub_task_item_unchecked};
+use task_item::parse_sub_task_item_unchecked;
 
 use super::{
     RoadmapAnchor,
@@ -103,7 +108,10 @@ pub(super) struct ParseContext<'source> {
 #[tracing::instrument(skip_all, fields(bytes = markdown.len()))]
 pub fn parse_roadmap(markdown: &str) -> Result<RoadmapDocument> {
     let source_text: SourceText = Arc::from(markdown);
-    document::parse_document_root(parse_root(markdown)?, SourceId::Target, &source_text)
+    let document =
+        document::parse_document_root(parse_root(markdown)?, SourceId::Target, &source_text)?;
+    document.validate_well_formed()?;
+    Ok(document)
 }
 
 /// Parse the checklist items in a task list, preserving target source spans.
@@ -178,8 +186,12 @@ pub(super) fn validate_tasks_belong_to_step(
 }
 
 /// Extract a task number and summary nodes from its opening paragraph.
-fn parse_task_paragraph(paragraph: &Paragraph) -> Result<(TaskNumber, Vec<Node>)> {
-    let (anchor, summary) = parse_numbered_paragraph(paragraph, RoadmapItemLevel::Task, "task")?;
+fn parse_task_paragraph(
+    paragraph: &Paragraph,
+    source_text: &str,
+) -> Result<(TaskNumber, Vec<Node>)> {
+    let (anchor, summary) =
+        parse_numbered_paragraph(paragraph, RoadmapItemLevel::Task, "task", source_text)?;
     let RoadmapAnchor::Task(number) = anchor else {
         return Err(MapspliceError::InvalidRoadmap {
             message: "expected a task number".to_owned(),
@@ -190,9 +202,16 @@ fn parse_task_paragraph(paragraph: &Paragraph) -> Result<(TaskNumber, Vec<Node>)
 }
 
 /// Extract a sub-task number and summary nodes from its opening paragraph.
-fn parse_sub_task_paragraph(paragraph: &Paragraph) -> Result<(SubTaskNumber, Vec<Node>)> {
-    let (anchor, summary) =
-        parse_numbered_paragraph(paragraph, RoadmapItemLevel::SubTask, "sub-task")?;
+fn parse_sub_task_paragraph(
+    paragraph: &Paragraph,
+    source_text: &str,
+) -> Result<(SubTaskNumber, Vec<Node>)> {
+    let (anchor, summary) = parse_numbered_paragraph(
+        paragraph,
+        RoadmapItemLevel::SubTask,
+        "sub-task",
+        source_text,
+    )?;
     let RoadmapAnchor::SubTask(number) = anchor else {
         return Err(MapspliceError::InvalidRoadmap {
             message: "expected a sub-task number".to_owned(),
@@ -207,21 +226,27 @@ fn parse_numbered_paragraph(
     paragraph: &Paragraph,
     level: RoadmapItemLevel,
     item_name: &str,
+    source_text: &str,
 ) -> Result<(RoadmapAnchor, Vec<Node>)> {
-    let Some(Node::Text(Text { value, .. })) = paragraph.children.first() else {
+    let Some(Node::Text(text)) = paragraph.children.first() else {
         return Err(MapspliceError::InvalidRoadmap {
             message: format!("{item_name} paragraphs must start with plain text"),
             location: None,
         });
     };
-    let (anchor, remainder) = split_numbered_prefix(value, level)?;
-    let removed = value
-        .get(..value.len().saturating_sub(remainder.len()))
-        .unwrap_or_default();
+    let (anchor, remainder) = split_numbered_prefix(source_text, text, level)?;
+    let removed = text
+        .value
+        .get(..text.value.len().saturating_sub(remainder.len()))
+        .ok_or_else(|| MapspliceError::InvalidRoadmap {
+            message: format!("{item_name} prefix does not align with its text"),
+            location: None,
+        })?;
+    let removed_chars = removed.chars().count();
     let mut summary = paragraph.children.clone();
-    if let Some(Node::Text(text)) = summary.first_mut() {
-        text.value = remainder;
-        advance_text_start(text, removed);
+    if let Some(Node::Text(summary_text)) = summary.first_mut() {
+        summary_text.value = remainder;
+        advance_text_start(summary_text, removed.len(), removed_chars);
     }
     Ok((anchor, summary))
 }
@@ -233,37 +258,12 @@ fn parse_numbered_paragraph(
 /// the value, so the start must move with it or every token would be reported
 /// before its real column. Numbered prefixes never contain a line break, so
 /// only the column changes.
-fn advance_text_start(text: &mut Text, removed: &str) {
+const fn advance_text_start(text: &mut Text, removed_bytes: usize, removed_chars: usize) {
     let Some(position) = text.position.as_mut() else {
         return;
     };
-    position.start.offset += removed.len();
-    position.start.column += removed.chars().count();
-}
-
-/// Split one paragraph prefix into a typed anchor and its trimmed remainder.
-///
-/// Returns an error when the prefix is missing, malformed, or has a different
-/// roadmap level than `level`.
-pub(super) fn split_numbered_prefix(
-    value: &str,
-    level: RoadmapItemLevel,
-) -> Result<(RoadmapAnchor, String)> {
-    let (digits, remainder) =
-        value
-            .split_once(". ")
-            .ok_or_else(|| MapspliceError::InvalidRoadmap {
-                message: format!("expected a numbered {level} prefix in `{value}`"),
-                location: None,
-            })?;
-    let anchor = super::parse_anchor(digits)?;
-    if anchor.level() != level {
-        return Err(MapspliceError::InvalidRoadmap {
-            message: format!("expected a {level} prefix in `{value}`"),
-            location: None,
-        });
-    }
-    Ok((anchor, remainder.to_owned()))
+    position.start.offset += removed_bytes;
+    position.start.column += removed_chars;
 }
 
 /// Parse GFM Markdown and require an mdast root node.

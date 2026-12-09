@@ -150,6 +150,7 @@ pub(crate) fn apply_command_with_report(
     operation: RoadmapOperation,
     fragment: Option<RoadmapFragment>,
 ) -> Result<(u64, PreservationReport)> {
+    roadmap.validate_well_formed()?;
     let mut staged = roadmap.clone();
     let mut report = PreservationReport::default();
     let continuity = match operation {
@@ -182,6 +183,8 @@ pub(crate) fn apply_command_with_report(
     continuity.apply(&staged, &mut plan);
     let dependency_rewrites = rewrite_dependencies(&mut staged, &plan, &mut report)?;
     staged.reanchor_identities();
+    staged.validate_well_formed()?;
+    staged.validate_canonical_numbering()?;
     *roadmap = staged;
     Ok((dependency_rewrites, report))
 }

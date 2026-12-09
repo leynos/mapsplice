@@ -1,7 +1,10 @@
 //! Unit tests for roadmap model invariants.
 
 use super::{ItemIdentity, RenumberPlan, SourceId};
-use crate::roadmap::{RoadmapAnchor, parse_anchor};
+use crate::{
+    MapspliceError,
+    roadmap::{RoadmapAnchor, parse_anchor},
+};
 
 fn anchor(raw: &str) -> RoadmapAnchor {
     match parse_anchor(raw) {
@@ -16,7 +19,8 @@ fn renumber_plan_resolves_source_local_mapping() {
     let old = anchor("1.1.1");
     let new = anchor("2.1.1");
 
-    plan.record_mapping(SourceId::Target, old, new);
+    plan.record_mapping(SourceId::Target, old, new)
+        .expect("mapping should be recorded");
 
     assert_eq!(plan.resolve(SourceId::Target, old), Some(new));
 }
@@ -27,7 +31,8 @@ fn renumber_plan_resolves_unique_cross_source_mapping() {
     let old = anchor("1.1.1");
     let new = anchor("2.1.1");
 
-    plan.record_mapping(SourceId::Fragment, old, new);
+    plan.record_mapping(SourceId::Fragment, old, new)
+        .expect("mapping should be recorded");
 
     assert_eq!(plan.resolve_unique(old), Some(new));
 }
@@ -37,8 +42,10 @@ fn renumber_plan_rejects_ambiguous_cross_source_mapping() {
     let mut plan = RenumberPlan::default();
     let old = anchor("1.1.1");
 
-    plan.record_mapping(SourceId::Target, old, anchor("2.1.1"));
-    plan.record_mapping(SourceId::Fragment, old, anchor("3.1.1"));
+    plan.record_mapping(SourceId::Target, old, anchor("2.1.1"))
+        .expect("mapping should be recorded");
+    plan.record_mapping(SourceId::Fragment, old, anchor("3.1.1"))
+        .expect("mapping should be recorded");
 
     assert_eq!(plan.resolve_unique(old), None);
 }
@@ -48,7 +55,8 @@ fn renumber_plan_missing_source_local_mapping_returns_none() {
     let mut plan = RenumberPlan::default();
     let old = anchor("1.1.1");
 
-    plan.record_mapping(SourceId::Fragment, old, anchor("2.1.1"));
+    plan.record_mapping(SourceId::Fragment, old, anchor("2.1.1"))
+        .expect("mapping should be recorded");
 
     assert_eq!(plan.resolve(SourceId::Target, old), None);
 }
@@ -58,8 +66,10 @@ fn renumber_plan_prefers_the_source_local_mapping_for_references() {
     let mut plan = RenumberPlan::default();
     let old = anchor("1.1.1");
 
-    plan.record_mapping(SourceId::Target, old, anchor("1.1.1"));
-    plan.record_mapping(SourceId::Fragment, old, anchor("3.1.1"));
+    plan.record_mapping(SourceId::Target, old, anchor("1.1.1"))
+        .expect("mapping should be recorded");
+    plan.record_mapping(SourceId::Fragment, old, anchor("3.1.1"))
+        .expect("mapping should be recorded");
 
     assert_eq!(plan.resolve_reference(SourceId::Target, old), Some(old));
 }
@@ -69,7 +79,8 @@ fn renumber_plan_resolves_fragment_reference_through_the_cross_source_fallback()
     let mut plan = RenumberPlan::default();
     let old = anchor("1.1.1");
 
-    plan.record_mapping(SourceId::Target, old, anchor("2.1.1"));
+    plan.record_mapping(SourceId::Target, old, anchor("2.1.1"))
+        .expect("mapping should be recorded");
 
     assert_eq!(
         plan.resolve_reference(SourceId::Fragment, old),
@@ -88,7 +99,8 @@ fn renumber_plan_withholds_the_cross_source_fallback_from_target_references() {
     // consumer would silently inherit a different item. A same-number
     // replacement grants an explicit continuity alias instead; the
     // cross-source fallback itself stays closed to target text.
-    plan.record_mapping(SourceId::Fragment, old, anchor("1.1.1"));
+    plan.record_mapping(SourceId::Fragment, old, anchor("1.1.1"))
+        .expect("mapping should be recorded");
 
     assert_eq!(plan.resolve_reference(SourceId::Target, old), None);
 }
@@ -145,7 +157,8 @@ fn renumber_plan_continuity_does_not_overwrite_a_surviving_mapping() {
     };
     let survivor = anchor("1.1.3");
 
-    plan.record_mapping(SourceId::Target, retired.anchor, survivor);
+    plan.record_mapping(SourceId::Target, retired.anchor, survivor)
+        .expect("mapping should be recorded");
     let recorded = plan.record_continuity(retired, anchor("1.1.2"));
 
     assert!(
@@ -176,5 +189,27 @@ fn renumber_plan_continuity_does_not_replace_an_existing_alias() {
         plan.resolve(SourceId::Target, retired.anchor),
         Some(anchor("2.1.2")),
         "the first recorded alias should remain authoritative"
+    );
+}
+
+#[test]
+fn renumber_plan_rejects_a_duplicate_source_local_mapping() {
+    let mut plan = RenumberPlan::default();
+    let old = anchor("1.1.1");
+
+    plan.record_mapping(SourceId::Target, old, anchor("1.1.1"))
+        .expect("the first mapping should be recorded");
+    let error = plan
+        .record_mapping(SourceId::Target, old, anchor("2.1.1"))
+        .expect_err("a second mapping for one identity must be rejected");
+
+    assert!(
+        matches!(error, MapspliceError::InvalidRoadmap { .. }),
+        "a duplicate identity must be an InvalidRoadmap error, got {error:?}"
+    );
+    assert_eq!(
+        plan.resolve(SourceId::Target, old),
+        Some(anchor("1.1.1")),
+        "a rejected duplicate must not overwrite the first mapping"
     );
 }

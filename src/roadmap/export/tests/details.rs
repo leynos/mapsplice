@@ -11,6 +11,7 @@ use crate::roadmap::{
         details::append_task_list,
     },
     parse_anchor,
+    parse_roadmap,
 };
 
 /// Resolve a task anchor for builder construction.
@@ -140,11 +141,10 @@ fn numbered_title_ignores_non_anchor_prefixes() {
 fn numbered_title_rejects_a_prefix_that_names_a_non_sub_task() {
     let source = document(concat!("  - A plain bullet.\n", "  - [ ] 1.1. Detail.\n",));
 
-    let error = task_content(&task(&source), &anchors(&source))
-        .expect_err("a step-level prefix must not be accepted");
+    let error = parse_roadmap(&source).expect_err("a step-level prefix must be rejected");
 
     assert!(
-        error.to_string().contains("must name a sub-task"),
+        error.to_string().contains("sub-task anchor"),
         "unexpected error: {error}"
     );
 }
@@ -156,13 +156,10 @@ fn numbered_title_rejects_a_malformed_prefix() {
         "  - [ ] 1.1.1.1.1. Deep detail.\n",
     ));
 
-    let error = task_content(&task(&source), &anchors(&source))
-        .expect_err("an over-deep prefix is malformed");
+    let error = parse_roadmap(&source).expect_err("an over-deep prefix is malformed");
 
     assert!(
-        error
-            .to_string()
-            .contains("malformed numbered checkbox detail prefix"),
+        error.to_string().contains("malformed anchor prefix"),
         "unexpected error: {error}"
     );
 }

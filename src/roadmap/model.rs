@@ -110,8 +110,6 @@ pub struct TaskEntry {
     pub(super) checked: Option<bool>,
     /// First paragraph content after the numeric prefix.
     pub summary: MarkdownNodes,
-    /// Additional blocks nested beneath the task.
-    pub body: MarkdownNodes,
     /// Exact list-item source while this task and its descendants are unchanged.
     pub(crate) original_source: Option<String>,
     /// Byte span of this item in the target source while it remains unchanged.
@@ -129,7 +127,6 @@ impl PartialEq for TaskEntry {
             && self.number == other.number
             && self.checked == other.checked
             && self.summary == other.summary
-            && self.body == other.body
             && self.original_source == other.original_source
             && self.sub_tasks == other.sub_tasks
             && self.children == other.children
@@ -149,8 +146,6 @@ pub(crate) struct TaskEntryParts {
     pub(crate) checked: Option<bool>,
     /// First paragraph after the task number.
     pub(crate) summary: MarkdownNodes,
-    /// Additional Markdown blocks beneath the task.
-    pub(crate) body: MarkdownNodes,
     /// Exact item source while its content remains unchanged.
     pub(crate) original_source: Option<String>,
     /// Byte span of the item in the target source.
@@ -332,6 +327,10 @@ impl MarkdownNodes {
     /// Return the number of Markdown nodes in the collection.
     #[must_use]
     pub const fn len(&self) -> usize { self.nodes.len() }
+
+    /// Return whether every node has one aligned preserved-source slot.
+    #[must_use]
+    pub(crate) const fn is_aligned(&self) -> bool { self.nodes.len() == self.original_blocks.len() }
 
     /// Return the contained nodes for parse/render adapters.
     #[must_use]

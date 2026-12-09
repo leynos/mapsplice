@@ -9,41 +9,56 @@ implementation unless a refinement proof connects it to the production function.
 
 ## Claim ledger
 
-| Claim                                                                                           | Executable function  | Input domain                                                                                       | Unverified external contracts                                                                                                                                                                  | Result class      |
-| ----------------------------------------------------------------------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
-| Identity preservation: a target-text reference never resolves through the cross-source fallback | `select_resolution`  | `Option<T>` and `Option<T>` for any `T: Copy`, plus a `bool` source flag; no allocation, no lookup | None: the function has no external calls                                                                                                                                                       | Local correctness |
-| Local-mapping precedence: a target-text reference with its own mapping keeps it                 | `select_resolution`  | As above                                                                                           | None                                                                                                                                                                                           | Local correctness |
-| Non-vacuity: fragment text does consult the cross-source fallback                               | `select_resolution`  | As above, with the local option absent and the cross-source option present                         | None                                                                                                                                                                                           | Local correctness |
-| Line start: the scan returns exactly the offset after the last CR or LF before the offset       | `line_start_offset`  | Any `&str` and a byte offset at or below its byte length                                           | `str::as_bytes`, `str::len`                                                                                                                                                                    | Local correctness |
-| Line-start rejection: an out-of-range or non-boundary offset yields `None`                      | `checked_line_start` | Any `&str` and any `usize`                                                                         | `str::is_char_boundary`                                                                                                                                                                        | Local correctness |
-| Span validation: the first failing check is the one reported, in the documented order           | `checked_line_span`  | Any `&str` and any pair of `usize` offsets                                                         | `str::is_char_boundary`                                                                                                                                                                        | Local correctness |
-| Span bounds and boundaries: a successful span is ordered, in range and boundary-aligned         | `checked_line_span`  | As above                                                                                           | `str::is_char_boundary`                                                                                                                                                                        | Local correctness |
-| Extraction: the copied text is exactly the source subrange of the line-widened span             | `extract_line_span`  | Any `&str` and a validated span                                                                    | `str::split_at`, `str::to_owned`                                                                                                                                                               | Local correctness |
-| Task-item spans: each item resolves to the next checked line start or the list end              | `task_item_spans`    | Any slice of optional item starts, an optional list end and a source                               | `str::split_at`, `str::to_owned`, slice `len`/`get`, `Vec::with_capacity`, `Vec::push`                                                                                                         | Local correctness |
-| Identity continuity: a surviving target reference to an in-place replacement still resolves     | Pending              | Exactly one fragment item at the addressed level and anchor, with descendants paired by anchor     | Alias construction, fragment cardinality, and descendant pairing; tracked by [#160](https://github.com/leynos/mapsplice/issues/160) and [#162](https://github.com/leynos/mapsplice/issues/162) | Pending           |
+| Claim                                                                                                             | Executable function            | Input domain                                                                                       | Unverified external contracts                                                                                                                                                                  | Result class      |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| Identity preservation: a target-text reference never resolves through the cross-source fallback                   | `select_resolution`            | `Option<T>` and `Option<T>` for any `T: Copy`, plus a `bool` source flag; no allocation, no lookup | None: the function has no external calls                                                                                                                                                       | Local correctness |
+| Local-mapping precedence: a target-text reference with its own mapping keeps it                                   | `select_resolution`            | As above                                                                                           | None                                                                                                                                                                                           | Local correctness |
+| Non-vacuity: fragment text does consult the cross-source fallback                                                 | `select_resolution`            | As above, with the local option absent and the cross-source option present                         | None                                                                                                                                                                                           | Local correctness |
+| Line start: the scan returns exactly the offset after the last CR or LF before the offset                         | `line_start_offset`            | Any `&str` and a byte offset at or below its byte length                                           | `str::as_bytes`, `str::len`                                                                                                                                                                    | Local correctness |
+| Line-start rejection: an out-of-range or non-boundary offset yields `None`                                        | `checked_line_start`           | Any `&str` and any `usize`                                                                         | `str::is_char_boundary`                                                                                                                                                                        | Local correctness |
+| Span validation: the first failing check is the one reported, in the documented order                             | `checked_line_span`            | Any `&str` and any pair of `usize` offsets                                                         | `str::is_char_boundary`                                                                                                                                                                        | Local correctness |
+| Span bounds and boundaries: a successful span is ordered, in range and boundary-aligned                           | `checked_line_span`            | As above                                                                                           | `str::is_char_boundary`                                                                                                                                                                        | Local correctness |
+| Extraction: the copied text is exactly the source subrange of the line-widened span                               | `extract_line_span`            | Any `&str` and a validated span                                                                    | `str::split_at`, `str::to_owned`                                                                                                                                                               | Local correctness |
+| Task-item spans: each item resolves to the next checked line start or the list end                                | `task_item_spans`              | Any slice of optional item starts, an optional list end and a source                               | `str::split_at`, `str::to_owned`, slice `len`/`get`, `Vec::with_capacity`, `Vec::push`                                                                                                         | Local correctness |
+| Anchor grammar soundness: an accepted range is one to four canonical positive components                          | `parse_anchor_range`           | Any `&str` and any byte range; out-of-range ranges are rejected                                    | `str::as_bytes`, `str::len`, `u32` checked arithmetic                                                                                                                                          | Local correctness |
+| Anchor grammar completeness: the executable accepts exactly the ranges the recursive grammar accepts              | `parse_anchor_range`           | As above                                                                                           | As above                                                                                                                                                                                       | Local correctness |
+| Decimal rendering bounds: the renderer reports a one-to-ten byte slice of a ten-byte buffer                       | `render_component`             | Any positive `u32` and a ten-byte buffer                                                           | `u32` division and remainder                                                                                                                                                                   | Local correctness |
+| Decimal rendering value: the rendered digits evaluate to the supplied value                                       | `render_component`             | As above                                                                                           | Standard decimal spelling; witnessed by a property test over generated `u32` values and explicit digit-count boundaries                                                                        | Open              |
+| Anchor source-prefix location: a recognized prefix is canonical and ends after the exact `.` separator            | `split_numbered_prefix_source` | Any `&str` and an in-bounds head span                                                              | `str::as_bytes`, `str::len`                                                                                                                                                                    | Open              |
+| Parse of production rendering: parsing the renderer's canonical suffix recovers the same component                | Pending                        | A value accepted by `render_component`                                                             | The rendering-value row, plus the anchor grammar rows                                                                                                                                          | Pending           |
+| List classification: a checkbox item is structural exactly when its source head carries a canonical anchor prefix | `classify_event`               | A validated list-item event and source text                                                        | The mdast-to-event relation; `split_numbered_prefix_source`                                                                                                                                    | Conditional       |
+| List homogeneity: a step-level or fragment-root list is wholly structural or wholly ordinary                      | `classify_step_list`           | A parsed list and its source                                                                       | As above; the adapter relation                                                                                                                                                                 | Conditional       |
+| Child partition conservation: every nested item has exactly one owner in source order                             | `child_slots`                  | Any slice of structural flags                                                                      | None                                                                                                                                                                                           | Open              |
+| Model well-formedness: parent prefixes, unique identities, child correspondence and node alignment                | `validate_well_formed`         | A parsed document or fragment                                                                      | mdast adapter relation; model construction                                                                                                                                                     | Open              |
+| Canonical numbering after a committed edit: every level is contiguous from one                                    | `validate_canonical_numbering` | A staged document after renumbering                                                                | None                                                                                                                                                                                           | Open              |
+| Duplicate identity rejection: one old anchor cannot be mapped twice in one source                                 | `record_mapping`               | A source, old anchor and new anchor                                                                | None                                                                                                                                                                                           | Open              |
+| Identity continuity: a surviving target reference to an in-place replacement still resolves                       | Pending                        | Exactly one fragment item at the addressed level and anchor, with descendants paired by anchor     | Alias construction, fragment cardinality, and descendant pairing; tracked by [#160](https://github.com/leynos/mapsplice/issues/160) and [#162](https://github.com/leynos/mapsplice/issues/162) | Pending           |
 
 _Table 1: The verification claim ledger._
 
-Each row is discharged by the executable function's own `ensures` clause in the
-verified expansion, supported by the named lemmas in `verus/lib.rs` or in the
-included `verus/source_span_proofs.rs`, all of which run under `make verus`.
-The titles above name the obligation; the specification comment in the proof
-states its premise. A row whose executable-function cell reads `Pending`
-declares an obligation with no theorem yet; its evidence is the tests described
-below rather than a proof. `make verus-selftest` runs `verus/smoke.rs`, whose
-assertion is deliberately unprovable, and fails unless Verus rejects it — so a
-run in which the verifier never started cannot pass as a successful one.
+A row whose result class is `Local correctness` is discharged by the executable
+function's own `ensures` clause in the verified expansion, supported by the
+named lemmas in `verus/lib.rs`, `verus/source_span_proofs.rs` or
+`verus/anchor_proofs.rs`, all of which run under `make verus`. A `Conditional`
+row holds only relative to the named adapter relation or witness; an `Open` row
+has runtime tests and a registered obligation but no theorem yet; `Pending`
+means the obligation is declared with no theorem at all. The titles above name
+the obligation; the specification comment in the proof states its premise.
+`make verus-selftest` runs `verus/smoke.rs`, whose assertion is deliberately
+unprovable, and fails unless Verus rejects it — so a run in which the verifier
+never started cannot pass as a successful one.
 `scripts/check-verification-ledger.sh`, wired into `make lint`, fails when a
 claim names a function that no longer exists in `src/`.
 
 The proofs run under Verus `0.2026.09.06.8dea4a2`, the release pinned in
-`tools/verus/VERSION`, and `make verus` reports twenty-four verified items with
-no errors: the selector's existing obligations plus the source-span kernel's
-functions, specifications and supporting lemmas. The completeness lemma proves
-that the defensive widened-boundary guard can never reject a legitimate span,
-so the error specification describes both soundness and completeness. The
-selector's four verified under the previous release, `0.2025.04.19.1b16620`, so
-that bump changed no result; the source-span rows are new.
+`tools/verus/VERSION`, and `make verus` reports forty-six verified items with
+no errors: the selector's existing obligations, the source-span kernel's
+functions, specifications and supporting lemmas, and the anchor grammar kernel.
+The completeness lemma proves that the defensive widened-boundary guard can
+never reject a legitimate span, so the error specification describes both
+soundness and completeness. The selector's four verified under the previous
+release, `0.2025.04.19.1b16620`, so that bump changed no result; the
+source-span rows are new.
 
 Deleted-target rejection is a further obligation that has no row here, because
 it has no theorem that can fail; the policy at the end of this document records
@@ -80,6 +95,14 @@ Markdown parser supplies [`Position`] values. Mapping a parser's byte column to
 a scalar column happens in `src/roadmap/source_location.rs`, and the parser's
 own offset consistency is an external contract. Neither is proved here.
 
+The list classifier consumes domain-owned `BlockEvent`s built by
+`src/roadmap/parse/block_events.rs`. That adapter validates event order,
+bounds, UTF-8 alignment and head containment at run time, but the relation
+between a node and its event — that the head span really names the opening
+plain-text node and that the checkbox state is the parser's — remains
+adapter-owned and conditional. The classification and partition rows above
+therefore state conditional or open results, not kernel theorems.
+
 ### Adapter obligations
 
 These relations are owned outside the proof. They are recorded separately from
@@ -114,11 +137,30 @@ proof from a missing test.
 - **Scalar columns.** `src/roadmap/source_location.rs` derives scalar columns
   from a parser byte column. The kernel's `ByteSpan` measures bytes only and
   provides no scalar width.
+- **Numbered-detail recognition in body Markdown.**
+  `src/roadmap/numbered_detail.rs` still reads the decoded `Text::value` for
+  checkbox details inside task and sub-task bodies, while structural
+  classification now reads source bytes. An escaped or entity-encoded prefix in
+  a body detail can therefore be ordinary to the classifier but numbered to the
+  exporter or the sub-task-body guard. Aligning that recognizer is remaining
+  adapter work; it is recorded here rather than claimed as proved.
+- **Classification event relation.** `src/roadmap/parse/block_events.rs`
+  constructs the events the classifier reads. Runtime validation checks order,
+  bounds, UTF-8 alignment and head containment, but the node-to-event relation
+  itself is adapter-owned.
 
-Extracting the recognizer into a provable kernel is not attempted here, and
-would be a substantial piece of work: it consumes mdast nodes and byte strings
-through several helpers whose contracts would each need stating. Recording the
-gap is preferable to implying a coverage that does not exist.
+Extracting the recognizer into a provable kernel is now partially done for
+anchors: `src/roadmap/anchor_kernel.macro.rs` owns the byte grammar and
+`parse_anchor_range` proves it against a recursive specification. The broader
+mdast recognizer still consumes nodes through several helpers whose contracts
+would each need stating. Recording the gap is preferable to implying a coverage
+that does not exist.
+
+**Type-face width is a real distinction, not a comment.** Markdown 1.0.0 reports
+`Position` offsets and columns in bytes; `src/roadmap/source_location.rs`
+derives scalar columns for diagnostics. The anchor kernel reads only byte
+ranges, and the contract test `tests/markdown_contract.rs` pins the parser's
+byte offsets, decoding, grouping and CRLF behaviour.
 
 In-place replacement adds a premise rather than a second kernel.
 `RenumberPlan::resolve` folds an operation-granted continuity alias into the
@@ -131,6 +173,42 @@ kernel cannot observe any of those. The golden cases, CLI regressions, and
 property oracle exercise the premise, including its counterexamples: a changed
 anchor and a multi-item fragment both retire the identity. The final ledger row
 records the premise as Pending under #160 and #162 rather than as proved.
+
+## Anchor kernel linkage and negative controls
+
+`src/roadmap/anchor_kernel.macro.rs` is expanded by
+`src/roadmap/anchor_kernel.rs` for the product and by `verus/anchor_proofs.rs`
+for the proof. `parse_anchor` and every typed constructor path call
+`parse_anchor_components`; `Display` calls `render_component`; and
+`split_numbered_prefix` calls `split_numbered_prefix_source` through
+`source_prefix_span`, so escaped and entity-encoded prefixes are recognized
+from source bytes rather than a decoded value.
+
+The parser's contract is a recursive grammar over `Seq<u8>`: `spec_remaining`
+accepts one to four canonical positive components, rejects an empty or
+leading-zero component and refuses a fifth component or an accumulating value
+above `u32::MAX`. `parse_anchor_range` proves its result equals that grammar,
+so the soundness and completeness directions are one obligation.
+
+The renderer proves only that it returns a one-to-ten byte slice of a ten-byte
+buffer. Its decimal-value relation is witnessed by the property test
+`kernel_rendering_matches_the_standard_library`, which compares the production
+renderer with the standard decimal spelling for generated `u32` values. That
+row remains Open: the print half of LEM-ANCHOR-PARSE-PRINT is conditional on
+the witness rather than proved. The parser half is unconditional.
+
+  | Injected anchor body defect                                 | Observed rejection                                                                           |
+  | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+  | A leading `0` is accepted as a canonical first digit        | Failed the loop invariant that equates the executable with the grammar; 45 verified, 1 error |
+  | An overflowing decimal component wraps instead of failing   | Failed the same grammar invariant; 45 verified, 1 error                                      |
+  | Prefix recognition reads the decoded text, not source bytes | `tests/roadmap_parse.rs` escaped/entity witnesses                                            |
+
+  _Table 5: Anchor-kernel body defects and the evidence that rejects them. Both
+  Verus controls restored the kernel afterwards and the clean proof returned to
+  46 verified, 0 errors. The grammar invariant is the loop obligation that
+  implies `parse_anchor_range`'s postcondition, so a mutation that makes an
+  inadmissible byte range parse is rejected before the postcondition is
+  reached._
 
 ## How the kernels connect to production
 
@@ -189,9 +267,10 @@ product.
 ## Policy
 
 - No `assume`, admitted lemma, or `external_body` may assert the property under
-  proof. Neither kernel needs one: the selector calls nothing, and the
+  proof. None of the three kernels needs one: the selector calls nothing, the
   source-span kernel reaches only vstd-specified `str`, slice and `Vec`
-  operations.
+  operations, and the anchor kernel reaches only vstd-specified `str`, slice
+  and checked-arithmetic operations.
 - Byte offsets and Unicode scalar indices are distinct concerns. `ByteSpan`
   measures UTF-8 byte offsets; markdown 1.0.0 reports byte columns, while
   `src/roadmap/source_location.rs` derives scalar columns for its own
@@ -206,7 +285,7 @@ product.
   selector theorem was checked by injecting a defect and confirming the proof
   is rejected, and the source-span kernel is checked by a scripted control. A
   theorem that survives every injected defect is removed rather than listed,
-  which is why the ledger has nine rows and not more.
+  which is why the ledger has twenty-two rows and not more.
 
   Two kinds of defect were injected into the selector, and the distinction
   matters. A **specification defect** changes `select_resolution_spec`, the
