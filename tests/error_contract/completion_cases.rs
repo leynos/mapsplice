@@ -1,0 +1,74 @@
+//! Contract cases for completion failures reached through `run_request`.
+//!
+//! Completion bypasses `apply_command`, so its two domain failures are observed
+//! through the public request entry point: a phase anchor has no checkbox, and
+//! a suffix that cannot be placed must fail closed. The builders live beside,
+//! rather than inside, the main table so every test file stays under the
+//! repository's size limit.
+
+use mapsplice::{CliRequest, CommandKind, GlobalOptions, parse_anchor, run_request};
+
+use crate::{
+    cases::Contract,
+    fixtures::{MINIMAL_ROADMAP, UNSAFE_COMPLETION_TARGET},
+    support::require_error,
+    workspace::{TestResult, create_workspace},
+};
+
+/// Contract for completing a phase anchor, which has no checkbox.
+pub(crate) fn unsupported_anchor_level_contract() -> TestResult<Contract> {
+    let fixture = create_workspace()?;
+    fixture.write_target(MINIMAL_ROADMAP)?;
+    let anchor = parse_anchor("1")?;
+    let error = require_error(
+        run_request(CliRequest {
+            global: GlobalOptions::default(),
+            target: fixture.target.clone(),
+            command: CommandKind::Complete {
+                anchor,
+                suffix: None,
+            },
+        }),
+        "completing a phase anchor must fail",
+    )?;
+    Ok(Contract {
+        name: "unsupported_anchor_level",
+        error,
+        display: concat!(
+            "cannot complete phase anchor `1`: ",
+            "only tasks and addendum sub-tasks have checkboxes"
+        )
+        .to_owned(),
+        class: "unsupported_anchor_level",
+        has_source: false,
+    })
+}
+
+/// Contract for a suffix that cannot be placed without rewriting the title.
+pub(crate) fn unsafe_completion_edit_contract() -> TestResult<Contract> {
+    let fixture = create_workspace()?;
+    fixture.write_target(UNSAFE_COMPLETION_TARGET)?;
+    let anchor = parse_anchor("1.1.1")?;
+    let error = require_error(
+        run_request(CliRequest {
+            global: GlobalOptions::default(),
+            target: fixture.target.clone(),
+            command: CommandKind::Complete {
+                anchor,
+                suffix: Some("[done.](https://example.org)".to_owned()),
+            },
+        }),
+        "a suffix that cannot be placed must fail closed",
+    )?;
+    Ok(Contract {
+        name: "unsafe_completion_edit",
+        error,
+        display: concat!(
+            "cannot complete item `1.1.1` safely: ",
+            "the suffix cannot be placed without rewriting the title"
+        )
+        .to_owned(),
+        class: "unsafe_completion_edit",
+        has_source: false,
+    })
+}

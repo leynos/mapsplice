@@ -24,6 +24,16 @@ pub(crate) const DANGLING_TARGET: &str = concat!(
     "- [ ] 1.1.1. First task. Requires 99.1.1.\n",
 );
 
+/// A roadmap whose punctuated task title cannot take an inline link suffix.
+///
+/// The completion path refuses to place the suffix rather than rewriting the
+/// title, which is the fail-closed behaviour under contract.
+pub(crate) const UNSAFE_COMPLETION_TARGET: &str = concat!(
+    "## 1. Phase one\n\n",
+    "### 1.1. Step one\n\n",
+    "- [ ] 1.1.1. Finish the scope.\n",
+);
+
 /// A roadmap rejected during parsing: a numbered checkbox nested under another
 /// checkbox detail.
 pub(crate) const NESTED_NUMBERED_DETAIL: &str = concat!(
