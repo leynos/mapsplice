@@ -17,6 +17,9 @@
 
 #![cfg(unix)]
 
+#[path = "domain_purity/properties.rs"]
+mod properties;
+
 use std::{error::Error, process::Command};
 
 use camino::{Utf8Path, Utf8PathBuf};
@@ -91,6 +94,16 @@ fn run_purity_check(root: &Utf8Path) -> TestResult<std::process::Output> {
         .env_remove("RG")
         .output()
         .map_err(|error| format!("execute check-domain-purity.sh: {error}").into())
+}
+
+/// Whether the checker accepts a scratch tree holding one named file.
+///
+/// The property module needs the verdict rather than an assertion, because its
+/// expected outcome is itself generated.
+fn purity_verdict(file: &str, source: &str) -> TestResult<bool> {
+    let tree = tree_with(file, source)?;
+    let output = run_purity_check(&tree.root)?;
+    Ok(output.status.success())
 }
 
 /// Assert the checker rejects a domain source, naming the file it rejected.

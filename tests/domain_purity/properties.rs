@@ -1,0 +1,74 @@
+//! Property tests for the domain-purity gate's error-ownership rule.
+//!
+//! The `rstest` cases in the parent module name specific import shapes that the
+//! gate must reject or accept. This module states the rule those examples are
+//! samples of: a boundary error name is reserved only as a whole identifier,
+//! and the `error` member of a `crate::{…}` group is reserved in every
+//! position and spelling. A generated name that merely contains the reserved
+//! text, such as `RoadmapError` or `errors`, must be accepted, or the gate
+//! would ban the domain's own error names.
+//!
+//! Every case runs the real script against a scratch tree, so the verdict comes
+//! from the same `rg` invocation the lint target uses. The case count is kept
+//! modest because each case spawns the checker.
+
+use proptest::prelude::*;
+
+use super::purity_verdict;
+
+/// The boundary type names the gate reserves in the roadmap domain.
+const BOUNDARY_NAMES: [&str; 2] = ["MapspliceError", "ExportError"];
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        cases: 24,
+        .. ProptestConfig::default()
+    })]
+
+    #[test]
+    fn a_boundary_error_name_is_rejected_only_as_a_whole_identifier(
+        prefix in "[A-Za-z0-9_]{0,8}",
+        suffix in "[A-Za-z0-9_]{0,8}",
+        which in 0usize..BOUNDARY_NAMES.len(),
+    ) {
+        let name = format!("{prefix}{}{suffix}", BOUNDARY_NAMES[which]);
+        let source = format!("pub struct {name};\n");
+        let accepted = purity_verdict("error.rs", &source)
+            .expect("the purity gate should run on a generated source");
+        prop_assert_eq!(
+            accepted,
+            !(prefix.is_empty() && suffix.is_empty()),
+            "source was {:?}",
+            source
+        );
+    }
+
+    #[test]
+    fn the_error_member_is_rejected_in_every_group_position(
+        slot in 0usize..3,
+        which in 0usize..2,
+    ) {
+        let member = if which == 0 { "error" } else { "error as boundary" };
+        let members: Vec<String> = (0..3)
+            .map(|index| {
+                if index == slot {
+                    member.to_owned()
+                } else {
+                    format!("member{index}")
+                }
+            })
+            .collect();
+        let source = format!("use crate::{{{}}};\n", members.join(", "));
+        let accepted = purity_verdict("error.rs", &source)
+            .expect("the purity gate should run on a generated source");
+        prop_assert!(!accepted, "the error member must be rejected: {source:?}");
+
+        // The same group with the boundary member renamed to a longer
+        // identifier must be accepted, so a rejection above is attributable to
+        // the reserved name rather than to the generated members.
+        let near_miss = source.replace(member, "errors");
+        let accepted = purity_verdict("error.rs", &near_miss)
+            .expect("the purity gate should run on a generated source");
+        prop_assert!(accepted, "a longer identifier must be accepted: {near_miss:?}");
+    }
+}
