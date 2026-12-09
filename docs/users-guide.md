@@ -179,14 +179,16 @@ the roadmap path in the request; the export orchestration reads it through the
 same UTF-8 reader as the edit commands.
 
 Roadmap diagnostics now carry source coordinates.
-`MapspliceError::InvalidRoadmap` and `MapspliceError::DanglingDependency`
-expose an `Option<SourceLocation>`, and their `Display` output starts with
+`RoadmapError::InvalidRoadmap` and `RoadmapError::DanglingDependency` expose an
+`Option<SourceLocation>`, and their `Display` output starts with
 `line N, column M:` when the parser knows the position. The reported position
 names the offending token in the original Markdown, even when a `Requires`
 clause wraps onto a continuation line or an item is indented, because the
 diagnostic resolves against the parsed document rather than the normalized
 text. Code that matches either variant exhaustively must account for the new
-field.
+field. Domain entry points such as `parse_roadmap`, `parse_fragment`, and
+`apply_command` return `RoadmapResult`; command-level callers see the same
+failure as `MapspliceError::Roadmap(RoadmapError::Variant)`.
 
 Export activity is summed in the process-local `MetricsSnapshot` returned by
 `metrics_snapshot()`. `export_attempts` counts export invocations;
@@ -491,8 +493,9 @@ completion returns the patched document on `RunOutcome::stdout`, or
 `RunOutcome::written_path` in place. Previewing an already-completed item
 returns the unchanged document on `RunOutcome::stdout`; only an in-place no-op
 returns a silent success. A phase or step anchor fails with
-`MapspliceError::UnsupportedAnchorLevel`, and an edit that cannot be proven
-safe fails with `MapspliceError::UnsafeCompletionEdit`.
+`MapspliceError::Roadmap(RoadmapError::UnsupportedAnchorLevel)`, and an edit
+that cannot be proven safe fails with
+`MapspliceError::Roadmap(RoadmapError::UnsafeCompletionEdit)`.
 
 ## Output modes
 

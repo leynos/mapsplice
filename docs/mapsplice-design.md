@@ -531,8 +531,8 @@ returned or written: the anchor set must be unchanged, the addressed item must
 parse as checked, and a configured suffix must be present at the end of its
 title. A span that does not fit the source, a checkbox state that disagrees
 with the parsed model, or a failed post-condition fails closed with
-`MapspliceError::UnsafeCompletionEdit`. Phase and step anchors fail with
-`MapspliceError::UnsupportedAnchorLevel`, because no checkbox exists at those
+`RoadmapError::UnsafeCompletionEdit`. Phase and step anchors fail with
+`RoadmapError::UnsupportedAnchorLevel`, because no checkbox exists at those
 levels. An already-checked item returns the original text, so C5 holds and a
 configured suffix can never be applied twice. The composition root prints that
 unchanged text in preview mode, so a preview redirected to another file is a

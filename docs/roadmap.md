@@ -67,7 +67,7 @@ renumbering — exactly the corruption the tool exists to prevent.
     `TaskEntry::body_children_mut`, so a `Requires` clause inside a nested
     task-body bullet is renumbered and validated like the inline and plain
     continuation forms. Deleting a referenced item is rejected with
-    `MapspliceError::DanglingDependency` before any output or in-place write,
+    `RoadmapError::DanglingDependency` before any output or in-place write,
     leaving the target byte-identical.
 
   - Requires 1.1.2.
