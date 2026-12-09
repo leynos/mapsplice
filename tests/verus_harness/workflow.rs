@@ -146,21 +146,27 @@ fn workflow_keeps_every_step_in_one_job() -> TestResult {
         jobs == ["verify"],
         format!("the workflow must declare exactly one `verify` job; found {jobs:?}"),
     )?;
-    for line in &lines {
-        if line.key() == Some("run") {
-            require(
-                line.indent() == 8,
-                format!("every run step must sit inside the verify job: {line:?}"),
-            )?;
-        }
-        if line.key() == Some("uses") {
-            require(
-                matches!(line.indent(), 6 | 8),
-                format!("every action must sit inside the verify job: {line:?}"),
-            )?;
-        }
+    let problems: Vec<String> = lines.iter().filter_map(step_indent_problem).collect();
+    require(
+        problems.is_empty(),
+        format!("every step must sit inside the verify job: {problems:?}"),
+    )
+}
+
+/// Return the indentation problem for one step line, if it has one.
+///
+/// A `run:` entry sits two spaces under its `- name:` or `- uses:` item; an
+/// `uses:` entry is either the item itself or the entry below a `- name:`.
+fn step_indent_problem(line: &Line) -> Option<String> {
+    match line.key() {
+        Some("run") if line.indent() != 8 => Some(format!(
+            "every run step must sit inside the verify job: {line:?}"
+        )),
+        Some("uses") if !matches!(line.indent(), 6 | 8) => Some(format!(
+            "every action must sit inside the verify job: {line:?}"
+        )),
+        _ => None,
     }
-    Ok(())
 }
 
 #[test]
