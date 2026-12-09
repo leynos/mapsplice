@@ -34,11 +34,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from verification_common import (
-    declaration_range,
-    read_text,
-    run_command,
-)
+from verification_common import read_text, run_command
+from verification_rust import declaration_range
 
 OUTCOMES = (
     "verified",

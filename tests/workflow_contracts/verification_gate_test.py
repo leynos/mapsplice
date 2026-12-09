@@ -103,6 +103,47 @@ def test_classifier_attributes_each_pinned_fixture(
     assert f"verification outcome: {outcome}" in result.stderr, result.stdout + result.stderr
 
 
+def test_classifier_rejects_a_location_outside_the_named_function(tmp_path: Path) -> None:
+    """A failure later in the file cannot satisfy an earlier function's range."""
+    body = (
+        "error: postcondition not satisfied\n"
+        " --> verus/lib.rs:220:9\n"
+        "verification results:: 23 verified, 1 errors\n"
+        "error: aborting due to 1 previous error\n"
+        "Verus proofs failed (exit 1).\n"
+    )
+    script = write_runner(
+        tmp_path,
+        "import sys\n"
+        f"sys.stdout.write({body!r})\n"
+        "raise SystemExit(1)\n",
+    )
+    result = run_gate(
+        [
+            "classify",
+            "--expect",
+            "expected_rejection",
+            "--module",
+            "verus/lib.rs",
+            "--obligation",
+            "select_resolution",
+            "--obligation-text",
+            "postcondition not satisfied",
+            "--expected-verified",
+            "23",
+            "--expected-errors",
+            "1",
+            "--expected-file",
+            "verus/lib.rs",
+            "--",
+            sys.executable,
+            str(script),
+        ]
+    )
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "outside select_resolution" in result.stderr, result.stderr
+
+
 def test_classifier_times_out(tmp_path: Path) -> None:
     """A runner that exceeds the configured timeout is not a rejection."""
     body = "import time\ntime.sleep(5)\nprint('verification results:: 24 verified, 0 errors')\n"

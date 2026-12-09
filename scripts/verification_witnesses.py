@@ -16,13 +16,17 @@ import re
 from pathlib import Path
 
 from verification_common import (
+    VerificationError,
+    proof_closure,
+    read_text,
+    strip_comments,
+    strip_comments_and_literals,
+)
+from verification_rust import (
     attribute_preceding,
     find_declaration,
     inside_any,
     keyword_block_ranges,
-    proof_closure,
-    read_text,
-    strip_comments_and_literals,
 )
 
 TRUST_PATTERNS = {
@@ -35,7 +39,7 @@ TRUST_PATTERNS = {
 
 DECLARATION = re.compile(
     r"(?m)^[ \t]*(?:pub(?:\([^)]*\))?\s+)?(?:open\s+|closed\s+)?"
-    r"(?:proof\s+|spec\s+|exec\s+)?(?:fn|struct|enum|impl)\s+([A-Za-z0-9_]+)"
+    r"(?:proof\s+|spec\s+|exec\s+|axiom\s+)?(?:fn|struct|enum|impl)\s+([A-Za-z0-9_]+)"
 )
 
 
@@ -56,9 +60,10 @@ def _check_witness(repo: Path, witness: dict) -> list[str]:
     if not path.is_file():
         return [f"manifest: witness {witness_id} file {file_name} is missing"]
     text = read_text(path)
-    if find_declaration(text, str(function)) is None:
+    masked = strip_comments_and_literals(text)
+    if find_declaration(masked, str(function)) is None:
         return [f"manifest: witness {witness_id} function {function} is missing from {file_name}"]
-    problems = _check_attribute(witness_id, witness, text)
+    problems = _check_attribute(witness_id, witness, masked)
     problems.extend(_check_registration(repo, witness_id, witness))
     return problems
 
@@ -68,10 +73,9 @@ def _check_attribute(witness_id: str, witness: dict, text: str) -> list[str]:
     function = witness.get("function")
     attribute = witness.get("attribute")
     if attribute == "proptest":
-        stripped = strip_comments_and_literals(text)
-        match = find_declaration(stripped, str(function))
+        match = find_declaration(text, str(function))
         if match is None or not inside_any(
-            match.start(), keyword_block_ranges(stripped, "proptest!")
+            match.start(), keyword_block_ranges(text, "proptest!")
         ):
             return [f"manifest: witness {witness_id} is not inside a proptest! block"]
         return []
@@ -89,7 +93,7 @@ def _check_registration(repo: Path, witness_id: str, witness: dict) -> list[str]
     registered_by = witness.get("registered_by")
     if registered_by == "self":
         text = read_text(repo / file_name)
-        if "mod tests" not in text:
+        if "mod tests" not in strip_comments(text):
             return [
                 f"manifest: witness {witness_id} claims inline registration without mod tests"
             ]
@@ -103,18 +107,32 @@ def _check_registration(repo: Path, witness_id: str, witness: dict) -> list[str]
     parent = repo / str(registered_by)
     if not parent.is_file():
         return [f"manifest: witness {witness_id} registered_by file {registered_by} is missing"]
-    text = read_text(parent)
-    relative = (repo / file_name).relative_to(parent.parent)
-    if f'#[path = "{relative}"]' not in text:
+    live = strip_comments(read_text(parent))
+    try:
+        relative = (repo / file_name).relative_to(parent.parent)
+    except ValueError:
+        return [
+            f"manifest: witness {witness_id} file {file_name} is outside the module tree of "
+            f"{registered_by}"
+        ]
+    marker = f'#[path = "{relative}"]'
+    offset = live.find(marker)
+    if offset == -1:
         return [
             f"manifest: witness {witness_id} file {file_name} is not registered by {registered_by}"
+        ]
+    tail = live[offset + len(marker):offset + len(marker) + 240]
+    if re.search(r"\bmod\s+[A-Za-z0-9_]+", tail) is None:
+        return [
+            f"manifest: witness {witness_id} path attribute is not attached to a live module "
+            f"in {registered_by}"
         ]
     return []
 
 
 def check_trust_scan(repo: Path, data: dict) -> list[str]:
     """Inventory local trust constructs and compare them with the manifest."""
-    hits = _trust_hits(repo)
+    hits = _trust_hits(repo, data)
     listed: set[tuple[str, str, str]] = set()
     problems: list[str] = []
     for trust in data.get("trust", []):
@@ -134,10 +152,20 @@ def check_trust_scan(repo: Path, data: dict) -> list[str]:
     return problems
 
 
-def _trust_hits(repo: Path) -> set[tuple[str, str, str]]:
-    """Return every trust construct in the proof tree and its includes."""
+def _trust_hits(repo: Path, data: dict) -> set[tuple[str, str, str]]:
+    """Return every trust construct in every registered proof closure."""
     scanned: set[Path] = {path.resolve() for path in repo.glob("verus/**/*.rs")}
-    scanned.update(path.resolve() for path in proof_closure(repo, "verus/lib.rs"))
+    for module in data.get("module", []):
+        if not isinstance(module, dict):
+            continue
+        entry = module.get("path")
+        if isinstance(entry, str) and entry:
+            try:
+                scanned.update(path.resolve() for path in proof_closure(repo, entry))
+            except VerificationError:
+                # The module check reports a missing proof entry point; the
+                # trust scan simply has nothing to add for it.
+                continue
     hits: set[tuple[str, str, str]] = set()
     root = repo.resolve()
     for path in sorted(scanned):
@@ -146,12 +174,27 @@ def _trust_hits(repo: Path) -> set[tuple[str, str, str]]:
         relative = str(path.relative_to(root))
         for construct, pattern in TRUST_PATTERNS.items():
             for match in pattern.finditer(stripped):
-                hits.add((relative, _enclosing_symbol(stripped, match.start()), construct))
+                hits.add(
+                    (
+                        relative,
+                        _enclosing_symbol(stripped, match.start(), construct),
+                        construct,
+                    )
+                )
     return hits
 
 
-def _enclosing_symbol(stripped: str, offset: int) -> str:
-    """Return the last declaration name before `offset`."""
+def _enclosing_symbol(stripped: str, offset: int, construct: str) -> str:
+    """Return the declaration a trust construct belongs to.
+
+    An item-level attribute such as `external_body` or `axiom` belongs to the
+    declaration that follows it; a body-level `assume` or `admit` belongs to
+    the enclosing function, which is the last declaration before it.
+    """
+    if construct in {"external_body", "axiom"}:
+        following = DECLARATION.search(stripped, offset)
+        if following is not None:
+            return following.group(1)
     symbol = "<module>"
     for match in DECLARATION.finditer(stripped, 0, offset):
         symbol = match.group(1)

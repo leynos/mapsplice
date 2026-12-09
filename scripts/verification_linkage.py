@@ -15,14 +15,19 @@ import re
 from pathlib import Path
 
 from verification_common import (
-    find_declaration,
-    inside_any,
-    keyword_block_ranges,
+    include_paths,
     proof_closure,
     read_text,
     run_command,
     strip_comments,
     strip_comments_and_literals,
+)
+from verification_rust import (
+    attributes_before,
+    declaration_range,
+    find_declaration,
+    inside_any,
+    keyword_block_ranges,
 )
 from verification_witnesses import check_trust_scan, check_witnesses
 
@@ -99,7 +104,8 @@ class LinkageChecker:
             )
         elif isinstance(expected, int) and total != expected + errors:
             self._problem(
-                f"manifest: module {path} proof_total must equal expected_verified + expected_errors"
+                f"manifest: module {path} proof_total must equal "
+                "expected_verified + expected_errors"
             )
 
     def _check_make_registration(self, path: str, module: dict) -> None:
@@ -122,8 +128,22 @@ class LinkageChecker:
         if result.returncode != 0:
             self._problem(f"manifest: make {target} failed its dry run: {result.output.strip()}")
             return
-        if "verification_gate.py" not in result.output or "classify" not in result.output:
-            self._problem(f"manifest: make {target} does not route the proof through the classifier")
+        invocations = [
+            line.strip()
+            for line in result.output.splitlines()
+            if "verification_gate.py" in line and "classify" in line
+        ]
+        if not invocations:
+            self._problem(
+                f"manifest: make {target} does not route the proof through the classifier"
+            )
+            return
+        first = Path(invocations[0].split()[0]).name
+        if not first.startswith("python"):
+            self._problem(
+                f"manifest: make {target} must invoke the classifier, not merely print its "
+                "command"
+            )
         for required in (f"--proof-file {path}", f"--module {path}"):
             if required not in result.output:
                 self._problem(f"manifest: make {target} does not pass {required!r}")
@@ -135,9 +155,14 @@ class LinkageChecker:
         if text is None:
             return
         stripped = strip_comments_and_literals(text)
-        for keyword in ("requires", "ensures", "invariant", "decreases"):
-            if keyword not in stripped:
-                self._problem(f"manifest: {wrapper} verified arm does not emit {keyword}")
+        for phrase in (
+            "requires $($requirement)*",
+            "ensures $($postcondition)*",
+            "invariant $($invariant)*",
+            "decreases $($decrease)*",
+        ):
+            if phrase not in stripped:
+                self._problem(f"manifest: {wrapper} verified arm does not emit {phrase!r}")
 
     def _check_claim(self, claim: dict) -> None:
         """Check one claim's category-specific linkage."""
@@ -147,7 +172,8 @@ class LinkageChecker:
         executable = claim.get("executable_function")
         if isinstance(executable_file, str) and isinstance(executable, str):
             text = self._text(executable_file)
-            if text is not None and find_declaration(text, executable) is None:
+            masked = strip_comments_and_literals(text) if text is not None else ""
+            if text is not None and find_declaration(masked, executable) is None:
                 self._problem(
                     f"manifest: claim {claim_id} executable {executable} is not declared in "
                     f"{executable_file}"
@@ -169,7 +195,8 @@ class LinkageChecker:
         if not isinstance(file_name, str) or not isinstance(function, str):
             return
         text = self._text(file_name)
-        if text is not None and find_declaration(text, function) is None:
+        masked = strip_comments_and_literals(text) if text is not None else ""
+        if text is not None and find_declaration(masked, function) is None:
             self._problem(
                 f"manifest: claim {claim_id} caller {function} is not declared in {file_name}"
             )
@@ -217,9 +244,9 @@ class LinkageChecker:
                 f"{claim.get('production_module')}"
             )
         self._check_registration(claim)
-        self._check_ensures(claim, closure_text)
+        self._check_ensures(claim, closure)
         self._check_theorems(claim, closure)
-        self._check_cfg(claim, shared_text, proof_text)
+        self._check_cfg(claim, shared_text, proof_text, production_text)
         for caller in claim.get("production_callers", []) or []:
             self._check_caller(claim_id, caller)
 
@@ -240,7 +267,7 @@ class LinkageChecker:
         if not isinstance(include, str):
             return
         text = read_text(self.repo / module)
-        if f'include!("{include}")' not in strip_comments(text):
+        if include not in include_paths(text):
             self._problem(
                 f"manifest: claim {claim_id} {leg} include {include!r} is missing from {module}"
             )
@@ -260,41 +287,45 @@ class LinkageChecker:
         text = self._text(file_name)
         if text is None:
             return
-        lines = text.splitlines()
-        found = False
-        for index, line in enumerate(lines):
-            if marker not in line:
-                continue
-            found = True
-            window = [entry.strip() for entry in lines[max(0, index - 3):index] if entry.strip()]
-            if any(entry.startswith("#[cfg") for entry in window):
-                self._problem(
-                    f"manifest: claim {claim_id} production registration {marker!r} is cfg-gated"
-                )
-        if not found:
+        offset = strip_comments(text).find(marker)
+        if offset == -1:
             self._problem(
                 f"manifest: claim {claim_id} production registration {marker!r} is missing "
                 f"from {file_name}"
             )
+            return
+        attributes = attributes_before(text, offset)
+        if attributes & {"cfg", "cfg_attr"}:
+            self._problem(
+                f"manifest: claim {claim_id} production registration {marker!r} is cfg-gated"
+            )
 
-    def _check_ensures(self, claim: dict, closure_text: str) -> None:
-        """Require the specification to appear in an ensures clause."""
+    def _check_ensures(self, claim: dict, closure: list[Path]) -> None:
+        """Require the obligation in the executable function's own ensures clause."""
         claim_id = claim.get("id")
         needle = claim.get("ensures_contains")
-        ensures_file = claim.get("ensures_file")
-        if not isinstance(needle, str):
+        function = claim.get("executable_function")
+        if not isinstance(needle, str) or not isinstance(function, str):
             return
-        candidates = [closure_text]
+        candidates = list(closure)
+        ensures_file = claim.get("ensures_file")
         if isinstance(ensures_file, str):
-            ensures_text = self._text(ensures_file)
-            if ensures_text is None:
+            candidates.append(self.repo / ensures_file)
+        for path in candidates:
+            if not path.is_file():
+                continue
+            masked = strip_comments_and_literals(read_text(path))
+            span = declaration_range(masked, function)
+            if span is None:
+                continue
+            start, end = span
+            lines = masked.splitlines()
+            if needle in "\n".join(lines[start - 1:end - 1]):
                 return
-            candidates.append(strip_comments_and_literals(ensures_text))
-        if not any(needle in candidate for candidate in candidates):
-            self._problem(
-                f"manifest: claim {claim_id} ensures obligation {needle!r} is missing from "
-                f"{ensures_file}"
-            )
+        self._problem(
+            f"manifest: claim {claim_id} ensures obligation {needle!r} is missing from "
+            f"the {function} ensures clause in {ensures_file}"
+        )
 
     def _check_theorems(self, claim: dict, closure: list[Path]) -> None:
         """Require every named theorem to be a proof fn inside a verus! block."""
@@ -318,14 +349,31 @@ class LinkageChecker:
                 return True
         return False
 
-    def _check_cfg(self, claim: dict, shared_text: str, proof_text: str) -> None:
-        """Reject conditional compilation in the shared body and proof."""
+    def _check_cfg(
+        self, claim: dict, shared_text: str, proof_text: str, production_text: str
+    ) -> None:
+        """Reject conditional compilation on the shared body, proof, and splice."""
         claim_id = claim.get("id")
         for label, text in (("shared body", shared_text), ("proof module", proof_text)):
             stripped = strip_comments_and_literals(text)
             if re.search(r"#\[cfg(?:_attr)?\b", stripped):
                 self._problem(
                     f"manifest: claim {claim_id} {label} carries a cfg or cfg_attr attribute"
+                )
+        include = claim.get("production_include")
+        expansion = claim.get("production_expansion")
+        markers = []
+        if isinstance(include, str):
+            markers.append((f'include!("{include}")', "production include"))
+        if isinstance(expansion, str):
+            markers.append((expansion, "production expansion"))
+        for marker, label in markers:
+            offset = strip_comments(production_text).find(marker)
+            if offset == -1:
+                continue
+            if attributes_before(production_text, offset) & {"cfg", "cfg_attr"}:
+                self._problem(
+                    f"manifest: claim {claim_id} {label} is cfg-gated in the production module"
                 )
 
     def _check_type_enforced(self, claim: dict) -> None:
@@ -335,7 +383,8 @@ class LinkageChecker:
         if not isinstance(enforced, dict):
             return
         text = self._text(enforced.get("file"))
-        if text is not None and enforced.get("contains") not in text:
+        live = strip_comments(text) if text is not None else ""
+        if text is not None and enforced.get("contains") not in live:
             self._problem(
                 f"manifest: type-enforced claim {claim_id} marker is missing from "
                 f"{enforced.get('file')}"

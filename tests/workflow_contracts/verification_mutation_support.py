@@ -37,6 +37,10 @@ root_log = os.environ.get("FAKE_ROOT_LOG")
 if root_log:
     with open(root_log, "a", encoding="utf-8") as handle:
         handle.write(str(cwd) + "\\n")
+remove_evidence = os.environ.get("FAKE_REMOVE_EVIDENCE")
+if remove_evidence:
+    import shutil
+    shutil.rmtree(remove_evidence, ignore_errors=True)
 mode = os.environ.get("FAKE_VERUS_MODE", "faithful")
 if mode == "sleep":
     time.sleep(30)
@@ -46,12 +50,16 @@ if mode == "compiler_error":
     print("error[E0308]: mismatched types")
     print("Verus proofs failed (exit 1).")
     raise SystemExit(1)
-if mode == "forged" or not mutated:
+if mode == "forged" or (not mutated and mode not in {"wrong_obligation", "baseline_failure"}):
     print("verification results:: 24 verified, 0 errors")
     raise SystemExit(0)
 lines = (cwd / "verus/lib.rs").read_text(encoding="utf-8").splitlines()
 line = next((number for number, text in enumerate(lines, 1) if "fn select_resolution" in text), 1)
-text = "invariant not satisfied at end of loop body" if mode == "wrong_obligation" else "postcondition not satisfied"
+text = (
+    "invariant not satisfied at end of loop body"
+    if mode in {"wrong_obligation", "baseline_failure"}
+    else "postcondition not satisfied"
+)
 print(f"error: {text}")
 print(f" --> verus/lib.rs:{line}:9")
 print("verification results:: 23 verified, 1 errors")
@@ -86,15 +94,33 @@ if "check" in arguments:
     if mode == "compiler_error":
         print("error[E0308]: mismatched types")
         raise SystemExit(1)
-    if mutated and gate_present:
+    if mode == "unrelated_const":
         print("error[E0080]: evaluation of constant value failed")
+        print(" --> src/unrelated.rs:1:1")
         print("target references must never use cross-source fallback")
+        raise SystemExit(1)
+    if mutated and gate_present:
+        marker = "target references must never use cross-source fallback"
+        marker_line = next(
+            (
+                number
+                for number, text in enumerate(gate.splitlines(), 1)
+                if marker in text
+            ),
+            1,
+        )
+        print("error[E0080]: evaluation of constant value failed")
+        print(f" --> src/remap.rs:{marker_line}:5")
+        print(marker)
         raise SystemExit(1)
     raise SystemExit(0)
 filter_name = next(
     (argument for argument in arguments if argument.startswith("replace_sub_task")),
     "",
 )
+if mode == "two_tests" and not mutated:
+    print("test result: ok. 2 passed; 0 failed")
+    raise SystemExit(0)
 if mode == "bypass" or not mutated:
     print("test result: ok. 1 passed; 0 failed")
     raise SystemExit(0)

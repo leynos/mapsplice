@@ -13,6 +13,14 @@ Subcommands:
 The script is standard-library only and requires Python 3.11 or later for
 `tomllib`. It inserts its own directory on `sys.path` so the sibling modules
 import when the interpreter runs it with `-I`.
+
+Integration constraint: the scripting standard prefers a `uv` script block,
+Python 3.13, and Cyclopts. This gate deliberately uses the system interpreter
+and `argparse` instead. `make lint` runs it before CI's uv setup step and on a
+host that may have no project environment or network access, so it must remain
+dependency-free and runnable as `python3 -I scripts/verification_gate.py`. The
+same constraint fixes the Python 3.11 floor: the CI lint image supplies 3.12,
+and `tomllib` entered the standard library in 3.11.
 """
 
 from __future__ import annotations
@@ -43,10 +51,12 @@ def _check_manifest(args: argparse.Namespace) -> int:
     repo = _repository(args.repo_root)
     try:
         data = load_manifest(repo)
+        checker = ManifestChecker(repo, data)
+        problems = checker.check()
+        if not checker.fatal:
+            problems.extend(check_linkage(repo, data))
     except VerificationError as error:
         return _fail(str(error))
-    problems = ManifestChecker(repo, data).check()
-    problems.extend(check_linkage(repo, data))
     for problem in problems:
         print(problem, file=sys.stderr)
     if problems:
@@ -116,8 +126,11 @@ def _classify(args: argparse.Namespace) -> int:
     except VerificationError as error:
         return _fail(str(error))
     if args.log:
-        with Path(args.log).open("w", encoding="utf-8") as handle:
-            handle.write(classification.output)
+        try:
+            with Path(args.log).open("w", encoding="utf-8") as handle:
+                handle.write(classification.output)
+        except OSError as error:
+            return _fail(f"cannot write log {args.log}: {error}")
     print(classification.output, end="" if classification.output.endswith("\n") else "\n")
     accepted = (
         classification.outcome == "verified"
@@ -132,42 +145,37 @@ def _classify(args: argparse.Namespace) -> int:
     print(summary, file=sys.stderr)
     for reason in classification.reasons:
         print(f"  - {reason}", file=sys.stderr)
-    return 0 if accepted else _fail(f"expected {args.expect}, classified {classification.outcome}", 1)
+    if accepted:
+        return 0
+    return _fail(f"expected {args.expect}, classified {classification.outcome}", 1)
 
 
 def _mutate(args: argparse.Namespace) -> int:
-    """Run mutation controls selected by ID or by the mandatory flag."""
+    """Run mutation controls selected by ID, by the mandatory flag, or all."""
     from verification_common import VerificationError
-    from verification_manifest import load_manifest
     from verification_mutate import run_mutations
 
     repo = _repository(args.repo_root)
     verus_run = args.verus_run or os.environ.get("VERUS_RUN", "")
     if not verus_run:
         return _fail("mutate needs --verus-run or VERUS_RUN in the environment")
+    if args.ids and (args.mandatory or args.all_mutations):
+        return _fail("choose either --id or --mandatory/--all, not both")
+    if args.mandatory and args.all_mutations:
+        return _fail("--mandatory and --all are mutually exclusive")
+    if args.ids:
+        selection = {"kind": "ids", "ids": list(args.ids)}
+    elif args.all_mutations:
+        selection = {"kind": "all"}
+    else:
+        selection = {"kind": "mandatory"}
+    output_dir = (
+        Path(args.output_dir) if args.output_dir else repo / "target" / "verification-evidence"
+    )
     try:
-        data = load_manifest(repo)
-        mutations = data.get("mutation", [])
-        if args.ids:
-            selected = []
-            for identifier in args.ids:
-                match = next((entry for entry in mutations if entry.get("id") == identifier), None)
-                if match is None:
-                    return _fail(f"no mutation is registered as {identifier!r}")
-                selected.append(match)
-        elif args.all_mutations:
-            selected = list(mutations)
-            if not selected:
-                return _fail("the manifest registers no mutations")
-        else:
-            selected = [entry for entry in mutations if entry.get("mandatory") is True]
-            if not selected:
-                return _fail("no mutation is marked mandatory")
-        output_dir = Path(args.output_dir) if args.output_dir else repo / "target" / "verification-evidence"
         return run_mutations(
             repo,
-            data,
-            selected,
+            selection,
             verus_run,
             args.cargo or os.environ.get("CARGO", "cargo"),
             output_dir,

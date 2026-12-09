@@ -10,7 +10,9 @@ preserve byte offsets so a diagnostic can name a line in the real file.
 
 from __future__ import annotations
 
+import os
 import re
+import signal
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -60,30 +62,46 @@ def run_command(
 ) -> CommandResult:
     """Run one command with combined output and a hard timeout.
 
+    The child starts in its own session so a timeout can kill the whole process
+    tree: `subprocess.run` kills only the immediate child, and a surviving
+    Cargo or proof-runner grandchild could still use the exported copy while
+    the control restores or removes it.
+
     Raises:
         VerificationError: The executable cannot be started.
     """
     try:
-        completed = subprocess.run(
+        process = subprocess.Popen(
             argv,
             cwd=str(cwd),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
-            timeout=timeout,
-            check=False,
             env=env,
             text=True,
             encoding="utf-8",
             errors="replace",
+            start_new_session=True,
         )
-    except subprocess.TimeoutExpired as expired:
-        captured = expired.output or ""
-        if isinstance(captured, bytes):
-            captured = captured.decode("utf-8", "replace")
-        return CommandResult(argv=list(argv), returncode=None, output=captured, timed_out=True)
     except OSError as error:
         raise VerificationError(f"cannot run {argv[0]!r}: {error}") from error
-    return CommandResult(argv=list(argv), returncode=completed.returncode, output=completed.stdout)
+    try:
+        output, _ = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _kill_process_group(process)
+        output, _ = process.communicate()
+        return CommandResult(argv=list(argv), returncode=None, output=output or "", timed_out=True)
+    return CommandResult(argv=list(argv), returncode=process.returncode, output=output or "")
+
+
+def _kill_process_group(process: subprocess.Popen[str]) -> None:
+    """Kill the child's process group and leave reaping to `communicate`."""
+    if hasattr(os, "killpg"):
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+            return
+        except ProcessLookupError:
+            return
+    process.kill()
 
 
 def git_head(repo: Path, timeout: float = 30.0) -> str:
@@ -129,8 +147,7 @@ def strip_comments_and_literals(text: str) -> str:
             blank(index, end)
             index = end
         elif character == "/" and following == "*":
-            end = text.find("*/", index + 2)
-            end = length if end == -1 else end + 2
+            end = _block_comment_end(text, index)
             blank(index, end)
             index = end
         elif character == "r" and (following == '"' or following == "#"):
@@ -199,25 +216,6 @@ def _character_literal_end(text: str, start: int) -> int | None:
     return None
 
 
-def keyword_block_ranges(stripped: str, keyword: str) -> list[tuple[int, int]]:
-    """Return the `(open_brace, close_brace)` ranges of `keyword { ... }` blocks."""
-    ranges: list[tuple[int, int]] = []
-    pattern = re.compile(re.escape(keyword) + r"\s*\{")
-    for match in pattern.finditer(stripped):
-        open_index = stripped.find("{", match.start())
-        depth = 0
-        for index in range(open_index, len(stripped)):
-            character = stripped[index]
-            if character == "{":
-                depth += 1
-            elif character == "}":
-                depth -= 1
-                if depth == 0:
-                    ranges.append((open_index, index))
-                    break
-    return ranges
-
-
 def strip_comments(text: str) -> str:
     """Return `text` with comments blanked, keeping string literals intact."""
     result = list(text)
@@ -232,8 +230,7 @@ def strip_comments(text: str) -> str:
                 result[position] = " "
             index = end
         elif character == "/" and following == "*":
-            end = text.find("*/", index + 2)
-            end = len(text) if end == -1 else end + 2
+            end = _block_comment_end(text, index)
             for position in range(index, end):
                 if text[position] != "\n":
                     result[position] = " "
@@ -243,10 +240,38 @@ def strip_comments(text: str) -> str:
     return "".join(result)
 
 
+def _block_comment_end(text: str, start: int) -> int:
+    """Return the offset past a possibly nested block comment."""
+    depth = 0
+    position = start
+    while position < len(text):
+        if text.startswith("/*", position):
+            depth += 1
+            position += 2
+        elif text.startswith("*/", position):
+            depth -= 1
+            position += 2
+            if depth == 0:
+                return position
+        else:
+            position += 1
+    return len(text)
+
+
 def include_paths(text: str) -> list[str]:
-    """Return the literal paths of every live `include!("...")` in `text`."""
+    """Return the literal paths of every live `include!("...")` in `text`.
+
+    A raw string that merely shows an `include!` invocation must not enter the
+    proof closure, so the `include` token is checked against a comment- and
+    literal-masked copy while the path is read from the original text.
+    """
+    live = strip_comments_and_literals(text)
     pattern = re.compile(r'include!\s*\(\s*"([^"]+)"\s*\)')
-    return [match.group(1) for match in pattern.finditer(strip_comments(text))]
+    return [
+        match.group(1)
+        for match in pattern.finditer(text)
+        if live[match.start()] != " "
+    ]
 
 
 def proof_closure(repo: Path, entry: str) -> list[Path]:
@@ -269,93 +294,6 @@ def proof_closure(repo: Path, entry: str) -> list[Path]:
         for included in include_paths(text):
             pending.append(path.parent / included)
     return closure
-
-
-def declaration_pattern(name: str) -> re.Pattern[str]:
-    """Return a line-anchored pattern matching a declaration of `name`."""
-    visibility = r"(?:pub(?:\([^)]*\))?\s+)?"
-    qualifiers = r"(?:(?:const|async|unsafe|proof|spec|open|closed)\s+)*"
-    return re.compile(
-        rf"^[ \t]*{visibility}{qualifiers}fn\s+{re.escape(name)}\s*(?:<[^>]*>)?\s*[<(]",
-        re.MULTILINE,
-    )
-
-
-def find_declaration(text: str, name: str) -> re.Match[str] | None:
-    """Return the first declaration match for `name` in `text`."""
-    return declaration_pattern(name).search(text)
-
-
-def declaration_range(text: str, name: str) -> tuple[int, int] | None:
-    """Return the one-based `(start_line, end_line_exclusive)` of `name`."""
-    match = find_declaration(text, name)
-    if match is None:
-        return None
-    lines = text.splitlines()
-    start = text.count("\n", 0, match.start()) + 1
-    pattern = declaration_pattern(r"[A-Za-z0-9_]+")
-    end = len(lines) + 1
-    for index in range(start + 1, len(lines) + 1):
-        if pattern.match(lines[index - 1]):
-            end = index
-            break
-    return start, end
-
-
-def line_of_offset(text: str, offset: int) -> int:
-    """Return the one-based line containing `offset`."""
-    return text.count("\n", 0, offset) + 1
-
-
-def attribute_preceding(text: str, name: str) -> set[str]:
-    """Return the attribute names immediately preceding the declaration of `name`.
-
-    Attributes may span several lines, as an `#[rstest]` case does, so the
-    scan walks backwards over a bracket-balanced `#[...]` group rather than
-    matching one line at a time.
-    """
-    match = find_declaration(text, name)
-    if match is None:
-        return set()
-    prefix = text[: match.start()].rstrip()
-    attributes: set[str] = set()
-    while prefix:
-        if prefix.endswith("]"):
-            start = _attribute_start(prefix)
-            if start is None:
-                break
-            group = prefix[start:].strip()
-            attribute = re.match(r"#\[([A-Za-z0-9_:]+)", group)
-            if attribute is not None:
-                attributes.add(attribute.group(1))
-            prefix = prefix[:start].rstrip()
-            continue
-        line_start = prefix.rfind("\n") + 1
-        line = prefix[line_start:].strip()
-        if line.startswith("///") or line.startswith("//!"):
-            prefix = prefix[:line_start].rstrip()
-            continue
-        break
-    return attributes
-
-
-def _attribute_start(prefix: str) -> int | None:
-    """Return the offset of the `#` opening the trailing `#[...]` group."""
-    depth = 0
-    for index in range(len(prefix) - 1, -1, -1):
-        character = prefix[index]
-        if character == "]":
-            depth += 1
-        elif character == "[":
-            depth -= 1
-            if depth == 0 and index > 0 and prefix[index - 1] == "#":
-                return index - 1
-    return None
-
-
-def inside_any(offset: int, ranges: list[tuple[int, int]]) -> bool:
-    """Return whether `offset` lies inside one of `ranges`."""
-    return any(start <= offset <= end for start, end in ranges)
 
 
 def command_prefix(command: str) -> list[str]:

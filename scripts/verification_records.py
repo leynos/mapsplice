@@ -13,7 +13,14 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from verification_common import CLAIM_ID, is_full_revision, read_text
+from verification_common import is_full_revision, read_text
+from verification_ledger import check_fixture_copy, check_ledger
+
+
+def _inside(path_text: str) -> bool:
+    """Return whether a manifest path is relative and stays inside the archive."""
+    path = Path(path_text)
+    return not path.is_absolute() and ".." not in path.parts
 
 
 class RecordsChecker:
@@ -33,8 +40,8 @@ class RecordsChecker:
         self._check_trust_entries()
         self._check_evidence()
         self._check_children()
-        self._check_ledger()
-        self._check_fixture_copy()
+        self.problems.extend(check_ledger(self.repo, self.claim_index, self.category))
+        self.problems.extend(check_fixture_copy(self.repo))
         return self.problems
 
     def _problem(self, message: str) -> None:
@@ -73,6 +80,20 @@ class RecordsChecker:
         ):
             if not isinstance(mutation.get(field), str) or not mutation[field]:
                 self._problem(f"manifest: mutation {mutation_id} is missing {field}")
+        for field in ("file", "compile_gate_file"):
+            value = mutation.get(field)
+            if isinstance(value, str) and value and not _inside(value):
+                self._problem(
+                    f"manifest: mutation {mutation_id} {field} must be a relative path "
+                    "inside the repository"
+                )
+        witnesses = mutation.get("cargo_witnesses")
+        if witnesses is not None and not isinstance(witnesses, list):
+            self._problem(f"manifest: mutation {mutation_id} cargo_witnesses must be a list")
+        if mutation.get("mandatory") is True and not witnesses:
+            self._problem(
+                f"manifest: mutation {mutation_id} is mandatory but records no Cargo witness"
+            )
         source = self.repo / str(mutation.get("file", ""))
         if not source.is_file():
             self._problem(f"manifest: mutation {mutation_id} file {source} is missing")
@@ -118,6 +139,12 @@ class RecordsChecker:
             ),
             None,
         )
+        if module is None:
+            self._problem(
+                f"manifest: mutation {mutation_id} proof module "
+                f"{mutation.get('proof_module')!r} is not registered"
+            )
+            return
         if (
             module is not None
             and isinstance(mutation.get("expected_verified"), int)
@@ -150,6 +177,12 @@ class RecordsChecker:
             for field in ("file", "description"):
                 if not isinstance(edit.get(field), str) or not edit[field].strip():
                     self._problem(f"manifest: auxiliary edit {edit_id} is missing {field}")
+            file_name = edit.get("file")
+            if isinstance(file_name, str) and file_name and not _inside(file_name):
+                self._problem(
+                    f"manifest: auxiliary edit {edit_id} file must be a relative path "
+                    "inside the repository"
+                )
             if edit.get("kind") == "remove_block":
                 self._check_remove_block(edit, edit_id)
             elif edit.get("kind") == "replace":
@@ -162,6 +195,7 @@ class RecordsChecker:
                 self._problem(f"manifest: auxiliary edit {edit_id} is missing {field}")
         source = self.repo / str(edit.get("file", ""))
         if not source.is_file():
+            self._problem(f"manifest: auxiliary edit {edit_id} file {source} is missing")
             return
         body = read_text(source)
         for field in ("start", "end"):
@@ -172,11 +206,19 @@ class RecordsChecker:
 
     def _check_replace_edit(self, edit: dict, edit_id: str) -> None:
         """Check a replace edit's target file and unique find text."""
+        for field in ("find", "replace"):
+            if not isinstance(edit.get(field), str):
+                self._problem(f"manifest: auxiliary edit {edit_id} is missing {field}")
         source = self.repo / str(edit.get("file", ""))
-        if source.is_file() and isinstance(edit.get("find"), str):
-            count = read_text(source).count(edit["find"])
-            if count != 1:
-                self._problem(f"manifest: auxiliary edit {edit_id} target matched {count} times")
+        if not source.is_file():
+            self._problem(f"manifest: auxiliary edit {edit_id} file {source} is missing")
+            return
+        find = edit.get("find")
+        if not isinstance(find, str) or not find:
+            return
+        count = read_text(source).count(find)
+        if count != 1:
+            self._problem(f"manifest: auxiliary edit {edit_id} target matched {count} times")
 
     def _check_trust_entries(self) -> None:
         """Check the trust inventory's recorded fields and pins."""
@@ -203,6 +245,9 @@ class RecordsChecker:
         pin_value = trust.get("pin_value")
         if not isinstance(pin_file, str) or not isinstance(pin_value, str):
             self._problem(f"manifest: trust {trust_id} must record pin_file and pin_value")
+            return
+        if not pin_value.strip():
+            self._problem(f"manifest: trust {trust_id} pin_value must be non-blank")
             return
         path = self.repo / pin_file
         if not path.exists():
@@ -273,7 +318,11 @@ class RecordsChecker:
                 self._problem(
                     f"manifest: behavioural child {issue} names unknown claim {reference}"
                 )
-        present = [self.claim_index[reference] for reference in claims if reference in self.claim_index]
+        present = [
+            self.claim_index[reference]
+            for reference in claims
+            if reference in self.claim_index
+        ]
         if status == "proven":
             reviewed = [
                 claim
@@ -298,59 +347,3 @@ class RecordsChecker:
                         f"{self.category(claim)} claim {claim.get('id')}; a proven claim "
                         "must be reviewed before the child leaves open"
                     )
-
-    def _check_ledger(self) -> None:
-        """Compare ledger claim IDs with the manifest's non-open claim IDs."""
-        ledger = read_text(self.repo / "docs" / "verification.md")
-        ledger_ids = ledger_claim_ids(ledger)
-        expected = {
-            claim_id
-            for claim_id, claim in self.claim_index.items()
-            if self.category(claim) != "open"
-        }
-        for identifier in sorted(ledger_ids - expected):
-            self._problem(f"manifest: ledger ID {identifier} is not a non-open manifest claim")
-        for identifier in sorted(expected - ledger_ids):
-            self._problem(f"manifest: claim {identifier} has no ledger row")
-        if len(ledger_ids) != len(expected):
-            self._problem(
-                "manifest: ledger IDs and non-open claim IDs differ in size "
-                f"({len(ledger_ids)} vs {len(expected)})"
-            )
-
-    def _check_fixture_copy(self) -> None:
-        """Require the ledger and its test fixture to stay byte-identical."""
-        ledger = read_text(self.repo / "docs" / "verification.md")
-        fixture = read_text(self.repo / "tests" / "data" / "verification_ledger" / "real.md")
-        if ledger != fixture:
-            self._problem(
-                "manifest: tests/data/verification_ledger/real.md must be a byte copy of "
-                "docs/verification.md; re-copy it after editing the ledger"
-            )
-
-
-def ledger_claim_ids(ledger: str) -> set[str]:
-    """Return the claim IDs in the ledger's first table column.
-
-    The claim table starts at the `## Claim ledger` heading and continues while
-    lines begin with a pipe. Header and separator rows carry no ID. A row whose
-    first cell carries no recognized ID is reported by the caller as a missing
-    claim rather than silently skipped.
-    """
-    identifiers: set[str] = set()
-    in_table = False
-    for line in ledger.splitlines():
-        if line.startswith("## Claim ledger"):
-            in_table = True
-            continue
-        if not in_table:
-            continue
-        if not line.startswith("|"):
-            if identifiers:
-                break
-            continue
-        cell = line.split("|")[1].strip()
-        candidate = cell.strip("`").strip()
-        if CLAIM_ID.fullmatch(candidate):
-            identifiers.add(candidate)
-    return identifiers

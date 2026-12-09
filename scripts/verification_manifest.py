@@ -17,79 +17,17 @@ from pathlib import Path
 
 from verification_common import CLAIM_ID, VerificationError
 from verification_records import RecordsChecker
-
-SCHEMA_VERSION = 1
-EVIDENCE_ID = re.compile(r"^E-[A-Z0-9-]+$")
-WITNESS_ID = re.compile(r"^W-[A-Z0-9-]+$")
-MUTATION_ID = re.compile(r"^[a-z][a-z0-9-]+$")
-
-RESULT_CLASSES = {
-    "executable_body_refinement": "proven",
-    "local_correctness": "proven",
-    "cross_stage_preservation": "proven",
-    "whole_pipeline_composition": "proven",
-    "checked_output": "checked_output",
-    "type_enforced": "type_enforced",
-    "sampled": "sampled",
-    "open": "open",
-}
-
-PROOF_FIELDS = (
-    "proof_module",
-    "proof_include",
-    "proof_expansion",
-    "shared_body_file",
-    "shared_macro",
-    "specification_function",
-    "ensures_file",
-    "ensures_contains",
-    "theorems",
+from verification_schema import (
+    CATEGORY_FIELDS,
+    EVIDENCE_ID,
+    MUTATION_ID,
+    PROOF_FIELDS,
+    PROVEN_FIELDS,
+    RECORDED_RESULTS,
+    RESULT_CLASSES,
+    SCHEMA_VERSION,
+    WITNESS_ID,
 )
-
-PROVEN_FIELDS = (
-    "executable_file",
-    "executable_function",
-    "shared_body_file",
-    "shared_macro",
-    "proof_module",
-    "proof_include",
-    "proof_expansion",
-    "production_module",
-    "production_include",
-    "production_expansion",
-    "production_registration",
-    "production_registration_marker",
-    "specification_function",
-    "ensures_file",
-    "ensures_contains",
-    "theorems",
-    "input_domain",
-    "prerequisites",
-    "argument_preparation",
-    "production_callers",
-    "trust_dependencies",
-    "witnesses",
-    "mutations",
-    "evidence",
-    "reviewed_by",
-    "recorded_result",
-)
-
-CATEGORY_FIELDS = {
-    "type_enforced": ("type_enforced_by", "input_domain"),
-    "checked_output": ("check_description", "input_domain"),
-    "sampled": ("input_domain", "prerequisites", "witnesses"),
-    "open": ("completion_issue", "description"),
-}
-
-RECORDED_RESULTS = {
-    "proven": "verified",
-    "type_enforced": "type_enforced",
-    "checked_output": "checked_output",
-    "sampled": "sampled",
-    "open": "open",
-}
-
 
 def manifest_path(repo: Path) -> Path:
     """Return the obligation manifest path inside `repo`."""
@@ -117,6 +55,8 @@ def duplicate_ids(entries: list[dict], field: str = "id") -> list[str]:
     seen: set[str] = set()
     duplicates: list[str] = []
     for entry in entries:
+        if not isinstance(entry, dict):
+            continue
         value = entry.get(field)
         if not isinstance(value, str):
             continue
@@ -134,6 +74,7 @@ class ManifestChecker:
         self.repo = repo
         self.data = data
         self.problems: list[str] = []
+        self.fatal = False
 
     def check(self) -> list[str]:
         """Return every manifest and ledger problem found."""
@@ -153,12 +94,22 @@ class ManifestChecker:
     def _check_shape(self) -> None:
         """Check the schema version and required table families."""
         if self.data.get("schema") != SCHEMA_VERSION:
+            self.fatal = True
             self._problem(
                 f"manifest: schema must be {SCHEMA_VERSION}, found {self.data.get('schema')!r}"
             )
         for family in ("module", "claim", "witness", "mutation", "trust", "evidence"):
-            if not isinstance(self.data.get(family), list):
+            entries = self.data.get(family)
+            if not isinstance(entries, list):
+                self.fatal = True
                 self._problem(f"manifest: table family {family!r} must be an array of tables")
+                continue
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    self.fatal = True
+                    self._problem(
+                        f"manifest: every {family} entry must be a table, found {entry!r}"
+                    )
         for family, pattern in (
             ("claim", CLAIM_ID),
             ("witness", WITNESS_ID),
@@ -169,6 +120,8 @@ class ManifestChecker:
             for duplicate in duplicate_ids(entries):
                 self._problem(f"manifest: duplicate {family} ID {duplicate}")
             for entry in entries:
+                if not isinstance(entry, dict):
+                    continue
                 identifier = entry.get("id")
                 if not isinstance(identifier, str) or not pattern.fullmatch(identifier):
                     self._problem(f"manifest: malformed {family} ID {identifier!r}")
@@ -182,8 +135,8 @@ class ManifestChecker:
             )
 
     def _claims(self) -> list[dict]:
-        """Return the claim entries."""
-        return self.data.get("claim", [])
+        """Return the claim entries, ignoring a malformed family."""
+        return [claim for claim in self.data.get("claim", []) if isinstance(claim, dict)]
 
     def _claim_index(self) -> dict[str, dict]:
         """Return claims keyed by ID."""
@@ -217,7 +170,9 @@ class ManifestChecker:
                 self._check_proven_claim(claim, claim_id)
             else:
                 self._check_unproven_claim(claim, claim_id, category)
-            self._check_references(claim, claim_id, witness_ids, mutation_ids, trust_ids, evidence_ids)
+            self._check_references(
+                claim, claim_id, witness_ids, mutation_ids, trust_ids, evidence_ids
+            )
 
     def _check_references(
         self,
@@ -282,6 +237,28 @@ class ManifestChecker:
                 self._problem(
                     f"manifest: proven claim {claim_id} is missing required field {field}"
                 )
+        for field in (
+            "executable_file",
+            "executable_function",
+            "shared_body_file",
+            "shared_macro",
+            "proof_module",
+            "proof_include",
+            "proof_expansion",
+            "production_module",
+            "production_include",
+            "production_expansion",
+            "production_registration",
+            "production_registration_marker",
+            "specification_function",
+            "ensures_file",
+            "ensures_contains",
+        ):
+            value = claim.get(field)
+            if not isinstance(value, str) or not value.strip():
+                self._problem(
+                    f"manifest: proven claim {claim_id} field {field} must be a non-blank string"
+                )
         for field in ("witnesses", "evidence", "production_callers", "theorems", "prerequisites"):
             if not isinstance(claim.get(field), list):
                 self._problem(f"manifest: proven claim {claim_id} field {field} must be a list")
@@ -340,7 +317,8 @@ class ManifestChecker:
         """Check witness identity, references, and mutation-use annotations."""
         claim_ids = set(self._claim_index())
         for witness in self.data.get("witness", []):
-            self._check_witness(witness, claim_ids)
+            if isinstance(witness, dict):
+                self._check_witness(witness, claim_ids)
 
     def _check_witness(self, witness: dict, claim_ids: set) -> None:
         """Check one witness record."""

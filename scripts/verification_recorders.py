@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -22,6 +23,7 @@ from verification_common import (
     command_prefix,
     read_text,
     run_command,
+    strip_comments,
 )
 
 
@@ -38,10 +40,14 @@ class LegResult:
 
 
 def verus_leg(
-    root: Path, verus_run: str, proof_module: str, expectation: Expectation, timeout: float
+    root: Path,
+    verus_argv: list[str],
+    proof_module: str,
+    expectation: Expectation,
+    timeout: float,
 ) -> LegResult:
     """Run the proof leg from inside the exported copy."""
-    argv = command_prefix(verus_run) + ["--proof-file", proof_module]
+    argv = [*verus_argv, "--proof-file", proof_module]
     environment = os.environ.copy()
     environment["VERUS_Z3_PATH"] = str(root / ".verus" / "z3" / "z3")
     result = run_command(argv, root, timeout, environment)
@@ -77,12 +83,16 @@ def cargo_baseline(root: Path, cargo: str, witnesses: list[dict], timeout: float
                 reasons=[f"witness {witness['id']} exceeded the Cargo timeout"],
                 log="\n".join(logs),
             )
-        if result.returncode != 0 or "test result: ok" not in result.output:
+        counts = test_counts(result.output)
+        if result.returncode != 0 or counts != (1, 0):
             return LegResult(
                 name="cargo-baseline",
                 passed=False,
                 outcome="baseline_failure",
-                reasons=[f"witness {witness['id']} does not pass on the unmutated copy"],
+                reasons=[
+                    f"witness {witness['id']} must run exactly one passing test on the "
+                    f"unmutated copy; observed {counts}"
+                ],
                 log="\n".join(logs),
             )
     return LegResult(
@@ -158,26 +168,49 @@ def cargo_gate(root: Path, cargo: str, mutation: dict, timeout: float) -> LegRes
             reasons=["the compile-time self-check exceeded the Cargo timeout"],
             log=result.output,
         )
-    failed_compilation = result.returncode != 0 and (
-        "error[E0080]" in result.output or "evaluation of constant value failed" in result.output
+    attributed = _compile_gate_attributed(
+        result.output, mutation["compile_gate_file"], mutation["compile_gate_contains"], root
     )
-    named = mutation["compile_gate_contains"] in result.output
-    if failed_compilation and named:
+    if result.returncode != 0 and attributed:
         return LegResult(
             name="cargo-gate", passed=True, outcome="compile_gate_failed", log=result.output
         )
-    reasons = []
-    if not failed_compilation:
-        reasons.append("the body-only edit did not fail the compile-time self-check")
-    if not named:
-        reasons.append(f"the failure does not name {mutation['compile_gate_contains']!r}")
     return LegResult(
         name="cargo-gate",
         passed=False,
         outcome="compile_gate_missing",
-        reasons=reasons,
+        reasons=[
+            "the body-only edit did not fail the registered const self-check at its own "
+            "source location"
+        ],
         log=result.output,
     )
+
+
+def _compile_gate_attributed(
+    output: str, gate_file: str, marker: str, root: Path
+) -> bool:
+    """Return whether the E0080 diagnostic names the registered const check."""
+    error = re.search(
+        r"(?m)^error\[E0080\]|evaluation of constant value failed", output
+    )
+    if error is None or marker not in output:
+        return False
+    location = re.search(r"(?m)^\s*-->\s+(.+?):(\d+):\d+", output[error.start():])
+    if location is None:
+        return False
+    file_name = location.group(1)
+    if not file_name.endswith(gate_file):
+        return False
+    gate_path = root / gate_file
+    if not gate_path.is_file():
+        return False
+    live = strip_comments(read_text(gate_path))
+    offset = live.find(marker)
+    if offset == -1:
+        return False
+    marker_line = live.count("\n", 0, offset) + 1
+    return abs(int(location.group(2)) - marker_line) <= 12
 
 
 def cargo_witness(root: Path, cargo: str, witness: dict, timeout: float) -> CommandResult:
@@ -187,7 +220,12 @@ def cargo_witness(root: Path, cargo: str, witness: dict, timeout: float) -> Comm
         argv += ["--lib"]
     else:
         argv += ["--test", witness["cargo_target"]]
-    argv += [witness["cargo_filter"], "--target-dir", str(root / "target")]
+    argv += [
+        "--exact",
+        witness["cargo_filter"],
+        "--target-dir",
+        str(root / "target"),
+    ]
     return run_command(argv, root, timeout, cargo_environment())
 
 
@@ -200,11 +238,22 @@ def witness_outcome(result: CommandResult, witness: dict) -> str:
         return "production_bypass"
     if "error[E" in output or "could not compile" in output:
         return "compiler_error"
+    counts = test_counts(output)
+    if counts != (0, 1):
+        return "witness_missing"
     if "test result: FAILED" not in output:
         return "witness_missing"
     if witness["cargo_filter"] not in output:
         return "witness_missing"
     return "witness_failed"
+
+
+def test_counts(output: str) -> tuple[int, int] | None:
+    """Return the `(passed, failed)` counts from a test-run summary."""
+    match = re.search(r"test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed", output)
+    if match is None:
+        return None
+    return int(match.group(1)), int(match.group(2))
 
 
 def apply_replace(path: Path, find: str, replace: str) -> None:

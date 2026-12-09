@@ -8,30 +8,33 @@ removes only that self-check with a named auxiliary edit and requires every
 recorded production witness to fail. A witness that passes is reported as
 `production_bypass`.
 
-The source tree is exported with `git archive HEAD`, so every outcome is
-attributed to one revision. The pre-provisioned `.verus/` tree is linked into
-the copy and `--no-install-missing` is required, so a control never installs a
-prover. Temporary roots are removed in `finally`; logs and a JSON evidence
-record are retained in the output directory.
+The source tree is exported with `git archive <resolved HEAD>`, and the
+manifest, pins, witnesses, and mutation records are read from that archive, so
+the evidence and the tested inputs describe one revision. The pre-provisioned
+`.verus/` tree is linked into the copy and `--no-install-missing` is required,
+so a control never installs a prover. Temporary roots are removed in
+`finally`; logs and a JSON evidence record are retained in the output
+directory. A failed attempt removes any previous success record before it
+starts, so a stale report cannot be collected as the current result.
 """
 
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from verification_archive import export_revision, link_verus, pins
 from verification_classify import Expectation
-from verification_common import VerificationError, git_head, read_text, run_command
+from verification_common import VerificationError, command_prefix, git_head, read_text
+from verification_manifest import load_manifest
 from verification_recorders import (
     LegResult,
     apply_replace,
     cargo_baseline,
     cargo_leg,
-    digest,
     leg_evidence,
     verus_leg,
 )
@@ -48,81 +51,156 @@ class MutationSelection:
 
 def run_mutations(
     repo: Path,
-    data: dict,
-    selected: list[dict],
+    selection: dict,
     verus_run: str,
     cargo: str,
     output_dir: Path,
     timeout_verus: float = 900.0,
-    timeout_cargo: float = 1200.0,
+    timeout_cargo: float = 1800.0,
 ) -> int:
     """Run the selected mutations and return a process exit status."""
-    if "--no-install-missing" not in verus_run:
+    verus_argv = command_prefix(verus_run)
+    if "--no-install-missing" not in verus_argv:
         raise VerificationError(
             "--verus-run must include --no-install-missing; a control never installs a prover"
         )
     head = git_head(repo)
-    evidence_index = {entry.get("id"): entry for entry in data.get("evidence", [])}
-    witness_index = {entry.get("id"): entry for entry in data.get("witness", [])}
-    selections = [
-        MutationSelection(
-            mutation=mutation,
-            evidence=evidence_index[mutation["recorded_evidence"]],
-            witnesses=[
-                witness_index[reference] for reference in mutation.get("cargo_witnesses", [])
-            ],
-        )
-        for mutation in selected
-    ]
     output_dir.mkdir(parents=True, exist_ok=True)
     logs_dir = output_dir / "logs"
+    shutil.rmtree(logs_dir, ignore_errors=True)
     logs_dir.mkdir(parents=True, exist_ok=True)
+    evidence_path = output_dir / "verification-evidence.json"
+    evidence_path.unlink(missing_ok=True)
     root = Path(tempfile.mkdtemp(prefix="mapsplice-verification-"))
     try:
+        export_revision(repo, root, head)
+        link_verus(repo, root)
+        data = load_manifest(root)
+        selections = _select(data, selection, root)
         return _run_in_root(
-            repo,
+            root,
             data,
             selections,
             head,
-            verus_run,
+            verus_argv,
             cargo,
-            root,
             logs_dir,
-            output_dir,
+            evidence_path,
             timeout_verus,
             timeout_cargo,
         )
     except KeyboardInterrupt:
         _write_json(
-            output_dir / "verification-evidence.json",
+            evidence_path,
             {
                 "schema": 1,
                 "status": "interrupted",
                 "source_revision": head,
-                "pins": _pins(repo, root),
+                "pins": pins(root),
             },
         )
         return 130
+    except VerificationError as error:
+        _write_json(
+            evidence_path,
+            {
+                "schema": 1,
+                "status": "failed",
+                "source_revision": head,
+                "pins": pins(root),
+                "error": str(error),
+            },
+        )
+        raise
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
 
+def _select(data: dict, selection: dict, root: Path) -> list[MutationSelection]:
+    """Select mutations and their records from the archived revision."""
+    mutations = [entry for entry in data.get("mutation", []) if isinstance(entry, dict)]
+    kind = selection.get("kind")
+    if kind == "ids":
+        selected = []
+        for identifier in selection.get("ids", []):
+            match = next((entry for entry in mutations if entry.get("id") == identifier), None)
+            if match is None:
+                raise VerificationError(
+                    f"no mutation is registered as {identifier!r} in revision {root.name}"
+                )
+            selected.append(match)
+    elif kind == "all":
+        selected = list(mutations)
+    else:
+        selected = [entry for entry in mutations if entry.get("mandatory") is True]
+    if not selected:
+        raise VerificationError("no mutation is selected")
+    evidence_index = {entry.get("id"): entry for entry in data.get("evidence", [])}
+    witness_index = {entry.get("id"): entry for entry in data.get("witness", [])}
+    selections = []
+    for mutation in selected:
+        _require_inside(root, mutation.get("file"), f"mutation {mutation.get('id')} file")
+        _require_inside(
+            root,
+            mutation.get("expected_location_file"),
+            f"mutation {mutation.get('id')} expected location",
+        )
+        compile_gate = mutation.get("compile_gate_file")
+        if compile_gate:
+            _require_inside(root, compile_gate, f"mutation {mutation.get('id')} compile gate")
+        for edit in mutation.get("auxiliary", []):
+            _require_inside(
+                root, edit.get("file"), f"auxiliary edit {edit.get('id')} file"
+            )
+        evidence = evidence_index.get(mutation.get("recorded_evidence"))
+        if not isinstance(evidence, dict):
+            raise VerificationError(
+                f"mutation {mutation.get('id')} names unknown evidence "
+                f"{mutation.get('recorded_evidence')!r}"
+            )
+        witnesses = []
+        for reference in mutation.get("cargo_witnesses", []) or []:
+            witness = witness_index.get(reference)
+            if not isinstance(witness, dict):
+                raise VerificationError(
+                    f"mutation {mutation.get('id')} names unknown witness {reference}"
+                )
+            witnesses.append(witness)
+        if mutation.get("mandatory") is True and not witnesses:
+            raise VerificationError(
+                f"mandatory mutation {mutation.get('id')} records no Cargo witness"
+            )
+        selections.append(MutationSelection(mutation, evidence, witnesses))
+    return selections
+
+
+def _require_inside(root: Path, path_text: object, owner: str) -> Path:
+    """Require a manifest path to stay inside the exported archive."""
+    if not isinstance(path_text, str) or not path_text:
+        raise VerificationError(f"{owner} has no relative path")
+    relative = Path(path_text)
+    if relative.is_absolute() or ".." in relative.parts:
+        raise VerificationError(f"{owner} path {path_text!r} must stay inside the archive")
+    resolved = (root / relative).resolve()
+    archive = root.resolve()
+    if resolved != archive and archive not in resolved.parents:
+        raise VerificationError(f"{owner} path {path_text!r} escapes the archive")
+    return resolved
+
+
 def _run_in_root(
-    repo: Path,
+    root: Path,
     data: dict,
     selections: list[MutationSelection],
     head: str,
-    verus_run: str,
+    verus_argv: list[str],
     cargo: str,
-    root: Path,
     logs_dir: Path,
-    output_dir: Path,
+    evidence_path: Path,
     timeout_verus: float,
     timeout_cargo: float,
 ) -> int:
-    """Export HEAD, run every selection, and write the evidence record."""
-    _export_head(repo, root)
-    _link_verus(repo, root)
+    """Run every selection and write the evidence record."""
     records: list[dict] = []
     failed = False
     for selection in selections:
@@ -130,7 +208,7 @@ def _run_in_root(
             root,
             data,
             selection,
-            verus_run,
+            verus_argv,
             cargo,
             logs_dir,
             timeout_verus,
@@ -139,61 +217,24 @@ def _run_in_root(
         records.append(record)
         if not record["passed"]:
             failed = True
-    evidence = {
-        "schema": 1,
-        "status": "failed" if failed else "passed",
-        "source_revision": head,
-        "pins": _pins(repo, root),
-        "mutations": records,
-    }
-    _write_json(output_dir / "verification-evidence.json", evidence)
-    return 1 if failed else 0
-
-
-def _export_head(repo: Path, root: Path) -> None:
-    """Export the tracked tree at HEAD into `root`."""
-    archive = root / ".mapsplice-head.tar"
-    result = run_command(
-        ["git", "archive", "--format=tar", "--output", str(archive), "HEAD"], repo, 120
+    _write_json(
+        evidence_path,
+        {
+            "schema": 1,
+            "status": "failed" if failed else "passed",
+            "source_revision": head,
+            "pins": pins(root),
+            "mutations": records,
+        },
     )
-    if result.returncode != 0:
-        raise VerificationError(f"git archive failed: {result.output.strip()}")
-    extract = run_command(["tar", "-xf", str(archive), "-C", str(root)], root, 120)
-    if extract.returncode != 0:
-        raise VerificationError(f"tar extraction failed: {extract.output.strip()}")
-    archive.unlink()
-
-
-def _link_verus(repo: Path, root: Path) -> None:
-    """Link the pre-provisioned prover tree into the copy."""
-    source = repo / ".verus"
-    if not source.is_dir():
-        raise VerificationError(
-            f"{source} is not provisioned; run `make verus-install` before the mutation controls"
-        )
-    target = root / ".verus"
-    if target.exists():
-        return
-    os.symlink(source, target, target_is_directory=True)
-
-
-def _pins(repo: Path, root: Path) -> dict:
-    """Return the pinned inputs and the solver identity for the evidence."""
-    pins = {
-        "verus": read_text(repo / "tools" / "verus" / "VERSION").strip(),
-        "runner": read_text(repo / "tools" / "rust-prover-tools" / "REF").strip(),
-    }
-    z3 = root / ".verus" / "z3" / "z3"
-    if z3.is_file():
-        pins["z3_sha256"] = digest(z3.read_bytes())
-    return pins
+    return 1 if failed else 0
 
 
 def _run_one(
     root: Path,
     data: dict,
     selection: MutationSelection,
-    verus_run: str,
+    verus_argv: list[str],
     cargo: str,
     logs_dir: Path,
     timeout_verus: float,
@@ -204,12 +245,12 @@ def _run_one(
     mutation_id = mutation["id"]
     proof_module = mutation["proof_module"]
     module = _module(data, proof_module)
-    files = _mutated_files(mutation)
-    pristine = {name: read_text(root / name) for name in files}
+    files = _mutated_files(root, mutation)
+    pristine = {path: read_text(path) for path in files}
     try:
         baseline = verus_leg(
             root,
-            verus_run,
+            verus_argv,
             proof_module,
             Expectation("verified", module["expected_verified"], 0, module["proof_total"]),
             timeout_verus,
@@ -221,10 +262,14 @@ def _run_one(
         _retain(logs_dir, f"{mutation_id}-cargo-baseline.log", cargo_start.log)
         if not cargo_start.passed:
             return _failed_record(mutation, selection.evidence, cargo_start)
-        apply_replace(root / mutation["file"], mutation["find"], mutation["replace"])
+        apply_replace(
+            _require_inside(root, mutation["file"], "mutation file"),
+            mutation["find"],
+            mutation["replace"],
+        )
         proof = verus_leg(
             root,
-            verus_run,
+            verus_argv,
             proof_module,
             Expectation(
                 "expected_rejection",
@@ -258,24 +303,27 @@ def _run_one(
             "auxiliary": [edit["id"] for edit in mutation.get("auxiliary", [])],
         }
     finally:
-        for name, text in pristine.items():
-            (root / name).write_text(text, encoding="utf-8")
+        for path, text in pristine.items():
+            path.write_text(text, encoding="utf-8")
 
 
-def _mutated_files(mutation: dict) -> list[str]:
-    """Return every file a mutation or its auxiliary edits touch."""
+def _mutated_files(root: Path, mutation: dict) -> list[Path]:
+    """Return every archive path a mutation or its auxiliary edits touch."""
     names = {mutation["file"]}
     if mutation.get("compile_gate_file"):
         names.add(mutation["compile_gate_file"])
     for edit in mutation.get("auxiliary", []):
         names.add(edit["file"])
-    return sorted(names)
+    return [
+        _require_inside(root, name, f"mutation {mutation.get('id')} edited file")
+        for name in sorted(names)
+    ]
 
 
 def _module(data: dict, path: str) -> dict:
-    """Return the module entry for `path`."""
+    """Return the archived module entry for `path`."""
     for module in data.get("module", []):
-        if module.get("path") == path:
+        if isinstance(module, dict) and module.get("path") == path:
             return module
     raise VerificationError(f"mutation names unregistered proof module {path}")
 

@@ -9,6 +9,8 @@ positive control records the revision, the pins, the diff, and complete logs.
 
 from __future__ import annotations
 
+import json
+import shutil
 import signal
 import subprocess
 import sys
@@ -57,6 +59,8 @@ def test_a_faithful_control_passes_and_records_the_revision(tmp_path: Path) -> N
         ("faithful", "bypass", "production_bypass"),
         ("faithful", "wrong_cause", "compiler_error"),
         ("faithful", "wrong_test", "witness_missing"),
+        ("faithful", "two_tests", "baseline_failure"),
+        ("faithful", "unrelated_const", "compile_gate_missing"),
     ],
 )
 def test_wrong_cause_outcomes_fail_the_control(
@@ -74,9 +78,11 @@ def test_a_dirty_baseline_stops_before_the_mutation(tmp_path: Path) -> None:
     repo = synthetic_repository(tmp_path)
     recorders_paths = recorders(tmp_path)
     original = (repo / "src" / "selector.macro.rs").read_text(encoding="utf-8")
-    result = run_mutation(repo, recorders_paths, verus_mode="wrong_obligation")
+    result = run_mutation(repo, recorders_paths, verus_mode="baseline_failure")
     assert_failed_with(repo, result, "unexpected_rejection")
     assert (repo / "src" / "selector.macro.rs").read_text(encoding="utf-8") == original
+    invocations = (repo / "roots.log").read_text(encoding="utf-8").splitlines()
+    assert len(invocations) == 1, invocations
 
 
 def test_an_absent_mutation_target_is_reported(tmp_path: Path) -> None:
@@ -117,6 +123,56 @@ def test_a_recorded_result_mismatch_fails_the_control(tmp_path: Path) -> None:
     result = run_mutation(repo, recorders(tmp_path))
     assert result.returncode == 1, result.stdout + result.stderr
     assert evidence(repo)["status"] == "failed"
+
+
+def test_conflicting_mutation_selectors_are_rejected(tmp_path: Path) -> None:
+    """The selection flags are exclusive, and repeated --id values remain valid."""
+    repo = synthetic_repository(tmp_path)
+    recorders_paths = recorders(tmp_path)
+    conflict = run_mutation(
+        repo, recorders_paths, extra_arguments=["--mandatory", "--all"]
+    )
+    assert conflict.returncode == 2, conflict.stdout + conflict.stderr
+    assert "mutually exclusive" in conflict.stderr
+    mixed = run_mutation(
+        repo,
+        recorders_paths,
+        extra_arguments=["--id", "selector-fragment-guard-dropped", "--all"],
+    )
+    assert mixed.returncode == 2, mixed.stdout + mixed.stderr
+    assert "choose either" in mixed.stderr
+
+
+def test_a_mutation_path_outside_the_archive_is_rejected(tmp_path: Path) -> None:
+    """A manifest path may not read or edit outside the exported copy."""
+    repo = synthetic_repository(tmp_path)
+    manifest = repo / "verus" / "obligations.toml"
+    manifest.write_text(
+        manifest.read_text(encoding="utf-8").replace(
+            'file = "src/selector.macro.rs"', 'file = "../outside.rs"', 1
+        ),
+        encoding="utf-8",
+    )
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "escaping path")
+    result = run_mutation(repo, recorders(tmp_path))
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "must stay inside the archive" in result.stderr
+
+
+def test_a_failed_start_replaces_stale_success_evidence(tmp_path: Path) -> None:
+    """A previous passed report must not survive a failed attempt."""
+    repo = synthetic_repository(tmp_path)
+    evidence_dir = repo / "evidence"
+    evidence_dir.mkdir()
+    stale = evidence_dir / "verification-evidence.json"
+    stale.write_text('{"schema": 1, "status": "passed"}', encoding="utf-8")
+    shutil.rmtree(repo / ".verus")
+    result = run_mutation(repo, recorders(tmp_path))
+    assert result.returncode == 2, result.stdout + result.stderr
+    record = json.loads(stale.read_text(encoding="utf-8"))
+    assert record["status"] == "failed", record
+    assert "not provisioned" in record["error"], record
 
 
 def test_the_control_recreates_a_removed_evidence_directory(tmp_path: Path) -> None:
@@ -202,17 +258,22 @@ def test_interruption_removes_the_scratch_root(tmp_path: Path) -> None:
         stderr=subprocess.PIPE,
         text=True,
     )
-    deadline = time.monotonic() + 5
-    while time.monotonic() < deadline and not root_log.exists():
-        time.sleep(0.05)
-    assert root_log.exists(), "the fake verifier never started"
-    scratch = Path(root_log.read_text(encoding="utf-8").splitlines()[0])
-    process.send_signal(signal.SIGINT)
-    _, stderr = process.communicate(timeout=TIMEOUT_SECONDS)
-    assert process.returncode == 130, stderr
-    assert not scratch.exists(), f"the scratch root {scratch} survived the interruption"
-    assert (repo / "src" / "selector.macro.rs").read_text(encoding="utf-8") == SELECTOR
-    assert evidence(repo)["status"] == "interrupted"
+    try:
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and not root_log.exists():
+            time.sleep(0.05)
+        assert root_log.exists(), "the fake verifier never started"
+        scratch = Path(root_log.read_text(encoding="utf-8").splitlines()[0])
+        process.send_signal(signal.SIGINT)
+        _, stderr = process.communicate(timeout=TIMEOUT_SECONDS)
+        assert process.returncode == 130, stderr
+        assert not scratch.exists(), f"the scratch root {scratch} survived the interruption"
+        assert (repo / "src" / "selector.macro.rs").read_text(encoding="utf-8") == SELECTOR
+        assert evidence(repo)["status"] == "interrupted"
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.communicate()
 
 
 def test_the_control_refuses_a_runner_that_may_install(tmp_path: Path) -> None:

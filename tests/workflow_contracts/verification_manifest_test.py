@@ -249,3 +249,143 @@ def test_manifest_rejects_a_ledger_fixture_drift(tmp_path: Path) -> None:
     with (repo / "docs" / "verification.md").open("a", encoding="utf-8") as handle:
         handle.write("\nDrift.\n")
     assert_rejected(repo, "must be a byte copy of docs/verification.md")
+
+def test_manifest_rejects_a_cfg_gated_production_expansion(tmp_path: Path) -> None:
+    """A feature gate on the production splice is a bypass."""
+    repo = copy_repository(tmp_path)
+    edit(
+        repo / "src" / "roadmap" / "ops" / "remap_kernel.rs",
+        "    select_resolution_body!(local, cross_unique, source_is_fragment)",
+        "    #[cfg(test)]\n"
+        "    select_resolution_body!(local, cross_unique, source_is_fragment)",
+    )
+    assert_rejected(repo, "production expansion is cfg-gated")
+
+
+def test_manifest_ignores_an_include_in_a_raw_string(tmp_path: Path) -> None:
+    """A raw string that shows an include must not enter the proof closure."""
+    repo = copy_repository(tmp_path)
+    with (repo / "verus" / "lib.rs").open("a", encoding="utf-8") as handle:
+        handle.write('\nconst _: &str = r#"include!("missing.rs")"#;\n')
+    result = check_manifest(repo)
+    assert result.returncode == 0, result.stderr
+
+
+def test_manifest_rejects_a_wrapper_without_the_emitted_ensures(tmp_path: Path) -> None:
+    """The matcher's `ensures` keyword must not stand in for the emitted clause."""
+    repo = copy_repository(tmp_path)
+    edit(
+        repo / "src" / "roadmap" / "verified_function.macro.rs",
+        "ensures $($postcondition)*",
+        "ensures",
+    )
+    assert_rejected(repo, "does not emit 'ensures $($postcondition)*'")
+
+
+def test_manifest_rejects_a_blank_production_expansion(tmp_path: Path) -> None:
+    """An empty expansion string would match every file."""
+    repo = copy_repository(tmp_path)
+    edit(
+        repo / "verus" / "obligations.toml",
+        'production_expansion = "select_resolution_body!"',
+        'production_expansion = ""',
+        1,
+    )
+    assert_rejected(repo, "field production_expansion must be a non-blank string")
+
+
+def test_manifest_rejects_an_unregistered_mutation_module(tmp_path: Path) -> None:
+    """A mutation may not name a proof module the manifest does not register."""
+    repo = copy_repository(tmp_path)
+    edit(
+        repo / "verus" / "obligations.toml",
+        'proof_module = "verus/lib.rs"\nexpected_verified = 23\nexpected_errors = 1\n'
+        'expected_obligation_text = "postcondition not satisfied"',
+        'proof_module = "verus/other.rs"\nexpected_verified = 23\nexpected_errors = 1\n'
+        'expected_obligation_text = "postcondition not satisfied"',
+        1,
+    )
+    assert_rejected(repo, "proof module 'verus/other.rs' is not registered")
+
+
+def test_manifest_rejects_a_blank_trust_pin(tmp_path: Path) -> None:
+    """An empty pin value would match every file."""
+    repo = copy_repository(tmp_path)
+    edit(
+        repo / "verus" / "obligations.toml",
+        'pin_value = "0.2026.09.06.8dea4a2"',
+        'pin_value = ""',
+        1,
+    )
+    assert_rejected(repo, "pin_value must be non-blank")
+
+
+def test_manifest_rejects_a_mandatory_mutation_without_witnesses(tmp_path: Path) -> None:
+    """The mandatory control must exercise a production witness."""
+    repo = copy_repository(tmp_path)
+    edit(
+        repo / "verus" / "obligations.toml",
+        'cargo_witnesses = ["W-SEL-REPLACE-DANGLING"]',
+        "cargo_witnesses = []",
+        1,
+    )
+    assert_rejected(repo, "is mandatory but records no Cargo witness")
+
+
+def test_manifest_rejects_an_escaping_mutation_path(tmp_path: Path) -> None:
+    """A mutation path may not read or edit outside the archive."""
+    repo = copy_repository(tmp_path)
+    edit(
+        repo / "verus" / "obligations.toml",
+        '\nfile = "src/roadmap/ops/select_resolution.macro.rs"',
+        '\nfile = "../outside.rs"',
+        1,
+    )
+    assert_rejected(repo, "must be a relative path inside the repository")
+
+
+def test_manifest_rejects_a_commented_out_registration(tmp_path: Path) -> None:
+    """A commented-out module declaration is not a live registration."""
+    repo = copy_repository(tmp_path)
+    edit(
+        repo / "src" / "roadmap" / "ops" / "mod.rs",
+        "mod remap_kernel;",
+        "// mod remap_kernel;",
+        1,
+    )
+    assert_rejected(repo, "production registration 'mod remap_kernel;' is missing")
+
+
+def test_manifest_rejects_a_crlf_ledger_fixture(tmp_path: Path) -> None:
+    """Line-ending normalisation must not hide a fixture that is not a byte copy."""
+    repo = copy_repository(tmp_path)
+    path = repo / "tests" / "data" / "verification_ledger" / "real.md"
+    text = path.read_text(encoding="utf-8")
+    path.write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
+    assert_rejected(repo, "must be a byte copy of docs/verification.md")
+
+
+def test_manifest_rejects_a_commented_out_type_enforced_marker(tmp_path: Path) -> None:
+    """A compile-time check moved into a comment no longer enforces anything."""
+    repo = copy_repository(tmp_path)
+    edit(
+        repo / "src" / "roadmap" / "ops" / "remap_kernel.rs",
+        '"target references must never use cross-source fallback"',
+        '/* "target references must never use cross-source fallback" */',
+        1,
+    )
+    assert_rejected(repo, "type-enforced claim SEL-CONST-CONTEXT marker is missing")
+
+
+def test_manifest_rejects_a_malformed_claim_entry(tmp_path: Path) -> None:
+    """A non-table claim entry is reported, not a traceback."""
+    repo = copy_repository(tmp_path)
+    (repo / "verus" / "obligations.toml").write_text(
+        "schema = 1\nclaim = [1]\nmodule = []\nwitness = []\nmutation = []\n"
+        "trust = []\nevidence = []\nresult_classes = {}\n",
+        encoding="utf-8",
+    )
+    result = check_manifest(repo)
+    assert result.returncode != 0
+    assert "every claim entry must be a table" in result.stderr, result.stderr
+    assert "Traceback" not in result.stderr
