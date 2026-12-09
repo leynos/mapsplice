@@ -300,7 +300,8 @@ fn literal_numbered_prefixes_decode_but_the_source_keeps_its_bytes(
     let root = parse(source);
     let lists = top_level_lists(&root);
     let list = lists.first().expect("the document has one list");
-    let item = items(list).first().expect("the list has one item");
+    let list_items = items(list);
+    let item = list_items.first().expect("the list has one item");
     let text = head_text(item);
     let position = text.position.as_ref().expect("text must have a position");
 
