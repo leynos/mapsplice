@@ -256,6 +256,15 @@ fn a_domain_source_naming_a_boundary_error_is_rejected() -> TestResult {
         "error.rs",
         "use crate::{error::Result, roadmap::RoadmapDocument};\n",
     )?;
+    // A bare or renamed first-level import of the module is the same
+    // dependency, and `error::Result` at the use site needs no prohibited
+    // identifier to be reached.
+    assert_rejected("error.rs", "use crate::{error};\n")?;
+    assert_rejected("error.rs", "use crate::{error as boundary};\n")?;
+    assert_rejected(
+        "error.rs",
+        "use crate::{roadmap::RoadmapDocument, error};\n",
+    )?;
     // The accepted counterpart, plus whole-identifier near misses: the rule is
     // about naming a boundary type, and a longer name is a different type.
     assert_accepted(
@@ -265,6 +274,11 @@ fn a_domain_source_naming_a_boundary_error_is_rejected() -> TestResult {
     assert_accepted(
         "error.rs",
         "use crate::{roadmap::error::RoadmapError, roadmap::RoadmapDocument};\n",
+    )?;
+    assert_accepted("error.rs", "use crate::{roadmap::{error::RoadmapError}};\n")?;
+    assert_accepted(
+        "error.rs",
+        "use crate::{roadmap::RoadmapDocument, roadmap::{error as nested}};\n",
     )?;
     assert_accepted("error.rs", "pub struct MapspliceErrorKind;\n")?;
     assert_accepted("error.rs", "pub struct ExportErrors;\n")?;
