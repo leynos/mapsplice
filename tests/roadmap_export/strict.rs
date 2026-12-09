@@ -204,3 +204,26 @@ fn malformed_or_unsupported_exports_fail_with_source_locations(
     require_contains(&diagnostic, expected_location)?;
     Ok(())
 }
+
+#[rstest]
+fn a_task_line_without_a_checkbox_exports_as_step_body(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- 1.1.1. Task without a checkbox.\n",
+    ))?;
+
+    let error = run_from_args(["mapsplice", "export", test_workspace.target.as_str()])
+        .expect_err("a non-checkbox numbered step bullet must fail the export boundary");
+    let diagnostic = error.to_string();
+
+    require_contains(
+        &diagnostic,
+        "a phase or step list must follow an empty labelled paragraph",
+    )?;
+    require_contains(&diagnostic, "line 5, column 1")?;
+    Ok(())
+}

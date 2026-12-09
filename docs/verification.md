@@ -267,9 +267,10 @@ product.
 ## Policy
 
 - No `assume`, admitted lemma, or `external_body` may assert the property under
-  proof. Neither kernel needs one: the selector calls nothing, and the
+  proof. None of the three kernels needs one: the selector calls nothing, the
   source-span kernel reaches only vstd-specified `str`, slice and `Vec`
-  operations.
+  operations, and the anchor kernel reaches only vstd-specified `str`, slice
+  and checked-arithmetic operations.
 - Byte offsets and Unicode scalar indices are distinct concerns. `ByteSpan`
   measures UTF-8 byte offsets; markdown 1.0.0 reports byte columns, while
   `src/roadmap/source_location.rs` derives scalar columns for its own
@@ -284,7 +285,7 @@ product.
   selector theorem was checked by injecting a defect and confirming the proof
   is rejected, and the source-span kernel is checked by a scripted control. A
   theorem that survives every injected defect is removed rather than listed,
-  which is why the ledger has nine rows and not more.
+  which is why the ledger has twenty-two rows and not more.
 
   Two kinds of defect were injected into the selector, and the distinction
   matters. A **specification defect** changes `select_resolution_spec`, the

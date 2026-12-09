@@ -334,6 +334,12 @@ macro_rules! anchor_kernel {
                 if head_start > head_end || head_end > bytes.len() {
                     return Ok(None);
                 }
+                let Some(first) = bytes.get(head_start) else {
+                    return Ok(None);
+                };
+                if *first < b'0' || *first > b'9' {
+                    return Ok(None);
+                }
                 let mut index = head_start;
                 let mut saw_dot = false;
             }

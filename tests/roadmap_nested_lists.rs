@@ -7,10 +7,9 @@ mod sub_task_support;
 
 use assertions::assert_contains;
 use mapsplice::{parse_roadmap_text, render_roadmap};
-use rstest::rstest;
 use sub_task_support::{assert_render_order, sub_task_numbers};
 
-#[rstest]
+#[test]
 fn several_nested_lists_keep_sub_task_ordinals_and_body_order() {
     let roadmap = parse_roadmap_text(concat!(
         "## 1. Phase one\n\n",
@@ -48,7 +47,7 @@ fn several_nested_lists_keep_sub_task_ordinals_and_body_order() {
     );
 }
 
-#[rstest]
+#[test]
 fn unicode_and_literal_numbered_bullets_remain_body() {
     let roadmap = parse_roadmap_text(concat!(
         "## 1. Phase α\n\n",

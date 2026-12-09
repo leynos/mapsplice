@@ -92,7 +92,7 @@ fn render_fails_when_task_child_references_missing_sub_task() {
         "  - [ ] 1.1.1.1. Missing sub-task.\n",
     ))
     .expect("roadmap with sub-task should parse");
-    let _removed_sub_task = parent_task_mut(&mut roadmap)
+    parent_task_mut(&mut roadmap)
         .expect("roadmap should contain the parent task")
         .remove_sub_task_without_child_update_for_test(0);
 
