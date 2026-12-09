@@ -297,13 +297,20 @@ def _failed_record(mutation: dict, evidence: dict, leg: LegResult) -> dict:
 
 
 def _retain(directory: Path, name: str, log: str) -> None:
-    """Write one captured log with a closed descriptor."""
+    """Write one captured log with a closed descriptor.
+
+    The output directory is recreated first: a host cleanup may remove
+    `target/` while a control is running, and losing evidence because of that
+    would hide the very outcome the control exists to report.
+    """
+    directory.mkdir(parents=True, exist_ok=True)
     with (directory / name).open("w", encoding="utf-8") as handle:
         handle.write(log)
 
 
 def _write_json(path: Path, payload: dict) -> None:
     """Write one JSON evidence record with a closed descriptor."""
+    path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8") as handle:
         json.dump(payload, handle, indent=2, sort_keys=True)
         handle.write("\n")

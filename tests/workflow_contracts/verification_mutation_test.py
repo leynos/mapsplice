@@ -119,6 +119,18 @@ def test_a_recorded_result_mismatch_fails_the_control(tmp_path: Path) -> None:
     assert evidence(repo)["status"] == "failed"
 
 
+def test_the_control_recreates_a_removed_evidence_directory(tmp_path: Path) -> None:
+    """An external cleanup of target/ must not lose the evidence record."""
+    repo = synthetic_repository(tmp_path)
+    result = run_mutation(
+        repo,
+        recorders(tmp_path),
+        extra_env={"FAKE_REMOVE_EVIDENCE": str(repo / "evidence")},
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (repo / "evidence" / "verification-evidence.json").is_file()
+
+
 def test_the_control_times_out_instead_of_accepting_a_hang(tmp_path: Path) -> None:
     """A verifier that never answers is a timeout, not a rejection."""
     repo = synthetic_repository(tmp_path)
