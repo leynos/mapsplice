@@ -166,9 +166,10 @@ process boundaries.
 
 `scripts/check-domain-purity.sh` also enforces error ownership: a production
 file under `src/roadmap` must not name `MapspliceError`, `ExportError`, or
-`crate::error`. A domain module that needs an error returns `RoadmapError`; the
-composition root converts it. Extend the script and `tests/domain_purity.rs`
-together when the rule changes.
+`crate::error`, and must not alias the crate root with `use crate as ...`. A
+domain module that needs an error returns `RoadmapError`; the composition root
+converts it. Extend the script and `tests/domain_purity.rs` together when the
+rule changes.
 
 ## 4. Roadmap export schema changes
 

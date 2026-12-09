@@ -193,10 +193,11 @@ history of repeated budget increases exists in this repository.
   migration revealed that this is the dominant import spelling in the domain,
   and it reaches the same boundary module. The gate matches first-level `error`
   members, including bare or renamed imports and ones that follow a nested
-  group. The remaining limit is the deeper
-  `use crate::{ roadmap::{ error::... } }` grouping, which the gate does not
-  match; the gate's own comments record the conservative breadth that limit
-  buys.
+  group, and it rejects aliasing the crate root (`use crate as boundary;`),
+  which could otherwise reach the error module without naming it. The remaining
+  limit is the deeper `use crate::{ roadmap::{ error::... } }` grouping, which
+  the gate does not match; the gate's own comments record the conservative
+  breadth that limit buys.
 
 ## Outcomes & retrospective
 
@@ -558,6 +559,9 @@ and the existing `ExportError` class delegation.
   document validation, parse classification, block events, and numbered
   prefixes, and adapted the new structural tests. All seven gates pass at
   `ffefa87` with 1017 tests and 13 doctests.
+- 2026-12-09: Closed the fifth CodeRabbit finding: the purity gate now rejects
+  `use crate as ...` aliases, with a rejected `rstest` case and the developer
+  guide updated to match.
 - 2026-12-09: Addressed the fourth CodeRabbit round: added `make fmt` and
   `make nixie` to the plan's gate sequence and acceptance list, and returned
   the four contract builders to `TestResult` with `?` propagation so shared
