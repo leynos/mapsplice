@@ -743,8 +743,10 @@ task's nested list still accepts the mixed body-bullet/addendum shape.
 
 A checkbox item with a malformed numeric prefix, such as `01.2.3. Detail`, or
 with a valid anchor at the wrong level for its container, is now rejected at
-parse time. The export adapter already rejected these shapes; the parser now
-fails closed at the same boundary instead of preserving the item as body.
+parse time. The export adapter already rejected these shapes at structural
+boundaries, and the parser now fails closed there instead of preserving the
+item as body; checkbox details inside task bodies remain a separate adapter
+boundary recorded in the verification ledger.
 
 Renumbering now rejects two items that claim the same old identity in one
 source instead of letting the later mapping overwrite the earlier one. Library
@@ -753,6 +755,10 @@ successful edit re-anchors every surviving identity to its current number, so
 the next edit starts from the committed numbering. The identity rebase happens
 only after the staged edit and its dependency rewrite succeed; a failed edit
 leaves the input document unchanged.
+
+The public `TaskEntry.body` field has been removed. Read the ordered body runs
+through `TaskEntry::body_children()`; writing or reordering them still goes
+through the model's own mutation methods.
 
 ## Contributing
 
