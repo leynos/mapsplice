@@ -520,5 +520,9 @@ and the existing `ExportError` class delegation.
 - 2026-12-09: Recorded the green gate evidence, the Clippy repairs
   (`ok_or_else`, `map_or`, assertion-free `Result` tests, and the contract
   record constructor), the Merman 0.8.0 alignment, and the verification-ledger
-  fixture refresh. `make test` now passes 923 tests and 13 doctests; the
-  remaining work is the CodeRabbit review and delivery.
+  fixture refresh. `make test` now passes 923 tests and 13 doctests.
+- 2026-12-09: Addressed three minor CodeRabbit findings: corrected the
+  `FromStr` migration wording, corrected the `INV-source` invariant for the
+  `Io` case, and strengthened the purity gate to reject bare or renamed
+  first-level `error` imports. The focused `domain_purity` suite passes 13
+  tests. Remaining work is the confirmation review and delivery.
