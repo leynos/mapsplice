@@ -144,10 +144,9 @@ history of repeated budget increases exists in this repository.
   nested `use crate::{ error::..., ... }` blocks rather than the literal path
   `crate::error::`, so the mechanical import rewrite had to handle both forms.
   Evidence: `grep -rn '^ *error::' src/roadmap` before the nested fix. Impact:
-  the compiler enumerated the nested forms; the purity gate's `crate::error`
-  pattern matches the literal path, so a future nested import is caught by the
-  compiler and by review rather than by the textual gate. Recorded as a known
-  gate limit in `Decision log`.
+  the compiler enumerated the nested forms; the purity gate now matches
+  first-level nested, bare, and renamed forms, while the deeper
+  `roadmap::{error::...}` grouping remains a textual limit recorded in D7.
 - Observation: focused Cargo builds queue behind other agents on this host and
   take roughly ten minutes even when nothing is wrong. Evidence:
   `build-limits-status` showed a saturated pool during both checks. Impact:
@@ -180,12 +179,15 @@ history of repeated budget increases exists in this repository.
   the 400-line file limit at the base revision, and adding the metrics module
   would have widened the breach. The extraction keeps each file within the
   limit and groups related cases without changing any test body.
-- D7. Match the nested `use crate::{ error::... }` shape in the purity gate as
-  well as the literal `crate::error` path. Rationale: the mechanical migration
-  revealed that this is the dominant import spelling in the domain, and it
-  reaches the same boundary module. The pattern stops at the first brace so the
-  legitimate `use crate::{roadmap::{error::...}}` grouping still passes; the
-  known limit is a first-level `error` member only.
+- D7. Match first-level `error` members in `use crate::{ ... }` in the purity
+  gate as well as the literal `crate::error` path. Rationale: the mechanical
+  migration revealed that this is the dominant import spelling in the domain,
+  and it reaches the same boundary module. The gate matches first-level `error`
+  members, including bare or renamed imports and ones that follow a nested
+  group. The remaining limit is the deeper
+  `use crate::{ roadmap::{ error::... } }` grouping, which the gate does not
+  match; the gate's own comments record the conservative breadth that limit
+  buys.
 
 ## Outcomes & retrospective
 
@@ -529,5 +531,8 @@ and the existing `ExportError` class delegation.
 - 2026-12-09: Addressed the second CodeRabbit round: preserved the same
   `source()` presence in the success description, extended the purity gate
   across nested grouped members before a first-level `error` import, and
-  parameterised the boundary-error verdicts as `rstest` cases. Remaining work
-  is the confirmation review and delivery.
+  parameterized the boundary-error verdicts as `rstest` cases.
+- 2026-12-09: Corrected the D7 note and the related discovery to distinguish
+  first-level `error` members, which the gate matches, from the deeper
+  `roadmap::{error::...}` grouping, which it does not. Remaining work is
+  delivery.
