@@ -13,6 +13,9 @@ mod workspace;
 #[path = "error_contract/cases.rs"]
 mod cases;
 
+#[path = "error_contract/completion_cases.rs"]
+mod completion_cases;
+
 #[path = "error_contract/fixtures.rs"]
 mod fixtures;
 

@@ -24,6 +24,7 @@ use mapsplice::{
 };
 
 use crate::{
+    completion_cases::{unsafe_completion_edit_contract, unsupported_anchor_level_contract},
     fixtures::{
         DANGLING_TARGET,
         MINIMAL_ROADMAP,
@@ -385,6 +386,8 @@ pub(crate) fn contracts() -> TestResult<Vec<Contract>> {
         append_level_mismatch_contract()?,
         level_mismatch_contract()?,
         anchor_not_found_contract()?,
+        unsupported_anchor_level_contract()?,
+        unsafe_completion_edit_contract()?,
         dangling_dependency_contract()?,
         renderer_failure_contract()?,
         missing_roadmap_contract()?,
