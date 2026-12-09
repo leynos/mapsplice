@@ -21,6 +21,7 @@ use std::{error::Error, process::Command};
 
 use camino::{Utf8Path, Utf8PathBuf};
 use cap_std::{ambient_authority, fs_utf8::Dir};
+use rstest::rstest;
 use tempfile::TempDir;
 
 /// Test-local result alias, matching the surrounding integration tests.
@@ -237,52 +238,45 @@ fn a_domain_source_reading_the_build_environment_is_rejected() -> TestResult {
     assert_rejected("render.rs", "fn f() { let _ = current_dir(); }\n")
 }
 
-#[test]
-fn a_domain_source_naming_a_boundary_error_is_rejected() -> TestResult {
-    // The domain returns its own error type. Naming the crate-wide command
-    // error or the export-contract error would make the domain depend on the
-    // boundaries that convert it, which is the dependency direction the gate
-    // exists to prevent.
-    assert_rejected("error.rs", "use crate::MapspliceError;\n")?;
-    assert_rejected("error.rs", "use crate::ExportError;\n")?;
-    assert_rejected("error.rs", "use crate::error::{MapspliceError, Result};\n")?;
-    assert_rejected(
-        "render.rs",
-        "pub fn fail() -> crate::MapspliceError { todo!() }\n",
-    )?;
-    // A crate-rooted brace group that names only the error module is still a
-    // dependency on the boundary module, even without a boundary type name.
-    assert_rejected(
-        "error.rs",
-        "use crate::{error::Result, roadmap::RoadmapDocument};\n",
-    )?;
-    // A bare or renamed first-level import of the module is the same
-    // dependency, and `error::Result` at the use site needs no prohibited
-    // identifier to be reached.
-    assert_rejected("error.rs", "use crate::{error};\n")?;
-    assert_rejected("error.rs", "use crate::{error as boundary};\n")?;
-    assert_rejected(
-        "error.rs",
-        "use crate::{roadmap::RoadmapDocument, error};\n",
-    )?;
-    // The accepted counterpart, plus whole-identifier near misses: the rule is
-    // about naming a boundary type, and a longer name is a different type.
-    assert_accepted(
-        "error.rs",
-        "use crate::roadmap::error::{RoadmapError, RoadmapResult};\n",
-    )?;
-    assert_accepted(
-        "error.rs",
-        "use crate::{roadmap::error::RoadmapError, roadmap::RoadmapDocument};\n",
-    )?;
-    assert_accepted("error.rs", "use crate::{roadmap::{error::RoadmapError}};\n")?;
-    assert_accepted(
-        "error.rs",
-        "use crate::{roadmap::RoadmapDocument, roadmap::{error as nested}};\n",
-    )?;
-    assert_accepted("error.rs", "pub struct MapspliceErrorKind;\n")?;
-    assert_accepted("error.rs", "pub struct ExportErrors;\n")?;
-    assert_accepted("error.rs", "mod errors { pub struct Marker; }\n")
+// The domain returns its own error type. Naming the crate-wide command error,
+// the export-contract error, or the module that defines them would make the
+// domain depend on the boundaries that convert it, which is the dependency
+// direction the gate exists to prevent.
+#[rstest]
+#[case::crate_error_type("use crate::MapspliceError;\n", false)]
+#[case::export_error_type("use crate::ExportError;\n", false)]
+#[case::grouped_boundary_type("use crate::error::{MapspliceError, Result};\n", false)]
+#[case::qualified_error_type("pub fn fail() -> crate::MapspliceError { todo!() }\n", false)]
+#[case::grouped_error_module("use crate::{error::Result, roadmap::RoadmapDocument};\n", false)]
+#[case::bare_error_module("use crate::{error};\n", false)]
+#[case::renamed_error_module("use crate::{error as boundary};\n", false)]
+#[case::later_bare_error_module("use crate::{roadmap::RoadmapDocument, error};\n", false)]
+#[case::error_after_nested_group(
+    "use crate::{roadmap::{RoadmapResult}, error as boundary};\n",
+    false
+)]
+#[case::domain_error_path("use crate::roadmap::error::{RoadmapError, RoadmapResult};\n", true)]
+#[case::nested_domain_error_path(
+    "use crate::{roadmap::error::RoadmapError, roadmap::RoadmapDocument};\n",
+    true
+)]
+#[case::nested_error_group("use crate::{roadmap::{error::RoadmapError}};\n", true)]
+#[case::nested_renamed_error(
+    "use crate::{roadmap::RoadmapDocument, roadmap::{error as nested}};\n",
+    true
+)]
+#[case::longer_boundary_name("pub struct MapspliceErrorKind;\n", true)]
+#[case::longer_export_name("pub struct ExportErrors;\n", true)]
+#[case::unrelated_error_module("mod errors { pub struct Marker; }\n", true)]
+fn a_domain_source_naming_a_boundary_error_has_the_expected_verdict(
+    #[case] source: &str,
+    #[case] should_accept: bool,
+) -> TestResult {
+    if should_accept {
+        assert_accepted("error.rs", source)
+    } else {
+        assert_rejected("error.rs", source)
+    }
 }
 
 #[test]

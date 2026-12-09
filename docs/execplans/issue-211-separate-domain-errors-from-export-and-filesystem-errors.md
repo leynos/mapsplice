@@ -37,9 +37,9 @@ diagnostics, classes, and exit statuses, while the code is split so that:
    `main`.
 
 A reader can observe success by failing the same commands as before and seeing
-the same `Display` text, the same `class()` string, and the same absence of a
-typed `source()`. The new domain-purity rule rejects the crate error names
-inside `src/roadmap`, so a future leak fails `make lint`.
+the same `Display` text, the same `class()` string, and the same `source()`
+presence. The new domain-purity rule rejects the crate error names inside
+`src/roadmap`, so a future leak fails `make lint`.
 
 ## Constraints
 
@@ -525,4 +525,9 @@ and the existing `ExportError` class delegation.
   `FromStr` migration wording, corrected the `INV-source` invariant for the
   `Io` case, and strengthened the purity gate to reject bare or renamed
   first-level `error` imports. The focused `domain_purity` suite passes 13
-  tests. Remaining work is the confirmation review and delivery.
+  tests.
+- 2026-12-09: Addressed the second CodeRabbit round: preserved the same
+  `source()` presence in the success description, extended the purity gate
+  across nested grouped members before a first-level `error` import, and
+  parameterised the boundary-error verdicts as `rstest` cases. Remaining work
+  is the confirmation review and delivery.

@@ -57,14 +57,18 @@
 # identifiers are guarded on both sides so a longer name such as
 # `RoadmapError`, `MapspliceErrorKind`, or `ExportErrors` is not a match. A
 # `use crate::{ error::..., ... }` reaches the same module, so two more
-# alternatives match `error` as a first-level member of the first brace group
-# (with or without a preceding member), including a bare or renamed import such
-# as `use crate::{error};` or `use crate::{error as boundary};`. Both stop at a
-# brace, so the legitimate `use crate::{ roadmap::{ error::... } }` grouping is
-# not caught; that is the same name-based breadth the infrastructure shapes
-# already accept. Like those shapes, this scan is textual: prose that names an
-# error type counts, so domain documentation must describe the contract without
-# spelling the boundary types.
+# alternatives match `error` as a first-level member of the group (with or
+# without a preceding member), including a bare or renamed import such as
+# `use crate::{error};` or `use crate::{error as boundary};`. The first-member
+# alternative stops at a brace, so the common
+# `use crate::{ roadmap::{ error::... } }` grouping is not caught. The
+# later-member alternative scans the whole open statement, so it also catches
+# `use crate::{ roadmap::{ RoadmapResult }, error as boundary }`; the
+# conservative cost is that a nested `roadmap::error` following another nested
+# member can match too. That is the same name-based breadth the infrastructure
+# shapes already accept. Like those shapes, this scan is textual: prose that
+# names an error type counts, so domain documentation must describe the contract
+# without spelling the boundary types.
 #
 # The scan runs under `--multiline`. A real `use` may span lines —
 # `src/roadmap/render.rs` has one — so a line-at-a-time scan cannot see the
@@ -119,7 +123,7 @@ qualified="(^|[^[:alnum:]_])(std::|crate::|self::|super::)?(${infrastructure})::
 build_time='include_str!|include_bytes!|option_env!|(^|[^[:alnum:]_])env!'
 process_calls='(^|[^[:alnum:]_])(current_dir|current_exe|std::env::args)[[:space:]]*\('
 first_error_member='use[[:space:]]+crate::\{[[:space:]]*error(::|[[:space:]]+as[[:space:]]+[[:alnum:]_]+|[[:space:]]*[,}])'
-later_error_member='use[[:space:]]+crate::\{[^;{}]*,[[:space:]]*error(::|[[:space:]]+as[[:space:]]+[[:alnum:]_]+|[[:space:]]*[,}])'
+later_error_member='use[[:space:]]+crate::\{[^;]*,[[:space:]]*error(::|[[:space:]]+as[[:space:]]+[[:alnum:]_]+|[[:space:]]*[,}])'
 boundary_errors="(^|[^[:alnum:]_])(MapspliceError|ExportError)([^[:alnum:]_]|$)|(^|[^[:alnum:]_])crate::error([^[:alnum:]_]|$)|${first_error_member}|${later_error_member}"
 
 pattern="${import}|${qualified}|${build_time}|${process_calls}|${boundary_errors}"
