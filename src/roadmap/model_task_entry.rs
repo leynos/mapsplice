@@ -4,9 +4,9 @@ use std::collections::BTreeSet;
 
 use super::{
     ItemSourceSpan,
-    MapspliceError,
     MarkdownNodes,
-    Result,
+    RoadmapError,
+    RoadmapResult,
     SubTaskEntry,
     SubTaskNumber,
     SubTaskSplice,
@@ -38,7 +38,7 @@ impl TaskEntry {
     }
 
     /// Build a parsed task entry from parser-owned parts.
-    pub(crate) fn from_parts(parts: TaskEntryParts) -> Result<Self> {
+    pub(crate) fn from_parts(parts: TaskEntryParts) -> RoadmapResult<Self> {
         validate_task_children(&parts)?;
         Ok(Self {
             identity: parts.identity,
@@ -205,9 +205,9 @@ fn sub_task_children(sub_tasks: &[SubTaskEntry]) -> Vec<TaskChild> {
 
 /// Validate that structural children identify exactly the task's sub-tasks.
 ///
-/// Returns [`MapspliceError::InvalidRoadmap`] when either representation is
+/// Returns [`RoadmapError::InvalidRoadmap`] when either representation is
 /// missing an identity or contains an identity not present in the other.
-fn validate_task_children(parts: &TaskEntryParts) -> Result<()> {
+fn validate_task_children(parts: &TaskEntryParts) -> RoadmapResult<()> {
     let sub_task_identities = parts
         .sub_tasks
         .iter()
@@ -224,7 +224,7 @@ fn validate_task_children(parts: &TaskEntryParts) -> Result<()> {
     if sub_task_identities == child_identities {
         Ok(())
     } else {
-        Err(MapspliceError::InvalidRoadmap {
+        Err(RoadmapError::InvalidRoadmap {
             message: format!(
                 "task `{}` has inconsistent structural sub-task children",
                 parts.number

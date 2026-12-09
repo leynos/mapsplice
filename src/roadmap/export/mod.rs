@@ -19,26 +19,27 @@ use self::schema::{ExportDocument, ExportPhase, ExportState, ExportStep, ExportT
 use super::{
     RoadmapAnchor,
     RoadmapDocument,
+    RoadmapError,
+    RoadmapResult,
     model::{StepSection, TaskEntry},
     numbered_detail::numbered_prefix,
 };
-use crate::{
-    error::{ExportError, MapspliceError, Result},
-    roadmap::source_location::source_location,
-};
+use crate::roadmap::source_location::source_location;
 
 /// Serialize one already validated export schema in its stable byte form.
-pub(crate) fn serialize(document: &ExportDocument) -> Result<String> {
-    let mut output =
-        serde_json::to_string_pretty(document).map_err(|error| ExportError::Serialization {
-            message: error.to_string(),
-        })?;
+///
+/// The caller maps a serialization failure into its own export-contract error,
+/// so this pure adapter does not depend on the export command's error type.
+pub(crate) fn serialize(
+    document: &ExportDocument,
+) -> std::result::Result<String, serde_json::Error> {
+    let mut output = serde_json::to_string_pretty(document)?;
     output.push('\n');
     Ok(output)
 }
 
 /// Adapt roadmap model values to the explicit schema without performing I/O.
-pub(crate) fn to_schema(roadmap: &RoadmapDocument) -> Result<ExportDocument> {
+pub(crate) fn to_schema(roadmap: &RoadmapDocument) -> RoadmapResult<ExportDocument> {
     let known_anchors = known_anchor_numbers(roadmap);
     let phases = roadmap
         .phases
@@ -54,11 +55,11 @@ pub(crate) fn to_schema(roadmap: &RoadmapDocument) -> Result<ExportDocument> {
                     .steps
                     .iter()
                     .map(|step| export_step(step, &known_anchors))
-                    .collect::<Result<Vec<_>>>()?,
+                    .collect::<RoadmapResult<Vec<_>>>()?,
                 trailing: blocks::entries(&phase.trailing)?,
             })
         })
-        .collect::<Result<Vec<_>>>()?;
+        .collect::<RoadmapResult<Vec<_>>>()?;
     Ok(ExportDocument {
         format_version: FORMAT_VERSION,
         phases,
@@ -66,7 +67,7 @@ pub(crate) fn to_schema(roadmap: &RoadmapDocument) -> Result<ExportDocument> {
 }
 
 /// Adapt one step with its first unlabelled paragraph separated as a question.
-fn export_step(step: &StepSection, known_anchors: &HashSet<String>) -> Result<ExportStep> {
+fn export_step(step: &StepSection, known_anchors: &HashSet<String>) -> RoadmapResult<ExportStep> {
     let content = [&step.body, &step.trailing];
     let (question, entries) = blocks::step_content(&step.body)?;
     Ok(ExportStep {
@@ -79,13 +80,13 @@ fn export_step(step: &StepSection, known_anchors: &HashSet<String>) -> Result<Ex
             .tasks()
             .iter()
             .map(|task| export_task(task, known_anchors))
-            .collect::<Result<Vec<_>>>()?,
+            .collect::<RoadmapResult<Vec<_>>>()?,
         trailing: blocks::entries(&step.trailing)?,
     })
 }
 
 /// Adapt one checked task and its source-ordered body content.
-fn export_task(task: &TaskEntry, known_anchors: &HashSet<String>) -> Result<ExportTask> {
+fn export_task(task: &TaskEntry, known_anchors: &HashSet<String>) -> RoadmapResult<ExportTask> {
     let location = task
         .summary
         .nodes()
@@ -94,7 +95,7 @@ fn export_task(task: &TaskEntry, known_anchors: &HashSet<String>) -> Result<Expo
         .map(source_location);
     let state = task.checked.map_or_else(
         || {
-            Err(MapspliceError::InvalidRoadmap {
+            Err(RoadmapError::InvalidRoadmap {
                 message: format!("task `{}` has no checkbox state", task.number()),
                 location,
             })

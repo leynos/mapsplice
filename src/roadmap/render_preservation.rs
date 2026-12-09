@@ -3,9 +3,9 @@
 use markdown::mdast::Node;
 
 use super::render_block;
-use crate::{
-    error::Result,
-    roadmap::preservation_events::{CanonicalFallbackReason, PreservationRenderOutcome},
+use crate::roadmap::{
+    error::RoadmapResult,
+    preservation_events::{CanonicalFallbackReason, PreservationRenderOutcome},
 };
 
 /// Marker kind used to detect unstable list numbering.
@@ -143,7 +143,7 @@ pub(super) fn render_preserved_or_canonical(
     node: &Node,
     original: &str,
     indent: usize,
-) -> Result<String> {
+) -> RoadmapResult<String> {
     if is_formatter_unstable(node, original) {
         render_block(node, indent)
     } else {
@@ -154,8 +154,8 @@ pub(super) fn render_preserved_or_canonical(
 /// Render preserved task-item source unless formatting policy requires canonical output.
 pub(super) fn render_preserved_task_or_canonical(
     original: &str,
-    canonical: impl FnOnce() -> Result<String>,
-) -> Result<(String, PreservationRenderOutcome)> {
+    canonical: impl FnOnce() -> RoadmapResult<String>,
+) -> RoadmapResult<(String, PreservationRenderOutcome)> {
     formatter_fallback_reason(original).map_or_else(
         || {
             Ok((

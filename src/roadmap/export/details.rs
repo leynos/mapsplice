@@ -15,16 +15,14 @@ use super::{
     schema::{ExportDetail, ExportEntry, ExportState},
     text::render_text,
 };
-use crate::{
-    error::Result,
-    roadmap::{
-        RoadmapAnchor,
-        SubTaskEntry,
-        TaskNumber,
-        model::MarkdownNodes,
-        numbered_detail::numbered_prefix,
-        sub_task_numbering::{SubTaskOrderError, validate_sub_task_position},
-    },
+use crate::roadmap::{
+    RoadmapAnchor,
+    SubTaskEntry,
+    TaskNumber,
+    error::RoadmapResult,
+    model::MarkdownNodes,
+    numbered_detail::numbered_prefix,
+    sub_task_numbering::{SubTaskOrderError, validate_sub_task_position},
 };
 
 /// Render a shared numbering violation for the export adapter's diagnostics.
@@ -65,7 +63,7 @@ impl NumberedDetails {
     }
 
     /// Validate and account for a sub-task already recognized by the parser.
-    pub(super) fn accept_existing(&mut self, sub_task: &SubTaskEntry) -> Result<()> {
+    pub(super) fn accept_existing(&mut self, sub_task: &SubTaskEntry) -> RoadmapResult<()> {
         self.accept_number(
             sub_task.number,
             sub_task.summary.nodes().first().and_then(Node::position),
@@ -77,7 +75,7 @@ impl NumberedDetails {
         &mut self,
         number: crate::roadmap::SubTaskNumber,
         position: Option<&markdown::unist::Position>,
-    ) -> Result<()> {
+    ) -> RoadmapResult<()> {
         let Some(parent_task) = self.parent_task else {
             return Err(invalid_at(
                 position,
@@ -97,7 +95,10 @@ impl NumberedDetails {
 }
 
 /// Convert an unordered task-body list into entries and checkbox details.
-pub(super) fn append_task_list(list: &List, content: &mut TaskContentBuilder<'_>) -> Result<()> {
+pub(super) fn append_task_list(
+    list: &List,
+    content: &mut TaskContentBuilder<'_>,
+) -> RoadmapResult<()> {
     if list.ordered {
         return Err(invalid_node(
             &Node::List(list.clone()),
@@ -124,7 +125,7 @@ pub(super) fn append_task_list(list: &List, content: &mut TaskContentBuilder<'_>
 pub(super) fn structural_detail(
     sub_task: &SubTaskEntry,
     known_anchors: &std::collections::HashSet<String>,
-) -> Result<ExportDetail> {
+) -> RoadmapResult<ExportDetail> {
     let state = checkbox_state(
         sub_task.checked,
         "sub-task",
@@ -149,7 +150,7 @@ fn checkbox_detail(
     known_anchors: &std::collections::HashSet<String>,
     source: Option<&std::sync::Arc<str>>,
     numbering: &mut NumberedDetails,
-) -> Result<ExportDetail> {
+) -> RoadmapResult<ExportDetail> {
     let Some(Node::Paragraph(title_paragraph)) = item.children.first() else {
         return Err(invalid_node(
             &Node::ListItem(item.clone()),
@@ -181,7 +182,7 @@ fn checkbox_detail(
 fn numbered_title(
     paragraph: &Paragraph,
     numbering: &mut NumberedDetails,
-) -> Result<(Option<String>, Vec<Node>)> {
+) -> RoadmapResult<(Option<String>, Vec<Node>)> {
     let mut title_nodes = paragraph.children.clone();
     let Some(prefix) = numbered_prefix(paragraph).map(str::to_owned) else {
         return Ok((None, title_nodes));
@@ -214,7 +215,7 @@ fn numbered_title(
 fn detail_body(
     body: &MarkdownNodes,
     known_anchors: &std::collections::HashSet<String>,
-) -> Result<(Vec<ExportEntry>, Vec<ExportDetail>)> {
+) -> RoadmapResult<(Vec<ExportEntry>, Vec<ExportDetail>)> {
     let source = body.source();
     detail_blocks(body.nodes(), known_anchors, source.as_ref())
 }
@@ -224,7 +225,7 @@ fn detail_blocks(
     nodes: &[Node],
     known_anchors: &std::collections::HashSet<String>,
     source: Option<&std::sync::Arc<str>>,
-) -> Result<(Vec<ExportEntry>, Vec<ExportDetail>)> {
+) -> RoadmapResult<(Vec<ExportEntry>, Vec<ExportDetail>)> {
     let mut content = TaskContentBuilder::nested(known_anchors, source.cloned());
     for node in nodes {
         match node {
@@ -247,7 +248,7 @@ fn checkbox_state(
     kind: &str,
     item: &str,
     position: Option<&markdown::unist::Position>,
-) -> Result<ExportState> {
+) -> RoadmapResult<ExportState> {
     checked.map_or_else(
         || {
             Err(invalid_at(

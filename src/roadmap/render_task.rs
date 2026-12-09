@@ -12,12 +12,10 @@ use super::{
     validate_sub_task_for_render,
     validate_task_for_render,
 };
-use crate::{
-    error::{MapspliceError, Result},
-    roadmap::{
-        model::{ItemIdentity, MarkdownNodes, SubTaskEntry, TaskChild, TaskEntry},
-        preservation_events::PreservationReport,
-    },
+use crate::roadmap::{
+    error::{RoadmapError, RoadmapResult},
+    model::{ItemIdentity, MarkdownNodes, SubTaskEntry, TaskChild, TaskEntry},
+    preservation_events::PreservationReport,
 };
 
 /// Preserve distinct body lists after a structural child is removed.
@@ -27,7 +25,10 @@ const BODY_LIST_BOUNDARY_MARKER: &str = "  <!-- mapsplice: preserve body list bo
 ///
 /// Returns an error when canonical rendering encounters invalid Markdown or
 /// an inconsistent structural child sequence.
-pub(super) fn render_task(task: &TaskEntry, report: &mut PreservationReport) -> Result<String> {
+pub(super) fn render_task(
+    task: &TaskEntry,
+    report: &mut PreservationReport,
+) -> RoadmapResult<String> {
     if let Some(original) = task.original_source() {
         validate_task_for_render(task)?;
         let (rendered, outcome) =
@@ -89,7 +90,10 @@ fn markdown_requires_trailing_separator(markdown: &MarkdownNodes) -> bool {
 ///
 /// Returns an error when the task's structural child sequence references a
 /// missing sub-task.
-fn render_task_canonical(task: &TaskEntry, report: &mut PreservationReport) -> Result<String> {
+fn render_task_canonical(
+    task: &TaskEntry,
+    report: &mut PreservationReport,
+) -> RoadmapResult<String> {
     let mut parts = vec![format!(
         "- {}{}. {}",
         checkbox_marker(task.checked),
@@ -114,7 +118,7 @@ fn push_body_child(
     task: &TaskEntry,
     index: usize,
     body: &MarkdownNodes,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     let mut body_blocks = render_body_child(task, index, body)?;
     if needs_body_list_boundary_marker(task, index, body) {
         push_body_list_boundary_marker(parts, &body_blocks);
@@ -168,7 +172,11 @@ fn needs_paragraph_body_separator(body: &MarkdownNodes, body_blocks: &[String]) 
 }
 
 /// Render one body run and trim separators at compatible tight-list boundaries.
-fn render_body_child(task: &TaskEntry, index: usize, body: &MarkdownNodes) -> Result<Vec<String>> {
+fn render_body_child(
+    task: &TaskEntry,
+    index: usize,
+    body: &MarkdownNodes,
+) -> RoadmapResult<Vec<String>> {
     let mut body_blocks = render_nested_body(body, 2)?;
     let previous_child = index
         .checked_sub(1)
@@ -310,16 +318,16 @@ fn should_trim_trailing_tight_list_separator(
 
 /// Resolve a structural child identity to its corresponding sub-task.
 ///
-/// Returns [`MapspliceError::InvalidRoadmap`] when the child sequence refers
+/// Returns [`RoadmapError::InvalidRoadmap`] when the child sequence refers
 /// to an absent sub-task.
 pub(super) fn find_sub_task_for_child(
     task: &TaskEntry,
     identity: ItemIdentity,
-) -> Result<&SubTaskEntry> {
+) -> RoadmapResult<&SubTaskEntry> {
     task.sub_tasks()
         .iter()
         .find(|sub_task| sub_task.identity == identity)
-        .ok_or_else(|| MapspliceError::InvalidRoadmap {
+        .ok_or_else(|| RoadmapError::InvalidRoadmap {
             message: format!(
                 "task `{}` child ordering references missing sub-task `{}`",
                 task.number, identity.anchor
@@ -335,7 +343,7 @@ fn render_sub_task(
     sub_task: &SubTaskEntry,
     indent: usize,
     report: &mut PreservationReport,
-) -> Result<String> {
+) -> RoadmapResult<String> {
     if let Some(original) = sub_task.original_source() {
         validate_sub_task_for_render(sub_task)?;
         let (preserved, outcome) = render_preserved_task_or_canonical(original, || {
@@ -348,7 +356,7 @@ fn render_sub_task(
 }
 
 /// Render a sub-task with the requested indentation and canonical formatting.
-fn render_sub_task_canonical(sub_task: &SubTaskEntry, indent: usize) -> Result<String> {
+fn render_sub_task_canonical(sub_task: &SubTaskEntry, indent: usize) -> RoadmapResult<String> {
     let prefix = " ".repeat(indent);
     let mut parts = vec![format!(
         "{prefix}- {}{}. {}",

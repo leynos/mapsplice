@@ -5,12 +5,10 @@ use std::{collections::HashSet, sync::Arc};
 use markdown::mdast::{ListItem, Node, Paragraph};
 
 use super::text::{entry_from_rendered, paragraph_entry, render_text};
-use crate::{
-    error::{MapspliceError, Result, SourceLocation},
-    roadmap::{
-        model::{MarkdownNodes, SubTaskEntry, TaskChild, TaskEntry},
-        source_location::source_location,
-    },
+use crate::roadmap::{
+    error::{RoadmapError, RoadmapResult},
+    model::{MarkdownNodes, SubTaskEntry, TaskChild, TaskEntry},
+    source_location::{SourceLocation, source_location},
 };
 
 /// How a paragraph relates to a `Requires` dependency clause.
@@ -31,7 +29,7 @@ pub(super) enum RequiresParagraph {
 /// `Requires 1.1.1. Success: keep this.` would silently lose its `Success`
 /// entry. Text between the keyword and the final anchor remains part of the
 /// clause, matching the shared rewriter's scanner.
-pub(super) fn classify_paragraph(nodes: &[Node]) -> Result<RequiresParagraph> {
+pub(super) fn classify_paragraph(nodes: &[Node]) -> RoadmapResult<RequiresParagraph> {
     let rendered = render_text(nodes)?;
     let trimmed = rendered.trim_start();
     if opens_with_formatted_keyword(nodes)? {
@@ -61,7 +59,7 @@ pub(super) fn classify_paragraph(nodes: &[Node]) -> Result<RequiresParagraph> {
 /// Return the entry a paragraph contributes, or `None` for a dependency clause.
 pub(super) fn paragraph_entry_or_clause(
     paragraph: &Paragraph,
-) -> Result<Option<(Option<String>, String)>> {
+) -> RoadmapResult<Option<(Option<String>, String)>> {
     match classify_paragraph(&paragraph.children)? {
         RequiresParagraph::Content => paragraph_entry(paragraph).map(Some),
         RequiresParagraph::ClauseOnly => Ok(None),
@@ -74,7 +72,7 @@ pub(super) fn from_markdown(
     title: &MarkdownNodes,
     content: &[&MarkdownNodes],
     known_anchors: &HashSet<String>,
-) -> Result<Vec<String>> {
+) -> RoadmapResult<Vec<String>> {
     let mut nodes = title.nodes().to_vec();
     for section in content {
         nodes.extend_from_slice(section.nodes());
@@ -84,7 +82,10 @@ pub(super) fn from_markdown(
 }
 
 /// Collect dependencies owned by a task, excluding its nested checkbox items.
-pub(super) fn from_task(task: &TaskEntry, known_anchors: &HashSet<String>) -> Result<Vec<String>> {
+pub(super) fn from_task(
+    task: &TaskEntry,
+    known_anchors: &HashSet<String>,
+) -> RoadmapResult<Vec<String>> {
     let mut nodes = task.summary.nodes().to_vec();
     let mut bodies = Vec::new();
     for child in task.children() {
@@ -101,7 +102,7 @@ pub(super) fn from_task(task: &TaskEntry, known_anchors: &HashSet<String>) -> Re
 pub(super) fn from_sub_task(
     sub_task: &SubTaskEntry,
     known_anchors: &HashSet<String>,
-) -> Result<Vec<String>> {
+) -> RoadmapResult<Vec<String>> {
     let mut nodes = sub_task.summary.nodes().to_vec();
     nodes.extend_from_slice(sub_task.body.nodes());
     let source = first_source([&sub_task.summary, &sub_task.body]);
@@ -118,7 +119,7 @@ pub(super) fn from_checkbox(
     item: &ListItem,
     source_text: Option<&str>,
     known_anchors: &HashSet<String>,
-) -> Result<Vec<String>> {
+) -> RoadmapResult<Vec<String>> {
     let nodes = item.children.clone();
     dependencies(&nodes, source_text, known_anchors, true)
 }
@@ -134,9 +135,9 @@ fn dependencies(
     source_text: Option<&str>,
     known_anchors: &HashSet<String>,
     skip_checkbox_items: bool,
-) -> Result<Vec<String>> {
+) -> RoadmapResult<Vec<String>> {
     if let FormattedRequires::Found(location) = formatted_requires(nodes)? {
-        return Err(MapspliceError::InvalidRoadmap {
+        return Err(RoadmapError::InvalidRoadmap {
             message: "formatted `Requires` keyword cannot be scanned for dependencies".to_owned(),
             location,
         });
@@ -148,14 +149,14 @@ fn dependencies(
     for candidate in candidates {
         let location = candidate.location;
         let Some(anchor) = candidate.anchor else {
-            return Err(MapspliceError::InvalidRoadmap {
+            return Err(RoadmapError::InvalidRoadmap {
                 message: "invalid dependency anchor token".to_owned(),
                 location,
             });
         };
         let number = anchor.to_string();
         if !known_anchors.contains(&number) {
-            return Err(MapspliceError::DanglingDependency { anchor, location });
+            return Err(RoadmapError::DanglingDependency { anchor, location });
         }
         if !dependencies.contains(&number) {
             dependencies.push(number);
@@ -165,7 +166,7 @@ fn dependencies(
 }
 
 /// Find a bold `Requires` token that the plain-text scanner cannot reach.
-fn formatted_requires(nodes: &[Node]) -> Result<FormattedRequires> {
+fn formatted_requires(nodes: &[Node]) -> RoadmapResult<FormattedRequires> {
     for node in nodes {
         let found = formatted_requires_in_node(node)?;
         if matches!(found, FormattedRequires::Found(_)) {
@@ -176,7 +177,7 @@ fn formatted_requires(nodes: &[Node]) -> Result<FormattedRequires> {
 }
 
 /// Check one node, then its descendants, for a bold `Requires` token.
-fn formatted_requires_in_node(node: &Node) -> Result<FormattedRequires> {
+fn formatted_requires_in_node(node: &Node) -> RoadmapResult<FormattedRequires> {
     if let Node::Strong(strong) = node
         && render_text(&strong.children)?.trim() == "Requires"
     {
@@ -184,7 +185,7 @@ fn formatted_requires_in_node(node: &Node) -> Result<FormattedRequires> {
             node.position().map(source_location),
         ));
     }
-    node_children(node).map_or_else(|| Ok(FormattedRequires::NotFound), formatted_requires)
+    node_children(node).map_or(Ok(FormattedRequires::NotFound), formatted_requires)
 }
 
 /// Distinguish no bold keyword from a keyword whose AST position is absent.
@@ -227,7 +228,7 @@ pub(super) fn node_children(node: &Node) -> Option<&[Node]> {
 /// rendered-prefix test would mistake that prose for a dependency clause and
 /// drop it from the export without an error. Only whitespace between the
 /// paragraph start and the strong node is ignored, matching `trim_start`.
-fn opens_with_formatted_keyword(nodes: &[Node]) -> Result<bool> {
+fn opens_with_formatted_keyword(nodes: &[Node]) -> RoadmapResult<bool> {
     let Some(node) = nodes.iter().find(|node| !is_ignorable_prefix(node)) else {
         return Ok(false);
     };

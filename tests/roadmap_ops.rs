@@ -4,6 +4,8 @@
 mod assertions;
 #[path = "roadmap_ops/dependency_locations.rs"]
 mod dependency_locations;
+#[path = "roadmap_ops/dependency_rewrite.rs"]
+mod dependency_rewrite;
 #[path = "roadmap_ops/metrics.rs"]
 mod metrics;
 #[path = "roadmap_ops/nested_requires.rs"]
@@ -16,9 +18,9 @@ mod support;
 use assertions::assert_contains;
 use mapsplice::{
     MapspliceError,
+    RoadmapError,
     RoadmapOperation,
     apply_command,
-    metrics_snapshot,
     parse_fragment,
     parse_roadmap,
     render_roadmap,
@@ -161,7 +163,8 @@ fn unresolved_dependency_reference_is_reported(workspace: TestResult<Workspace>)
     ])
     .expect_err("unresolved valid dependency references must fail");
 
-    let MapspliceError::DanglingDependency { anchor, location } = error else {
+    let MapspliceError::Roadmap(RoadmapError::DanglingDependency { anchor, location }) = error
+    else {
         return Err(format!("expected dangling dependency error, got {error:?}").into());
     };
     assert_equal(&anchor.to_string(), &"99.1.1".to_owned());
@@ -185,7 +188,7 @@ fn apply_command_leaves_roadmap_unchanged_on_error() -> TestResult {
 
     let result = apply_command(&mut roadmap, RoadmapOperation::Append, Some(fragment));
 
-    if !matches!(result, Err(MapspliceError::DanglingDependency { .. })) {
+    if !matches!(result, Err(RoadmapError::DanglingDependency { .. })) {
         return Err(format!("expected dangling dependency error, got {result:?}").into());
     }
     assert_equal(&roadmap, &original);
@@ -205,129 +208,6 @@ fn delete_phase_rewrites_downstream_identifiers(workspace: TestResult<Workspace>
     let stdout = outcome.stdout.unwrap_or_default();
     assert_contains(&stdout, "## 2. Phase three");
     assert_contains(&stdout, "Requires 2.1.1.");
-    Ok(())
-}
-
-#[rstest]
-#[serial_test::serial(observability_metrics)]
-fn help_and_version_do_not_record_failures() {
-    let before = metrics_snapshot();
-
-    let help_error = run_from_args(["mapsplice", "--help"])
-        .expect_err("help should be surfaced as clap display");
-    let version_error = run_from_args(["mapsplice", "--version"])
-        .expect_err("version should be surfaced as clap display");
-    let after = metrics_snapshot();
-
-    assert!(matches!(help_error, MapspliceError::Clap(_)));
-    assert!(matches!(version_error, MapspliceError::Clap(_)));
-    assert_equal(&after.failures, &before.failures);
-}
-
-#[rstest]
-#[serial_test::serial(observability_metrics)]
-fn dependency_rewrite_skips_dotted_versions_but_rewrites_later_anchors(
-    workspace: TestResult<Workspace>,
-) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace
-        .write_target(concat!(
-            "# Example\n\n",
-            "## 1. Phase one\n\n",
-            "### 1.1. Step one\n\n",
-            "- [ ] 1.1.1. First task.\n\n",
-            "## 2. Phase two\n\n",
-            "### 2.1. Step two\n\n",
-            "- [ ] 2.1.1. Second task. Requires 1.0.0, 2.1.1, and 2.1.1.\n",
-        ))
-        .expect("target should be written");
-
-    let outcome = run_from_args(["mapsplice", "delete", test_workspace.target.as_str(), "1"])
-        .expect("delete command should succeed");
-    let stdout = outcome.stdout.unwrap_or_default();
-
-    assert_contains(&stdout, "Requires 1.0.0, 1.1.1, and 1.1.1.");
-    Ok(())
-}
-
-#[rstest]
-#[serial_test::serial(observability_metrics)]
-fn hard_wrapped_requires_clause_rewrites_its_anchor(
-    workspace: TestResult<Workspace>,
-) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace
-        .write_target(concat!(
-            "# Example\n\n",
-            "## 1. Phase one\n\n",
-            "### 1.1. Step one\n\n",
-            "- [ ] 1.1.1. First task.\n\n",
-            "## 2. Phase two\n\n",
-            "### 2.1. Step two\n\n",
-            "- [ ] 2.1.1. Second task. Requires:\\\n",
-            "  2.1.1.\n",
-        ))
-        .expect("target should be written");
-
-    let outcome = run_from_args(["mapsplice", "delete", test_workspace.target.as_str(), "1"])
-        .expect("delete command should succeed");
-    let stdout = outcome.stdout.unwrap_or_default();
-
-    assert_contains(&stdout, "Requires:\\\n  1.1.1.");
-    Ok(())
-}
-
-#[rstest]
-#[serial_test::serial(observability_metrics)]
-fn dependency_reference_delete_preserves_incidental_numbers_and_rewrites_requires(
-    workspace: TestResult<Workspace>,
-) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace
-        .write_target(concat!(
-            "# Example\n\n",
-            "## 1. Phase one\n\n",
-            "### 1.1. Step one\n\n",
-            "- [ ] 1.1.1. First task.\n\n",
-            "## 2. Phase two\n\n",
-            "### 2.1. Step two\n\n",
-            "- [ ] 2.1.1. Second task. See §2.1. Released 1.4.0. Count 27. Requires 2.1.1, \
-             2.1.1.\n",
-        ))
-        .expect("target should be written");
-
-    let outcome = run_from_args(["mapsplice", "delete", test_workspace.target.as_str(), "1"])
-        .expect("delete command should succeed");
-    let stdout = outcome.stdout.unwrap_or_default();
-
-    assert_contains(
-        &stdout,
-        "- [ ] 1.1.1. Second task. See §2.1. Released 1.4.0. Count 27. Requires 1.1.1, 1.1.1.",
-    );
-    Ok(())
-}
-
-#[rstest]
-#[serial_test::serial(observability_metrics)]
-fn dependency_rewrite_ignores_blocks_clauses(workspace: TestResult<Workspace>) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace
-        .write_target(concat!(
-            "# Example\n\n",
-            "## 1. Phase one\n\n",
-            "### 1.1. Step one\n\n",
-            "- [ ] 1.1.1. First task.\n\n",
-            "## 2. Phase two\n\n",
-            "### 2.1. Step two\n\n",
-            "- [ ] 2.1.1. Second task. Blocks 2.1.1.\n",
-        ))
-        .expect("target should be written");
-
-    let outcome = run_from_args(["mapsplice", "delete", test_workspace.target.as_str(), "1"])
-        .expect("delete command should succeed");
-    let stdout = outcome.stdout.unwrap_or_default();
-
-    assert_contains(&stdout, "Blocks 2.1.1.");
     Ok(())
 }
 

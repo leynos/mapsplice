@@ -10,6 +10,7 @@ use mapsplice::{
     CommandKind,
     GlobalOptions,
     MapspliceError,
+    RoadmapError,
     metrics_snapshot,
     parse_anchor,
     run_from_args,
@@ -66,7 +67,7 @@ fn phase_operations_report_missing_phase_anchor(#[case] command: &str) -> TestRe
     };
     let error = expect_error(result, "missing phase anchor should fail")?;
 
-    let MapspliceError::AnchorNotFound { anchor } = error else {
+    let MapspliceError::Roadmap(RoadmapError::AnchorNotFound { anchor }) = error else {
         return Err(format!("expected AnchorNotFound, got {error:?}").into());
     };
     expect_equal(

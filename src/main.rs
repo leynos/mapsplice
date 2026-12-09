@@ -184,6 +184,7 @@ mod diagnostic_tracing_tests {
 
     use std::sync::{Arc, Mutex};
 
+    use mapsplice::RoadmapError;
     use tracing_subscriber::fmt::MakeWriter;
 
     use super::{MapspliceError, report_error};
@@ -224,10 +225,11 @@ mod diagnostic_tracing_tests {
             .with_writer(SharedWriter(Arc::clone(&captured)))
             .finish();
         let marker = "user-supplied-diagnostic-marker";
-        let error = MapspliceError::InvalidRoadmap {
+        let error: MapspliceError = RoadmapError::InvalidRoadmap {
             message: marker.to_owned(),
             location: None,
-        };
+        }
+        .into();
 
         let exit_code = tracing::subscriber::with_default(subscriber, || report_error(&error));
 

@@ -23,9 +23,10 @@ use super::{
     block_events::{BlockEvent, list_item_events, validate_events},
     numbered_prefix::{SourcePrefix, source_prefix_span},
 };
-use crate::{
-    error::{MapspliceError, Result, SourceLocation},
-    roadmap::anchor_kernel::AnchorParts,
+use crate::roadmap::{
+    anchor_kernel::AnchorParts,
+    error::{RoadmapError, RoadmapResult},
+    source_location::SourceLocation,
 };
 
 /// The shape of a step-level or fragment-root list.
@@ -50,10 +51,10 @@ pub(super) enum RootListClass {
 
 /// Classify a step-level list as wholly structural tasks or wholly body.
 ///
-/// Returns [`MapspliceError::InvalidRoadmap`] for a malformed prefix, a
+/// Returns [`RoadmapError::InvalidRoadmap`] for a malformed prefix, a
 /// numbered item at another structural level, an ordered structural list, or a
 /// list that mixes numbered tasks with ordinary bullets.
-pub(super) fn classify_step_list(list: &List, source: &str) -> Result<ListClass> {
+pub(super) fn classify_step_list(list: &List, source: &str) -> RoadmapResult<ListClass> {
     let classes = classify_items(list, source)?;
     let structural = classes.iter().filter(|parts| parts.is_some()).count();
     if structural == 0 {
@@ -85,10 +86,10 @@ pub(super) fn classify_step_list(list: &List, source: &str) -> Result<ListClass>
 
 /// Classify a fragment's root list.
 ///
-/// Returns [`MapspliceError::InvalidRoadmap`] with the mixed-list, ordered-list
+/// Returns [`RoadmapError::InvalidRoadmap`] with the mixed-list, ordered-list
 /// or wrong-level diagnostic, or `Body` when the list holds no numbered
 /// checklist item.
-pub(super) fn classify_root_list(list: &List, source: &str) -> Result<RootListClass> {
+pub(super) fn classify_root_list(list: &List, source: &str) -> RoadmapResult<RootListClass> {
     let classes = classify_items(list, source)?;
     let structural = classes.iter().filter(|parts| parts.is_some()).count();
     if structural == 0 {
@@ -107,7 +108,7 @@ pub(super) fn classify_root_list(list: &List, source: &str) -> Result<RootListCl
 }
 
 /// Return the single structural level a fragment list uses.
-fn root_level(classes: &[Option<AnchorParts>]) -> Result<RootListClass> {
+fn root_level(classes: &[Option<AnchorParts>]) -> RoadmapResult<RootListClass> {
     let mut structural = classes.iter().flatten();
     let Some(first) = structural.next() else {
         return Err(invalid(
@@ -133,7 +134,7 @@ fn root_level(classes: &[Option<AnchorParts>]) -> Result<RootListClass> {
 }
 
 /// Return the ordered-list diagnostic for a fragment level.
-fn unordered_error(level: RootListClass) -> MapspliceError {
+fn unordered_error(level: RootListClass) -> RoadmapError {
     match level {
         RootListClass::Task => invalid("roadmap task lists must be unordered checklist items"),
         RootListClass::SubTask => {
@@ -151,7 +152,7 @@ fn unordered_error(level: RootListClass) -> MapspliceError {
 pub(super) fn classify_task_child_list(
     list: &List,
     source: &str,
-) -> Result<Vec<Option<AnchorParts>>> {
+) -> RoadmapResult<Vec<Option<AnchorParts>>> {
     let classes = classify_items(list, source)?;
     if classes.iter().any(Option::is_some) && classes.len() != list.children.len() {
         return Err(invalid(
@@ -182,7 +183,7 @@ pub(super) fn classify_task_child_list(
 }
 
 /// Build and classify every list item, validating the adapter events first.
-fn classify_items(list: &List, source: &str) -> Result<Vec<Option<AnchorParts>>> {
+fn classify_items(list: &List, source: &str) -> RoadmapResult<Vec<Option<AnchorParts>>> {
     let events = list_item_events(list);
     validate_events(&events, source)?;
     events
@@ -192,7 +193,7 @@ fn classify_items(list: &List, source: &str) -> Result<Vec<Option<AnchorParts>>>
 }
 
 /// Classify one item event.
-fn classify_event(event: &BlockEvent, source: &str) -> Result<Option<AnchorParts>> {
+fn classify_event(event: &BlockEvent, source: &str) -> RoadmapResult<Option<AnchorParts>> {
     if event.checked.is_none() {
         return Ok(None);
     }
@@ -206,7 +207,7 @@ fn classify_event(event: &BlockEvent, source: &str) -> Result<Option<AnchorParts
             let text = source
                 .get(head_start..head_end)
                 .unwrap_or("numbered checklist item");
-            Err(MapspliceError::InvalidRoadmap {
+            Err(RoadmapError::InvalidRoadmap {
                 message: format!("numbered checklist item `{text}` has a malformed anchor prefix"),
                 location: Some(location_at(source, head_start)),
             })
@@ -245,8 +246,8 @@ fn location_at(source: &str, offset: usize) -> SourceLocation {
 }
 
 /// Construct a roadmap validation error.
-fn invalid(message: &str) -> MapspliceError {
-    MapspliceError::InvalidRoadmap {
+fn invalid(message: &str) -> RoadmapError {
+    RoadmapError::InvalidRoadmap {
         message: message.to_owned(),
         location: None,
     }
@@ -286,7 +287,7 @@ mod tests {
             .expect_err("a mixed step list must fail closed");
 
         assert!(
-            matches!(error, crate::MapspliceError::InvalidRoadmap { .. }),
+            matches!(error, crate::RoadmapError::InvalidRoadmap { .. }),
             "the classifier must return InvalidRoadmap"
         );
     }
@@ -350,7 +351,7 @@ mod tests {
             .expect_err("a malformed prefix must fail closed");
 
         assert!(
-            matches!(error, crate::MapspliceError::InvalidRoadmap { .. }),
+            matches!(error, crate::RoadmapError::InvalidRoadmap { .. }),
             "the classifier must return InvalidRoadmap"
         );
     }

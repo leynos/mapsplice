@@ -4,10 +4,10 @@ use markdown::mdast::{Heading, Node};
 
 use super::{
     super::{PhaseNumber, StepNumber},
-    MapspliceError,
-    Result,
     RoadmapAnchor,
+    RoadmapError,
     RoadmapItemLevel,
+    RoadmapResult,
     numbered_prefix::split_numbered_prefix,
 };
 
@@ -27,12 +27,12 @@ pub(super) fn is_step_heading(heading: &Heading, source_text: &str) -> bool {
 pub(super) fn parse_phase_heading(
     heading: &Heading,
     source_text: &str,
-) -> Result<(PhaseNumber, Vec<Node>)> {
+) -> RoadmapResult<(PhaseNumber, Vec<Node>)> {
     let (anchor, title) =
         strip_heading_prefix(&heading.children, RoadmapItemLevel::Phase, source_text)?;
     match anchor {
         RoadmapAnchor::Phase(number) => Ok((number, title)),
-        _ => Err(MapspliceError::InvalidRoadmap {
+        _ => Err(RoadmapError::InvalidRoadmap {
             message: "expected a phase heading".to_owned(),
             location: None,
         }),
@@ -45,12 +45,12 @@ pub(super) fn parse_phase_heading(
 pub(super) fn parse_step_heading(
     heading: &Heading,
     source_text: &str,
-) -> Result<(StepNumber, Vec<Node>)> {
+) -> RoadmapResult<(StepNumber, Vec<Node>)> {
     let (anchor, title) =
         strip_heading_prefix(&heading.children, RoadmapItemLevel::Step, source_text)?;
     match anchor {
         RoadmapAnchor::Step(number) => Ok((number, title)),
-        _ => Err(MapspliceError::InvalidRoadmap {
+        _ => Err(RoadmapError::InvalidRoadmap {
             message: "expected a step heading".to_owned(),
             location: None,
         }),
@@ -65,9 +65,9 @@ fn strip_heading_prefix(
     children: &[Node],
     level: RoadmapItemLevel,
     source_text: &str,
-) -> Result<(RoadmapAnchor, Vec<Node>)> {
+) -> RoadmapResult<(RoadmapAnchor, Vec<Node>)> {
     let Some(Node::Text(text)) = children.first() else {
-        return Err(MapspliceError::InvalidRoadmap {
+        return Err(RoadmapError::InvalidRoadmap {
             message: "roadmap headings must start with plain text".to_owned(),
             location: None,
         });

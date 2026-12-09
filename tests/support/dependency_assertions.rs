@@ -13,7 +13,7 @@
 
 use std::collections::BTreeSet;
 
-use mapsplice::MapspliceError;
+use mapsplice::{MapspliceError, RoadmapError};
 use proptest::{
     prelude::*,
     test_runner::{TestCaseError, TestCaseResult},
@@ -62,7 +62,7 @@ fn assert_rejected(
     case: &Case,
 ) -> TestCaseResult {
     match outcome {
-        Err(MapspliceError::DanglingDependency { anchor, .. }) => {
+        Err(MapspliceError::Roadmap(RoadmapError::DanglingDependency { anchor, .. })) => {
             prop_assert!(
                 stalled.contains(&anchor.to_string()),
                 "rejection must name a stranded anchor; named `{anchor}`, stranded {stalled:?}",

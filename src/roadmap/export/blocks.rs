@@ -9,16 +9,14 @@ use super::{
     requires::paragraph_entry_or_clause,
     schema::{ExportDetail, ExportEntry},
 };
-use crate::{
-    error::{MapspliceError, Result},
-    roadmap::{
-        model::{MarkdownNodes, TaskChild, TaskEntry},
-        source_location::source_location,
-    },
+use crate::roadmap::{
+    error::{RoadmapError, RoadmapResult},
+    model::{MarkdownNodes, TaskChild, TaskEntry},
+    source_location::source_location,
 };
 
 /// Convert phase or trailing content into labelled entries.
-pub(super) fn entries(nodes: &MarkdownNodes) -> Result<Vec<ExportEntry>> {
+pub(super) fn entries(nodes: &MarkdownNodes) -> RoadmapResult<Vec<ExportEntry>> {
     let mut entries = Vec::new();
     let mut question = None;
     append_region_entries(
@@ -33,7 +31,9 @@ pub(super) fn entries(nodes: &MarkdownNodes) -> Result<Vec<ExportEntry>> {
 }
 
 /// Convert step body content into its first question and remaining entries.
-pub(super) fn step_content(nodes: &MarkdownNodes) -> Result<(Option<String>, Vec<ExportEntry>)> {
+pub(super) fn step_content(
+    nodes: &MarkdownNodes,
+) -> RoadmapResult<(Option<String>, Vec<ExportEntry>)> {
     let mut entries = Vec::new();
     let mut question = None;
     append_region_entries(
@@ -51,7 +51,7 @@ pub(super) fn step_content(nodes: &MarkdownNodes) -> Result<(Option<String>, Vec
 pub(super) fn task_content(
     task: &TaskEntry,
     known_anchors: &std::collections::HashSet<String>,
-) -> Result<(Vec<ExportEntry>, Vec<ExportDetail>)> {
+) -> RoadmapResult<(Vec<ExportEntry>, Vec<ExportDetail>)> {
     let source = task.children().iter().find_map(|child| match child {
         TaskChild::Body(body) => body.source(),
         TaskChild::SubTask(_) => None,
@@ -147,7 +147,7 @@ impl RegionEntries<'_> {
 }
 
 /// Append phase or step prose, attaching lists to an immediately preceding empty label.
-fn append_region_entries(nodes: &[Node], region: &mut RegionEntries<'_>) -> Result<()> {
+fn append_region_entries(nodes: &[Node], region: &mut RegionEntries<'_>) -> RoadmapResult<()> {
     for node in nodes {
         match node {
             Node::Paragraph(paragraph) => {
@@ -174,7 +174,7 @@ const fn is_question_candidate(allow_question: bool, has_question: bool, has_lab
 }
 
 /// Append task-body blocks, separating checkbox items into recursive details.
-fn append_task_blocks(nodes: &[Node], content: &mut TaskContentBuilder<'_>) -> Result<()> {
+fn append_task_blocks(nodes: &[Node], content: &mut TaskContentBuilder<'_>) -> RoadmapResult<()> {
     for node in nodes {
         match node {
             Node::Paragraph(paragraph) => {
@@ -191,7 +191,7 @@ fn append_task_blocks(nodes: &[Node], content: &mut TaskContentBuilder<'_>) -> R
 }
 
 /// Append a following list to the preceding empty labelled entry.
-fn append_labelled_list(list: &List, output: &mut [ExportEntry]) -> Result<()> {
+fn append_labelled_list(list: &List, output: &mut [ExportEntry]) -> RoadmapResult<()> {
     let Some(parent) = output
         .last_mut()
         .filter(|entry| entry.key.is_some() && entry.value.is_empty())
@@ -220,14 +220,14 @@ fn append_labelled_list(list: &List, output: &mut [ExportEntry]) -> Result<()> {
 /// rejected with its source location, so no content is silently discarded.
 /// Prose after the clause is ordinary content and becomes an entry, so
 /// `Requires 1.1.1. Success: keep this.` retains its `Success` entry.
-pub(super) fn list_item_entries(item: &ListItem) -> Result<Vec<ExportEntry>> {
+pub(super) fn list_item_entries(item: &ListItem) -> RoadmapResult<Vec<ExportEntry>> {
     let first = leading_paragraph(item)?;
     let rest = item.children.get(1..).unwrap_or_default();
     entries_from_clause(paragraph_entry_or_clause(first)?, rest)
 }
 
 /// Return the paragraph a list item must begin with, or a located diagnostic.
-fn leading_paragraph(item: &ListItem) -> Result<&Paragraph> {
+fn leading_paragraph(item: &ListItem) -> RoadmapResult<&Paragraph> {
     match item.children.first() {
         Some(Node::Paragraph(first)) => Ok(first),
         _ => Err(invalid_node(
@@ -244,7 +244,7 @@ fn leading_paragraph(item: &ListItem) -> Result<&Paragraph> {
 fn entries_from_clause(
     clause: Option<(Option<String>, String)>,
     rest: &[Node],
-) -> Result<Vec<ExportEntry>> {
+) -> RoadmapResult<Vec<ExportEntry>> {
     let Some((key, value)) = clause else {
         let mut entries = Vec::new();
         append_entry_children(rest, &mut entries)?;
@@ -256,7 +256,10 @@ fn entries_from_clause(
 }
 
 /// Map nested blocks beneath an entry, rejecting checkboxes that cannot be represented there.
-pub(super) fn append_entry_children(nodes: &[Node], entries: &mut Vec<ExportEntry>) -> Result<()> {
+pub(super) fn append_entry_children(
+    nodes: &[Node],
+    entries: &mut Vec<ExportEntry>,
+) -> RoadmapResult<()> {
     for node in nodes {
         match node {
             Node::Paragraph(paragraph) => {
@@ -283,7 +286,7 @@ pub(super) fn append_entry_children(nodes: &[Node], entries: &mut Vec<ExportEntr
 }
 
 /// Append one non-checkbox entry or reject a nested checkbox detail.
-fn append_non_checkbox_entry(item: &ListItem, entries: &mut Vec<ExportEntry>) -> Result<()> {
+fn append_non_checkbox_entry(item: &ListItem, entries: &mut Vec<ExportEntry>) -> RoadmapResult<()> {
     if item.checked.is_some() {
         return Err(invalid_node(
             &Node::ListItem(item.clone()),
@@ -295,7 +298,7 @@ fn append_non_checkbox_entry(item: &ListItem, entries: &mut Vec<ExportEntry>) ->
 }
 
 /// Convert list children to typed list-item references.
-pub(super) fn list_items(list: &List) -> Result<Vec<&ListItem>> {
+pub(super) fn list_items(list: &List) -> RoadmapResult<Vec<&ListItem>> {
     if list.ordered {
         return Err(invalid_node(
             &Node::List(list.clone()),
@@ -321,7 +324,7 @@ pub(super) const fn empty_entry(key: Option<String>, value: String) -> ExportEnt
 }
 
 /// Build a located diagnostic for an unsupported block.
-pub(super) fn invalid_node(node: &Node, message: &str) -> MapspliceError {
+pub(super) fn invalid_node(node: &Node, message: &str) -> RoadmapError {
     invalid_at(node.position(), message.to_owned())
 }
 
@@ -329,8 +332,8 @@ pub(super) fn invalid_node(node: &Node, message: &str) -> MapspliceError {
 pub(super) fn invalid_at(
     position: Option<&markdown::unist::Position>,
     message: String,
-) -> MapspliceError {
-    MapspliceError::InvalidRoadmap {
+) -> RoadmapError {
+    RoadmapError::InvalidRoadmap {
         message,
         location: position.map(source_location),
     }

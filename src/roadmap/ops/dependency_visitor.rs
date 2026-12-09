@@ -12,7 +12,7 @@ use super::{
     },
     dependency_text::{dependency_candidates, rewrite_text_value},
 };
-use crate::error::SourceLocation;
+use crate::roadmap::source_location::SourceLocation;
 
 /// A dependency candidate and the Markdown source position of its text node.
 #[derive(Clone, Debug, Eq, PartialEq)]

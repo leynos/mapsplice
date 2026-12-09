@@ -42,26 +42,26 @@ use super::{
     model::{SourceId, TaskEntry},
     source_preservation::task_item_sources,
 };
-use crate::{
-    error::{MapspliceError, Result},
-    roadmap::source_location::source_location,
+use crate::roadmap::{
+    error::{RoadmapError, RoadmapResult},
+    source_location::source_location,
 };
 
 /// Add a source location to a grammar error when the parser has one available.
-pub(super) fn locate(error: MapspliceError, position: Option<&Position>) -> MapspliceError {
+pub(super) fn locate(error: RoadmapError, position: Option<&Position>) -> RoadmapError {
     let location = position.map(source_location);
     match error {
-        MapspliceError::InvalidRoadmap {
+        RoadmapError::InvalidRoadmap {
             message,
             location: existing,
-        } => MapspliceError::InvalidRoadmap {
+        } => RoadmapError::InvalidRoadmap {
             message,
             location: existing.or(location),
         },
-        MapspliceError::DanglingDependency {
+        RoadmapError::DanglingDependency {
             anchor,
             location: existing,
-        } => MapspliceError::DanglingDependency {
+        } => RoadmapError::DanglingDependency {
             anchor,
             location: existing.or(location),
         },
@@ -106,7 +106,7 @@ pub(super) struct ParseContext<'source> {
 ///
 /// Returns an error when Markdown parsing or roadmap grammar validation fails.
 #[tracing::instrument(skip_all, fields(bytes = markdown.len()))]
-pub fn parse_roadmap(markdown: &str) -> Result<RoadmapDocument> {
+pub fn parse_roadmap(markdown: &str) -> RoadmapResult<RoadmapDocument> {
     let source_text: SourceText = Arc::from(markdown);
     let document =
         document::parse_document_root(parse_root(markdown)?, SourceId::Target, &source_text)?;
@@ -119,14 +119,14 @@ pub(super) fn parse_task_list(
     list: &List,
     source: SourceId,
     source_text: &SourceText,
-) -> Result<Vec<TaskEntry>> {
+) -> RoadmapResult<Vec<TaskEntry>> {
     let context = ParseContext {
         source,
         source_text,
     };
     if list.ordered {
         return Err(locate(
-            MapspliceError::InvalidRoadmap {
+            RoadmapError::InvalidRoadmap {
                 message: "roadmap task lists must be unordered checklist items".to_owned(),
                 location: None,
             },
@@ -140,14 +140,14 @@ pub(super) fn parse_task_list(
         .map(|node| match node {
             Node::ListItem(item) => Ok(item),
             _ => Err(locate(
-                MapspliceError::InvalidRoadmap {
+                RoadmapError::InvalidRoadmap {
                     message: "roadmap lists must contain only list items".to_owned(),
                     location: None,
                 },
                 node.position(),
             )),
         })
-        .collect::<Result<Vec<_>>>()?;
+        .collect::<RoadmapResult<Vec<_>>>()?;
     let sources = if source == SourceId::Target {
         task_item_sources(list, &items, source_text)
     } else {
@@ -166,11 +166,11 @@ pub(super) fn validate_tasks_belong_to_step(
     step_number: StepNumber,
     tasks: &[TaskEntry],
     list: &List,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     for (index, task) in tasks.iter().enumerate() {
         if task.number().step_number() != step_number {
             return Err(locate(
-                MapspliceError::InvalidRoadmap {
+                RoadmapError::InvalidRoadmap {
                     message: format!(
                         "task `{}` does not belong to step `{}`",
                         task.number(),
@@ -189,11 +189,11 @@ pub(super) fn validate_tasks_belong_to_step(
 fn parse_task_paragraph(
     paragraph: &Paragraph,
     source_text: &str,
-) -> Result<(TaskNumber, Vec<Node>)> {
+) -> RoadmapResult<(TaskNumber, Vec<Node>)> {
     let (anchor, summary) =
         parse_numbered_paragraph(paragraph, RoadmapItemLevel::Task, "task", source_text)?;
     let RoadmapAnchor::Task(number) = anchor else {
-        return Err(MapspliceError::InvalidRoadmap {
+        return Err(RoadmapError::InvalidRoadmap {
             message: "expected a task number".to_owned(),
             location: None,
         });
@@ -205,7 +205,7 @@ fn parse_task_paragraph(
 fn parse_sub_task_paragraph(
     paragraph: &Paragraph,
     source_text: &str,
-) -> Result<(SubTaskNumber, Vec<Node>)> {
+) -> RoadmapResult<(SubTaskNumber, Vec<Node>)> {
     let (anchor, summary) = parse_numbered_paragraph(
         paragraph,
         RoadmapItemLevel::SubTask,
@@ -213,7 +213,7 @@ fn parse_sub_task_paragraph(
         source_text,
     )?;
     let RoadmapAnchor::SubTask(number) = anchor else {
-        return Err(MapspliceError::InvalidRoadmap {
+        return Err(RoadmapError::InvalidRoadmap {
             message: "expected a sub-task number".to_owned(),
             location: None,
         });
@@ -227,9 +227,9 @@ fn parse_numbered_paragraph(
     level: RoadmapItemLevel,
     item_name: &str,
     source_text: &str,
-) -> Result<(RoadmapAnchor, Vec<Node>)> {
+) -> RoadmapResult<(RoadmapAnchor, Vec<Node>)> {
     let Some(Node::Text(text)) = paragraph.children.first() else {
-        return Err(MapspliceError::InvalidRoadmap {
+        return Err(RoadmapError::InvalidRoadmap {
             message: format!("{item_name} paragraphs must start with plain text"),
             location: None,
         });
@@ -238,7 +238,7 @@ fn parse_numbered_paragraph(
     let removed = text
         .value
         .get(..text.value.len().saturating_sub(remainder.len()))
-        .ok_or_else(|| MapspliceError::InvalidRoadmap {
+        .ok_or_else(|| RoadmapError::InvalidRoadmap {
             message: format!("{item_name} prefix does not align with its text"),
             location: None,
         })?;
@@ -267,12 +267,12 @@ const fn advance_text_start(text: &mut Text, removed_bytes: usize, removed_chars
 }
 
 /// Parse GFM Markdown and require an mdast root node.
-pub(super) fn parse_root(markdown: &str) -> Result<Root> {
-    match to_mdast(markdown, &ParseOptions::gfm()).map_err(|error| MapspliceError::Markdown {
+pub(super) fn parse_root(markdown: &str) -> RoadmapResult<Root> {
+    match to_mdast(markdown, &ParseOptions::gfm()).map_err(|error| RoadmapError::Markdown {
         message: error.to_string(),
     })? {
         Node::Root(root) => Ok(root),
-        _ => Err(MapspliceError::InvalidRoadmap {
+        _ => Err(RoadmapError::InvalidRoadmap {
             message: "markdown parser did not return a root node".to_owned(),
             location: None,
         }),

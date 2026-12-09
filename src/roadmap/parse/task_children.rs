@@ -3,9 +3,9 @@
 use markdown::mdast::Node;
 
 use super::SourceText;
-use crate::{
-    error::{MapspliceError, Result},
-    roadmap::model::{MarkdownNodes, SubTaskEntry, TaskChild},
+use crate::roadmap::{
+    error::{RoadmapError, RoadmapResult},
+    model::{MarkdownNodes, SubTaskEntry, TaskChild},
 };
 
 /// Accumulate task body blocks and sub-tasks in their original order.
@@ -41,16 +41,16 @@ impl TaskChildren {
     }
 
     /// Calculate the next one-based sub-task ordinal with overflow checks.
-    pub(super) fn next_sub_task_ordinal(&self) -> Result<u32> {
+    pub(super) fn next_sub_task_ordinal(&self) -> RoadmapResult<u32> {
         let expected =
             self.sub_tasks
                 .len()
                 .checked_add(1)
-                .ok_or_else(|| MapspliceError::InvalidRoadmap {
+                .ok_or_else(|| RoadmapError::InvalidRoadmap {
                     message: "sub-task count exceeds supported numbering range".to_owned(),
                     location: None,
                 })?;
-        u32::try_from(expected).map_err(|_| MapspliceError::InvalidRoadmap {
+        u32::try_from(expected).map_err(|_| RoadmapError::InvalidRoadmap {
             message: "sub-task count exceeds supported numbering range".to_owned(),
             location: None,
         })
