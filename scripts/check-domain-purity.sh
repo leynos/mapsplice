@@ -65,8 +65,10 @@
 # later-member alternative scans the whole open statement, so it also catches
 # `use crate::{ roadmap::{ RoadmapResult }, error as boundary }`; the
 # conservative cost is that a nested `roadmap::error` following another nested
-# member can match too. Aliasing the crate root (`use crate as boundary;`) is
-# also rejected, because the alias can reach `crate::error` without naming it.
+# member can match too. Aliasing the crate root is also rejected, in both the
+# plain form (`use crate as boundary;`) and the grouped form
+# (`use crate::{self as boundary};`), because the alias can reach `crate::error`
+# without naming it.
 # That is the same name-based breadth the infrastructure shapes already accept:
 # an aliased `use boundary::fs;` is caught by the import shape. Like those
 # shapes, this scan is textual: prose that names an error type counts, so domain
@@ -126,7 +128,8 @@ build_time='include_str!|include_bytes!|option_env!|(^|[^[:alnum:]_])env!'
 process_calls='(^|[^[:alnum:]_])(current_dir|current_exe|std::env::args)[[:space:]]*\('
 first_error_member='use[[:space:]]+crate::\{[[:space:]]*error(::|[[:space:]]+as[[:space:]]+[[:alnum:]_]+|[[:space:]]*[,}])'
 later_error_member='use[[:space:]]+crate::\{[^;]*,[[:space:]]*error(::|[[:space:]]+as[[:space:]]+[[:alnum:]_]+|[[:space:]]*[,}])'
-boundary_errors="(^|[^[:alnum:]_])(MapspliceError|ExportError)([^[:alnum:]_]|$)|(^|[^[:alnum:]_])crate::error([^[:alnum:]_]|$)|use[[:space:]]+crate[[:space:]]+as[[:space:]]+[[:alnum:]_]+|${first_error_member}|${later_error_member}"
+grouped_crate_root='use[[:space:]]+crate::\{[[:space:]]*self([[:space:]]+as[[:space:]]+[[:alnum:]_]+)?[[:space:]]*[,}]'
+boundary_errors="(^|[^[:alnum:]_])(MapspliceError|ExportError)([^[:alnum:]_]|$)|(^|[^[:alnum:]_])crate::error([^[:alnum:]_]|$)|use[[:space:]]+crate[[:space:]]+as[[:space:]]+[[:alnum:]_]+|${first_error_member}|${later_error_member}|${grouped_crate_root}"
 
 pattern="${import}|${qualified}|${build_time}|${process_calls}|${boundary_errors}"
 
