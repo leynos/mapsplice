@@ -5,7 +5,7 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: IN PROGRESS
+Status: COMPLETE
 
 Branch:
 `issue-157-verification-gates-enforce-production-linkage-explicit-trust-boundaries-and-attributable-proof-failures`
@@ -111,12 +111,13 @@ that must be maintained alongside each new proof.
       witnesses, plus the positive fallback and precedence witnesses. The four
       manifest mutations, `git archive` attribution, JSON evidence, and 14
       synthetic-repository tests are in place.
-- [ ] M4: Mandatory mutation evidence in the Verus workflow, workflow contract
+- [x] M4: Mandatory mutation evidence in the Verus workflow, workflow contract
       tests, and documentation of evidence categories, review items, and trust
       boundaries. The workflow, the dispatch input, the build-standard and
       workflow contract tests, the evidence/linkage tables, the developers'
-      guide, the contributing guide, and the ADR amendment are written; the
-      remaining work is the full gate run.
+      guide, the contributing guide, and the ADR amendment are written. Both
+      continuous-integration workflows pass on the head commit, including the
+      mandatory production-body mutation control and the evidence upload.
 
 ## Surprises & discoveries
 
@@ -262,6 +263,38 @@ table separating tooling checks, review items, and trusted components; update
 `docs/contributing.md` with the new gate and the increased runtime; note
 fixture recapture after a pin bump. Keep the ledger and its fixture
 byte-identical.
+
+## Outcomes & retrospective
+
+The manifest, classifier, mutation controls, CI registration, and documentation
+are in place. The following evidence was observed on the implementation head:
+
+- `make check-fmt`, `make markdownlint`, `make spelling`, and
+  `make interrogate` pass.
+- `make lint` passes: the verification ledger, the obligation manifest, domain
+  purity, Clippy with warnings denied, Whitaker, yamllint, and actionlint.
+- `make typecheck` and `make test` pass, including the unit, integration,
+  behavioural, golden, trybuild, and doctest suites.
+- `make verus` reports `24 verified, 0 errors`; `make verus-selftest` reports
+  `0 verified, 1 errors` and is classified `expected_rejection`.
+- The pull-request `verify` workflow passes `make verus`, `make verus-selftest`,
+  the build-tool preflight, and the mandatory production-body mutation control,
+  and uploads the JSON evidence.
+- The pull-request `build-test` workflow passes formatting, typecheck, Markdown,
+  Mermaid, lint, interrogate, spelling, the workflow-contract suite, and the
+  coverage tests.
+
+Two environment observations are worth carrying forward. First, the shared
+development host's compile-admission queue made a cold Cargo build in the
+mutation scratch copy exceed a one-hour subprocess timeout; the control
+classified that as `timeout` rather than a failed witness, and the same control
+passes on the dedicated CI runner. Second, an external cleanup removed the
+repository's `target/` directory while a control was running; the evidence
+writer now recreates its directory, so this cannot silently discard the record.
+
+The residual obligations are the behavioural children recorded as open in the
+manifest (#158-#165 and #167) and the sampled evidence for #166. No open item
+is presented as proved.
 
 ## Verification plan
 
