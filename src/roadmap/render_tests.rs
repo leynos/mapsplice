@@ -95,7 +95,6 @@ fn render_fails_when_task_child_references_missing_sub_task() {
     parent_task_mut(&mut roadmap)
         .expect("roadmap should contain the parent task")
         .remove_sub_task_without_child_update_for_test(0);
-
     let direct = roadmap
         .validate_well_formed()
         .expect_err("model validation must reject the orphaned child directly");
@@ -110,7 +109,6 @@ fn render_fails_when_task_child_references_missing_sub_task() {
         direct_message, "task `1.1.1` has inconsistent structural sub-task children",
         "validation must be the producer of the orphaned-child error"
     );
-
     let error =
         render_roadmap(&roadmap).expect_err("orphaned sub-task child should fail rendering");
 
