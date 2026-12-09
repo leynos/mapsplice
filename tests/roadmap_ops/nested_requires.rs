@@ -72,6 +72,78 @@ fn insert_before_task_rewrites_nested_bullet_dependency(
     Ok(())
 }
 
+/// A fragment reference with no local mapping resolves through the cross-source map.
+///
+/// This is the positive production witness for the kernel's fragment branch.
+/// The fragment task spells `9.9.9`, so its clause `Requires 1.1.1.` has no
+/// fragment-local mapping; the only mapping for `1.1.1` is the target's, which
+/// moves the prerequisite to `1.1.2` when the fragment takes its place. The
+/// rewrite proves the fallback is reachable and not dead code.
+#[rstest]
+#[serial_test::serial(observability_metrics)]
+fn insert_fragment_reference_uses_the_cross_source_mapping(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Test\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Prerequisite.\n",
+    ))?;
+    test_workspace.write_fragment("- [ ] 9.9.9. Fragment task. Requires 1.1.1.\n")?;
+
+    let outcome = run_from_args([
+        "mapsplice",
+        "insert",
+        test_workspace.target.as_str(),
+        "1.1.1",
+        test_workspace.fragment.as_str(),
+    ])?;
+    let stdout = outcome.stdout.unwrap_or_default();
+
+    assert_contains(&stdout, "- [ ] 1.1.1. Fragment task. Requires 1.1.2.\n");
+    assert_contains(&stdout, "- [ ] 1.1.2. Prerequisite.\n");
+    Ok(())
+}
+
+/// A fragment reference with its own mapping keeps it over the cross-source value.
+///
+/// The fragment spells the referenced anchor itself, so the fragment mapping is
+/// `1.1.1 -> 1.1.1`, while the target's `1.1.1` becomes `1.1.3`. The two
+/// mappings also make the cross-source lookup ambiguous. The consumer must
+/// keep `Requires 1.1.1.`, which is the fragment-local answer.
+#[rstest]
+#[serial_test::serial(observability_metrics)]
+fn insert_fragment_reference_prefers_its_local_mapping(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Test\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Prerequisite.\n",
+    ))?;
+    test_workspace.write_fragment(concat!(
+        "- [ ] 1.1.1. Fragment prerequisite.\n",
+        "- [ ] 1.1.2. Fragment consumer. Requires 1.1.1.\n",
+    ))?;
+
+    let outcome = run_from_args([
+        "mapsplice",
+        "insert",
+        test_workspace.target.as_str(),
+        "1.1.1",
+        test_workspace.fragment.as_str(),
+    ])?;
+    let stdout = outcome.stdout.unwrap_or_default();
+
+    assert_contains(&stdout, "- [ ] 1.1.2. Fragment consumer. Requires 1.1.1.\n");
+    assert_contains(&stdout, "- [ ] 1.1.3. Prerequisite.\n");
+    Ok(())
+}
+
 /// An in-place replacement keeps a nested-bullet consumer resolving.
 ///
 /// The clause lives in the consumer's task body, so it is only reachable

@@ -1,0 +1,1165 @@
+# Obligation manifest for mapsplice's production-linked Verus proofs.
+#
+# This file is the maintained record behind `docs/verification.md`. Each claim
+# names the executable definition, the shared body the product compiles and the
+# proof expands, the specification the executable is checked against, the
+# theorem names that must exist inside `verus!`, the production callers, the
+# input domain and its prerequisites, the trust dependencies, the evidence
+# category, the runtime witnesses, and the negative controls.
+#
+# What the tooling checks is structural: that the proof and the product include
+# and expand the same shared body, that the production module is registered
+# without `cfg` gating, that the named theorems exist inside a `verus!` block
+# in the proof closure, that witnesses exist, carry a test attribute, and are
+# registered, that every local trust construct is inventoried, and that the
+# ledger's claim IDs match the non-open claims here. Caller names and argument
+# preparation are review aids, not a call-graph proof. Production reachability
+# is evidenced by the named integration tests and by the mutation controls,
+# which are test evidence rather than formal proofs.
+#
+# `scripts/verification_gate.py check-manifest` is run by `make lint`. Exit
+# status 0 means every structural obligation holds; a non-zero status lists
+# each missing or inconsistent obligation.
+
+schema = 1
+
+# The result class of a claim determines its evidence category. The category is
+# the honest label that the ledger and the documentation repeat.
+[result_classes]
+executable_body_refinement = "proven"
+local_correctness = "proven"
+cross_stage_preservation = "proven"
+whole_pipeline_composition = "proven"
+checked_output = "checked_output"
+type_enforced = "type_enforced"
+sampled = "sampled"
+open = "open"
+
+# A proof module is a Verus proof-entry-point file, its verified-item total on
+# the pinned release, and the Make target that runs it. The classifier rejects
+# a run whose summary does not match these counts. `expected_verified` is the
+# clean baseline; `proof_total` is the number of verified items plus errors a
+# run of the file must account for, so a mutation that silently drops the
+# module is caught by conservation as well as by the expected rejection.
+[[module]]
+path = "verus/lib.rs"
+make_target = "verus"
+expected_verified = 24
+proof_total = 24
+expected_errors = 0
+
+[[module]]
+path = "verus/smoke.rs"
+make_target = "verus-selftest"
+expected_verified = 0
+proof_total = 1
+expected_errors = 1
+expected_function = "smoke_must_fail"
+expected_obligation_text = "assertion failed"
+
+# ---------------------------------------------------------------------------
+# Claims
+# ---------------------------------------------------------------------------
+
+[[claim]]
+id = "SEL-IDENTITY"
+title = "Identity preservation: a target-text reference never resolves through the cross-source fallback"
+result_class = "local_correctness"
+recorded_result = "verified"
+reviewed_by = "issue-157 review"
+executable_file = "src/roadmap/ops/remap_kernel.rs"
+executable_function = "select_resolution"
+shared_body_file = "src/roadmap/ops/select_resolution.macro.rs"
+shared_macro = "select_resolution_body"
+proof_module = "verus/lib.rs"
+proof_include = "../src/roadmap/ops/select_resolution.macro.rs"
+proof_expansion = "select_resolution_body!"
+production_module = "src/roadmap/ops/remap_kernel.rs"
+production_include = "select_resolution.macro.rs"
+production_expansion = "select_resolution_body!"
+production_registration = "src/roadmap/ops/mod.rs"
+production_registration_marker = "mod remap_kernel;"
+specification_function = "select_resolution_spec"
+ensures_file = "verus/lib.rs"
+ensures_contains = "result == select_resolution_spec"
+theorems = ["target_text_never_uses_the_cross_source_fallback"]
+input_domain = "Two already-computed Option<T> anchors for any T: Copy, plus a bool source flag; no allocation and no lookup."
+prerequisites = ["The local and cross-source anchors are computed by RenumberPlan::resolve and RenumberPlan::resolve_unique before the kernel is called."]
+argument_preparation = "resolve_reference passes the source-local mapping, the unique cross-source mapping, and source == SourceId::Fragment; it does not pre-filter the cross-source value."
+production_callers = [
+    { file = "src/roadmap/renumber_plan.rs", function = "resolve_reference", review_aid = true },
+]
+trust_dependencies = ["VSTD-OPTION-IS-SOME"]
+witnesses = ["W-SEL-NESTED-INSERT", "W-SEL-REPLACE-DANGLING", "W-SEL-UNRESOLVED", "W-SEL-PLAN-WITHHOLD"]
+mutations = ["selector-fragment-guard-dropped"]
+evidence = ["E-BASELINE-LIB"]
+
+[[claim]]
+id = "SEL-LOCAL-PRECEDENCE"
+title = "Local-mapping precedence: a target-text reference with its own mapping keeps it"
+result_class = "local_correctness"
+recorded_result = "verified"
+reviewed_by = "issue-157 review"
+executable_file = "src/roadmap/ops/remap_kernel.rs"
+executable_function = "select_resolution"
+shared_body_file = "src/roadmap/ops/select_resolution.macro.rs"
+shared_macro = "select_resolution_body"
+proof_module = "verus/lib.rs"
+proof_include = "../src/roadmap/ops/select_resolution.macro.rs"
+proof_expansion = "select_resolution_body!"
+production_module = "src/roadmap/ops/remap_kernel.rs"
+production_include = "select_resolution.macro.rs"
+production_expansion = "select_resolution_body!"
+production_registration = "src/roadmap/ops/mod.rs"
+production_registration_marker = "mod remap_kernel;"
+specification_function = "select_resolution_spec"
+ensures_file = "verus/lib.rs"
+ensures_contains = "result == select_resolution_spec"
+theorems = ["target_text_keeps_its_source_local_mapping"]
+input_domain = "As SEL-IDENTITY, with the local option present."
+prerequisites = ["The local mapping and the cross-source mapping are both already computed."]
+argument_preparation = "resolve_reference passes both mappings; the kernel alone decides precedence."
+production_callers = [
+    { file = "src/roadmap/renumber_plan.rs", function = "resolve_reference", review_aid = true },
+]
+trust_dependencies = ["VSTD-OPTION-IS-SOME"]
+witnesses = ["W-SEL-GOLDEN-C3", "W-SEL-INPLACE-RENUMBER", "W-SEL-PLAN-LOCAL-PRECEDENCE", "W-SEL-FRAGMENT-PRECEDENCE-OPS", "W-SEL-PLAN-FRAGMENT-PRECEDENCE"]
+mutations = ["selector-local-precedence-lost"]
+evidence = ["E-BASELINE-LIB"]
+
+[[claim]]
+id = "SEL-FRAGMENT-FALLBACK"
+title = "Non-vacuity: fragment text does consult the cross-source fallback"
+result_class = "local_correctness"
+recorded_result = "verified"
+reviewed_by = "issue-157 review"
+executable_file = "src/roadmap/ops/remap_kernel.rs"
+executable_function = "select_resolution"
+shared_body_file = "src/roadmap/ops/select_resolution.macro.rs"
+shared_macro = "select_resolution_body"
+proof_module = "verus/lib.rs"
+proof_include = "../src/roadmap/ops/select_resolution.macro.rs"
+proof_expansion = "select_resolution_body!"
+production_module = "src/roadmap/ops/remap_kernel.rs"
+production_include = "select_resolution.macro.rs"
+production_expansion = "select_resolution_body!"
+production_registration = "src/roadmap/ops/mod.rs"
+production_registration_marker = "mod remap_kernel;"
+specification_function = "select_resolution_spec"
+ensures_file = "verus/lib.rs"
+ensures_contains = "result == select_resolution_spec"
+theorems = ["fragment_text_uses_the_cross_source_fallback"]
+input_domain = "As SEL-IDENTITY, with the local option absent, the cross-source option present, and fragment text."
+prerequisites = ["The cross-source mapping is unique; an ambiguous mapping resolves to None before the kernel is called."]
+argument_preparation = "resolve_unique returns None when more than one source maps the anchor, so the kernel never sees an ambiguous cross-source value."
+production_callers = [
+    { file = "src/roadmap/renumber_plan.rs", function = "resolve_reference", review_aid = true },
+]
+trust_dependencies = ["VSTD-OPTION-IS-SOME"]
+witnesses = ["W-SEL-PLAN-FRAGMENT-FALLBACK", "W-SEL-FRAGMENT-FALLBACK-OPS"]
+mutations = []
+evidence = ["E-BASELINE-LIB"]
+
+[[claim]]
+id = "SPAN-LINE-START"
+title = "Line start: the scan returns exactly the offset after the last CR or LF before the offset"
+result_class = "local_correctness"
+recorded_result = "verified"
+reviewed_by = "issue-157 review"
+executable_file = "src/roadmap/source_span_kernel.macro.rs"
+executable_function = "line_start_offset"
+shared_body_file = "src/roadmap/source_span_kernel.macro.rs"
+shared_macro = "source_span_kernel"
+proof_module = "verus/lib.rs"
+proof_include = "../src/roadmap/source_span_kernel.macro.rs"
+proof_expansion = "source_span_kernel!(verified)"
+production_module = "src/roadmap/source_span_kernel.rs"
+production_include = "source_span_kernel.macro.rs"
+production_expansion = "source_span_kernel!(exec)"
+production_registration = "src/roadmap/mod.rs"
+production_registration_marker = "mod source_span_kernel;"
+specification_function = "spec_line_start"
+ensures_file = "src/roadmap/source_span_kernel.macro.rs"
+ensures_contains = "spec_line_start"
+theorems = ["lemma_spec_line_start", "lemma_line_start_bounds"]
+input_domain = "Any &str and a byte offset at or below its length; CR and LF are recognized separately."
+prerequisites = ["The caller supplies offset <= source.len() as bytes; checked_line_start establishes it."]
+argument_preparation = "checked_line_start rejects offsets past the byte length before calling the scan; original_position_source reaches it only through the total entry points."
+production_callers = [
+    { file = "src/roadmap/source_preservation.rs", function = "original_position_source", review_aid = true },
+    { file = "src/roadmap/source_preservation.rs", function = "task_item_sources", review_aid = true },
+]
+trust_dependencies = ["VSTD-STR-CONTRACTS", "VSTD-UTF8-LEMMAS"]
+witnesses = ["W-SPAN-CR-UNIT", "W-SPAN-APPEND-CR", "W-SPAN-ENDINGS"]
+mutations = ["source-span-cr-terminator-dropped", "source-span-return-index-advanced"]
+evidence = ["E-BASELINE-LIB"]
+
+[[claim]]
+id = "SPAN-LINE-START-REJECTION"
+title = "Line-start rejection: an out-of-range or non-boundary offset yields None"
+result_class = "local_correctness"
+recorded_result = "verified"
+reviewed_by = "issue-157 review"
+executable_file = "src/roadmap/source_span_kernel.macro.rs"
+executable_function = "checked_line_start"
+shared_body_file = "src/roadmap/source_span_kernel.macro.rs"
+shared_macro = "source_span_kernel"
+proof_module = "verus/lib.rs"
+proof_include = "../src/roadmap/source_span_kernel.macro.rs"
+proof_expansion = "source_span_kernel!(verified)"
+production_module = "src/roadmap/source_span_kernel.rs"
+production_include = "source_span_kernel.macro.rs"
+production_expansion = "source_span_kernel!(exec)"
+production_registration = "src/roadmap/mod.rs"
+production_registration_marker = "mod source_span_kernel;"
+specification_function = "spec_checked_line_start"
+ensures_file = "src/roadmap/source_span_kernel.macro.rs"
+ensures_contains = "spec_offset_within"
+theorems = []
+input_domain = "Any &str and any usize offset."
+prerequisites = []
+argument_preparation = "The total entry point checks offset <= len and is_char_boundary before the precondition-bearing scan; task_item_span reaches it through the checked form."
+production_callers = [
+    { file = "src/roadmap/source_preservation.rs", function = "original_position_source", review_aid = true },
+]
+trust_dependencies = ["VSTD-STR-CONTRACTS", "VSTD-UTF8-LEMMAS"]
+witnesses = ["W-SPAN-ENDINGS", "W-SPAN-UNICODE"]
+mutations = []
+evidence = ["E-BASELINE-LIB"]
+
+[[claim]]
+id = "SPAN-VALIDATION"
+title = "Span validation: the first failing check is the one reported, in the documented order"
+result_class = "local_correctness"
+recorded_result = "verified"
+reviewed_by = "issue-157 review"
+executable_file = "src/roadmap/source_span_kernel.macro.rs"
+executable_function = "checked_line_span"
+shared_body_file = "src/roadmap/source_span_kernel.macro.rs"
+shared_macro = "source_span_kernel"
+proof_module = "verus/lib.rs"
+proof_include = "../src/roadmap/source_span_kernel.macro.rs"
+proof_expansion = "source_span_kernel!(verified)"
+production_module = "src/roadmap/source_span_kernel.rs"
+production_include = "source_span_kernel.macro.rs"
+production_expansion = "source_span_kernel!(exec)"
+production_registration = "src/roadmap/mod.rs"
+production_registration_marker = "mod source_span_kernel;"
+specification_function = "spec_span_error"
+ensures_file = "src/roadmap/source_span_kernel.macro.rs"
+ensures_contains = "spec_span_error"
+theorems = ["lemma_span_error_complete"]
+input_domain = "Any &str and any pair of usize offsets."
+prerequisites = []
+argument_preparation = "extract_line_span and task_item_span call the checked entry point; the executable order is start range, start boundary, end range, end boundary, ordering, widened boundary."
+production_callers = [
+    { file = "src/roadmap/source_preservation.rs", function = "original_position_source", review_aid = true },
+    { file = "src/roadmap/source_preservation.rs", function = "task_item_sources", review_aid = true },
+]
+trust_dependencies = ["VSTD-STR-CONTRACTS", "VSTD-UTF8-LEMMAS"]
+witnesses = ["W-SPAN-VALIDATION-ORDER", "W-SPAN-ERRORS"]
+mutations = []
+evidence = ["E-BASELINE-LIB"]
+
+[[claim]]
+id = "SPAN-BOUNDS"
+title = "Span bounds and boundaries: a successful span is ordered, in range and boundary-aligned"
+result_class = "local_correctness"
+recorded_result = "verified"
+reviewed_by = "issue-157 review"
+executable_file = "src/roadmap/source_span_kernel.macro.rs"
+executable_function = "checked_line_span"
+shared_body_file = "src/roadmap/source_span_kernel.macro.rs"
+shared_macro = "source_span_kernel"
+proof_module = "verus/lib.rs"
+proof_include = "../src/roadmap/source_span_kernel.macro.rs"
+proof_expansion = "source_span_kernel!(verified)"
+production_module = "src/roadmap/source_span_kernel.rs"
+production_include = "source_span_kernel.macro.rs"
+production_expansion = "source_span_kernel!(exec)"
+production_registration = "src/roadmap/mod.rs"
+production_registration_marker = "mod source_span_kernel;"
+specification_function = "spec_span_error"
+ensures_file = "src/roadmap/source_span_kernel.macro.rs"
+ensures_contains = "is_char_boundary(source.spec_bytes(), span.start as int)"
+theorems = ["lemma_span_error_complete", "lemma_boundary_prefix", "lemma_line_start_is_boundary"]
+input_domain = "As SPAN-VALIDATION."
+prerequisites = []
+argument_preparation = "The successful span is compared with the exact line-widened subrange; the widened boundary is checked against Rust UTF-8 boundaries before the copy."
+production_callers = [
+    { file = "src/roadmap/source_preservation.rs", function = "original_position_source", review_aid = true },
+    { file = "src/roadmap/source_preservation.rs", function = "task_item_sources", review_aid = true },
+]
+trust_dependencies = ["VSTD-STR-CONTRACTS", "VSTD-UTF8-LEMMAS", "VSTD-SLICE-AXIOMS"]
+witnesses = ["W-SPAN-ERRORS", "W-SPAN-UNICODE"]
+mutations = []
+evidence = ["E-BASELINE-LIB"]
+
+[[claim]]
+id = "SPAN-EXTRACTION"
+title = "Extraction: the copied text is exactly the source subrange of the line-widened span"
+result_class = "local_correctness"
+recorded_result = "verified"
+reviewed_by = "issue-157 review"
+executable_file = "src/roadmap/source_span_kernel.macro.rs"
+executable_function = "extract_line_span"
+shared_body_file = "src/roadmap/source_span_kernel.macro.rs"
+shared_macro = "source_span_kernel"
+proof_module = "verus/lib.rs"
+proof_include = "../src/roadmap/source_span_kernel.macro.rs"
+proof_expansion = "source_span_kernel!(verified)"
+production_module = "src/roadmap/source_span_kernel.rs"
+production_include = "source_span_kernel.macro.rs"
+production_expansion = "source_span_kernel!(exec)"
+production_registration = "src/roadmap/mod.rs"
+production_registration_marker = "mod source_span_kernel;"
+specification_function = "encode_utf8"
+ensures_file = "src/roadmap/source_span_kernel.macro.rs"
+ensures_contains = "encode_utf8(text@)"
+theorems = ["lemma_boundary_prefix"]
+input_domain = "Any &str and a validated byte span."
+prerequisites = ["The span was accepted by checked_line_span, or extract_span re-validates it."]
+argument_preparation = "original_position_source calls extract_line_span with the parser's start and end offsets; extract_span re-validates a ByteSpan before copy_span."
+production_callers = [
+    { file = "src/roadmap/source_preservation.rs", function = "original_position_source", review_aid = true },
+    { file = "src/roadmap/source_preservation.rs", function = "task_item_sources", review_aid = true },
+]
+trust_dependencies = ["VSTD-STR-CONTRACTS", "VSTD-SLICE-AXIOMS"]
+witnesses = ["W-SPAN-EXTRACTION"]
+mutations = ["source-span-return-index-advanced"]
+evidence = ["E-BASELINE-LIB"]
+
+[[claim]]
+id = "SPAN-TASK-ITEMS"
+title = "Task-item spans: each item resolves to the next checked line start or the list end"
+result_class = "local_correctness"
+recorded_result = "verified"
+reviewed_by = "issue-157 review"
+executable_file = "src/roadmap/task_item_span_kernel.macro.rs"
+executable_function = "task_item_spans"
+shared_body_file = "src/roadmap/task_item_span_kernel.macro.rs"
+shared_macro = "task_item_span_kernel"
+proof_module = "verus/lib.rs"
+proof_include = "../src/roadmap/task_item_span_kernel.macro.rs"
+proof_expansion = "task_item_span_kernel!(verified)"
+production_module = "src/roadmap/source_span_kernel.rs"
+production_include = "task_item_span_kernel.macro.rs"
+production_expansion = "task_item_span_kernel!(exec)"
+production_registration = "src/roadmap/mod.rs"
+production_registration_marker = "mod source_span_kernel;"
+specification_function = "spec_all_spans_match"
+ensures_file = "src/roadmap/task_item_span_kernel.macro.rs"
+ensures_contains = "spec_all_spans_match"
+theorems = ["lemma_spans_match_push"]
+input_domain = "A slice of optional item starts, an optional list end, and a source."
+prerequisites = ["The adapter supplies list.position.end.offset as the list-end fallback; the kernel never derives it."]
+argument_preparation = "task_item_sources builds starts from each item's position.start.offset and list_end from the list's end offset, then extracts each returned span."
+production_callers = [
+    { file = "src/roadmap/source_preservation.rs", function = "task_item_sources", review_aid = true },
+]
+trust_dependencies = ["VSTD-SLICE-AXIOMS", "VSTD-STR-CONTRACTS"]
+witnesses = ["W-SPAN-TASK-ITEMS", "W-SPAN-TASK-UNPOSITIONED"]
+mutations = []
+evidence = ["E-BASELINE-LIB"]
+
+[[claim]]
+id = "SEL-CONST-CONTEXT"
+title = "Type-enforced kernel usability: select_resolution evaluates in a constant context"
+result_class = "type_enforced"
+recorded_result = "type_enforced"
+reviewed_by = "issue-157 review"
+executable_file = "src/roadmap/ops/remap_kernel.rs"
+executable_function = "select_resolution"
+type_enforced_by = { file = "src/roadmap/ops/remap_kernel.rs", contains = "target references must never use cross-source fallback", description = "A module-level const assertion evaluates one case per input class, so a non-const operation in the shared body fails the crate build." }
+input_domain = "The three input classes exercised by the const block."
+prerequisites = []
+argument_preparation = "The assertions call the public kernel directly with literal inputs."
+production_callers = []
+trust_dependencies = []
+witnesses = []
+mutations = []
+evidence = ["E-BASELINE-LIB"]
+
+[[claim]]
+id = "INPLACE-FAIL-CLOSED"
+title = "Checked output: a rejected in-place edit leaves the target byte-identical"
+result_class = "checked_output"
+recorded_result = "checked_output"
+reviewed_by = "issue-157 review"
+executable_file = "src/roadmap/ops/mod.rs"
+executable_function = "apply_command"
+check_description = "The CLI writes only after apply_command succeeds; a dangling-dependency rejection returns before any output or in-place rewrite, and the golden and CLI cases compare the target bytes."
+input_domain = "Any edit whose dependency rewrite reports an unresolved anchor."
+prerequisites = ["The rewrite runs before the write and propagates MapspliceError::DanglingDependency."]
+argument_preparation = "The command stages the edit on a clone and publishes only the successful result."
+production_callers = [
+    { file = "src/lib.rs", function = "run_from_args", review_aid = true },
+]
+trust_dependencies = ["FILESYSTEM", "OUTPUT-STREAMS"]
+witnesses = ["W-FAIL-CLOSED-GOLDEN", "W-FAIL-CLOSED-CLI"]
+mutations = []
+evidence = []
+
+[[claim]]
+id = "RECOGNIZER-SAMPLED"
+title = "Sampled evidence: the dependency-clause recognizer covers the positions the CLI documents"
+result_class = "sampled"
+recorded_result = "sampled"
+reviewed_by = "issue-157 review"
+completion_issue = 161
+executable_file = "src/roadmap/ops/rewrite.rs"
+executable_function = "rewrite_dependencies"
+input_domain = "Nested bullets, continuation lines, inline clauses, fenced examples, section sigils and version-like numbers, sampled by fixtures and generated cases."
+prerequisites = ["The parser supplies the structural children the visitor walks."]
+argument_preparation = "The visitor receives the real parser tree and the renumber plan; the sampled tests drive the public CLI."
+production_callers = [
+    { file = "src/roadmap/ops/mod.rs", function = "apply_command", review_aid = true },
+]
+trust_dependencies = ["MDAST-PARSER"]
+witnesses = ["W-RECOGNIZER-UNRELATED", "W-RECOGNIZER-POSITIONS", "W-SEL-GOLDEN-C3"]
+mutations = []
+evidence = []
+
+[[claim]]
+id = "ORACLE-SAMPLED-166"
+title = "Sampled evidence: independent oracles and generated edits agree with the production pipeline"
+result_class = "sampled"
+recorded_result = "sampled"
+reviewed_by = "issue-157 review"
+completion_issue = 166
+executable_file = "src/roadmap/task_item_span_kernel.macro.rs"
+executable_function = "task_item_spans"
+input_domain = "Generated roadmaps and edits sampled by the dependency and task-source property suites."
+prerequisites = ["The oracle model is independent of the production plan and rendering."]
+argument_preparation = "The properties drive the public CLI or the production in-process entry point."
+production_callers = [
+    { file = "src/roadmap/source_preservation.rs", function = "task_item_sources", review_aid = true },
+]
+trust_dependencies = ["MDAST-PARSER", "FILESYSTEM"]
+witnesses = ["W-RECOGNIZER-IDENTITY", "W-TASK-SOURCE-PROPERTY"]
+mutations = []
+evidence = []
+
+[[claim]]
+id = "PARSE-OPEN-158"
+title = "Open: production parsing establishes a lossless, well-formed roadmap model"
+result_class = "open"
+recorded_result = "open"
+reviewed_by = ""
+completion_issue = 158
+description = "No reviewed proof ties the parser's model construction to the source text. Tracked by issue #158."
+prerequisites = ["The source-span kernel extraction is proved; the parser's use of it is not."]
+
+[[claim]]
+id = "RENUMBER-OPEN-159"
+title = "Open: hierarchical renumbering is contiguous, injective and preserves item identity"
+result_class = "open"
+recorded_result = "open"
+reviewed_by = ""
+completion_issue = 159
+description = "The renumber map is not yet proved over the production model. Tracked by issue #159."
+prerequisites = ["#158." ]
+
+[[claim]]
+id = "SPLICE-OPEN-160"
+title = "Open: structural splices conserve ordered content and retire precisely the addressed identities"
+result_class = "open"
+recorded_result = "open"
+reviewed_by = ""
+completion_issue = 160
+description = "Splice conservation and identity retirement are sampled by goldens and properties, not proved. Tracked by issue #160."
+prerequisites = ["#158."]
+
+[[claim]]
+id = "RECOGNIZER-OPEN-161"
+title = "Open: recognize every supported Requires reference exactly once in the production tree"
+result_class = "open"
+recorded_result = "open"
+reviewed_by = ""
+completion_issue = 161
+description = "The clause recognizer is outside every proof boundary. Tracked by issue #161."
+prerequisites = ["#158."]
+
+[[claim]]
+id = "REMAP-OPEN-162"
+title = "Open: complete dependency remapping preserves identity and rejects every dangling reference"
+result_class = "open"
+recorded_result = "open"
+reviewed_by = ""
+completion_issue = 162
+description = "Only the two-input selector is proved; the complete graph remap is not. Tracked by issue #162."
+prerequisites = ["#159, #160 and #161."]
+
+[[claim]]
+id = "PROVENANCE-OPEN-163"
+title = "Open: source provenance and invalidation preserve every byte outside the authorized edit footprint"
+result_class = "open"
+recorded_result = "open"
+reviewed_by = ""
+completion_issue = 163
+description = "Span extraction is proved; cache invalidation and the whole adapter relation are not. Tracked by issue #163."
+prerequisites = ["#156 (closed) and the adapter obligations recorded in docs/verification.md."]
+
+[[claim]]
+id = "RENDER-OPEN-164"
+title = "Open: rendered Markdown reparses to the edited roadmap and reaches the documented no-op normal form"
+result_class = "open"
+recorded_result = "open"
+reviewed_by = ""
+completion_issue = 164
+description = "Rendering is covered by goldens and formatter gates, not by a proof. Tracked by issue #164."
+prerequisites = ["#158 through #163."]
+
+[[claim]]
+id = "PIPELINE-OPEN-165"
+title = "Open: compose the real edit pipeline and prove fail-closed commit decisions"
+result_class = "open"
+recorded_result = "open"
+reviewed_by = ""
+completion_issue = 165
+description = "The checked-output guard is tested; whole-pipeline establishment and preservation are not proved. Tracked by issue #165."
+prerequisites = ["The connected domain and render proofs."]
+
+[[claim]]
+id = "EXPORT-OPEN-167"
+title = "Open: planned validation and JSON export must use the verified production model"
+result_class = "open"
+recorded_result = "open"
+reviewed_by = ""
+completion_issue = 167
+description = "Later-tranche consumers are not implemented and carry no proof claim. Tracked by issue #167."
+prerequisites = ["#150 and #144 coordination."]
+
+[[claim]]
+id = "IDENTITY-CONTINUITY-OPEN"
+title = "Open: an in-place replacement's continuity premise"
+result_class = "open"
+recorded_result = "open"
+reviewed_by = ""
+completion_issue = 160
+description = "Alias construction, fragment cardinality and descendant pairing are outside every proof boundary; the selector retention theorem applies only when the alias exists. Tracked by issues #160 and #162."
+prerequisites = ["Exactly one fragment item at the addressed level and anchor, with descendants paired by anchor."]
+
+# ---------------------------------------------------------------------------
+# Witnesses
+# ---------------------------------------------------------------------------
+
+[[witness]]
+id = "W-SEL-NESTED-INSERT"
+claim = "SEL-IDENTITY"
+kind = "integration"
+file = "tests/roadmap_ops/nested_requires.rs"
+function = "insert_before_task_rewrites_nested_bullet_dependency"
+attribute = "rstest"
+registered_by = "tests/roadmap_ops.rs"
+demonstrates = "A nested-bullet consumer follows the prerequisite rather than the inserted task that inherited its number. This is a claim witness, not the guard-drop control: the inserted task is deliberately unrelated."
+
+[[witness]]
+id = "W-SEL-REPLACE-DANGLING"
+claim = "SEL-IDENTITY"
+kind = "integration"
+file = "tests/roadmap_sub_task_invariants.rs"
+function = "replace_sub_task_required_by_a_surviving_consumer_is_rejected"
+attribute = "rstest"
+registered_by = "cargo"
+cargo_target = "roadmap_sub_task_invariants"
+cargo_filter = "replace_sub_task_required_by_a_surviving_consumer_is_rejected"
+demonstrates = "Replacing a depended-on sub-task with a multi-item fragment retires the identity and is rejected as a dangling dependency; with the guard dropped the target reference silently resolves to the replacement."
+
+[[witness]]
+id = "W-SEL-UNRESOLVED"
+claim = "SEL-IDENTITY"
+kind = "integration"
+file = "tests/roadmap_ops.rs"
+function = "unresolved_dependency_reference_is_reported"
+attribute = "rstest"
+registered_by = "cargo"
+demonstrates = "A target reference with no local mapping is reported as dangling rather than resolving through the fragment mapping."
+
+[[witness]]
+id = "W-SEL-GOLDEN-C3"
+claim = "SEL-LOCAL-PRECEDENCE"
+kind = "golden"
+file = "tests/roadmap_golden/nested_requires.rs"
+function = "c3_nested_bullet_requires_rewrite"
+attribute = "rstest"
+registered_by = "tests/roadmap_golden.rs"
+cargo_target = "roadmap_golden"
+cargo_filter = "c3_nested_bullet_requires_rewrite"
+demonstrates = "The issue #85 shape: the consumer's nested clause follows the prerequisite, so a local mapping keeps precedence over the cross-source fallback."
+
+[[witness]]
+id = "W-SEL-INPLACE-RENUMBER"
+claim = "SEL-LOCAL-PRECEDENCE"
+kind = "integration"
+file = "tests/roadmap_ops/nested_requires.rs"
+function = "in_place_replace_renumbers_item_and_rewrites_its_consumer"
+attribute = "rstest"
+registered_by = "tests/roadmap_ops.rs"
+demonstrates = "A consumer keeps resolving to the addressed identity when an in-place replacement moves the item to a new number."
+
+[[witness]]
+id = "W-SEL-PLAN-FRAGMENT-FALLBACK"
+claim = "SEL-FRAGMENT-FALLBACK"
+kind = "unit"
+file = "src/roadmap/model_tests.rs"
+function = "renumber_plan_resolves_fragment_reference_through_the_cross_source_fallback"
+attribute = "test"
+registered_by = "src/roadmap/model.rs"
+demonstrates = "Fragment text resolves through the unique cross-source mapping when no fragment-local mapping exists."
+
+[[witness]]
+id = "W-SEL-PLAN-LOCAL-PRECEDENCE"
+claim = "SEL-LOCAL-PRECEDENCE"
+kind = "unit"
+file = "src/roadmap/model_tests.rs"
+function = "renumber_plan_prefers_the_source_local_mapping_for_references"
+attribute = "test"
+registered_by = "src/roadmap/model.rs"
+demonstrates = "The source-local mapping wins even when a cross-source mapping exists."
+
+[[witness]]
+id = "W-SEL-PLAN-WITHHOLD"
+claim = "SEL-IDENTITY"
+kind = "unit"
+file = "src/roadmap/model_tests.rs"
+function = "renumber_plan_withholds_the_cross_source_fallback_from_target_references"
+attribute = "test"
+registered_by = "src/roadmap/model.rs"
+demonstrates = "Target text never resolves onto a fragment item that kept the retired anchor."
+
+[[witness]]
+id = "W-SPAN-CR-UNIT"
+claim = "SPAN-LINE-START"
+kind = "unit"
+file = "src/roadmap/source_preservation.rs"
+function = "task_source_stops_before_the_next_marker_indentation"
+attribute = "rstest"
+registered_by = "self"
+cargo_target = "lib"
+cargo_filter = "roadmap::source_preservation::tests::task_source_stops_before_the_next_marker_indentation"
+demonstrates = "Each item's source stops at the next marker line start for LF, CRLF and CR; dropping the CR test changes the copied span."
+
+[[witness]]
+id = "W-SPAN-APPEND-CR"
+claim = "SPAN-LINE-START"
+kind = "integration"
+file = "tests/roadmap_append_preservation.rs"
+function = "delete_cr_only_task_does_not_preserve_the_document_prefix"
+attribute = "rstest"
+registered_by = "cargo"
+cargo_target = "roadmap_append_preservation"
+cargo_filter = "delete_cr_only_task_does_not_preserve_the_document_prefix"
+demonstrates = "A CR-only target keeps its preserved prefix through an append; dropping the CR test changes the emitted source."
+
+[[witness]]
+id = "W-SPAN-ENDINGS"
+claim = "SPAN-LINE-START-REJECTION"
+kind = "unit"
+file = "src/roadmap/source_span_kernel_tests.rs"
+function = "checked_line_start_recognizes_line_endings"
+attribute = "rstest"
+registered_by = "src/roadmap/source_span_kernel.rs"
+demonstrates = "CRLF, CR, LF, the offset between CR and LF, and an out-of-bounds offset are all distinguished."
+
+[[witness]]
+id = "W-SPAN-UNICODE"
+claim = "SPAN-BOUNDS"
+kind = "unit"
+file = "src/roadmap/source_span_kernel_tests.rs"
+function = "unicode_offsets_are_bytes_not_scalars"
+attribute = "test"
+registered_by = "src/roadmap/source_span_kernel.rs"
+demonstrates = "Byte offsets inside a multi-byte scalar are rejected while boundaries around it are accepted."
+
+[[witness]]
+id = "W-SPAN-VALIDATION-ORDER"
+claim = "SPAN-VALIDATION"
+kind = "unit"
+file = "src/roadmap/source_span_kernel_tests.rs"
+function = "validation_order_is_observable"
+attribute = "test"
+registered_by = "src/roadmap/source_span_kernel.rs"
+demonstrates = "Overlapping failures report the documented first check rather than an arbitrary one."
+
+[[witness]]
+id = "W-SPAN-ERRORS"
+claim = "SPAN-VALIDATION"
+kind = "unit"
+file = "src/roadmap/source_span_kernel_tests.rs"
+function = "every_error_variant_is_reachable"
+attribute = "test"
+registered_by = "src/roadmap/source_span_kernel.rs"
+demonstrates = "Every SpanError variant is produced by a non-vacuous input."
+
+[[witness]]
+id = "W-SPAN-EXTRACTION"
+claim = "SPAN-EXTRACTION"
+kind = "unit"
+file = "src/roadmap/source_span_kernel_tests.rs"
+function = "extraction_widens_to_the_line_start"
+attribute = "test"
+registered_by = "src/roadmap/source_span_kernel.rs"
+cargo_target = "lib"
+cargo_filter = "roadmap::source_span_kernel::tests::extraction_widens_to_the_line_start"
+demonstrates = "Extraction returns the exact line-widened bytes; advancing the returned index starts one byte late."
+
+[[witness]]
+id = "W-SPAN-TASK-ITEMS"
+claim = "SPAN-TASK-ITEMS"
+kind = "unit"
+file = "src/roadmap/source_span_kernel_tests.rs"
+function = "task_item_spans_use_the_next_line_start_or_the_list_end"
+attribute = "test"
+registered_by = "src/roadmap/source_span_kernel.rs"
+demonstrates = "Each item's span ends at the next item's line start or at the list end."
+
+[[witness]]
+id = "W-SPAN-TASK-UNPOSITIONED"
+claim = "SPAN-TASK-ITEMS"
+kind = "unit"
+file = "src/roadmap/source_span_kernel_tests.rs"
+function = "task_item_spans_fall_back_for_unpositioned_neighbours"
+attribute = "test"
+registered_by = "src/roadmap/source_span_kernel.rs"
+demonstrates = "An absent neighbour start falls back to the list end rather than producing a wrong span."
+
+[[witness]]
+id = "W-FAIL-CLOSED-GOLDEN"
+claim = "INPLACE-FAIL-CLOSED"
+kind = "golden"
+file = "tests/roadmap_golden/nested_requires.rs"
+function = "f5_nested_requires_delete_in_place"
+attribute = "rstest"
+registered_by = "tests/roadmap_golden.rs"
+demonstrates = "An in-place delete of a still-required item fails and leaves the target byte-identical."
+
+[[witness]]
+id = "W-FAIL-CLOSED-CLI"
+claim = "INPLACE-FAIL-CLOSED"
+kind = "integration"
+file = "tests/roadmap_ops/nested_requires.rs"
+function = "in_place_delete_required_by_nested_bullet_leaves_target_byte_identical"
+attribute = "rstest"
+registered_by = "tests/roadmap_ops.rs"
+demonstrates = "The public CLI rejects the in-place delete and the target bytes are unchanged."
+
+[[witness]]
+id = "W-RECOGNIZER-IDENTITY"
+claim = "ORACLE-SAMPLED-166"
+kind = "property"
+file = "tests/roadmap_dependency_properties.rs"
+function = "generated_edits_preserve_dependency_identity"
+attribute = "proptest"
+registered_by = "cargo"
+demonstrates = "Generated edits agree with an independent dependency oracle over the sampled input space."
+
+[[witness]]
+id = "W-RECOGNIZER-UNRELATED"
+claim = "RECOGNIZER-SAMPLED"
+kind = "property"
+file = "tests/roadmap_dependency_properties.rs"
+function = "generated_edits_never_rewrite_unrelated_numeric_text"
+attribute = "proptest"
+registered_by = "cargo"
+demonstrates = "Incidental numbers and fenced prose in generated roadmaps survive an edit."
+
+[[witness]]
+id = "W-RECOGNIZER-POSITIONS"
+claim = "RECOGNIZER-SAMPLED"
+kind = "golden"
+file = "tests/roadmap_golden/nested_requires.rs"
+function = "f4_nested_requires_clause_positions"
+attribute = "rstest"
+registered_by = "tests/roadmap_golden.rs"
+demonstrates = "Nested-bullet, continuation and inline clause positions are rewritten together."
+
+[[witness]]
+id = "W-TASK-SOURCE-PROPERTY"
+claim = "ORACLE-SAMPLED-166"
+kind = "property"
+file = "tests/roadmap_task_source_properties.rs"
+function = "task_operations_preserve_exact_unchanged_sources"
+attribute = "proptest"
+registered_by = "cargo"
+demonstrates = "Generated task operations preserve exact unchanged sources for the sampled shapes."
+
+
+[[witness]]
+id = "W-SEL-FRAGMENT-FALLBACK-OPS"
+claim = "SEL-FRAGMENT-FALLBACK"
+kind = "integration"
+file = "tests/roadmap_ops/nested_requires.rs"
+function = "insert_fragment_reference_uses_the_cross_source_mapping"
+attribute = "rstest"
+registered_by = "tests/roadmap_ops.rs"
+demonstrates = "A fragment clause with no local mapping follows the target's cross-source renumbering; the fallback branch is reachable from the public operation."
+
+[[witness]]
+id = "W-SEL-FRAGMENT-PRECEDENCE-OPS"
+claim = "SEL-LOCAL-PRECEDENCE"
+kind = "integration"
+file = "tests/roadmap_ops/nested_requires.rs"
+function = "insert_fragment_reference_prefers_its_local_mapping"
+attribute = "rstest"
+registered_by = "tests/roadmap_ops.rs"
+demonstrates = "A fragment clause that spells an anchor the fragment also defines keeps the fragment-local answer, even when the target's mapping differs and the cross-source lookup is ambiguous."
+
+[[witness]]
+id = "W-SEL-PLAN-FRAGMENT-PRECEDENCE"
+claim = "SEL-LOCAL-PRECEDENCE"
+kind = "unit"
+file = "src/roadmap/model_tests.rs"
+function = "renumber_plan_prefers_the_fragment_local_mapping_when_the_cross_source_is_ambiguous"
+attribute = "test"
+registered_by = "src/roadmap/model.rs"
+demonstrates = "The RenumberPlan case behind the fragment-local precedence: the local mapping wins while resolve_unique reports the ambiguity."
+
+# ---------------------------------------------------------------------------
+# Negative controls
+# ---------------------------------------------------------------------------
+
+[[mutation]]
+id = "selector-fragment-guard-dropped"
+claim = "SEL-IDENTITY"
+mandatory = true
+file = "src/roadmap/ops/select_resolution.macro.rs"
+find = '''        match $local {
+            Some(mapped) => Some(mapped),
+            None => {
+                if $source_is_fragment { $cross_unique } else { None }
+            }
+        }'''
+replace = '''        match $local {
+            Some(mapped) => Some(mapped),
+            None => $cross_unique,
+        }'''
+description = "Drop the fragment guard from the shared selector body while the specification is unchanged. Target text then falls through to the cross-source value."
+proof_module = "verus/lib.rs"
+expected_verified = 23
+expected_errors = 1
+expected_obligation_text = "postcondition not satisfied"
+expected_location_file = "verus/lib.rs"
+expected_location_symbol = "select_resolution"
+expected_location_contains = "result == select_resolution_spec"
+compile_gate_file = "src/roadmap/ops/remap_kernel.rs"
+compile_gate_contains = "target references must never use cross-source fallback"
+recorded_evidence = "E-MUTATION-GUARD-DROP"
+cargo_witnesses = ["W-SEL-REPLACE-DANGLING"]
+
+[[mutation.auxiliary]]
+id = "remove-const-self-check"
+kind = "remove_block"
+file = "src/roadmap/ops/remap_kernel.rs"
+start = "const _: () = {"
+end = "};"
+description = "Remove only the module-level const self-check so the mutated body compiles; the runtime witnesses then decide whether production still rejects the defect."
+
+[[mutation]]
+id = "selector-local-precedence-lost"
+claim = "SEL-LOCAL-PRECEDENCE"
+mandatory = false
+file = "src/roadmap/ops/select_resolution.macro.rs"
+find = '''            Some(mapped) => Some(mapped),'''
+replace = '''            Some(_mapped) => $cross_unique,'''
+description = "Make the local branch return the cross-source value while the specification is unchanged."
+proof_module = "verus/lib.rs"
+expected_verified = 23
+expected_errors = 1
+expected_obligation_text = "postcondition not satisfied"
+expected_location_file = "verus/lib.rs"
+expected_location_symbol = "select_resolution"
+expected_location_contains = "result == select_resolution_spec"
+compile_gate_file = "src/roadmap/ops/remap_kernel.rs"
+compile_gate_contains = "source-local mapping must win in constant contexts"
+recorded_evidence = "E-MUTATION-LOCAL-PRECEDENCE"
+cargo_witnesses = ["W-SEL-GOLDEN-C3"]
+
+[[mutation.auxiliary]]
+id = "remove-const-self-check"
+kind = "remove_block"
+file = "src/roadmap/ops/remap_kernel.rs"
+start = "const _: () = {"
+end = "};"
+description = "Remove only the module-level const self-check so the mutated body compiles; the golden case then decides whether local precedence survives."
+
+[[mutation]]
+id = "source-span-cr-terminator-dropped"
+claim = "SPAN-LINE-START"
+mandatory = false
+file = "src/roadmap/source_span_kernel.macro.rs"
+find = '''while (index > 0 && !(bytes[index - 1] == b'\n' || bytes[index - 1] == b'\r'))'''
+replace = '''while (index > 0 && !(bytes[index - 1] == b'\n'))'''
+description = "Remove the CR test from the scan condition while the specification is unchanged; the loop invariant rejects it first."
+proof_module = "verus/lib.rs"
+expected_verified = 23
+expected_errors = 1
+expected_obligation_text = "invariant not satisfied at end of loop body"
+expected_location_file = "src/roadmap/source_span_kernel.macro.rs"
+expected_location_symbol = "line_start_offset"
+recorded_evidence = "E-MUTATION-CR"
+cargo_witnesses = ["W-SPAN-CR-UNIT", "W-SPAN-APPEND-CR"]
+
+[[mutation]]
+id = "source-span-return-index-advanced"
+claim = "SPAN-EXTRACTION"
+mandatory = false
+file = "src/roadmap/source_span_kernel.macro.rs"
+find = '''            after { index }'''
+replace = '''            after { index + 1 }'''
+description = "Return an index one past the line start while the specification is unchanged; the postcondition rejects it."
+proof_module = "verus/lib.rs"
+expected_verified = 23
+expected_errors = 1
+expected_obligation_text = "postcondition not satisfied"
+expected_location_file = "src/roadmap/source_span_kernel.macro.rs"
+expected_location_symbol = "line_start_offset"
+recorded_evidence = "E-MUTATION-RETURN"
+cargo_witnesses = ["W-SPAN-EXTRACTION"]
+
+# ---------------------------------------------------------------------------
+# Trust inventory
+# ---------------------------------------------------------------------------
+
+[[trust]]
+id = "VSTD-OPTION-IS-SOME"
+kind = "external"
+dependency = "vstd::option::Option::is_some"
+asserts_obligation = false
+justification = "The selector's specification reads is_some as a predicate; the contract does not restate identity preservation. The proof has no local assume or admitted lemma."
+pin_file = "tools/verus/VERSION"
+pin_value = "0.2026.09.06.8dea4a2"
+reviewed_by = "issue-157 review"
+open_item = "Review whether every vstd broadcast and assume_specification group the selector reaches is transitively activated in this proof context. Tracked by issue #155."
+
+[[trust]]
+id = "VSTD-STR-CONTRACTS"
+kind = "external"
+dependency = "vstd str::as_bytes, str::len, str::is_char_boundary, str::split_at, str::to_owned"
+asserts_obligation = false
+justification = "These are trusted library contracts for operations the kernel calls. The span theorems are stated over their results, not assumed from them."
+pin_file = "tools/verus/VERSION"
+pin_value = "0.2026.09.06.8dea4a2"
+reviewed_by = "issue-157 review"
+open_item = "The vstd inventory is not claimed exhaustive; a new vstd call in a kernel must be added here."
+
+[[trust]]
+id = "VSTD-SLICE-AXIOMS"
+kind = "external"
+dependency = "vstd slice len/get, Vec::with_capacity, Vec::push, group_slice_axioms"
+asserts_obligation = false
+justification = "The task-item kernel's append-view contract carries its invariant across iterations; the indexing axiom is a trusted vstd fact."
+pin_file = "tools/verus/VERSION"
+pin_value = "0.2026.09.06.8dea4a2"
+reviewed_by = "issue-157 review"
+open_item = "The vstd inventory is not claimed exhaustive."
+
+[[trust]]
+id = "VSTD-UTF8-LEMMAS"
+kind = "external"
+dependency = "vstd utf8 is_char_boundary lemmas and group_utf8_lib"
+asserts_obligation = false
+justification = "The UTF-8 boundary lemmas are trusted vstd facts used to relate byte offsets to character boundaries."
+pin_file = "tools/verus/VERSION"
+pin_value = "0.2026.09.06.8dea4a2"
+reviewed_by = "issue-157 review"
+open_item = "The vstd inventory is not claimed exhaustive."
+
+[[trust]]
+id = "VERUS-PIN"
+kind = "external"
+dependency = "Verus verifier"
+asserts_obligation = false
+justification = "The verifier's soundness is a platform trust boundary, not a mapsplice theorem."
+pin_file = "tools/verus/VERSION"
+pin_value = "0.2026.09.06.8dea4a2"
+reviewed_by = "issue-157 review"
+open_item = "A pin bump requires recapturing the classifier fixtures and the recorded baselines."
+
+[[trust]]
+id = "Z3-PIN"
+kind = "external"
+dependency = "Z3 solver shipped with the pinned Verus archive"
+asserts_obligation = false
+justification = "SMT solver soundness is a platform trust boundary."
+pin_file = "tools/verus/VERSION"
+pin_value = "0.2026.09.06.8dea4a2"
+reviewed_by = "issue-157 review"
+open_item = "The solver version is resolved by the runner; it is recorded in the classifier evidence, not asserted here."
+
+[[trust]]
+id = "RUSTC-PIN"
+kind = "external"
+dependency = "rustc toolchain Verus builds with"
+asserts_obligation = false
+justification = "Rust compiler semantics are a platform trust boundary."
+pin_file = "tools/verus/VERSION"
+pin_value = "0.2026.09.06.8dea4a2"
+reviewed_by = "issue-157 review"
+open_item = "The toolchain version is printed by the runner and recorded in the evidence."
+
+[[trust]]
+id = "RUNNER-PIN"
+kind = "external"
+dependency = "rust-prover-tools verus runner"
+asserts_obligation = false
+justification = "The runner resolves, verifies and invokes the pinned binary; its behaviour is provisioned once and shared with CI."
+pin_file = "tools/rust-prover-tools/REF"
+pin_value = "592558f7183b554fc749696246984c5d7300d029"
+reviewed_by = "issue-157 review"
+open_item = "The runner's exit status is not trusted: the classifier requires a banner, a summary and conserved counts."
+
+[[trust]]
+id = "MDAST-PARSER"
+kind = "external"
+dependency = "markdown 1.0.0 mdast positions"
+asserts_obligation = false
+justification = "Parser byte-offset consistency is an adapter obligation; the kernel proves only what follows from the offsets and source bytes."
+pin_file = "Cargo.lock"
+pin_value = "markdown"
+reviewed_by = "issue-157 review"
+open_item = "Recorded as an adapter obligation in docs/verification.md; not proved."
+
+[[trust]]
+id = "FILESYSTEM"
+kind = "external"
+dependency = "filesystem reads and atomic in-place rewrites"
+asserts_obligation = false
+justification = "Filesystem and I/O behaviour is outside every proof boundary."
+pin_file = "Cargo.toml"
+pin_value = "cap-std"
+reviewed_by = "issue-157 review"
+open_item = "Covered by the CLI and filesystem tests, not by a proof."
+
+[[trust]]
+id = "OUTPUT-STREAMS"
+kind = "external"
+dependency = "stdout and stderr publication"
+asserts_obligation = false
+justification = "Output-stream failure and ordering semantics are outside every proof boundary."
+pin_file = "Cargo.toml"
+pin_value = "mapsplice"
+reviewed_by = "issue-157 review"
+open_item = "Covered by the CLI process tests, not by a proof."
+
+# ---------------------------------------------------------------------------
+# Recorded evidence
+# ---------------------------------------------------------------------------
+
+[[evidence]]
+id = "E-BASELINE-LIB"
+kind = "verus_baseline"
+module = "verus/lib.rs"
+recorded_result = "24 verified, 0 errors"
+source_revision = "aebf1d71b649d24ccdf9198463f1caf667ccfd5d"
+recorded_at = "2026-12-08"
+pin = "0.2026.09.06.8dea4a2"
+
+[[evidence]]
+id = "E-SMOKE-SELFTEST"
+kind = "verus_control"
+module = "verus/smoke.rs"
+recorded_result = "0 verified, 1 errors"
+source_revision = "aebf1d71b649d24ccdf9198463f1caf667ccfd5d"
+recorded_at = "2026-12-08"
+pin = "0.2026.09.06.8dea4a2"
+
+[[evidence]]
+id = "E-MUTATION-GUARD-DROP"
+kind = "mutation_control"
+mutation = "selector-fragment-guard-dropped"
+recorded_result = "expected_rejection"
+source_revision = "aebf1d71b649d24ccdf9198463f1caf667ccfd5d"
+recorded_at = "2026-12-08"
+pin = "0.2026.09.06.8dea4a2"
+
+[[evidence]]
+id = "E-MUTATION-LOCAL-PRECEDENCE"
+kind = "mutation_control"
+mutation = "selector-local-precedence-lost"
+recorded_result = "expected_rejection"
+source_revision = "aebf1d71b649d24ccdf9198463f1caf667ccfd5d"
+recorded_at = "2026-12-08"
+pin = "0.2026.09.06.8dea4a2"
+
+[[evidence]]
+id = "E-MUTATION-CR"
+kind = "mutation_control"
+mutation = "source-span-cr-terminator-dropped"
+recorded_result = "expected_rejection"
+source_revision = "aebf1d71b649d24ccdf9198463f1caf667ccfd5d"
+recorded_at = "2026-12-08"
+pin = "0.2026.09.06.8dea4a2"
+
+[[evidence]]
+id = "E-MUTATION-RETURN"
+kind = "mutation_control"
+mutation = "source-span-return-index-advanced"
+recorded_result = "expected_rejection"
+source_revision = "aebf1d71b649d24ccdf9198463f1caf667ccfd5d"
+recorded_at = "2026-12-08"
+pin = "0.2026.09.06.8dea4a2"
+
+# ---------------------------------------------------------------------------
+# Behavioural children of issue #155
+# ---------------------------------------------------------------------------
+
+[[behavioural_child]]
+issue = 158
+title = "Proof: production parsing establishes a lossless, well-formed roadmap model"
+status = "open"
+claims = ["PARSE-OPEN-158"]
+
+[[behavioural_child]]
+issue = 159
+title = "Proof: hierarchical renumbering is contiguous, injective and preserves item identity"
+status = "open"
+claims = ["RENUMBER-OPEN-159"]
+
+[[behavioural_child]]
+issue = 160
+title = "Proof: structural splices conserve ordered content and retire precisely the addressed identities"
+status = "open"
+claims = ["SPLICE-OPEN-160", "IDENTITY-CONTINUITY-OPEN"]
+
+[[behavioural_child]]
+issue = 161
+title = "Proof: recognize every supported Requires reference exactly once in the production tree"
+status = "open"
+claims = ["RECOGNIZER-OPEN-161"]
+
+[[behavioural_child]]
+issue = 162
+title = "Proof: complete dependency remapping preserves identity and rejects every dangling reference"
+status = "open"
+claims = ["REMAP-OPEN-162"]
+
+[[behavioural_child]]
+issue = 163
+title = "Proof: source provenance and invalidation preserve every byte outside the authorized edit footprint"
+status = "open"
+claims = ["PROVENANCE-OPEN-163"]
+
+[[behavioural_child]]
+issue = 164
+title = "Proof: rendered Markdown reparses to the edited roadmap and reaches the documented no-op normal form"
+status = "open"
+claims = ["RENDER-OPEN-164"]
+
+[[behavioural_child]]
+issue = 165
+title = "Proof: compose the real edit pipeline and prove fail-closed commit decisions"
+status = "open"
+claims = ["PIPELINE-OPEN-165"]
+
+[[behavioural_child]]
+issue = 166
+title = "Verification evidence: add independent semantic oracles and adversarial whole-pipeline properties"
+status = "sampled"
+claims = ["ORACLE-SAMPLED-166"]
+
+[[behavioural_child]]
+issue = 167
+title = "Proof obligations: planned validation and JSON export must use the verified production model"
+status = "open"
+claims = ["EXPORT-OPEN-167"]

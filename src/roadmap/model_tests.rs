@@ -65,6 +65,26 @@ fn renumber_plan_prefers_the_source_local_mapping_for_references() {
 }
 
 #[test]
+fn renumber_plan_prefers_the_fragment_local_mapping_when_the_cross_source_is_ambiguous() {
+    let mut plan = RenumberPlan::default();
+    let old = anchor("1.1.1");
+
+    plan.record_mapping(SourceId::Fragment, old, anchor("1.1.1"));
+    plan.record_mapping(SourceId::Target, old, anchor("1.1.3"));
+
+    assert_eq!(
+        plan.resolve_unique(old),
+        None,
+        "two source mappings must make the cross-source lookup ambiguous"
+    );
+    assert_eq!(
+        plan.resolve_reference(SourceId::Fragment, old),
+        Some(anchor("1.1.1")),
+        "the fragment-local mapping must win when the cross-source value is unavailable"
+    );
+}
+
+#[test]
 fn renumber_plan_resolves_fragment_reference_through_the_cross_source_fallback() {
     let mut plan = RenumberPlan::default();
     let old = anchor("1.1.1");

@@ -1,0 +1,245 @@
+"""Contract tests for the revision-attributed mutation controls.
+
+Each case builds a synthetic Git repository with one registered mutation and
+drives `scripts/verification_gate.py mutate` through `sys.executable`. Wrong
+causes, a bypassed witness, a dirty baseline, an absent or duplicated target,
+a recorded-result mismatch, and an interruption are each rejected. The
+positive control records the revision, the pins, the diff, and complete logs.
+"""
+
+from __future__ import annotations
+
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+from verification_mutation_support import (
+    GATE,
+    SELECTOR,
+    TIMEOUT_SECONDS,
+    assert_failed_with,
+    controlled_environment,
+    evidence,
+    git,
+    recorders,
+    run_mutation,
+    synthetic_repository,
+)
+
+
+def test_a_faithful_control_passes_and_records_the_revision(tmp_path: Path) -> None:
+    """The faithful control passes, attributes HEAD, and writes complete logs."""
+    repo = synthetic_repository(tmp_path)
+    recorders_paths = recorders(tmp_path)
+    result = run_mutation(repo, recorders_paths)
+    assert result.returncode == 0, result.stdout + result.stderr
+    record = evidence(repo)
+    assert record["status"] == "passed", record
+    assert len(record["source_revision"]) == 40
+    assert record["mutations"][0]["verus"]["outcome"] == "expected_rejection"
+    assert record["mutations"][0]["cargo"]["outcome"] == "witnesses_failed"
+    logs = sorted((repo / "evidence" / "logs").iterdir())
+    assert logs, "the control must retain its logs"
+    assert all(log.stat().st_size > 0 for log in logs)
+    assert (repo / "roots.log").read_text(encoding="utf-8").strip()
+
+
+@pytest.mark.parametrize(
+    ("verus_mode", "cargo_mode", "outcome"),
+    [
+        ("forged", "faithful", "unexpected_acceptance"),
+        ("wrong_obligation", "faithful", "unexpected_rejection"),
+        ("compiler_error", "faithful", "compiler_error"),
+        ("faithful", "bypass", "production_bypass"),
+        ("faithful", "wrong_cause", "compiler_error"),
+        ("faithful", "wrong_test", "witness_missing"),
+    ],
+)
+def test_wrong_cause_outcomes_fail_the_control(
+    tmp_path: Path, verus_mode: str, cargo_mode: str, outcome: str
+) -> None:
+    """Every wrong cause is named rather than treated as a successful kill."""
+    repo = synthetic_repository(tmp_path)
+    recorders_paths = recorders(tmp_path)
+    result = run_mutation(repo, recorders_paths, verus_mode=verus_mode, cargo_mode=cargo_mode)
+    assert_failed_with(repo, result, outcome)
+
+
+def test_a_dirty_baseline_stops_before_the_mutation(tmp_path: Path) -> None:
+    """A baseline that does not verify cannot be a meaningful control."""
+    repo = synthetic_repository(tmp_path)
+    recorders_paths = recorders(tmp_path)
+    original = (repo / "src" / "selector.macro.rs").read_text(encoding="utf-8")
+    result = run_mutation(repo, recorders_paths, verus_mode="wrong_obligation")
+    assert_failed_with(repo, result, "unexpected_rejection")
+    assert (repo / "src" / "selector.macro.rs").read_text(encoding="utf-8") == original
+
+
+def test_an_absent_mutation_target_is_reported(tmp_path: Path) -> None:
+    """The find text must occur exactly once or the control refuses to run."""
+    repo = synthetic_repository(tmp_path)
+    manifest = repo / "verus" / "obligations.toml"
+    manifest.write_text(
+        manifest.read_text(encoding="utf-8").replace("match $local {", "match $other {", 1),
+        encoding="utf-8",
+    )
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "absent target")
+    result = run_mutation(repo, recorders(tmp_path))
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "mutation target absent or duplicated" in result.stderr, result.stderr
+
+
+def test_a_duplicated_mutation_target_is_reported(tmp_path: Path) -> None:
+    """A find text occurring twice is not attributable to one body edit."""
+    repo = synthetic_repository(tmp_path, selector=SELECTOR + SELECTOR)
+    result = run_mutation(repo, recorders(tmp_path))
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "matched 2 occurrence" in result.stderr, result.stderr
+
+
+def test_a_recorded_result_mismatch_fails_the_control(tmp_path: Path) -> None:
+    """The live outcome must match the manifest's recorded result."""
+    repo = synthetic_repository(tmp_path)
+    manifest = repo / "verus" / "obligations.toml"
+    manifest.write_text(
+        manifest.read_text(encoding="utf-8").replace(
+            'recorded_result = "expected_rejection"', 'recorded_result = "verified"', 1
+        ),
+        encoding="utf-8",
+    )
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "recorded result mismatch")
+    result = run_mutation(repo, recorders(tmp_path))
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert evidence(repo)["status"] == "failed"
+
+
+def test_the_control_recreates_a_removed_evidence_directory(tmp_path: Path) -> None:
+    """An external cleanup of target/ must not lose the evidence record."""
+    repo = synthetic_repository(tmp_path)
+    result = run_mutation(
+        repo,
+        recorders(tmp_path),
+        extra_env={"FAKE_REMOVE_EVIDENCE": str(repo / "evidence")},
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (repo / "evidence" / "verification-evidence.json").is_file()
+
+
+def test_the_control_times_out_instead_of_accepting_a_hang(tmp_path: Path) -> None:
+    """A verifier that never answers is a timeout, not a rejection."""
+    repo = synthetic_repository(tmp_path)
+    result = run_mutation(
+        repo,
+        recorders(tmp_path),
+        verus_mode="sleep",
+        extra_arguments=["--timeout-verus", "0.5"],
+    )
+    assert_failed_with(repo, result, "timeout")
+
+
+def test_the_cargo_leg_ignores_a_callers_build_configuration(tmp_path: Path) -> None:
+    """The exported copy's Cargo config supplies the linker and frontend flags."""
+    repo = synthetic_repository(tmp_path)
+    result = run_mutation(
+        repo,
+        recorders(tmp_path),
+        extra_env={
+            "RUSTFLAGS": "-D warnings",
+            "CARGO_ENCODED_RUSTFLAGS": "-Dwarnings",
+            "CARGO_BUILD_TARGET": "x86_64-unknown-linux-gnu",
+        },
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_the_cargo_leg_times_out_instead_of_accepting_a_hang(tmp_path: Path) -> None:
+    """A Cargo witness that never answers is a timeout, not a failed witness."""
+    repo = synthetic_repository(tmp_path)
+    result = run_mutation(
+        repo,
+        recorders(tmp_path),
+        cargo_mode="sleep",
+        extra_arguments=["--timeout-cargo", "0.5"],
+    )
+    assert_failed_with(repo, result, "timeout")
+
+
+def test_interruption_removes_the_scratch_root(tmp_path: Path) -> None:
+    """SIGINT cleans the exported copy and leaves the repository untouched."""
+    repo = synthetic_repository(tmp_path)
+    verus, cargo = recorders(tmp_path)
+    root_log = repo / "roots.log"
+    process = subprocess.Popen(
+        [
+            sys.executable,
+            "-I",
+            str(GATE),
+            "mutate",
+            "--repo-root",
+            str(repo),
+            "--verus-run",
+            f"{sys.executable} {verus} --no-install-missing",
+            "--cargo",
+            f"{sys.executable} {cargo}",
+            "--output-dir",
+            str(repo / "evidence"),
+        ],
+        cwd=str(repo),
+        env=controlled_environment(
+            {
+                "FAKE_VERUS_MODE": "sleep",
+                "FAKE_CARGO_MODE": "faithful",
+                "FAKE_ROOT_LOG": str(root_log),
+            }
+        ),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and not root_log.exists():
+        time.sleep(0.05)
+    assert root_log.exists(), "the fake verifier never started"
+    scratch = Path(root_log.read_text(encoding="utf-8").splitlines()[0])
+    process.send_signal(signal.SIGINT)
+    _, stderr = process.communicate(timeout=TIMEOUT_SECONDS)
+    assert process.returncode == 130, stderr
+    assert not scratch.exists(), f"the scratch root {scratch} survived the interruption"
+    assert (repo / "src" / "selector.macro.rs").read_text(encoding="utf-8") == SELECTOR
+    assert evidence(repo)["status"] == "interrupted"
+
+
+def test_the_control_refuses_a_runner_that_may_install(tmp_path: Path) -> None:
+    """A control never installs a prover, so the runner must forbid it."""
+    repo = synthetic_repository(tmp_path)
+    verus, cargo = recorders(tmp_path)
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            str(GATE),
+            "mutate",
+            "--repo-root",
+            str(repo),
+            "--verus-run",
+            f"{sys.executable} {verus}",
+            "--cargo",
+            f"{sys.executable} {cargo}",
+            "--output-dir",
+            str(repo / "evidence"),
+        ],
+        cwd=str(repo),
+        env=controlled_environment({}),
+        capture_output=True,
+        text=True,
+        timeout=TIMEOUT_SECONDS,
+        check=False,
+    )
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "--no-install-missing" in result.stderr

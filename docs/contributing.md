@@ -70,3 +70,24 @@ time, and defaults `NIXIE_MAX_CONCURRENCY=1` plus `NIXIE_RENDERER_THREADS=1`
 for deterministic serial validation. Override `NIXIE_MAX_CONCURRENCY` only when
 comparing local renderer concurrency; the default command remains the required
 gate.
+
+`make lint` also runs `scripts/verification_gate.py check-manifest`, which
+validates `verus/obligations.toml` against the proof and production sources.
+The Verus gates are separate because they need the pinned prover:
+
+```bash
+make verus-install          # once per machine
+make verus
+make verus-selftest
+make verus-mutation-controls
+```
+
+`make verus` and `make verus-selftest` classify the pinned runner's output by
+cause. `make verus-mutation-controls` exports `HEAD` with `git archive`, runs
+the mandatory production-body mutation in that copy, and requires the recorded
+obligation and the production witnesses to reject it. A manual dispatch can run
+every registered mutation with `make verus-mutation-all`. These controls add
+several minutes to a pull request, and the classifier fixtures under
+`tests/data/verus_output/` must be recaptured after a Verus pin bump. The
+manifest, classifier, and mutation contract tests run in
+`make test-workflow-contracts`.

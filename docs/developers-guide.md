@@ -470,8 +470,10 @@ runs a deliberately false proof that must be rejected. Both are required in CI:
 a run whose verifier never started reports success on the first target and
 failure on the second, so the pair cannot pass vacuously. `make lint` depends on
 `check-verification-ledger`, which requires `rg` (ripgrep) on `PATH` — a fresh
-environment without it fails the lint gate before compiling anything. The
-domain-purity gate described below shares that same prerequisite target.
+environment without it fails the lint gate before compiling anything — and on
+`check-verification-manifest`, which reads `verus/obligations.toml` with the
+standard-library `tomllib`, so `make lint` needs Python 3.11 or later. The
+domain-purity gate described below shares the ripgrep prerequisite target.
 
 The pinned inputs are `tools/verus/VERSION` (the release),
 `tools/verus/SHA256SUMS` (its archive digests), and
@@ -486,6 +488,30 @@ in the ledger's claim table to exist as a declaration below `src/`, so a
 renamed kernel cannot leave a claim behind as prose. A row whose
 executable-function cell reads `Pending` is exempt, because it declares work
 that has not landed rather than asserting a result.
+
+`verus/obligations.toml` is the obligation manifest. Each claim records its
+executable definition, shared body, production callers, specification, input
+domain, prerequisites, proof entry point, trust dependencies, result class,
+witnesses, negative controls, recorded result, source revision, and reviewer.
+`check-verification-manifest` checks the schema and record references, and then
+checks that the proof and the product include and expand the same shared body,
+that the production module is registered without `cfg` gating, that the named
+theorems are `proof fn` items inside a `verus!` block of the proof closure,
+that witnesses exist with their test attributes and registration, and that
+every local trust construct is inventoried. It also runs `make -n` with a
+recording `VERUS_RUN` to require the Make target to route the module through
+the classifier. Caller names and argument preparation are review aids, not a
+call-graph proof; the integration witnesses and mutation controls carry the
+production-reachability evidence.
+
+`make verus` and `make verus-selftest` run through
+`scripts/verification_gate.py classify`, which reduces each run to one of nine
+documented outcomes. A clean run must report the module's recorded verified
+count; a rejection must reach Verus, conserve the item total, and name the
+recorded obligation at a location inside the recorded function. A compiler or
+parser diagnostic takes precedence over the rejection banner. The captured
+diagnostics under `tests/data/verus_output/` are the observed interface of the
+pinned release; recapture them after a pin bump.
 
 Proofs complement the property and end-to-end tests rather than replacing them.
 Each kernel's trusted boundary and the obligations that were deliberately left
@@ -550,23 +576,37 @@ Run the verification targets in this order:
 make verus-install
 make verus
 make verus-selftest
+make verus-mutation-controls
 make verus-mutation
+make verus-mutation-all
 ```
 
-`make verus-mutation` is the negative control. It copies the tracked tree,
-removes the CR test from the shared scan, and requires the verifier to
-attribute a loop-invariant failure to `line_start_offset`; it then changes the
-returned index and requires a postcondition failure attributed to the same
-function. The runtime mapping follows the same split: the CR mutation is
-observed by the CR-only unit and append regressions, and the return mutation by
-the extraction regression, each after passing on the unmutated copy. A passing
-proof with a failing control means the proof stopped reaching the shared body.
+`make verus-mutation-controls` is the mandatory negative control on pull
+requests. It exports `HEAD` with `git archive`, links the installed `.verus/`
+tree into the copy, and runs the selector fragment-guard mutation with its
+specification unchanged. The proof leg must reject the body at the
+`select_resolution` `ensures`; the Cargo leg first requires the body-only edit
+to fail the const self-check in `remap_kernel.rs`, then removes only that
+self-check with a named auxiliary edit and requires the replace-sub-task
+`DanglingDependency` witness to fail. A witness that passes is reported as
+production bypass. `make verus-mutation` runs the two source-span controls, and
+`make verus-mutation-all` runs every manifest mutation. The CR and return
+mutations keep their split: the CR mutation is rejected by the loop invariant
+and observed by the CR-only unit and append regressions; the return mutation is
+rejected by the postcondition and observed by the extraction regression. Each
+witness passes on the unmutated copy and fails with its own test name after its
+mutation. A passing proof with a failing control means the proof stopped
+reaching the shared body. The JSON evidence records the source revision, the
+pins, each diff, the classified outcomes, and a digest of every log.
 
-When editing `docs/verification.md`, keep the claim table's second column on a
-real symbol or the word `Pending`. `mdtablefix --wrap` re-wraps pipe tables,
-and a multi-line cell in the executable-function column breaks the checker's
-field-count assumption. Write a prose list instead when a row would need to
-name several things.
+When editing `docs/verification.md`, keep the claim table's first column on a
+manifest claim ID and its second column on a real symbol. The ledger checker
+still reads the second column as its executable function, and the manifest gate
+requires the ledger's IDs to equal the manifest's non-open claims. Open
+obligations live only in the manifest, so they carry no ledger row.
+`mdtablefix --wrap` re-wraps pipe tables, and a multi-line cell in the
+executable-function column breaks the checker's field-count assumption. Write a
+prose list instead when a row would need to name several things.
 
 ### 8.2 The domain-purity gate
 
