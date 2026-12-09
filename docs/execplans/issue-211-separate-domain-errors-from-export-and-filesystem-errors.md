@@ -121,8 +121,11 @@ history of repeated budget increases exists in this repository.
       and `nixie` pass.
 - [x] (2026-12-09 03:30Z) `EP-M4` purity gate, documentation, and migration
       notes updated.
-- [ ] `make test` completes; then open the draft PR and run CodeRabbit.
-- [ ] PR reaches equilibrium and is merged.
+- [x] (2026-12-09 05:15Z) `make test` passed: 923 tests and 13 doctests,
+      with no failures or skips, after refreshing the verification-ledger
+      fixture.
+- [ ] Run the CodeRabbit review and address its findings.
+- [ ] Open the draft PR, reach equilibrium, and merge.
 
 ## Surprises & discoveries
 
@@ -203,7 +206,8 @@ drift, and serialization failures.
 Lessons: the mechanical import rewrite had to handle both the literal and the
 nested crate import spellings; a textual gate should be probed with accepted
 near-misses before being trusted; the local Merman CLI had to be aligned with
-the CI-pinned 0.8.0 before `make nixie` could run; and compile-admission
+the CI-pinned 0.8.0 before `make nixie` could run; editing a document that a
+test fixture mirrors requires re-copying that fixture; and compile-admission
 congestion on this host makes batched gate runs the practical unit of
 validation.
 
@@ -466,11 +470,14 @@ involved. The compile admission pool may queue builds; that is normal.
   grouping is accepted; the current tree passes the gate.
 - Gate evidence (2026-12-09): `make check-fmt`, `make typecheck` (12m37s),
   `make lint` (33m, including Whitaker, yamllint, and actionlint),
-  `make markdownlint`, `make spelling`, and `make nixie` pass. The first
-  `make test` attempt was stopped by the background harness at its two-hour cap
-  during `compile_time` with no observed failure; a warm rerun is the remaining
-  gate. The local `merman-cli` was upgraded from 0.7.0 to the CI-pinned 0.8.0
-  because only 0.8.0 supports the Makefile's `batch` form.
+  `make markdownlint`, `make spelling`, `make nixie`, and `make test` pass. The
+  first `make test` attempt was stopped by the background harness at its
+  two-hour cap during `compile_time` with no observed failure; the first full
+  nextest run then failed only `the_fixture_is_a_copy_of_the_real_ledger`
+  because `docs/verification.md` had changed, and re-copying the fixture made
+  the warm rerun pass 923 tests and 13 doctests with no failures or skips. The
+  local `merman-cli` was upgraded from 0.7.0 to the CI-pinned 0.8.0 because
+  only 0.8.0 supports the Makefile's `batch` form.
 
 ## Interfaces and dependencies
 
@@ -511,5 +518,6 @@ and the existing `ExportError` class delegation.
   CodeRabbit review, and delivery.
 - 2026-12-09: Recorded the green gate evidence, the Clippy repairs
   (`ok_or_else`, `map_or`, assertion-free `Result` tests, and the contract
-  record constructor), the Merman 0.8.0 alignment, and the remaining
-  `make test` and delivery work.
+  record constructor), the Merman 0.8.0 alignment, and the verification-ledger
+  fixture refresh. `make test` now passes 923 tests and 13 doctests; the
+  remaining work is the CodeRabbit review and delivery.
