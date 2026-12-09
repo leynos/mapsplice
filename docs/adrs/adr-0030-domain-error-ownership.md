@@ -11,11 +11,13 @@ crate-level `MapspliceError` wraps it transparently at the command boundary.
 
 ## Context and problem statement
 
-`MapspliceError` began as one flat enum shared by every layer. It held the nine
+`MapspliceError` began as one flat enum shared by every layer. It held the
 roadmap grammar and dependency failures beside `Export(ExportError)`, `Clap`,
-`Configuration`, and `Io`. The roadmap domain therefore had to name a type that
-also described JSON export, command-line parsing, and filesystem access, and
-the dependency direction pointed outward.
+`Configuration`, and `Io`. The issue counted nine domain variants; by the split
+the enum held eleven, because the completion work had added
+`UnsupportedAnchorLevel` and `UnsafeCompletionEdit`. The roadmap domain
+therefore had to name a type that also described JSON export, command-line
+parsing, and filesystem access, and the dependency direction pointed outward.
 
 Issue #211 asked for a domain error that describes only the roadmap invariants.
 The observable CLI behaviour had to stay stable: existing failures must keep
@@ -59,8 +61,8 @@ API was allowed to break if the migration was recorded.
 
 ### Option A: keep the flat variants and map field by field
 
-`MapspliceError` keeps its nine roadmap variants. The domain returns
-`RoadmapError`, and the boundary maps each variant into its flat counterpart.
+`MapspliceError` keeps its roadmap variants. The domain returns `RoadmapError`,
+and the boundary maps each variant into its flat counterpart.
 
 The mapping duplicates every variant and field, and any new domain failure
 requires edits in two enums plus a conversion arm. The duplication is exactly
@@ -68,7 +70,7 @@ what the split is meant to remove.
 
 ### Option B: wrap the domain error transparently
 
-The nine variants move to `RoadmapError` in `src/roadmap/error.rs`.
+The eleven variants move to `RoadmapError` in `src/roadmap/error.rs`.
 `MapspliceError::Roadmap(#[from] RoadmapError)` carries them with
 `#[error(transparent)]`, and `class()` delegates to `RoadmapError::class()`.
 This mirrors the existing `Export(ExportError)` shape.
