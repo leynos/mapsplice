@@ -124,7 +124,11 @@ history of repeated budget increases exists in this repository.
 - [x] (2026-12-09 05:15Z) `make test` passed: 923 tests and 13 doctests,
       with no failures or skips, after refreshing the verification-ledger
       fixture.
-- [ ] Run the CodeRabbit review and address its findings.
+- [x] (2026-12-09 06:45Z) Four CodeRabbit agent-review rounds completed and
+      every finding addressed: validation wording, the `source()` invariant,
+      bare/renamed and post-nested boundary imports, `rstest` verdict cases,
+      the purity-gate limit note, the `make fmt`/`make nixie` gate sequence,
+      and `TestResult` propagation in the shared contract builders.
 - [ ] Open the draft PR, reach equilibrium, and merge.
 
 ## Surprises & discoveries
@@ -248,11 +252,12 @@ Relevant current structure:
   carries an image node, which the rewrite renderer rejects. It supplies the
   renderer-failure contract case.
 
-Gate commands: `make check-fmt`, `make typecheck`, `make lint`, `make test`,
-`make markdownlint`, `make spelling`. `make test` uses `cargo nextest` (falling
-back to `cargo test`) and doctests. Cargo builds share a compile admission
-pool; queued builds are normal. Long gate output is captured with `tee` under
-`/tmp`.
+Gate commands: `make fmt` applies formatting before `make check-fmt`;
+`make check-fmt`, `make typecheck`, `make lint`, `make test`,
+`make markdownlint`, `make spelling`, and `make nixie` verify the candidate.
+`make test` uses `cargo nextest` (falling back to `cargo test`) and doctests.
+Cargo builds share a compile admission pool; queued builds are normal. Long
+gate output is captured with `tee` under `/tmp`.
 
 ## Conformance basis
 
@@ -410,7 +415,8 @@ Add the ownership pattern to `scripts/check-domain-purity.sh` and matching
 accepted/rejected cases to `tests/domain_purity.rs`. Update the error-handling
 section of `docs/developers-guide.md` and `docs/migrations/0.2.0.md`, including
 the corrected statement that an unreadable committed export becomes
-`InvalidCommitted` rather than `Io`. Run the full gate sequence and CodeRabbit.
+`InvalidCommitted` rather than `Io`. Run `make fmt` before `make check-fmt`,
+then the full gate sequence including `make nixie`, and CodeRabbit.
 
 ## Concrete steps
 
@@ -421,7 +427,7 @@ Red:   cargo test --test error_contract -> the table fails for a wrong expectati
 Green: cargo test --test error_contract -> all cases pass on the base revision
 M1:    make check-fmt; make typecheck
 M2-M3: make check-fmt; make typecheck; make lint; make test
-M4:    make check-fmt; make typecheck; make lint; make test; make markdownlint; make spelling
+M4:    make fmt; make check-fmt; make typecheck; make lint; make test; make markdownlint; make spelling; make nixie
 ```
 
 Long outputs are captured with `tee` under
@@ -437,7 +443,7 @@ CodeRabbit runs after each major milestone once the deterministic gates pass.
 - `grep -rn "ExportError" src/roadmap` is empty;
   `grep -rn "MapspliceError::Io" src` finds only `src/fs.rs` and tests.
 - `make check-fmt`, `make typecheck`, `make lint`, `make test`,
-  `make markdownlint`, and `make spelling` pass.
+  `make markdownlint`, `make spelling`, and `make nixie` pass.
 - The PR is draft, titled with `(#211)`, states `Closes #211`, and links the
   Lody session under `## References`.
 
@@ -534,5 +540,8 @@ and the existing `ExportError` class delegation.
   parameterized the boundary-error verdicts as `rstest` cases.
 - 2026-12-09: Corrected the D7 note and the related discovery to distinguish
   first-level `error` members, which the gate matches, from the deeper
-  `roadmap::{error::...}` grouping, which it does not. Remaining work is
-  delivery.
+  `roadmap::{error::...}` grouping, which it does not.
+- 2026-12-09: Addressed the fourth CodeRabbit round: added `make fmt` and
+  `make nixie` to the plan's gate sequence and acceptance list, and returned
+  the four contract builders to `TestResult` with `?` propagation so shared
+  fixtures do not panic. Remaining work is delivery.

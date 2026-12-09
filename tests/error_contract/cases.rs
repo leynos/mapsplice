@@ -51,37 +51,45 @@ pub(crate) struct Contract {
 }
 
 /// Contract for an invalid anchor rejected by the public parser.
-fn invalid_anchor_contract() -> Contract {
-    let error = parse_anchor("not.an.anchor").expect_err("invalid anchors must be rejected");
+fn invalid_anchor_contract() -> TestResult<Contract> {
+    let error = require_error(
+        parse_anchor("not.an.anchor"),
+        "invalid anchors must be rejected",
+    )?;
     let boundary: MapspliceError = error.into();
-    Contract {
+    Ok(Contract {
         name: "invalid_anchor",
         error: boundary,
         display: "invalid roadmap anchor `not.an.anchor`".to_owned(),
         class: "invalid_anchor",
         has_source: false,
-    }
+    })
 }
 
 /// Contract for an unlocated roadmap grammar failure.
-fn unlocated_invalid_roadmap_contract() -> Contract {
-    let error = parse_roadmap("").expect_err("an empty document must not parse as a roadmap");
+fn unlocated_invalid_roadmap_contract() -> TestResult<Contract> {
+    let error = require_error(
+        parse_roadmap(""),
+        "an empty document must not parse as a roadmap",
+    )?;
     let boundary: MapspliceError = error.into();
-    Contract {
+    Ok(Contract {
         name: "unlocated_invalid_roadmap",
         error: boundary,
         display: "roadmap must contain at least one numbered phase".to_owned(),
         class: "invalid_roadmap",
         has_source: false,
-    }
+    })
 }
 
 /// Contract for a roadmap grammar failure that carries a source location.
-fn located_invalid_roadmap_contract() -> Contract {
-    let error = parse_roadmap(NESTED_NUMBERED_DETAIL)
-        .expect_err("nested numbered details must be rejected during parsing");
+fn located_invalid_roadmap_contract() -> TestResult<Contract> {
+    let error = require_error(
+        parse_roadmap(NESTED_NUMBERED_DETAIL),
+        "nested numbered details must be rejected during parsing",
+    )?;
     let boundary: MapspliceError = error.into();
-    Contract {
+    Ok(Contract {
         name: "located_invalid_roadmap",
         error: boundary,
         display: concat!(
@@ -91,7 +99,7 @@ fn located_invalid_roadmap_contract() -> Contract {
         .to_owned(),
         class: "invalid_roadmap",
         has_source: false,
-    }
+    })
 }
 
 /// Contract for a parser failure surfaced directly by the public variant.
@@ -110,18 +118,20 @@ fn markdown_contract() -> Contract {
 }
 
 /// Contract for a command that requires a fragment but receives none.
-fn missing_fragment_contract() -> Contract {
-    let mut roadmap = parse_roadmap(MINIMAL_ROADMAP).expect("fixture should parse");
-    let error = apply_command(&mut roadmap, RoadmapOperation::Append, None)
-        .expect_err("append without a fragment must fail");
+fn missing_fragment_contract() -> TestResult<Contract> {
+    let mut roadmap = parse_roadmap(MINIMAL_ROADMAP)?;
+    let error = require_error(
+        apply_command(&mut roadmap, RoadmapOperation::Append, None),
+        "append without a fragment must fail",
+    )?;
     let boundary: MapspliceError = error.into();
-    Contract {
+    Ok(Contract {
         name: "missing_fragment",
         error: boundary,
         display: "command `append` requires a fragment file".to_owned(),
         class: "missing_fragment",
         has_source: false,
-    }
+    })
 }
 
 /// Contract for an unexpected fragment constructed directly.
@@ -138,59 +148,65 @@ fn unexpected_fragment_contract() -> Contract {
 }
 
 /// Contract for appending a fragment at the wrong structural level.
-fn append_level_mismatch_contract() -> Contract {
-    let mut roadmap = parse_roadmap(MINIMAL_ROADMAP).expect("fixture should parse");
-    let fragment = parse_fragment(TASK_FRAGMENT).expect("task fragment should parse");
-    let error = apply_command(&mut roadmap, RoadmapOperation::Append, Some(fragment))
-        .expect_err("append must reject task-level content");
+fn append_level_mismatch_contract() -> TestResult<Contract> {
+    let mut roadmap = parse_roadmap(MINIMAL_ROADMAP)?;
+    let fragment = parse_fragment(TASK_FRAGMENT)?;
+    let error = require_error(
+        apply_command(&mut roadmap, RoadmapOperation::Append, Some(fragment)),
+        "append must reject task-level content",
+    )?;
     let boundary: MapspliceError = error.into();
-    Contract {
+    Ok(Contract {
         name: "append_level_mismatch",
         error: boundary,
         display: "cannot append task content; append expects phase content".to_owned(),
         class: "append_level_mismatch",
         has_source: false,
-    }
+    })
 }
 
 /// Contract for inserting a fragment whose level differs from the anchor.
-fn level_mismatch_contract() -> Contract {
-    let mut roadmap = parse_roadmap(MINIMAL_ROADMAP).expect("fixture should parse");
-    let anchor = parse_anchor("1").expect("phase anchor should parse");
-    let fragment = parse_fragment(TASK_FRAGMENT).expect("task fragment should parse");
-    let error = apply_command(
-        &mut roadmap,
-        RoadmapOperation::Insert {
-            anchor,
-            after: true,
-        },
-        Some(fragment),
-    )
-    .expect_err("insert must reject a fragment at the wrong level");
+fn level_mismatch_contract() -> TestResult<Contract> {
+    let mut roadmap = parse_roadmap(MINIMAL_ROADMAP)?;
+    let anchor = parse_anchor("1")?;
+    let fragment = parse_fragment(TASK_FRAGMENT)?;
+    let error = require_error(
+        apply_command(
+            &mut roadmap,
+            RoadmapOperation::Insert {
+                anchor,
+                after: true,
+            },
+            Some(fragment),
+        ),
+        "insert must reject a fragment at the wrong level",
+    )?;
     let boundary: MapspliceError = error.into();
-    Contract {
+    Ok(Contract {
         name: "level_mismatch",
         error: boundary,
         display: "cannot use task content with phase anchor `1`".to_owned(),
         class: "level_mismatch",
         has_source: false,
-    }
+    })
 }
 
 /// Contract for an operation whose anchor is absent.
-fn anchor_not_found_contract() -> Contract {
-    let mut roadmap = parse_roadmap(MINIMAL_ROADMAP).expect("fixture should parse");
-    let anchor = parse_anchor("9").expect("phase anchor should parse");
-    let error = apply_command(&mut roadmap, RoadmapOperation::Delete { anchor }, None)
-        .expect_err("delete must reject an absent anchor");
+fn anchor_not_found_contract() -> TestResult<Contract> {
+    let mut roadmap = parse_roadmap(MINIMAL_ROADMAP)?;
+    let anchor = parse_anchor("9")?;
+    let error = require_error(
+        apply_command(&mut roadmap, RoadmapOperation::Delete { anchor }, None),
+        "delete must reject an absent anchor",
+    )?;
     let boundary: MapspliceError = error.into();
-    Contract {
+    Ok(Contract {
         name: "anchor_not_found",
         error: boundary,
         display: "anchor `9` was not found in the target roadmap".to_owned(),
         class: "anchor_not_found",
         has_source: false,
-    }
+    })
 }
 
 /// Contract for a located dangling dependency reached through `run_request`.
@@ -360,15 +376,15 @@ fn serialization_contract() -> Contract {
 /// Build the full contract table.
 pub(crate) fn contracts() -> TestResult<Vec<Contract>> {
     Ok(vec![
-        invalid_anchor_contract(),
-        unlocated_invalid_roadmap_contract(),
-        located_invalid_roadmap_contract(),
+        invalid_anchor_contract()?,
+        unlocated_invalid_roadmap_contract()?,
+        located_invalid_roadmap_contract()?,
         markdown_contract(),
-        missing_fragment_contract(),
+        missing_fragment_contract()?,
         unexpected_fragment_contract(),
-        append_level_mismatch_contract(),
-        level_mismatch_contract(),
-        anchor_not_found_contract(),
+        append_level_mismatch_contract()?,
+        level_mismatch_contract()?,
+        anchor_not_found_contract()?,
         dangling_dependency_contract()?,
         renderer_failure_contract()?,
         missing_roadmap_contract()?,
