@@ -98,9 +98,9 @@ dropping content there conflicts with the design's collateral-corruption threat
 model.
 
 **Proposed fix:** make the lookup explicit and fallible. If a child identity is
-absent from `task.sub_tasks`, return a typed `MapspliceError::InvalidRoadmap`
-or introduce an internal invariant error variant with enough context to locate
-the parent task and missing identity. Add a regression test that constructs an
+absent from `task.sub_tasks`, return a typed `RoadmapError::InvalidRoadmap` or
+introduce an internal invariant error variant with enough context to locate the
+parent task and missing identity. Add a regression test that constructs an
 inconsistent `TaskEntry` and asserts rendering fails instead of omitting the
 child.
 

@@ -54,7 +54,7 @@ inside `src/roadmap`, so a future leak fails `make lint`.
   `ExportError`, or `crate::error` after the change.
 - No new dependencies. No behaviour changes in parsing, splicing, rendering,
   export bytes, metrics, or exit status.
-- The public API change is authorised by issue #211: `parse_roadmap`,
+- The public API change is authorized by issue #211: `parse_roadmap`,
   `parse_fragment`, `parse_anchor`, `apply_command`, `render_roadmap`, the
   number constructors, and `RoadmapAnchor::from_str` return `RoadmapResult`;
   `SourceLocation`, `RoadmapError`, and `RoadmapResult` are re-exported from
@@ -112,11 +112,16 @@ history of repeated budget increases exists in this repository.
       domain modules, tests, gates, and documentation.
 - [x] (2026-12-08 00:00Z) Branch renamed and tracking name chosen; rationale
       recorded in the session.
-- [ ] `EP-M1` contract tests pin `Display`, `class()`, and `source()`.
-- [ ] `EP-M2` `RoadmapError` exists and the domain returns it.
-- [ ] `EP-M3` boundaries convert, callers updated, all gates green.
-- [ ] `EP-M4` purity gate, documentation, and migration notes updated.
-- [ ] CodeRabbit review cleared and draft PR opened.
+- [x] (2026-12-08 19:00Z) `EP-M1` contract tests pin `Display`, `class()`, and
+      `source()`; the table passed on the unmodified base revision.
+- [x] (2026-12-08 19:40Z) `EP-M2` `RoadmapError`, `RoadmapResult`, and the
+      domain-owned `SourceLocation` exist; the library type-checks.
+- [x] (2026-12-09 03:30Z) `EP-M3` boundaries convert and every caller is
+      updated; `check-fmt`, `typecheck`, `lint`, `markdownlint`, `spelling`,
+      and `nixie` pass.
+- [x] (2026-12-09 03:30Z) `EP-M4` purity gate, documentation, and migration
+      notes updated.
+- [ ] `make test` completes; then open the draft PR and run CodeRabbit.
 - [ ] PR reaches equilibrium and is merged.
 
 ## Surprises & discoveries
@@ -132,6 +137,18 @@ history of repeated budget increases exists in this repository.
   its class stay pinned.
 - Observation: the remote branch `origin/issue-211-...` did not exist at the
   start. Impact: upstream is set by the first `git push -u`.
+- Observation: several domain modules import the crate result alias through
+  nested `use crate::{ error::..., ... }` blocks rather than the literal path
+  `crate::error::`, so the mechanical import rewrite had to handle both forms.
+  Evidence: `grep -rn '^ *error::' src/roadmap` before the nested fix. Impact:
+  the compiler enumerated the nested forms; the purity gate's `crate::error`
+  pattern matches the literal path, so a future nested import is caught by the
+  compiler and by review rather than by the textual gate. Recorded as a known
+  gate limit in `Decision log`.
+- Observation: focused Cargo builds queue behind other agents on this host and
+  take roughly ten minutes even when nothing is wrong. Evidence:
+  `build-limits-status` showed a saturated pool during both checks. Impact:
+  milestones were validated in batches rather than after every edit.
 
 ## Decision log
 
@@ -155,10 +172,40 @@ history of repeated budget increases exists in this repository.
 - D5. Add the ownership rule to the existing textual gate rather than a new
   script. Rationale: `make lint` already runs the gate, and one rule set keeps
   the failure narrative coherent.
+- D6. Extract the dependency-rewrite cases and the help/version metric case
+  into sibling test modules. Rationale: `tests/roadmap_ops.rs` already exceeded
+  the 400-line file limit at the base revision, and adding the metrics module
+  would have widened the breach. The extraction keeps each file within the
+  limit and groups related cases without changing any test body.
+- D7. Match the nested `use crate::{ error::... }` shape in the purity gate as
+  well as the literal `crate::error` path. Rationale: the mechanical migration
+  revealed that this is the dominant import spelling in the domain, and it
+  reaches the same boundary module. The pattern stops at the first brace so the
+  legitimate `use crate::{roadmap::{error::...}}` grouping still passes; the
+  known limit is a first-level `error` member only.
 
 ## Outcomes & retrospective
 
-Pending implementation.
+The split is implemented. `RoadmapError` owns the eleven roadmap-domain
+variants with their original messages and classes; `MapspliceError` wraps it
+transparently and keeps the export, CLI, configuration, and filesystem
+variants. The export adapter no longer names the export-contract error, and the
+purity gate rejects both the literal `crate::error` path and first-level nested
+`use crate::{ error::... }` imports.
+
+The contract table passed on the base revision and after the split, so
+`Display`, `class()`, and `source()` are demonstrably unchanged for invalid
+anchors, located and unlocated roadmap failures, missing fragments, level
+mismatches, missing anchors, dangling dependencies, renderer failures, direct
+parser and fragment variants, missing roadmaps, missing committed exports,
+drift, and serialization failures.
+
+Lessons: the mechanical import rewrite had to handle both the literal and the
+nested crate import spellings; a textual gate should be probed with accepted
+near-misses before being trusted; the local Merman CLI had to be aligned with
+the CI-pinned 0.8.0 before `make nixie` could run; and compile-admission
+congestion on this host makes batched gate runs the practical unit of
+validation.
 
 ## Context and orientation
 
@@ -301,7 +348,7 @@ is the proportionate method.
 No new non-trivial invariant over unbounded inputs is introduced; the change is
 a type-boundary refactor whose obligations are finite and diagnostic. A proof
 or model check would add no coverage beyond the parameterized contract table.
-This is recorded in D1-D5.
+This is recorded in D1-D7.
 
 ### Suggested BDD features
 
@@ -404,6 +451,26 @@ involved. The compile admission pool may queue builds; that is normal.
   failure prefixes its message with `line N, column M:` and uses class
   `invalid_roadmap`; export drift uses class `export_drift`; and a filesystem
   failure uses class `io`.
+- `EP-M1` baseline evidence: `cargo test --test error_contract` passed one test
+  on `aebf1d7` before any `src/` edit, proving the contract table describes the
+  pre-refactor behaviour.
+- `EP-M2` evidence: `cargo check --lib` finished successfully after migrating
+  the domain, the boundary enum, the export adapter, and the crate exports.
+- `EP-M2`/`EP-M3` focused evidence after the split: `error_contract` 1 passed;
+  `roadmap_ops` 41 passed, including five new failure-metric cases;
+  `roadmap_parse` 41 passed; `roadmap_sub_tasks` 12 passed;
+  `roadmap_successive_commands` 2 passed; `domain_purity` 13 passed; the
+  library unit suite passed 311 tests.
+- Purity probe: a first-level `use crate::{error::..., ...}` is rejected in
+  both member positions; the legitimate `use crate::{roadmap::{error::...}}`
+  grouping is accepted; the current tree passes the gate.
+- Gate evidence (2026-12-09): `make check-fmt`, `make typecheck` (12m37s),
+  `make lint` (33m, including Whitaker, yamllint, and actionlint),
+  `make markdownlint`, `make spelling`, and `make nixie` pass. The first
+  `make test` attempt was stopped by the background harness at its two-hour cap
+  during `compile_time` with no observed failure; a warm rerun is the remaining
+  gate. The local `merman-cli` was upgraded from 0.7.0 to the CI-pinned 0.8.0
+  because only 0.8.0 supports the Makefile's `batch` form.
 
 ## Interfaces and dependencies
 
@@ -438,3 +505,11 @@ and the existing `ExportError` class delegation.
 ## Revision note
 
 - 2026-12-08: Initial plan recorded from the task packet and reconnaissance.
+- 2026-12-08: Recorded the `EP-M1` baseline, the `EP-M2`/`EP-M3` implementation
+  evidence, decisions D6 and D7, and the test-module extraction forced by the
+  file-size limit. Remaining work is the full deterministic gate run, the
+  CodeRabbit review, and delivery.
+- 2026-12-09: Recorded the green gate evidence, the Clippy repairs
+  (`ok_or_else`, `map_or`, assertion-free `Result` tests, and the contract
+  record constructor), the Merman 0.8.0 alignment, and the remaining
+  `make test` and delivery work.
