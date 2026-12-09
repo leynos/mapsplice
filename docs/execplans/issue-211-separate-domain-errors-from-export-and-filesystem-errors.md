@@ -500,6 +500,14 @@ involved. The compile admission pool may queue builds; that is normal.
   All seven gates pass at `ffefa87`: `typecheck` 12m55s, `lint` 29m36s,
   `make test` 1017/1017 plus 13 doctests, and the fast formatting, Markdown,
   spelling, and Mermaid gates.
+- Pre-merge review evidence (2026-12-09): the draft-PR pre-merge checks warned
+  that the design document and decision record did not cover the split, and
+  that the purity rule rested on hand-picked examples. `tests/domain_purity/`
+  `properties.rs` now states the rule as two `proptest` properties over
+  generated identifiers and group positions, the focused suite passes 31 tests,
+  [ADR 0030](../adrs/adr-0030-domain-error-ownership.md)
+  records the decision, and `docs/mapsplice-design.md` section 3 describes the
+  ownership boundary.
 
 ## Interfaces and dependencies
 
@@ -566,3 +574,8 @@ and the existing `ExportError` class delegation.
   `make nixie` to the plan's gate sequence and acceptance list, and returned
   the four contract builders to `TestResult` with `?` propagation so shared
   fixtures do not panic. Remaining work is delivery.
+- 2026-12-09: Closed the two draft-PR pre-merge warnings: added property tests
+  for the purity rule's whole-identifier and group-position semantics, recorded
+  the decision in ADR 0030, and described the ownership boundary in the design
+  document and the developers' guide. Remaining work is the delivery gates and
+  the merge.
