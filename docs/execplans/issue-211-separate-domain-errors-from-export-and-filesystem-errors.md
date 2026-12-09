@@ -301,8 +301,9 @@ is the proportionate method.
   recorded string.
 - `INV-class`: for each listed scenario, `class()` equals the recorded stable
   class.
-- `INV-source`: for each listed scenario, `source().is_none()` holds, matching
-  the current typed contract.
+- `INV-source`: for each listed scenario except the filesystem failure,
+  `source().is_none()` holds, matching the current typed contract. The
+  missing-roadmap `Io` scenario instead exposes its underlying `std::io::Error`.
 - `INV-conversion`: converting a `RoadmapError` into `MapspliceError` yields the
   same triple as the pre-refactor flat variant. This is the lemma that makes
   the boundary conversion behaviour-preserving.
