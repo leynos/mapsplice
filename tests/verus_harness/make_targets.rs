@@ -58,7 +58,7 @@ fn assert_no_install(invocation: &Invocation, target: &str) -> TestResult {
 
 /// Assert one invocation received the configured solver.
 fn assert_solver(invocation: &Invocation, target: &str) -> TestResult {
-    let solver = invocation.first().map_or_default(String::as_str);
+    let solver = invocation.first().map_or("", String::as_str);
     require(
         solver.starts_with("VERUS_Z3_PATH=") && solver.ends_with("/.verus/z3/z3"),
         format!("{target} must point Verus at the installed Z3; argv was {invocation:?}"),
