@@ -336,7 +336,7 @@ mod tests {
 
     #[test]
     fn escaped_prefix_in_a_checkbox_item_is_ordinary() {
-        let source = "- [ ] 1\\\\.1\\\\.1\\\\. Not a task\n";
+        let source = "- [ ] 1\\.1\\.1\\. Not a task\n";
         assert_eq!(
             classify_step_list(&first_list(source), source).expect("literal prefix classifies"),
             ListClass::Body,

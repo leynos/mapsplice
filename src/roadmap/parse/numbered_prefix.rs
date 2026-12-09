@@ -149,5 +149,5 @@ pub(super) fn split_numbered_prefix(
             message: format!("numbered {level} prefix exceeds its text"),
             location: None,
         })?;
-    Ok((anchor, remainder.to_owned()))
+    Ok((anchor, remainder.trim_start().to_owned()))
 }

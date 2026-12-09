@@ -86,43 +86,58 @@ fn head_text(item: &ListItem) -> Option<&Text> {
 pub(super) fn validate_events(events: &[BlockEvent], source: &str) -> Result<()> {
     let mut previous_start = 0usize;
     for event in events {
-        if event.start > event.end {
-            return Err(invalid("a list item event must end at or after it starts"));
-        }
-        if event.end > source.len() {
-            return Err(invalid("a list item event must lie within the source"));
-        }
-        if event.start < previous_start {
-            return Err(invalid("list item events must be in source order"));
-        }
-        if !source.is_char_boundary(event.start) || !source.is_char_boundary(event.end) {
-            return Err(invalid(
-                "list item event spans must land on UTF-8 character boundaries",
-            ));
-        }
-        if let (Some(head_start), Some(head_end)) = (event.head_start, event.head_end) {
-            if head_start > head_end {
-                return Err(invalid(
-                    "a list item head span must end at or after it starts",
-                ));
-            }
-            if head_start < event.start || head_end > event.end {
-                return Err(invalid("a list item head span must sit inside its item"));
-            }
-            if !source.is_char_boundary(head_start) || !source.is_char_boundary(head_end) {
-                return Err(invalid(
-                    "a list item head span must land on character boundaries",
-                ));
-            }
-        } else if event.head_start != event.head_end {
-            return Err(invalid("a list item head span must supply both ends"));
-        }
+        validate_event_span(event, source, previous_start)?;
+        validate_head_span(event, source)?;
         previous_start = event.start;
     }
     Ok(())
 }
 
-/// Construct a located-free roadmap validation error.
+/// Validate one event's item span and source order.
+fn validate_event_span(event: &BlockEvent, source: &str, previous_start: usize) -> Result<()> {
+    if event.start > event.end {
+        return Err(invalid("a list item event must end at or after it starts"));
+    }
+    if event.end > source.len() {
+        return Err(invalid("a list item event must lie within the source"));
+    }
+    if event.start < previous_start {
+        return Err(invalid("list item events must be in source order"));
+    }
+    if !source.is_char_boundary(event.start) || !source.is_char_boundary(event.end) {
+        return Err(invalid(
+            "list item event spans must land on UTF-8 character boundaries",
+        ));
+    }
+    Ok(())
+}
+
+/// Validate one event's optional head span.
+fn validate_head_span(event: &BlockEvent, source: &str) -> Result<()> {
+    let (Some(head_start), Some(head_end)) = (event.head_start, event.head_end) else {
+        return if event.head_start == event.head_end {
+            Ok(())
+        } else {
+            Err(invalid("a list item head span must supply both ends"))
+        };
+    };
+    if head_start > head_end {
+        return Err(invalid(
+            "a list item head span must end at or after it starts",
+        ));
+    }
+    if head_start < event.start || head_end > event.end {
+        return Err(invalid("a list item head span must sit inside its item"));
+    }
+    if !source.is_char_boundary(head_start) || !source.is_char_boundary(head_end) {
+        return Err(invalid(
+            "a list item head span must land on character boundaries",
+        ));
+    }
+    Ok(())
+}
+
+/// Construct a roadmap validation error.
 fn invalid(message: &str) -> MapspliceError {
     MapspliceError::InvalidRoadmap {
         message: message.to_owned(),
@@ -278,12 +293,14 @@ mod tests {
         let Some(event) = events.first_mut() else {
             panic!("the fixture has one event");
         };
-        event.head_start = Some(40);
+        event.head_start = Some(event.start);
+        event.head_end = Some(source.len());
 
-        let error = validate_events(&events, source).expect_err("out-of-bounds head must fail");
+        let error =
+            validate_events(&events, source).expect_err("a head span beyond the item must fail");
         assert!(
-            matches!(error, crate::MapspliceError::InvalidRoadmap { .. }),
-            "the adapter must fail closed with InvalidRoadmap"
+            error.to_string().contains("sit inside its item"),
+            "unexpected error: {error}"
         );
     }
 }
