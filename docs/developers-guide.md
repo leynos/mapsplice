@@ -162,7 +162,8 @@ such as `InvalidRoadmap`, `InvalidAnchor`, `LevelMismatch`, `AnchorNotFound`,
 `src/export_command`, and `src/main.rs` convert domain and export failures at
 their boundaries, so command callers stay on one error type while each boundary
 still owns the errors it can raise. Opaque reports belong only at external
-process boundaries.
+process boundaries. The split, its options, and its known limits are recorded in
+[ADR 0030](adrs/adr-0030-domain-error-ownership.md).
 
 `scripts/check-domain-purity.sh` also enforces error ownership: a production
 file under `src/roadmap` must not name `MapspliceError`, `ExportError`, or
