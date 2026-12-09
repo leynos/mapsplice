@@ -13,6 +13,7 @@ use markdown::{
     to_mdast,
     unist::Position,
 };
+use rstest::rstest;
 
 /// Parse one GFM document and return its mdast root.
 fn parse(source: &str) -> Root {
@@ -277,53 +278,40 @@ fn crlf_positions_count_carriage_return_bytes() {
     );
 }
 
-#[test]
+#[rstest]
+#[case::escaped(
+    "- [ ] 1\\.1\\.1\\. Not structural\n",
+    "1.1.1. Not structural",
+    "1\\.1\\.1\\. Not structural",
+    "escaped periods decode in the text value"
+)]
+#[case::entity(
+    "- [ ] 1&#46;1&#46;1&#46; Not structural\n",
+    "1.1.1. Not structural",
+    "1&#46;1&#46;1&#46; Not structural",
+    "character references decode in the text value"
+)]
 #[expect(
     clippy::indexing_slicing,
     reason = "the contract fixture asserts the exact document shape"
 )]
-fn escaped_numbered_prefix_decodes_but_the_source_keeps_its_backslashes() {
-    let source = "- [ ] 1\\.1\\.1\\. Not structural\n";
+fn literal_numbered_prefixes_decode_but_the_source_keeps_its_bytes(
+    #[case] source: &str,
+    #[case] decoded: &str,
+    #[case] source_text: &str,
+    #[case] decoded_message: &str,
+) {
     let root = parse(source);
     let lists = top_level_lists(&root);
     let item = items(lists[0])[0];
     let text = head_text(item);
     let position = text.position.as_ref().expect("text must have a position");
 
-    assert_eq!(
-        text.value, "1.1.1. Not structural",
-        "escaped periods decode in the text value"
-    );
+    assert_eq!(text.value, decoded, "{decoded_message}");
     assert_eq!(
         slice(source, position),
-        "1\\.1\\.1\\. Not structural",
-        "the source span still contains the escape bytes; recognition must read the source, not \
-         the decoded value"
-    );
-}
-
-#[test]
-#[expect(
-    clippy::indexing_slicing,
-    reason = "the contract fixture asserts the exact document shape"
-)]
-fn entity_encoded_numbered_prefix_decodes_but_the_source_keeps_its_entities() {
-    let source = "- [ ] 1&#46;1&#46;1&#46; Not structural\n";
-    let root = parse(source);
-    let lists = top_level_lists(&root);
-    let item = items(lists[0])[0];
-    let text = head_text(item);
-    let position = text.position.as_ref().expect("text must have a position");
-
-    assert_eq!(
-        text.value, "1.1.1. Not structural",
-        "character references decode in the text value"
-    );
-    assert_eq!(
-        slice(source, position),
-        "1&#46;1&#46;1&#46; Not structural",
-        "the source span still contains the reference bytes; a literal-looking prefix must not \
-         acquire a structural role"
+        source_text,
+        "the source span keeps the literal bytes; recognition must read the source, not the          decoded value"
     );
 }
 

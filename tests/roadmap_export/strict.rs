@@ -156,7 +156,7 @@ fn prose_after_a_requires_clause_is_exported(workspace: TestResult<Workspace>) -
 )]
 #[case::malformed_numbered_checkbox(
     "## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task.\n  - [ ] 1.1.1.0. Malformed detail.\n",
-    "has a malformed anchor prefix",
+    "1.1.1.0. Malformed detail.",
     "line 6, column 9"
 )]
 #[case::out_of_order_numbered_checkbox(
@@ -206,9 +206,7 @@ fn malformed_or_unsupported_exports_fail_with_source_locations(
 }
 
 #[rstest]
-fn a_task_line_without_a_checkbox_exports_as_step_body(
-    workspace: TestResult<Workspace>,
-) -> TestResult {
+fn a_task_line_without_a_checkbox_fails_the_export(workspace: TestResult<Workspace>) -> TestResult {
     let test_workspace = workspace?;
     test_workspace.write_target(concat!(
         "## 1. Phase\n\n",

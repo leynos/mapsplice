@@ -421,7 +421,7 @@ fn missing_anchor_is_rejected(workspace: TestResult<Workspace>) -> TestResult {
 
 /// A committed edit rebases identities so a second edit starts from the
 /// rendered numbering; both independently parsed phase-1 fragments survive.
-#[rstest]
+#[test]
 fn successive_appends_rebase_identities_and_keep_both_phases() {
     let mut roadmap = parse_roadmap(concat!(
         "## 1. Base\n\n",
@@ -445,6 +445,29 @@ fn successive_appends_rebase_identities_and_keep_both_phases() {
     .expect("the second fragment should parse");
     apply_command(&mut roadmap, RoadmapOperation::Append, Some(second))
         .expect("the second append should succeed");
+
+    let phase_numbers: Vec<u32> = roadmap
+        .phases
+        .iter()
+        .map(|phase| phase.number.get())
+        .collect();
+    assert_eq!(
+        phase_numbers,
+        vec![1, 2, 3],
+        "the committed document must hold the base and both appended phases in order"
+    );
+    let task_numbers: Vec<String> = roadmap
+        .phases
+        .iter()
+        .flat_map(|phase| phase.steps.iter())
+        .flat_map(|step| step.tasks().iter())
+        .map(|task| task.number().to_string())
+        .collect();
+    assert_eq!(
+        task_numbers,
+        vec!["1.1.1", "2.1.1", "3.1.1"],
+        "each phase must keep exactly one task at its own anchor"
+    );
 
     let rendered = render_roadmap(&roadmap).expect("the committed roadmap should render");
     assert!(

@@ -1,6 +1,12 @@
 //! `rstest` coverage for structural rejection and anchor bounds.
 
-use mapsplice::{MapspliceError, parse_anchor, parse_fragment_text, parse_roadmap_text};
+use mapsplice::{
+    MapspliceError,
+    parse_anchor,
+    parse_fragment_text,
+    parse_roadmap_text,
+    render_roadmap,
+};
 use rstest::rstest;
 
 fn invalid_roadmap_message(error: &MapspliceError) -> Option<&str> {
@@ -40,6 +46,8 @@ fn parse_rejects_mixed_step_level_lists(#[case] items: &str, #[case] expected: &
 #[case::too_many_components("- [ ] 1.1.1.1.1. Too many\n")]
 #[case::overflow("- [ ] 99999999999.1.1. Overflow\n")]
 #[case::trailing_dot_at_end("- [ ] 1.1.1.\n")]
+#[case::no_separator_at_end("- [ ] 1.1.1\n")]
+#[case::no_separator_before_tab("- [ ] 1.1.1\tTitle\n")]
 #[case::trailing_dot_before_tab("- [ ] 1.1.1.\tTitle\n")]
 #[case::trailing_dot_before_newline("- [ ] 1.1.1.\n  Title\n")]
 fn parse_rejects_malformed_numbered_checkbox_prefixes(#[case] item: &str) {
@@ -105,6 +113,11 @@ fn a_non_checkbox_numbered_nested_bullet_is_ordinary_body() {
     assert!(
         body_length > 0,
         "the numbered bullet must be preserved as body content"
+    );
+    let rendered = render_roadmap(&roadmap).expect("the roadmap should render");
+    assert!(
+        rendered.contains("1.1.1.1. Missing checklist marker."),
+        "the literal bullet's text must survive rendering:\n{rendered}"
     );
 }
 

@@ -7,6 +7,7 @@ use mapsplice::{
     parse_anchor,
     parse_fragment_text,
     parse_roadmap_text,
+    render_roadmap,
 };
 use rstest::rstest;
 
@@ -385,5 +386,10 @@ fn encoded_checklist_prefixes_remain_ordinary_body(#[case] item: &str) {
     assert!(
         !step.body.is_empty(),
         "the literal item must be preserved as step body content"
+    );
+    let rendered = render_roadmap(&roadmap).expect("the roadmap should render");
+    assert!(
+        rendered.contains(item.trim_end()),
+        "the literal item's bytes must survive rendering:\n{rendered}"
     );
 }

@@ -367,10 +367,10 @@ macro_rules! anchor_kernel {
                     return Ok(Some((parts, offset)));
                 }
                 if !(b'0' <= byte && byte <= b'9') && byte != b'.' {
-                    if saw_dot && index > head_start && bytes[index - 1] == b'.' {
-                        return Err(AnchorError::NonCanonical);
+                    if !saw_dot || byte == b' ' || byte == b'\\' || byte == b'&' {
+                        return Ok(None);
                     }
-                    return Ok(None);
+                    return Err(AnchorError::NonCanonical);
                 }
                 if byte == b'.' {
                     saw_dot = true;
@@ -384,7 +384,7 @@ macro_rules! anchor_kernel {
             proof_after {
             }
             after {
-                if saw_dot && index > head_start && bytes[index - 1] == b'.' {
+                if saw_dot {
                     return Err(AnchorError::NonCanonical);
                 }
                 Ok(None)

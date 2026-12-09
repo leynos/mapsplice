@@ -1,4 +1,4 @@
-//! `rstest` coverage for several nested lists and literal numbering.
+//! Integration coverage for several nested lists and literal numbering.
 
 #[path = "support/assertions.rs"]
 mod assertions;
