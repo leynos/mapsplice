@@ -86,6 +86,15 @@ Counting base is the merge base `aebf1d7` (`git diff --numstat aebf1d7`).
 Generated `target/` output and the ExecPlan file are excluded. No comparable
 history of repeated budget increases exists in this repository.
 
+Rebase scope (2026-12-09): the branch was rebased onto `bc8f2b1` after #158
+merged, so a comparison from `aebf1d7` includes inherited #158 work. That
+comparison changes 96 non-ExecPlan files and 4,294 net Rust lines, which
+exceeds both triggers; it is not PR-owned scope and is not a regression in this
+change. Against the actual PR base `bc8f2b1`, the split changes 82 non-ExecPlan
+files and 973 net Rust lines, within the 90-file and 1,800-line triggers. The
+rebased base is therefore the counting base for this PR's scope; the original
+merge-base comparison remains recorded as history.
+
 ## Risks
 
 - Risk: the transparent wrapper changes `source()` behaviour.
@@ -579,3 +588,9 @@ and the existing `ExportError` class delegation.
   the decision in ADR 0030, and described the ownership boundary in the design
   document and the developers' guide. Remaining work is the delivery gates and
   the merge.
+- 2026-12-09: Addressed the ExecPlan completeness assessment on `dee4503`: the
+  purity gate now rejects a grouped crate-root alias wherever `self` sits (with
+  a generalized group-position property), the contract table covers
+  `UnsupportedAnchorLevel` and `UnsafeCompletionEdit` through `run_request`,
+  the CLI process test pins the invalid-anchor diagnostic, and the tolerance
+  section records the rebased counting base.
