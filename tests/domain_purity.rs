@@ -273,6 +273,10 @@ fn a_domain_source_reading_the_build_environment_is_rejected() -> TestResult {
     "use crate::{self as boundary};\nuse boundary::error::Result;\n",
     false
 )]
+#[case::later_grouped_crate_root_alias(
+    "use crate::{roadmap::RoadmapDocument, self as boundary};\nuse boundary::error::Result;\n",
+    false
+)]
 #[case::domain_error_path("use crate::roadmap::error::{RoadmapError, RoadmapResult};\n", true)]
 #[case::nested_domain_error_path(
     "use crate::{roadmap::error::RoadmapError, roadmap::RoadmapDocument};\n",
