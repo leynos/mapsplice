@@ -1,6 +1,6 @@
 //! Assertion helpers for golden roadmap fixture outcomes.
 
-use mapsplice::{MapspliceError, RunOutcome};
+use mapsplice::{MapspliceError, RoadmapError, RunOutcome};
 
 use super::{
     ExpectedError,
@@ -149,15 +149,34 @@ pub(crate) fn assert_expected_error(
     expected: ExpectedError,
 ) -> TestResult {
     match (actual, expected) {
-        (MapspliceError::InvalidRoadmap { .. }, ExpectedError::InvalidRoadmap)
-        | (MapspliceError::DanglingDependency { .. }, ExpectedError::DanglingDependency)
-        | (MapspliceError::AppendLevelMismatch { .. }, ExpectedError::AppendLevelMismatch)
-        | (MapspliceError::LevelMismatch { .. }, ExpectedError::LevelMismatch)
-        | (MapspliceError::AnchorNotFound { .. }, ExpectedError::MissingAnchor)
-        | (MapspliceError::UnsupportedAnchorLevel { .. }, ExpectedError::UnsupportedAnchorLevel)
-        | (MapspliceError::UnsafeCompletionEdit { .. }, ExpectedError::UnsafeCompletionEdit) => {
-            Ok(())
-        }
+        (
+            MapspliceError::Roadmap(RoadmapError::InvalidRoadmap { .. }),
+            ExpectedError::InvalidRoadmap,
+        )
+        | (
+            MapspliceError::Roadmap(RoadmapError::DanglingDependency { .. }),
+            ExpectedError::DanglingDependency,
+        )
+        | (
+            MapspliceError::Roadmap(RoadmapError::AppendLevelMismatch { .. }),
+            ExpectedError::AppendLevelMismatch,
+        )
+        | (
+            MapspliceError::Roadmap(RoadmapError::LevelMismatch { .. }),
+            ExpectedError::LevelMismatch,
+        )
+        | (
+            MapspliceError::Roadmap(RoadmapError::AnchorNotFound { .. }),
+            ExpectedError::MissingAnchor,
+        )
+        | (
+            MapspliceError::Roadmap(RoadmapError::UnsupportedAnchorLevel { .. }),
+            ExpectedError::UnsupportedAnchorLevel,
+        )
+        | (
+            MapspliceError::Roadmap(RoadmapError::UnsafeCompletionEdit { .. }),
+            ExpectedError::UnsafeCompletionEdit,
+        ) => Ok(()),
         (unexpected, expected_error) => Err(format!(
             "golden fixture `{name}` expected error {expected_error:?} but got `{unexpected}`"
         )
@@ -182,7 +201,7 @@ pub(crate) fn assert_failure_output(
 mod tests {
     //! Verify completion diagnostics map to their expected golden classes.
 
-    use mapsplice::{MapspliceError, RoadmapItemLevel, parse_anchor};
+    use mapsplice::{RoadmapError, RoadmapItemLevel, parse_anchor};
 
     use super::{ExpectedError, assert_expected_error};
     use crate::golden::TestResult;
@@ -192,18 +211,20 @@ mod tests {
         let anchor = parse_anchor("1.1.1")?;
         assert_expected_error(
             "unsupported_anchor_level",
-            MapspliceError::UnsupportedAnchorLevel {
+            RoadmapError::UnsupportedAnchorLevel {
                 anchor,
                 level: RoadmapItemLevel::Phase,
-            },
+            }
+            .into(),
             ExpectedError::UnsupportedAnchorLevel,
         )?;
         assert_expected_error(
             "unsafe_completion_edit",
-            MapspliceError::UnsafeCompletionEdit {
+            RoadmapError::UnsafeCompletionEdit {
                 anchor,
                 reason: "test fixture".to_owned(),
-            },
+            }
+            .into(),
             ExpectedError::UnsafeCompletionEdit,
         )
     }

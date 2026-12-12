@@ -10,7 +10,7 @@ use formatter_boundary::{
     formatter_unstable_boundary_shape,
     gate_clean_boundary_shape,
 };
-use mapsplice::{MapspliceError, parse_anchor, run_from_args};
+use mapsplice::{MapspliceError, RoadmapError, parse_anchor, run_from_args};
 use proptest::prelude::*;
 use support::{PHASE_FRAGMENT, create_workspace};
 
@@ -137,7 +137,7 @@ proptest! {
         let error = run_from_args(["mapsplice", "delete", workspace.target.as_str(), "1"])
             .expect_err("dangling dependency reference should fail");
 
-        let MapspliceError::DanglingDependency { anchor, .. } = error else {
+        let MapspliceError::Roadmap(RoadmapError::DanglingDependency { anchor, .. }) = error else {
             return Err(TestCaseError::fail(format!(
                 "expected dangling dependency error for {raw_anchor}, got {error:?}"
             )));

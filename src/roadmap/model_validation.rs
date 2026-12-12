@@ -35,7 +35,7 @@ use super::{
         TaskEntry,
     },
 };
-use crate::error::{MapspliceError, Result};
+use crate::roadmap::error::{RoadmapError, RoadmapResult};
 
 impl RoadmapDocument {
     /// Validate hierarchy, identity uniqueness, child correspondence and
@@ -43,9 +43,9 @@ impl RoadmapDocument {
     ///
     /// # Errors
     ///
-    /// Returns [`MapspliceError::InvalidRoadmap`] naming the first violated
+    /// Returns [`RoadmapError::InvalidRoadmap`] naming the first violated
     /// invariant.
-    pub(crate) fn validate_well_formed(&self) -> Result<()> {
+    pub(crate) fn validate_well_formed(&self) -> RoadmapResult<()> {
         if self.phases.is_empty() {
             return Err(invalid("roadmap must contain at least one numbered phase"));
         }
@@ -61,9 +61,9 @@ impl RoadmapDocument {
     ///
     /// # Errors
     ///
-    /// Returns [`MapspliceError::InvalidRoadmap`] at the first gap, duplicate
+    /// Returns [`RoadmapError::InvalidRoadmap`] at the first gap, duplicate
     /// or out-of-order number.
-    pub(crate) fn validate_canonical_numbering(&self) -> Result<()> {
+    pub(crate) fn validate_canonical_numbering(&self) -> RoadmapResult<()> {
         for (phase_index, phase) in self.phases.iter().enumerate() {
             check_number(phase.number.get(), phase_index + 1, "phase")?;
             validate_canonical_steps(phase)?;
@@ -73,7 +73,7 @@ impl RoadmapDocument {
 }
 
 /// Validate contiguously numbered steps within one phase.
-fn validate_canonical_steps(phase: &PhaseSection) -> Result<()> {
+fn validate_canonical_steps(phase: &PhaseSection) -> RoadmapResult<()> {
     for (step_index, step) in phase.steps.iter().enumerate() {
         check_number(step.number.step(), step_index + 1, "step")?;
         if step.number.phase() != phase.number {
@@ -88,7 +88,7 @@ fn validate_canonical_steps(phase: &PhaseSection) -> Result<()> {
 }
 
 /// Validate contiguously numbered tasks within one step.
-fn validate_canonical_tasks(step: &StepSection) -> Result<()> {
+fn validate_canonical_tasks(step: &StepSection) -> RoadmapResult<()> {
     for (task_index, task) in step.tasks().iter().enumerate() {
         check_number(task.number().task(), task_index + 1, "task")?;
         if task.number().step_number() != step.number {
@@ -104,7 +104,7 @@ fn validate_canonical_tasks(step: &StepSection) -> Result<()> {
 }
 
 /// Validate contiguously numbered sub-tasks within one task.
-fn validate_canonical_sub_tasks(task: &TaskEntry) -> Result<()> {
+fn validate_canonical_sub_tasks(task: &TaskEntry) -> RoadmapResult<()> {
     for (sub_task_index, sub_task) in task.sub_tasks().iter().enumerate() {
         check_number(sub_task.number.sub_task(), sub_task_index + 1, "sub-task")?;
         if sub_task.number.task_number() != task.number() {
@@ -122,7 +122,7 @@ fn validate_canonical_sub_tasks(task: &TaskEntry) -> Result<()> {
 fn validate_document_phase(
     phase: &PhaseSection,
     identities: &mut BTreeSet<(SourceId, RoadmapAnchor)>,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     check_markdown(&phase.title, "phase title")?;
     check_markdown(&phase.body, "phase body")?;
     check_markdown(&phase.trailing, "phase trailing content")?;
@@ -138,7 +138,7 @@ fn validate_step(
     step: &StepSection,
     phase: &PhaseSection,
     identities: &mut BTreeSet<(SourceId, RoadmapAnchor)>,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     check_markdown(&step.title, "step title")?;
     check_markdown(&step.body, "step body")?;
     check_markdown(&step.trailing, "step trailing content")?;
@@ -160,7 +160,7 @@ fn validate_task(
     task: &TaskEntry,
     step: &StepSection,
     identities: &mut BTreeSet<(SourceId, RoadmapAnchor)>,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     check_markdown(&task.summary, "task summary")?;
     check_identity(identities, task.identity, "task")?;
     if task.number().step_number() != step.number {
@@ -184,7 +184,7 @@ fn validate_sub_task(
     sub_task: &SubTaskEntry,
     task: &TaskEntry,
     identities: &mut BTreeSet<(SourceId, RoadmapAnchor)>,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     check_markdown(&sub_task.summary, "sub-task summary")?;
     check_markdown(&sub_task.body, "sub-task body")?;
     check_identity(identities, sub_task.identity, "sub-task")?;
@@ -199,7 +199,7 @@ fn validate_sub_task(
 }
 
 /// Require exactly one structural marker per sub-task, in the same order.
-pub(super) fn validate_child_correspondence(task: &TaskEntry) -> Result<()> {
+pub(super) fn validate_child_correspondence(task: &TaskEntry) -> RoadmapResult<()> {
     let markers = task
         .children()
         .iter()
@@ -228,7 +228,7 @@ fn check_identity(
     identities: &mut BTreeSet<(SourceId, RoadmapAnchor)>,
     identity: ItemIdentity,
     level: &str,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     if identity.source != SourceId::Target {
         return Err(invalid(&format!(
             "document {level} `{}` must carry a target identity",
@@ -245,7 +245,7 @@ fn check_identity(
 }
 
 /// Require a number to equal its one-based position.
-fn check_number(actual: u32, expected_index: usize, level: &str) -> Result<()> {
+fn check_number(actual: u32, expected_index: usize, level: &str) -> RoadmapResult<()> {
     let expected = u32::try_from(expected_index).map_err(|_| {
         invalid(&format!(
             "{level} count exceeds the supported numbering range"
@@ -261,7 +261,7 @@ fn check_number(actual: u32, expected_index: usize, level: &str) -> Result<()> {
 }
 
 /// Require a node collection and its preserved-source collection to align.
-pub(super) fn check_markdown(markdown: &MarkdownNodes, what: &str) -> Result<()> {
+pub(super) fn check_markdown(markdown: &MarkdownNodes, what: &str) -> RoadmapResult<()> {
     if markdown.is_aligned() {
         Ok(())
     } else {
@@ -272,8 +272,8 @@ pub(super) fn check_markdown(markdown: &MarkdownNodes, what: &str) -> Result<()>
 }
 
 /// Construct a roadmap validation error.
-pub(super) fn invalid(message: &str) -> MapspliceError {
-    MapspliceError::InvalidRoadmap {
+pub(super) fn invalid(message: &str) -> RoadmapError {
+    RoadmapError::InvalidRoadmap {
         message: message.to_owned(),
         location: None,
     }

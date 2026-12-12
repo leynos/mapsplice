@@ -16,22 +16,20 @@ use super::{
     sub_task_body::parse_sub_task_body,
     task_children::TaskChildren,
 };
-use crate::{
-    error::{MapspliceError, Result},
-    roadmap::{
-        model::{
-            ItemIdentity,
-            MarkdownNodes,
-            SourceId,
-            SubTaskEntry,
-            TaskChild,
-            TaskEntry,
-            TaskEntryParts,
-        },
-        numbered_detail::nested_numbered_checkbox,
-        source_preservation::original_position_source,
-        sub_task_numbering::{SubTaskOrderError, validate_sub_task_position},
+use crate::roadmap::{
+    error::{RoadmapError, RoadmapResult},
+    model::{
+        ItemIdentity,
+        MarkdownNodes,
+        SourceId,
+        SubTaskEntry,
+        TaskChild,
+        TaskEntry,
+        TaskEntryParts,
     },
+    numbered_detail::nested_numbered_checkbox,
+    source_preservation::original_position_source,
+    sub_task_numbering::{SubTaskOrderError, validate_sub_task_position},
 };
 
 /// Parse one task list item, retaining target source for unchanged rendering.
@@ -42,7 +40,7 @@ pub(super) fn parse_task_item(
     item: &ListItem,
     context: ParseContext<'_>,
     original_source: Option<String>,
-) -> Result<TaskEntry> {
+) -> RoadmapResult<TaskEntry> {
     let head = parse_checklist_item_head(item, ChecklistKind::Task)
         .map_err(|error| locate(error, item.position.as_ref()))?;
     let source_span = item_source_span(item, head.paragraph, context);
@@ -69,7 +67,7 @@ fn split_task_children(
     children: &[Node],
     parent: TaskNumber,
     context: ParseContext<'_>,
-) -> Result<(Vec<SubTaskEntry>, Vec<TaskChild>)> {
+) -> RoadmapResult<(Vec<SubTaskEntry>, Vec<TaskChild>)> {
     let mut task_children = TaskChildren::new();
     for child in children {
         if let Node::List(list) = child {
@@ -98,12 +96,12 @@ fn split_task_children(
 ///
 /// The export adapter cannot represent a numbered detail below another detail,
 /// so the parser refuses the same shape with the offending item's location.
-pub(super) fn reject_nested_numbered_detail(list: &List) -> Result<()> {
+pub(super) fn reject_nested_numbered_detail(list: &List) -> RoadmapResult<()> {
     let Some(item) = nested_numbered_checkbox(list) else {
         return Ok(());
     };
     Err(locate(
-        MapspliceError::InvalidRoadmap {
+        RoadmapError::InvalidRoadmap {
             message: "numbered checkbox details are not valid beneath a checkbox detail".to_owned(),
             location: None,
         },
@@ -119,7 +117,7 @@ pub(super) fn parse_sub_task_item(
     parent: TaskNumber,
     expected_ordinal: u32,
     context: ParseContext<'_>,
-) -> Result<SubTaskEntry> {
+) -> RoadmapResult<SubTaskEntry> {
     let sub_task = parse_sub_task_item_unchecked(item, context)?;
     validate_sub_task_number(parent, expected_ordinal, sub_task.number)?;
     Ok(sub_task)
@@ -131,7 +129,7 @@ pub(super) fn parse_sub_task_item(
 pub(super) fn parse_sub_task_item_unchecked(
     item: &ListItem,
     context: ParseContext<'_>,
-) -> Result<SubTaskEntry> {
+) -> RoadmapResult<SubTaskEntry> {
     let head = parse_checklist_item_head(item, ChecklistKind::SubTask)
         .map_err(|error| locate(error, item.position.as_ref()))?;
     let source_span = item_source_span(item, head.paragraph, context);
@@ -171,9 +169,9 @@ fn validate_sub_task_number(
     parent: TaskNumber,
     expected_ordinal: u32,
     number: SubTaskNumber,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     validate_sub_task_position(parent, expected_ordinal, number).map_err(|error| {
-        MapspliceError::InvalidRoadmap {
+        RoadmapError::InvalidRoadmap {
             message: describe_sub_task_order_error(error),
             location: None,
         }

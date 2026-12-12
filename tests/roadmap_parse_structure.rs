@@ -1,7 +1,7 @@
 //! `rstest` coverage for structural rejection and anchor bounds.
 
 use mapsplice::{
-    MapspliceError,
+    RoadmapError,
     parse_anchor,
     parse_fragment_text,
     parse_roadmap_text,
@@ -9,14 +9,14 @@ use mapsplice::{
 };
 use rstest::rstest;
 
-fn invalid_roadmap_message(error: &MapspliceError) -> Option<&str> {
+fn invalid_roadmap_message(error: &RoadmapError) -> Option<&str> {
     match error {
-        MapspliceError::InvalidRoadmap { message, .. } => Some(message.as_str()),
+        RoadmapError::InvalidRoadmap { message, .. } => Some(message.as_str()),
         _ => None,
     }
 }
 
-fn assert_invalid_roadmap_error(error: &MapspliceError, expected: &str) {
+fn assert_invalid_roadmap_error(error: &RoadmapError, expected: &str) {
     assert_eq!(
         invalid_roadmap_message(error),
         Some(expected),
@@ -55,7 +55,7 @@ fn parse_rejects_malformed_numbered_checkbox_prefixes(#[case] item: &str) {
     let error = parse_roadmap_text(&roadmap).expect_err("a malformed prefix must fail closed");
 
     assert!(
-        matches!(error, MapspliceError::InvalidRoadmap { .. }),
+        matches!(error, RoadmapError::InvalidRoadmap { .. }),
         "a malformed numbered checkbox must be an InvalidRoadmap error, got {error:?}"
     );
 }

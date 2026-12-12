@@ -3,19 +3,17 @@
 use rstest::rstest;
 
 use super::{ItemPosition, RetiredSubtree, pair_descendants};
-use crate::{
-    error::{MapspliceError, Result},
-    roadmap::{
-        RoadmapAnchor,
-        RoadmapDocument,
-        RoadmapOperation,
-        apply_command,
-        model::{ItemIdentity, SourceId, TaskChild},
-        parse_anchor,
-        parse_fragment,
-        parse_roadmap,
-        render_roadmap,
-    },
+use crate::roadmap::{
+    RoadmapAnchor,
+    RoadmapDocument,
+    RoadmapOperation,
+    apply_command,
+    error::{RoadmapError, RoadmapResult},
+    model::{ItemIdentity, SourceId, TaskChild},
+    parse_anchor,
+    parse_fragment,
+    parse_roadmap,
+    render_roadmap,
 };
 
 const TASK_TARGET: &str = concat!(
@@ -192,14 +190,14 @@ fn delete_task_grants_no_continuity() {
 
 /// Assert the outcome is a dangling dependency on `expected`.
 fn assert_dangling(
-    outcome: &Result<RoadmapDocument>,
+    outcome: &RoadmapResult<RoadmapDocument>,
     expected: RoadmapAnchor,
     message: impl std::fmt::Display,
 ) {
     assert!(
         matches!(
             outcome,
-            Err(MapspliceError::DanglingDependency { anchor: reported, .. })
+            Err(RoadmapError::DanglingDependency { anchor: reported, .. })
                 if *reported == expected
         ),
         "{message}, got {outcome:?}"
@@ -357,7 +355,7 @@ fn sub_task_position(sub_task: usize) -> ItemPosition {
 }
 
 /// Apply one replace operation and return the mutated document.
-fn replace(case: ReplaceCase<'_>) -> Result<RoadmapDocument> {
+fn replace(case: ReplaceCase<'_>) -> RoadmapResult<RoadmapDocument> {
     let mut document = parse_roadmap(case.target).expect("test roadmap should parse");
     let fragment_document = parse_fragment(case.fragment).expect("test fragment should parse");
 
@@ -372,7 +370,7 @@ fn replace(case: ReplaceCase<'_>) -> Result<RoadmapDocument> {
 }
 
 /// Apply one delete operation and return the mutated document.
-fn delete(case: TargetCase<'_>) -> Result<RoadmapDocument> {
+fn delete(case: TargetCase<'_>) -> RoadmapResult<RoadmapDocument> {
     let mut document = parse_roadmap(case.target).expect("test roadmap should parse");
 
     apply_command(

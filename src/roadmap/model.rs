@@ -12,7 +12,7 @@ use super::{
     TaskNumber,
     source_preservation::original_node_source,
 };
-use crate::error::{MapspliceError, Result};
+use crate::roadmap::error::{RoadmapError, RoadmapResult};
 
 #[cfg(test)]
 #[path = "mixed_list_property_tests.rs"]

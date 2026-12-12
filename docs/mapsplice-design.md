@@ -107,6 +107,22 @@ the reverse. The gate and the roadmap proof boundary are described in
 [developers-guide.md](developers-guide.md) and
 [verification.md](verification.md).
 
+Error ownership follows the same inward rule. The roadmap domain returns
+`RoadmapError`, with the `RoadmapResult` alias, and that enum names only
+grammar and dependency failures; the ones that have a position carry a
+`SourceLocation`, which stays reachable at `mapsplice::SourceLocation`.
+`MapspliceError` is the crate-level boundary enum, and its `Roadmap` and
+`Export` variants are transparent, so `Display`, `class()`, and `source()` for
+an existing failure do not change when it crosses the boundary. `ExportError`
+is constructed only in `src/export_command`, and `MapspliceError::Io` only in
+`src/fs.rs`; `main` keeps typed handling and reports `class()` rather than
+converting to an opaque report. The purity gate's fifth shape rejects a
+production domain source that names `MapspliceError`, `ExportError`, or
+`crate::error`, so the ownership rule is enforced rather than remembered.
+[ADR 0030](adrs/adr-0030-domain-error-ownership.md) records the split and its
+public API break, which [migrations/0.2.0.md](migrations/0.2.0.md) describes
+for callers.
+
 The source-span kernel follows the same ownership rule with a wider body. A
 preserved task or list item is copied from the original source, so the line
 scan and the copy are domain behaviour rather than rendering policy.
@@ -531,8 +547,8 @@ returned or written: the anchor set must be unchanged, the addressed item must
 parse as checked, and a configured suffix must be present at the end of its
 title. A span that does not fit the source, a checkbox state that disagrees
 with the parsed model, or a failed post-condition fails closed with
-`MapspliceError::UnsafeCompletionEdit`. Phase and step anchors fail with
-`MapspliceError::UnsupportedAnchorLevel`, because no checkbox exists at those
+`RoadmapError::UnsafeCompletionEdit`. Phase and step anchors fail with
+`RoadmapError::UnsupportedAnchorLevel`, because no checkbox exists at those
 levels. An already-checked item returns the original text, so C5 holds and a
 configured suffix can never be applied twice. The composition root prints that
 unchanged text in preview mode, so a preview redirected to another file is a

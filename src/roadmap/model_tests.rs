@@ -2,7 +2,7 @@
 
 use super::{ItemIdentity, RenumberPlan, SourceId};
 use crate::{
-    MapspliceError,
+    RoadmapError,
     roadmap::{RoadmapAnchor, parse_anchor},
 };
 
@@ -204,7 +204,7 @@ fn renumber_plan_rejects_a_duplicate_source_local_mapping() {
         .expect_err("a second mapping for one identity must be rejected");
 
     assert!(
-        matches!(error, MapspliceError::InvalidRoadmap { .. }),
+        matches!(error, RoadmapError::InvalidRoadmap { .. }),
         "a duplicate identity must be an InvalidRoadmap error, got {error:?}"
     );
     assert_eq!(

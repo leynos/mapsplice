@@ -102,6 +102,9 @@ boundary, and roadmap domain modules:
   and sub-task numbers through their domain constructors.
 - `src/fs.rs` is the capability-oriented filesystem adapter. Filesystem
   failures must surface as `MapspliceError::Io`, not roadmap validation errors.
+  The exception is a committed export that cannot be read: the export command
+  attributes it to the export contract as `ExportError::InvalidCommitted`,
+  carrying the reader's message.
 - `src/roadmap/model_source_span.rs` defines `ItemSourceSpan`, the retained
   byte range for an addressed item, and `is_valid_in` rejects a span that does
   not fit its source. `src/roadmap/model_renumber_plan.rs` defines
@@ -147,16 +150,27 @@ The library API is intentionally small:
   in-place rewrites, dependency rewrites, source-preservation outcomes, and
   export attempts, emissions, matches, drifts, and failures.
 
-Public APIs must return typed `MapspliceError` variants. Opaque reports belong
-only at external process boundaries.
+Public APIs must return typed errors. Roadmap parsing, validation, mutation,
+and rendering return `RoadmapResult<T>`. The roadmap domain defines
+`RoadmapError` in `src/roadmap/error.rs` and constructs only its own variants,
+such as `InvalidRoadmap`, `InvalidAnchor`, `LevelMismatch`, `AnchorNotFound`,
+`DanglingDependency`, `UnsupportedAnchorLevel`, and `UnsafeCompletionEdit`.
+`ExportError` variants are constructed only in `src/export_command`, and
+`MapspliceError::Io` variants only in `src/fs`.
 
-`MapspliceError` is the crate-level command error. Domain modules under
-`src/roadmap` construct only roadmap variants such as `InvalidRoadmap`,
-`InvalidAnchor`, `LevelMismatch`, `AnchorNotFound`, `DanglingDependency`,
-`UnsupportedAnchorLevel`, and `UnsafeCompletionEdit`; `ExportError` variants
-are constructed only in `src/export_command`, and `Io` variants only in
-`src/fs`. One public enum keeps command callers on a single error type while
-each boundary still owns the errors it can raise.
+`MapspliceError` is the crate-level command error. `src/lib.rs`,
+`src/export_command`, and `src/main.rs` convert domain and export failures at
+their boundaries, so command callers stay on one error type while each boundary
+still owns the errors it can raise. Opaque reports belong only at external
+process boundaries. The split, its options, and its known limits are recorded in
+[ADR 0030](adrs/adr-0030-domain-error-ownership.md).
+
+`scripts/check-domain-purity.sh` also enforces error ownership: a production
+file under `src/roadmap` must not name `MapspliceError`, `ExportError`, or
+`crate::error`, and must not alias the crate root with `use crate as ...`. A
+domain module that needs an error returns `RoadmapError`; the composition root
+converts it. Extend the script and `tests/domain_purity.rs` together when the
+rule changes.
 
 ## 4. Roadmap export schema changes
 
