@@ -90,10 +90,10 @@ Rebase scope (2026-12-09): the branch was rebased onto `bc8f2b1` after #158
 merged, so a comparison from `aebf1d7` includes inherited #158 work. That
 comparison changes 96 non-ExecPlan files and 4,294 net Rust lines, which
 exceeds both triggers; it is not PR-owned scope and is not a regression in this
-change. Against the actual PR base `bc8f2b1`, the split changes 82 non-ExecPlan
-files and 973 net Rust lines, within the 90-file and 1,800-line triggers. The
-rebased base is therefore the counting base for this PR's scope; the original
-merge-base comparison remains recorded as history.
+change. Against the actual PR base `bc8f2b1`, the split changes 84 non-ExecPlan
+files and 1,096 net Rust lines under `src/` and `tests/`, within the 90-file
+and 1,800-line triggers. The rebased base is therefore the counting base for
+this PR's scope; the original merge-base comparison remains recorded as history.
 
 ## Risks
 
@@ -594,3 +594,15 @@ and the existing `ExportError` class delegation.
   `UnsupportedAnchorLevel` and `UnsafeCompletionEdit` through `run_request`,
   the CLI process test pins the invalid-anchor diagnostic, and the tolerance
   section records the rebased counting base.
+- 2026-12-14: Closed the follow-up review findings. Two `shadow_unrelated`
+  Clippy denials in `tests/cli_process_contract.rs` were renamed; this is the
+  CI failure the hosted lint gate reported at `0dfd11c`. The two completion
+  contract rows were run against base `bc8f2b1` and the candidate head with an
+  identical probe, and both produced the same triple:
+  `unsupported_anchor_level` displays "cannot complete phase anchor `1`: only
+  tasks and addendum sub-tasks have checkboxes" with class
+  `unsupported_anchor_level` and no source, and `unsafe_completion_edit`
+  displays "cannot complete item `1.1.1` safely: the suffix cannot be placed
+  without rewriting the title" with class `unsafe_completion_edit` and no
+  source. The scope figures were corrected to 84 non-ExecPlan files and 1,096
+  net Rust lines against `bc8f2b1`.
