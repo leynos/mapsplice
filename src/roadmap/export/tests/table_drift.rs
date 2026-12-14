@@ -57,6 +57,7 @@ fn document(entries: Vec<ExportEntry>) -> ExportDocument {
 }
 
 /// One finite table-drift scenario and the complete report it must produce.
+#[derive(Clone, Copy)]
 enum Scenario {
     /// A single body cell changes value.
     CellChanged,
