@@ -333,15 +333,12 @@ def test_the_compile_gate_attributes_a_coloured_diagnostic() -> None:
     must strip them before matching, or every CI mutation reports
     `compile_gate_missing`.
     """
-    import importlib.util
+    import sys
 
-    recorder_path = Path(__file__).resolve().parents[2] / "scripts" / "verification_recorders.py"
-    spec = importlib.util.spec_from_file_location("verification_recorders_probe", recorder_path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.path.insert(0, str(recorder_path.parent))
-    spec.loader.exec_module(module)
-    _compile_gate_attributed = module._compile_gate_attributed
+    recorder_dir = str(Path(__file__).resolve().parents[2] / "scripts")
+    if recorder_dir not in sys.path:
+        sys.path.insert(0, recorder_dir)
+    from verification_recorders import _compile_gate_attributed
 
     log = (FIXTURES / "compile_gate_coloured.txt").read_text(encoding="utf-8")
     assert _compile_gate_attributed(
