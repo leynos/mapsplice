@@ -162,8 +162,8 @@ checkbox details, and structured GFM tables. Its complete version 3 contract is
 documented in the [roadmap export format](roadmap-export-format.md). The
 Markdown preamble is excluded. Plain text is exported literally, so characters
 such as `(` and `_` appear as written rather than backslash-escaped; formatting
-such as `**bold**` keeps its Markdown delimiters, and a footnote reference keeps
-its `[^1]` marker in the text that cites it. Reference-style links — full
+such as `**bold**` keeps its Markdown delimiters, and a footnote reference
+keeps its `[^1]` marker in the text that cites it. Reference-style links — full
 `[text][label]`, collapsed `[text][]` and shortcut `[label]` — export as inline
 `[text](destination)` links resolved from the roadmap's link reference
 definitions, and the definitions themselves are excluded. A link therefore

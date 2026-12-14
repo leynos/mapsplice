@@ -411,9 +411,10 @@ fn citations_are_accepted_in_every_text_position(workspace: TestResult<Workspace
     Ok(())
 }
 
-/// A citation marker spanning a wrapped sentence must not split the sentence
-/// into separate entries, and a definition's own text must not be scanned for
-/// dependencies.
+/// A definition's own text must not be scanned for dependencies.
+///
+/// The task's real clause still exports its dependency; the definition's
+/// anchor-like tokens and its formatted `Requires` keyword are ignored.
 #[rstest]
 fn definitions_are_not_scanned_for_dependencies(workspace: TestResult<Workspace>) -> TestResult {
     let test_workspace = workspace?;
@@ -428,9 +429,21 @@ fn definitions_are_not_scanned_for_dependencies(workspace: TestResult<Workspace>
     ))?;
 
     let exported = export(&test_workspace)?;
+    let document: serde_json::Value = serde_json::from_str(&exported)
+        .map_err(|error| format!("the export should be valid JSON: {error}"))?;
 
-    require_contains(&exported, "\"requires\":")?;
-    require_contains(&exported, "\"1.1.1\"")?;
+    let consumer_requires = task_requires(&document, 1)?;
+    require_equal(
+        consumer_requires,
+        &serde_json::json!(["1.1.1"]),
+        "task 1.1.2 dependencies",
+    )?;
+    let task_requires_empty = task_requires(&document, 0)?;
+    require_equal(
+        task_requires_empty,
+        &serde_json::json!([]),
+        "task 1.1.1 dependencies",
+    )?;
     require(
         !exported.contains("9.9.9") && !exported.contains("8.8.8"),
         "a definition must not contribute dependency anchors",

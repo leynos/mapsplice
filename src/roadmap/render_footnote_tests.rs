@@ -5,6 +5,7 @@
 //! author used. These cases keep that promise separate from the general
 //! renderer suite so both modules stay within the repository's file-size limit.
 
+use markdown::mdast::Node;
 use rstest::rstest;
 
 use super::render_roadmap;
@@ -43,6 +44,14 @@ use crate::roadmap::parse_roadmap;
     "- [ ] 1.1.1. Cites a source.[^background]\n\n",
     "[^background]: A worded reference.\n",
 ))]
+#[case::multi_paragraph_definition(concat!(
+    "# Roadmap\n\n",
+    "## 1. Phase one\n\n",
+    "### 1.1. Step one\n\n",
+    "- [ ] 1.1.1. Task.[^1]\n\n",
+    "[^1]: First paragraph.\n\n",
+    "    Second paragraph.\n",
+))]
 fn footnote_citations_round_trip_byte_exact(#[case] source: &str) {
     let roadmap = parse_roadmap(source).expect("a cited roadmap should parse");
 
@@ -51,5 +60,75 @@ fn footnote_citations_round_trip_byte_exact(#[case] source: &str) {
     assert_eq!(
         rendered, source,
         "citations must survive rendering byte for byte"
+    );
+}
+
+/// When preserved source is unavailable, a definition is rendered canonically.
+///
+/// The reference stays a reference, each of the definition's paragraphs stays
+/// separate across a reparse, and a label carrying `]` and `\` is escaped so it
+/// cannot close the marker early. This exercises `render_footnote_definition`
+/// and `escape_footnote_label` directly, which the byte-exact cases do not
+/// reach because they reuse preserved source.
+#[test]
+fn canonical_definition_keeps_paragraphs_separate_and_escapes_the_label() {
+    let definition = Node::FootnoteDefinition(markdown::mdast::FootnoteDefinition {
+        children: vec![
+            Node::Paragraph(markdown::mdast::Paragraph {
+                children: vec![Node::Text(markdown::mdast::Text {
+                    value: "First paragraph.".to_owned(),
+                    position: None,
+                })],
+                position: None,
+            }),
+            Node::Paragraph(markdown::mdast::Paragraph {
+                children: vec![Node::Text(markdown::mdast::Text {
+                    value: "Second paragraph.".to_owned(),
+                    position: None,
+                })],
+                position: None,
+            }),
+        ],
+        identifier: "a]b\\c".to_owned(),
+        label: Some("a]b\\c".to_owned()),
+        position: None,
+    });
+
+    let rendered = super::render_block(&definition, 0).expect("a definition should render");
+
+    assert_eq!(
+        rendered, "[^a\\]b\\\\c]:\n    First paragraph.\n\n    Second paragraph.",
+        "the label must be escaped and the paragraphs kept apart"
+    );
+}
+
+/// A canonically rendered definition must reparse into the same two paragraphs,
+/// which a blank line between blocks is what guarantees.
+#[test]
+fn canonical_definition_reparses_into_two_paragraphs() {
+    let source = "[^1]: First paragraph.\n\n    Second paragraph.\n";
+    let roadmap = parse_roadmap(&format!("## 1. Phase one\n\n{source}")).expect("phase parses");
+    let definition = roadmap
+        .phases
+        .first()
+        .and_then(|phase| phase.body.nodes().first())
+        .cloned()
+        .expect("the phase body should hold the definition");
+
+    let rendered = super::render_block(&definition, 0).expect("a definition should render");
+    let reparsed = markdown::to_mdast(&rendered, &markdown::ParseOptions::gfm())
+        .expect("rendered definition parses");
+    let reparsed_definition = reparsed.children().and_then(|children| children.first());
+    let paragraph_count = reparsed_definition
+        .and_then(Node::children)
+        .map_or(0, |children| {
+            children
+                .iter()
+                .filter(|node| matches!(node, Node::Paragraph(_)))
+                .count()
+        });
+    assert_eq!(
+        paragraph_count, 2,
+        "the blank separator must keep both paragraphs distinct"
     );
 }
