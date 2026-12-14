@@ -230,11 +230,13 @@ while ($i < $n) {
         blank($i, $j);
         $i = $j;
     } elsif ($c eq $quote) {
-        my $body = substr($s, $i + 1, 2);
-        if ($body =~ /^\\[^\n]/ || $body =~ /^[^\\\n]\Q$quote\E/s) {
-            my $j = $i + 2;
-            $j++ while $j < $n && substr($s, $j, 1) ne $quote;
-            $j++;
+        # A literal is an opening quote, one character (escaped or not), and a
+        # closing quote, so the closing quote is at a known offset and an
+        # escaped quote inside the literal is never mistaken for the end.
+        my $next = substr($s, $i + 1, 1);
+        my $len = $next eq q{\\} ? 2 : ($next ne q{} && $next ne $quote && $next ne "\n") ? 1 : 0;
+        if ($len && substr($s, $i + 1 + $len, 1) eq $quote) {
+            my $j = $i + 2 + $len;
             blank($i, $j);
             $i = $j;
         } else {

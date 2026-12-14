@@ -143,5 +143,7 @@ fn assert_accepted(file: &str, source: &str) -> TestResult {
 
 #[path = "domain_purity/error_ownership.rs"]
 mod error_ownership;
+#[path = "domain_purity/masking.rs"]
+mod masking;
 #[path = "domain_purity/source_shapes.rs"]
 mod source_shapes;
