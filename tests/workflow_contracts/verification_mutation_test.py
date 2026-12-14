@@ -19,6 +19,8 @@ from pathlib import Path
 
 import pytest
 
+FIXTURES = Path(__file__).resolve().parents[1] / "data" / "verus_output"
+
 from verification_mutation_support import (
     GATE,
     SELECTOR,
@@ -322,3 +324,29 @@ def test_the_control_refuses_a_runner_that_may_install(tmp_path: Path) -> None:
     )
     assert result.returncode == 2, result.stdout + result.stderr
     assert "--no-install-missing" in result.stderr
+
+def test_the_compile_gate_attributes_a_coloured_diagnostic() -> None:
+    """A coloured E0080 diagnostic still names the registered const check.
+
+    Continuous integration exports CARGO_TERM_COLOR, which puts escape codes
+    around the `error[E0080]` header and the location arrow. The attribution
+    must strip them before matching, or every CI mutation reports
+    `compile_gate_missing`.
+    """
+    import importlib.util
+
+    recorder_path = Path(__file__).resolve().parents[2] / "scripts" / "verification_recorders.py"
+    spec = importlib.util.spec_from_file_location("verification_recorders_probe", recorder_path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.path.insert(0, str(recorder_path.parent))
+    spec.loader.exec_module(module)
+    _compile_gate_attributed = module._compile_gate_attributed
+
+    log = (FIXTURES / "compile_gate_colored.txt").read_text(encoding="utf-8")
+    assert _compile_gate_attributed(
+        log,
+        "src/roadmap/ops/remap_kernel.rs",
+        "target references must never use cross-source fallback",
+        Path(__file__).resolve().parents[2],
+    ), "a coloured diagnostic must still be attributed to the registered const check"

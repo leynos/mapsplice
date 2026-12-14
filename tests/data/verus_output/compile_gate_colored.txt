@@ -1,0 +1,125 @@
+[1m[92m   Compiling[0m syn v3.0.10
+[1m[92m    Checking[0m serde_core v1.0.229
+[1m[92m    Checking[0m once_cell v1.21.4
+[1m[92m   Compiling[0m unic-langid-macros-impl v0.9.6
+[1m[92m    Checking[0m tinystr v0.8.3
+[1m[92m    Checking[0m libc v0.2.184
+[1m[92m    Checking[0m unic-langid-impl v0.9.6
+[1m[92m   Compiling[0m unic-langid-macros v0.9.6
+[1m[92m    Checking[0m cfg-if v1.0.4
+[1m[92m    Checking[0m linux-raw-sys v0.12.1
+[1m[92m    Checking[0m bitflags v2.11.0
+[1m[92m   Compiling[0m unic-langid v0.9.6
+[1m[92m    Checking[0m smallvec v1.15.1
+[1m[92m   Compiling[0m thiserror-impl v2.0.21
+[1m[92m   Compiling[0m serde_derive v1.0.229
+[1m[92m    Checking[0m rustix v1.1.4
+[1m[92m    Checking[0m tracing-core v0.1.36
+[1m[92m   Compiling[0m thiserror v2.0.21
+[1m[92m   Compiling[0m getrandom v0.4.2
+[1m[92m    Checking[0m memchr v2.8.0
+[1m[92m    Checking[0m equivalent v1.0.2
+[1m[92m    Checking[0m serde v1.0.229
+[1m[92m    Checking[0m rustc-hash v2.1.2
+[1m[92m    Checking[0m hashbrown v0.17.0
+[1m[92m    Checking[0m utf8parse v0.2.2
+[1m[92m    Checking[0m type-map v0.5.1
+[1m[92m    Checking[0m serde_spanned v0.6.9
+[1m[92m    Checking[0m anstyle-parse v1.0.0
+[1m[92m    Checking[0m toml_datetime v0.6.11
+[1m[92m   Compiling[0m fluent-syntax v0.12.0
+[1m[92m    Checking[0m indexmap v2.14.0
+[1m[92m    Checking[0m io-lifetimes v3.0.1
+[1m[92m   Compiling[0m intl-memoizer v0.5.3
+[1m[92m    Checking[0m io-lifetimes v2.0.4
+[1m[92m   Compiling[0m fluent-langneg v0.13.1
+[1m[92m   Compiling[0m intl_pluralrules v7.0.2
+[1m[92m    Checking[0m anstyle v1.0.14
+[1m[92m    Checking[0m colorchoice v1.0.5
+[1m[92m    Checking[0m pin-project-lite v0.2.17
+[1m[92m    Checking[0m anstyle-query v1.1.5
+[1m[92m    Checking[0m toml_write v0.1.2
+[1m[92m    Checking[0m scopeguard v1.2.0
+[1m[92m    Checking[0m winnow v0.7.15
+[1m[92m    Checking[0m is_terminal_polyfill v1.70.2
+[1m[92m    Checking[0m lock_api v0.4.14
+[1m[92m    Checking[0m tracing v0.1.44
+[1m[92m    Checking[0m anstream v1.0.0
+[1m[92m   Compiling[0m fluent-bundle v0.16.0
+[1m[92m    Checking[0m fs-set-times v0.20.3
+[1m[92m    Checking[0m io-extras v0.19.0
+[1m[92m    Checking[0m toml_edit v0.22.27
+[1m[92m    Checking[0m parking_lot_core v0.9.12
+[1m[92m    Checking[0m rustix-linux-procfs v0.1.1
+[1m[92m    Checking[0m inlinable_string v0.1.15
+[1m[92m    Checking[0m self_cell v1.2.2
+[1m[92m    Checking[0m yansi v1.0.1
+[1m[92m    Checking[0m ipnet v2.12.0
+[1m[92m    Checking[0m regex-syntax v0.8.10
+[1m[92m    Checking[0m fastrand v2.4.1
+[1m[92m    Checking[0m strsim v0.11.1
+[1m[92m    Checking[0m ambient-authority v0.0.2
+[1m[92m    Checking[0m clap_lex v1.1.0
+[1m[92m    Checking[0m option-ext v0.2.0
+[1m[92m    Checking[0m winnow v1.0.1
+[1m[92m    Checking[0m maybe-owned v0.3.4
+[1m[92m    Checking[0m regex-automata v0.4.14
+[1m[92m    Checking[0m dirs-sys v0.5.0
+[1m[92m    Checking[0m cap-primitives v4.0.3
+[1m[92m    Checking[0m toml_parser v1.1.2+spec-1.1.0
+[1m[92m    Checking[0m clap_builder v4.6.10
+[1m[92m   Compiling[0m serde_json v1.0.154
+[1m[92m    Checking[0m tempfile v3.27.0
+[1m[92m    Checking[0m pear v0.2.9
+[1m[92m    Checking[0m toml v0.8.23
+[1m[92m    Checking[0m parking_lot v0.12.5
+[1m[92m   Compiling[0m ortho_l10n v0.12.0
+[1m[92m    Checking[0m uncased v0.9.10
+[1m[92m    Checking[0m camino v1.2.6
+[1m[92m   Compiling[0m clap_derive v4.6.9
+[1m[92m    Checking[0m zmij v1.0.21
+[1m[92m    Checking[0m toml_datetime v1.1.1+spec-1.1.0
+[1m[92m    Checking[0m serde_spanned v1.1.1
+[1m[92m    Checking[0m toml_writer v1.1.1+spec-1.1.0
+[1m[92m    Checking[0m lazy_static v1.5.0
+[1m[92m    Checking[0m log v0.4.29
+[1m[92m    Checking[0m itoa v1.0.18
+[1m[92m    Checking[0m sharded-slab v0.1.7
+[1m[92m    Checking[0m toml v1.1.2+spec-1.1.0
+[1m[92m    Checking[0m tracing-log v0.2.0
+[1m[92m    Checking[0m clap v4.6.10
+[1m[92m   Compiling[0m ortho_config_macros v0.12.0
+[1m[92m    Checking[0m cap-std v4.0.3
+[1m[92m    Checking[0m figment v0.10.19
+[1m[92m    Checking[0m matchers v0.2.0
+[1m[92m    Checking[0m dirs v7.0.0
+[1m[92m    Checking[0m thread_local v1.1.9
+[1m[92m    Checking[0m xdg v3.0.0
+[1m[92m    Checking[0m nu-ansi-term v0.50.3
+[1m[92m    Checking[0m unicode-id v0.3.6
+[1m[92m    Checking[0m ortho_config v0.12.0
+[1m[92m    Checking[0m markdown v1.0.0
+[1m[92m    Checking[0m tracing-subscriber v0.3.23
+[1m[92m    Checking[0m mapsplice v0.1.0 (/tmp/mapsplice-verification-rti9bws7)
+[1m[33mwarning[0m[1m: unused variable: `source_is_fragment`[0m
+  [1m[94m--> [0msrc/roadmap/ops/remap_kernel.rs:52:5
+   [1m[94m|[0m
+[1m[94m52[0m [1m[94m|[0m     source_is_fragment: bool,
+   [1m[94m|[0m     [1m[33m^^^^^^^^^^^^^^^^^^[0m [1m[33mhelp: if this is intentional, prefix it with an underscore: `_source_is_fragment`[0m
+   [1m[94m|[0m
+   [1m[94m= [0m[1mnote[0m: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+[1m[91merror[E0080][0m[1m: evaluation panicked: target references must never use cross-source fallback[0m
+  [1m[94m--> [0msrc/roadmap/ops/remap_kernel.rs:78:5
+   [1m[94m|[0m
+[1m[94m69[0m [1m[94m|[0m   const _: () = {
+[1m[94m...[0m
+[1m[94m78[0m [1m[94m|[0m [1m[91m/[0m     assert!(
+[1m[94m79[0m [1m[94m|[0m [1m[91m|[0m         select_resolution(None, Some(2u8), false).is_none(),
+[1m[94m80[0m [1m[94m|[0m [1m[91m|[0m         "target references must never use cross-source fallback"
+[1m[94m81[0m [1m[94m|[0m [1m[91m|[0m     );
+   [1m[94m|[0m [1m[91m|_____^[0m [1m[91mevaluation of `roadmap::ops::remap_kernel::_` failed here[0m
+
+[1mFor more information about this error, try `rustc --explain E0080`.[0m
+[1m[33mwarning[0m: `mapsplice` (lib) generated 1 warning
+[1m[91merror[0m: could not compile `mapsplice` (lib) due to 1 previous error; 1 warning emitted

@@ -188,6 +188,9 @@ def cargo_gate(root: Path, cargo: str, mutation: dict, timeout: float) -> LegRes
     )
 
 
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
 def _compile_gate_attributed(
     output: str, gate_file: str, marker: str, root: Path
 ) -> bool:
@@ -207,11 +210,14 @@ def _compile_gate_attributed(
         return False
     start_line = live.count("\n", 0, block_start) + 1
     end_line = live.count("\n", 0, block_end) + 1
+    # Cargo colours the diagnostic when the step exports CARGO_TERM_COLOR,
+    # which breaks a line-anchored `^error[E0080]` search, so strip first.
+    plain = _ANSI.sub("", output)
     for match in re.finditer(
-        r"(?ms)^error\[E0080\].*?(?=^error\[|^error: aborting|\Z)", output
+        r"(?ms)^error\[E0080\].*?(?=^error\[|^error: aborting|\Z)", plain
     ):
         diagnostic = match.group(0)
-        location = re.search(r"(?m)^\s*-->\s+(.+?):(\d+):\d+", diagnostic)
+        location = re.search(r"-->\s*(.+?):(\d+):\d+", diagnostic)
         if location is None:
             continue
         if not (root / gate_file).resolve() == (root / location.group(1)).resolve():
