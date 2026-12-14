@@ -36,12 +36,12 @@ pub(super) fn reject_task_table(table: &Table) -> MapspliceError {
 /// row. Rows are emitted even when they contain no cells, so a malformed table
 /// is visible in the export rather than silently shortened.
 pub(super) fn table_entry(table: &Table) -> Result<ExportEntry> {
-    let table = export_table(table)?;
+    let payload = export_table(table)?;
     Ok(ExportEntry {
         key: None,
         value: String::new(),
         entries: Vec::new(),
-        table: Some(table),
+        table: Some(payload),
     })
 }
 

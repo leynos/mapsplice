@@ -268,12 +268,12 @@ proptest! {
         let compact = padded_table(&header, &row, 0);
         let padded = padded_table(&header, &row, padding);
 
-        let compact_table = table_of(&compact);
-        let padded_table = table_of(&padded);
+        let compact_payload = table_of(&compact);
+        let padded_payload = table_of(&padded);
 
         prop_assert_eq!(
-            compact_table,
-            padded_table,
+            compact_payload,
+            padded_payload,
             "padding must not change the exported cells"
         );
     }
