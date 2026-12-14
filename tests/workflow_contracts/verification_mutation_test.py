@@ -343,7 +343,7 @@ def test_the_compile_gate_attributes_a_coloured_diagnostic() -> None:
     spec.loader.exec_module(module)
     _compile_gate_attributed = module._compile_gate_attributed
 
-    log = (FIXTURES / "compile_gate_colored.txt").read_text(encoding="utf-8")
+    log = (FIXTURES / "compile_gate_coloured.txt").read_text(encoding="utf-8")
     assert _compile_gate_attributed(
         log,
         "src/roadmap/ops/remap_kernel.rs",

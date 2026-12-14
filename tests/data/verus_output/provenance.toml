@@ -178,8 +178,8 @@ location = "src/roadmap/anchor_kernel.macro.rs:101:17"
 notes = "The anchor kernel accepts a leading 0; the grammar invariant that equates the executable with spec_remaining fails."
 
 [[fixture]]
-name = "compile_gate_colored"
-file = "compile_gate_colored.txt"
+name = "compile_gate_coloured"
+file = "compile_gate_coloured.txt"
 command = "cargo check after the selector fragment-guard mutation, with CARGO_TERM_COLOR set"
 exit_code = 101
 summary = ""

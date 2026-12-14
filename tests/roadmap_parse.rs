@@ -69,7 +69,7 @@ fn parse_anchor_accepts_supported_forms(#[case] raw: &str, #[case] expected: &st
 /// A leading zero never starts a canonical anchor component.
 ///
 /// This is the runtime witness for the anchor grammar's "no leading zero"
-/// rule. It is a plain test rather than a parameterised case so the mutation
+/// rule. It is a plain test rather than a parameterized case so the mutation
 /// control can select it with `--exact`.
 #[test]
 fn parse_anchor_rejects_a_leading_zero_component() {
