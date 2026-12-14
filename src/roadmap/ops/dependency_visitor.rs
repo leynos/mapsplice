@@ -369,8 +369,7 @@ fn visit_container_node(node: &mut Node, mode: &mut DependencyVisitMode<'_>) {
         Node::Table(table) => visit_dependency_nodes(&mut table.children, mode),
         Node::TableRow(row) => visit_dependency_nodes(&mut row.children, mode),
         Node::TableCell(cell) => visit_dependency_nodes(&mut cell.children, mode),
-        Node::FootnoteDefinition(_) => {}
-        Node::Break(_) | Node::Text(_) => {}
+        Node::FootnoteDefinition(_) | Node::Break(_) | Node::Text(_) => {}
         _ => visit_inline_container_node(node, mode),
     }
 }
