@@ -370,6 +370,8 @@ fn export_emits_literal_text_without_markdown_escapes(
 mod diagnostics;
 #[path = "roadmap_export/drift.rs"]
 mod drift;
+#[path = "roadmap_export/footnotes.rs"]
+mod footnotes;
 #[path = "roadmap_export/references.rs"]
 mod references;
 #[path = "roadmap_export/strict.rs"]
