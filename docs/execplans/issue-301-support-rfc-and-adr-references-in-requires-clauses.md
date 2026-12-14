@@ -168,8 +168,15 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   replaced with `map_or_else(Default::default, ..)` at `d11148f`.
 - [x] (2026-12-14) `make lint` green at `d11148f` (doc, clippy, Whitaker,
   yamllint, actionlint all ran; exit 0).
-- [ ] CodeRabbit review clear, then draft pull request merged through
-  equilibrium.
+- [x] (2026-12-14) CodeRabbit pass 1 at `5c2418d`: 10 findings (2 major, 8
+  minor), all verified against the code. Majors were the second document in a
+  reference list being read as an internal reference, and a hard-break-crossing
+  token being dropped. Minors were the version-3 example, two `concat!()`
+  diagnostics, two missing assertion messages, a property test that filtered
+  instead of asserting the sequence, a word-boundary case scanned at byte zero,
+  a substring version check, and the section-sigil split. All fixed locally.
+- [ ] Re-run the five gates after the CodeRabbit fixes, then a second review
+  pass, then draft pull request merged through equilibrium.
 
 ## Surprises & discoveries
 
@@ -226,6 +233,31 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   `src/roadmap/ops/dependency_visitor.rs` into `dependency_group.rs` before
   adding external collection. Rationale: the visitor is at 399 lines against a
   400-line limit. Date/Author: 2026-12-14, plan author.
+- D6. Decision: an internal-reference candidate that is itself a complete
+  external document begins a new external reference instead. Rationale:
+  CodeRabbit found `RFC-0002 G1, ADR-003 H2` recorded `ADR-003` as a reference
+  of the first document, so the same ADR exported differently from the spaced
+  spelling. Reusing `document_prefix` for both decisions keeps them in step,
+  and a bare `ADR1` reference is still a reference. Date/Author: 2026-12-14,
+  plan author.
+- D7. Decision: a hard-break-crossing token is collected by the node that holds
+  its start, while rewriting keeps whole-node containment. Rationale:
+  CodeRabbit found a clause broken between `RFC-0002` and `G1` silently dropped
+  its external requirement and its range diagnostic. Rewriting edits one node's
+  bytes and no anchor contains the flattened space, so only collection needs
+  the wider span. Date/Author: 2026-12-14, plan author.
+- D8. Decision: a well-formed external span outside the dependency context,
+  such as `Requires §RFC-0002`, is consumed without emitting a token.
+  Rationale: CodeRabbit found the section sigil excluded `RFC` but the scan
+  then read `0002` as a malformed anchor. Consuming the whole spelling keeps a
+  bare `0002` in a clause reported while a section pointer stays silent.
+  Date/Author: 2026-12-14, plan author.
+- D9. Decision: split `clause_tokens` into `advance_clause`, `take_external`,
+  and `take_anchor` so no single function carries two clustered complexity
+  bumps. Rationale: the first Whitaker run over the `ExternalAt` refactor
+  reported `bumpy-road-function` on `clause_tokens`, which nests a dispatch
+  `match` inside the scan `match`. Extracting the per-offset step flattens both
+  and keeps the loop body a single call. Date/Author: 2026-12-14, plan author.
 
 ## Outcomes & retrospective
 

@@ -92,24 +92,44 @@ fn dependency_candidates(value: &str) -> Vec<DependencyCandidate> {
 /// require the same `Requires` clause context. An unsupported range consumes its
 /// whole span so its endpoints are not reported as separate references.
 pub(crate) fn clause_tokens(value: &str) -> Vec<ClauseToken> {
-    let bytes = value.as_bytes();
     let mut tokens = Vec::new();
     let mut index = 0;
-    while index < bytes.len() {
-        if let Some(token) = external_token_at(value, index) {
-            index = token.range.end;
-            tokens.push(token);
-            continue;
-        }
-        match anchor_candidate_at(value, index) {
-            Some((start, end)) => {
-                push_anchor_token(value, start, end, &mut tokens);
-                index = end;
-            }
-            None => index = index.saturating_add(1),
-        }
+    while index < value.len() {
+        index = advance_clause(value, index, &mut tokens);
     }
     tokens
+}
+
+/// Consume the next clause token or advance one byte, returning the new offset.
+fn advance_clause(value: &str, index: usize, tokens: &mut Vec<ClauseToken>) -> usize {
+    if let Some(next) = take_external(value, index, tokens) {
+        return next;
+    }
+    take_anchor(value, index, tokens)
+}
+
+/// Consume an external token or skipped span, if one starts at `index`.
+fn take_external(value: &str, index: usize, tokens: &mut Vec<ClauseToken>) -> Option<usize> {
+    match external_token_at(value, index) {
+        ExternalAt::Token(token) => {
+            let end = token.range.end;
+            tokens.push(token);
+            Some(end)
+        }
+        ExternalAt::Skip(end) => Some(end),
+        ExternalAt::None => None,
+    }
+}
+
+/// Consume an anchor candidate at `index`, or advance one byte.
+fn take_anchor(value: &str, index: usize, tokens: &mut Vec<ClauseToken>) -> usize {
+    match anchor_candidate_at(value, index) {
+        Some((start, end)) => {
+            push_anchor_token(value, start, end, tokens);
+            end
+        }
+        None => index.saturating_add(1),
+    }
 }
 
 /// Recognize an external reference at `index` when the shape is well formed.
@@ -119,16 +139,33 @@ pub(crate) fn clause_tokens(value: &str) -> Vec<ClauseToken> {
 /// present. A recognized range of internal references consumes its whole span
 /// and yields a [`ClauseTokenKind::UnsupportedRange`] token, so the export path
 /// can reject it while rewriting leaves it untouched.
-fn external_token_at(value: &str, index: usize) -> Option<ClauseToken> {
+fn external_token_at(value: &str, index: usize) -> ExternalAt {
     let (end, kind) = match dependency_external::scan(value, index) {
         Ok(Some(scanned)) => (scanned.end, ClauseTokenKind::External(scanned.reference)),
-        Ok(None) => return None,
+        Ok(None) => return ExternalAt::None,
         Err(error) => (error.range.end, ClauseTokenKind::UnsupportedRange),
     };
-    is_dependency_context(value, index).then_some(ClauseToken {
-        range: index..end,
-        kind,
-    })
+    if is_dependency_context(value, index) {
+        return ExternalAt::Token(ClauseToken {
+            range: index..end,
+            kind,
+        });
+    }
+    // The span is a well-formed external reference but does not sit in a
+    // dependency clause, such as `Requires §RFC-0002`. Skip it whole: otherwise
+    // the sigil would exclude `RFC` and the scan would then read `0002` as a
+    // malformed anchor. A bare `0002` in a clause is still reported.
+    ExternalAt::Skip(end)
+}
+
+/// The result of looking for an external reference at one offset.
+enum ExternalAt {
+    /// No external reference is present; another token may begin here.
+    None,
+    /// An external token occupies the value from this offset.
+    Token(ClauseToken),
+    /// A well-formed external span to consume without reporting a token.
+    Skip(usize),
 }
 
 /// Push an anchor token when the candidate is a dependency reference.

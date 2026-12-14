@@ -171,9 +171,11 @@ fn requirements(
             }
             CollectedToken::UnsupportedRange { location } => {
                 return Err(MapspliceError::InvalidRoadmap {
-                    message: "an internal reference range such as `H4-H5` is not supported; name \
-                              each reference separately"
-                        .to_owned(),
+                    message: concat!(
+                        "an internal reference range such as `H4-H5` is not supported; name ",
+                        "each reference separately"
+                    )
+                    .to_owned(),
                     location,
                 });
             }

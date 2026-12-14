@@ -116,7 +116,11 @@ The number follows either a hyphen or whitespace and may be zero-padded, so
 One or more internal references may follow the number, naming a gate, decision
 or section: ASCII letters followed by digits, with or without a hyphen (`G1` or
 `G-2`). References are separated by whitespace or a comma, as in
-`RFC 0002 G1, G-2`.
+`RFC 0002 G1, G-2`. A document type always begins its own external reference, so
+`RFC 0002 G1, ADR 003 H2` names two documents; `ADR 003` is not read as a
+reference of the first. A document written after a section sigil, such as
+`Requires §RFC-0002`, is a section pointer rather than a dependency and
+contributes no entry.
 
 External references may appear anywhere in the clause, before, between, or
 after roadmap anchors, with prose around them.
@@ -173,6 +177,7 @@ details, but contributes no JSON value.
         }
       ],
       "requires": [],
+      "external_requires": [],
       "steps": [
         {
           "number": "1.1",
@@ -180,12 +185,14 @@ details, but contributes no JSON value.
           "question": "Can downstream tools read the roadmap?",
           "entries": [],
           "requires": [],
+          "external_requires": [],
           "tasks": [
             {
               "number": "1.1.1",
               "title": "Add deterministic JSON output",
               "state": "open",
               "requires": [],
+              "external_requires": [],
               "entries": [],
               "details": [
                 {
@@ -193,6 +200,7 @@ details, but contributes no JSON value.
                   "title": "Compare committed output",
                   "state": "open",
                   "requires": [],
+                  "external_requires": [],
                   "entries": [],
                   "details": []
                 }

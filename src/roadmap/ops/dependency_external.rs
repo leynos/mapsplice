@@ -62,21 +62,9 @@ pub(crate) struct ScanError {
 /// ```
 pub(crate) fn scan(value: &str, start: usize) -> Result<Option<ExternalScan>, ScanError> {
     let bytes = value.as_bytes();
-    let Some(kind) = document_kind_at(bytes, start) else {
+    let Some((kind, number_start, number_end)) = document_prefix(bytes, start) else {
         return Ok(None);
     };
-    if !is_word_start(bytes, start) {
-        return Ok(None);
-    }
-    let Some(number_start) = number_start_after_type(bytes, start + kind.len()) else {
-        return Ok(None);
-    };
-    let number_end = consume_digits(bytes, number_start);
-    if number_end == number_start
-        || byte_at(bytes, number_end).is_some_and(|byte| byte.is_ascii_alphanumeric())
-    {
-        return Ok(None);
-    }
     let number = value.get(number_start..number_end).unwrap_or_default();
     let mut end = number_end;
     let mut refs = Vec::new();
@@ -91,6 +79,27 @@ pub(crate) fn scan(value: &str, start: usize) -> Result<Option<ExternalScan>, Sc
         },
         end,
     }))
+}
+
+/// Return the document type and number bounds when a whole document begins.
+///
+/// A well-formed document needs a word-start type, a hyphen or whitespace, and
+/// a digit run that does not continue into another word. Callers use this both
+/// to parse a reference and to recognize where the next reference starts, so
+/// the two decisions cannot disagree.
+fn document_prefix(bytes: &[u8], start: usize) -> Option<(&'static str, usize, usize)> {
+    let kind = document_kind_at(bytes, start)?;
+    if !is_word_start(bytes, start) {
+        return None;
+    }
+    let number_start = number_start_after_type(bytes, start + kind.len())?;
+    let number_end = consume_digits(bytes, number_start);
+    if number_end == number_start
+        || byte_at(bytes, number_end).is_some_and(|byte| byte.is_ascii_alphanumeric())
+    {
+        return None;
+    }
+    Some((kind, number_start, number_end))
 }
 
 /// Return the document type spelled at `start`, when it is `RFC` or `ADR`.
@@ -139,14 +148,24 @@ fn next_reference(value: &str, end: usize) -> Result<Option<ReferenceToken>, Sca
     let Some(letters_end) = consume_letters(bytes, separator_end) else {
         return Ok(None);
     };
+    // A document type starts its own external reference. Without this,
+    // `RFC-0002 G1, ADR-003 H2` would read `ADR-003` as a reference of
+    // `RFC-0002`, so the same ADR would export differently depending on whether
+    // it was written `ADR-003` or `ADR 003`. A bare `ADR1` reference, which is
+    // not a document, is still read as a reference.
+    if document_prefix(bytes, separator_end).is_some() {
+        return Ok(None);
+    }
     let Some(reference_end) = consume_reference_tail(bytes, letters_end) else {
         return Ok(None);
     };
     if let Some(range_end) = range_after(bytes, reference_end) {
         return Err(ScanError {
-            message: "an internal reference range such as `H4-H5` is not supported; name each \
-                      reference separately"
-                .to_owned(),
+            message: concat!(
+                "an internal reference range such as `H4-H5` is not supported; name each ",
+                "reference separately"
+            )
+            .to_owned(),
             range: separator_end..range_end,
         });
     }

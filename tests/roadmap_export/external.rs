@@ -122,6 +122,55 @@ fn a_clause_naming_only_an_rfc_exports(workspace: TestResult<Workspace>) -> Test
     Ok(())
 }
 
+/// Two documents in one clause each export separately, whatever their spelling.
+#[rstest]
+#[case::hyphenated_second_document("  - Requires RFC-0002 G1, ADR-003 H2.\n")]
+#[case::spaced_second_document("  - Requires RFC 0002 G1, ADR 003 H2.\n")]
+fn two_documents_in_one_clause_export_separately(
+    workspace: TestResult<Workspace>,
+    #[case] clause: &str,
+) -> TestResult {
+    let test_workspace = workspace?;
+    let source = format!(
+        "## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. First.\n- [ ] 1.1.2. Second.\n{clause}"
+    );
+    let exported = export_document(&test_workspace, &source)?;
+
+    require_equal(
+        task_external(&exported, 1)?,
+        &serde_json::json!([
+            { "document": "RFC-0002", "refs": ["G1"] },
+            { "document": "ADR-003", "refs": ["H2"] },
+        ]),
+        "each document should export as its own requirement",
+    )?;
+    Ok(())
+}
+
+/// An external reference split by a hard line break still exports.
+#[rstest]
+fn a_hard_broken_external_reference_still_exports(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    let exported = export_document(
+        &test_workspace,
+        concat!(
+            "## 1. Phase\n\n",
+            "### 1.1. Step\n\n",
+            "- [ ] 1.1.1. First.\n",
+            "- [ ] 1.1.2. Second.\n",
+            "  - Requires RFC-0002\\\n",
+            "    G1.\n",
+        ),
+    )?;
+
+    require_equal(
+        task_external(&exported, 1)?,
+        &serde_json::json!([{ "document": "RFC-0002", "refs": ["G1"] }]),
+        "a broken clause should keep its external requirement",
+    )?;
+    Ok(())
+}
+
 /// A bare zero-padded number is still not an anchor, and names no document.
 #[rstest]
 fn a_bare_zero_padded_number_still_fails(workspace: TestResult<Workspace>) -> TestResult {
@@ -137,6 +186,31 @@ fn a_bare_zero_padded_number_still_fails(workspace: TestResult<Workspace>) -> Te
 
     require_contains(&diagnostic, "invalid dependency anchor token")?;
     require_contains(&diagnostic, "line 5, column 29")?;
+    Ok(())
+}
+
+/// A section pointer is not a dependency, and its number is not an anchor.
+#[rstest]
+fn a_section_pointer_to_a_document_is_ignored(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    let source = concat!(
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task.\n",
+        "  - Requires §RFC-0002 and 1.1.1.\n",
+    );
+    let exported = export_document(&test_workspace, source)?;
+
+    require_equal(
+        &task_anchor_requires(&exported, 0)?,
+        &serde_json::json!(["1.1.1"]),
+        "only the real anchor should be required",
+    )?;
+    require_equal(
+        task_external(&exported, 0)?,
+        &serde_json::json!([]),
+        "a section pointer is not an external requirement",
+    )?;
     Ok(())
 }
 

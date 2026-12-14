@@ -113,18 +113,24 @@ fn flatten_text_group(nodes: &[Node]) -> (String, Vec<TextSegment>) {
     (flattened, segments)
 }
 
-/// Record each clause token that lies wholly inside one text node.
+/// Record each clause token found in the flattened run.
+///
+/// A token inside one text node is recorded there. A token that crosses a hard
+/// break, such as `RFC-0002` broken before `G1`, is handed to the collector,
+/// which reads the whole flattened span; only rewriting needs whole-node
+/// containment, because it edits a single node's bytes.
 fn record_group_tokens(
     visitor: &mut TextGroupVisitor<'_, '_, '_>,
     flattened: &str,
     segments: &[TextSegment],
 ) {
     for token in clause_tokens(flattened) {
-        let Some((segment_index, local_range)) = candidate_text_segment(&token.range, segments)
-        else {
-            continue;
-        };
-        visitor.record_token(segment_index, local_range, token.kind);
+        match candidate_text_segment(&token.range, segments) {
+            Some((segment_index, local_range)) => {
+                visitor.record_token(segment_index, local_range, token.kind);
+            }
+            None => visitor.record_spanning_token(&token, segments),
+        }
     }
 }
 
@@ -191,6 +197,28 @@ impl TextGroupVisitor<'_, '_, '_> {
             }
             other => self.collect_token(other, location),
         }
+    }
+
+    /// Record a clause token whose span crosses a hard break.
+    ///
+    /// Only collection needs these. Rewriting edits one node's bytes, and no
+    /// anchor contains the space a hard break becomes, so an anchor never
+    /// spans nodes. Recording the token at the node where it starts keeps a
+    /// wrapped external reference, or a wrapped range diagnostic, from being
+    /// silently dropped.
+    fn record_spanning_token(&mut self, token: &ClauseToken, segments: &[TextSegment]) {
+        if matches!(self.mode, DependencyVisitMode::Rewrite { .. }) {
+            return;
+        }
+        let Some(segment) = segments
+            .iter()
+            .find(|segment| segment.range.contains(&token.range.start))
+        else {
+            return;
+        };
+        let local_start = token.range.start - segment.range.start;
+        let local_end = segment.range.end - segment.range.start;
+        self.record_token(segment.index, local_start..local_end, token.kind.clone());
     }
 
     /// Record a collected token, ignoring it during rewriting.

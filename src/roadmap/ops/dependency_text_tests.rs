@@ -218,34 +218,27 @@ mod clause_scan_properties {
         ) {
             let (value, document) = clause(&generated, separator);
             let tokens = clause_tokens(&value);
-            let external: Vec<_> = tokens
-                .iter()
-                .filter(|token| matches!(token.kind, ClauseTokenKind::External(_)))
-                .collect();
-            prop_assert_eq!(external.len(), 1, "exactly one external token in {:?}", value);
-            // `map_or_else` stays stable on Whitaker's older nightly, where
-            // `Option::map_or_default` is still unstable.
-            let external_range = external
+            // The whole sequence must be exactly one external token followed by
+            // the trailing anchor. Filtering by kind would let a stray
+            // `Anchor(None)` through, which export rejects and so must the scan.
+            prop_assert_eq!(tokens.len(), 2, "exactly two tokens in {:?}", value);
+            let external = tokens
                 .first()
-                .map_or_else(Default::default, |token| token.range.clone());
-            match &external.first().map(|token| &token.kind) {
-                Some(ClauseTokenKind::External(reference)) => {
+                .map(|token| (&token.kind, token.range.clone()));
+            match external {
+                Some((ClauseTokenKind::External(reference), external_range)) => {
                     prop_assert_eq!(&reference.document, &document, "normalized document");
                     prop_assert_eq!(reference.refs.len(), generated.refs.len(), "ref count");
+                    prop_assert_eq!(external_range.start, "Requires ".len(), "external start");
                 }
-                other => prop_assert!(false, "unexpected external kind {other:?}"),
+                other => prop_assert!(false, "unexpected first token {other:?}"),
             }
-            let anchors: Vec<_> = tokens
-                .iter()
-                .filter(|token| matches!(token.kind, ClauseTokenKind::Anchor(Some(_))))
-                .collect();
-            prop_assert_eq!(anchors.len(), 1, "one roadmap anchor in {:?}", value);
-            let anchor = anchors.first().map(|token| &token.range);
-            prop_assert!(
-                anchor.is_some_and(|range| !external_range.contains(&range.start)),
-                "anchor must lie outside the external span in {:?}",
-                value
-            );
+            match tokens.get(1).map(|token| &token.kind) {
+                Some(ClauseTokenKind::Anchor(Some(anchor))) => {
+                    prop_assert_eq!(anchor.to_string(), "1.1.1".to_owned(), "trailing anchor");
+                }
+                other => prop_assert!(false, "unexpected second token {other:?}"),
+            }
         }
     }
 }

@@ -51,13 +51,58 @@ fn external_references_are_recognized(
 #[case::no_number("RFC-")]
 #[case::number_runs_into_letters("RFC-0002A")]
 #[case::no_separator("RFC0002")]
-#[case::continuation_of_a_word("XRFC-0002")]
 fn malformed_or_foreign_shapes_are_not_recognized(#[case] value: &str) {
     let result = scan(value, 0).expect("a foreign shape is not an error");
 
     assert!(
         result.is_none(),
         "expected no external reference in {value:?}, got {result:?}"
+    );
+}
+
+/// Scanning at the embedded `RFC` is the real check: at byte zero the type
+/// never matches, so a scanner that dropped the preceding-character test would
+/// still pass.
+#[test]
+fn a_document_type_that_continues_a_word_is_not_recognized() {
+    let result = scan("XRFC-0002", 1).expect("a foreign shape is not an error");
+
+    assert!(
+        result.is_none(),
+        "a word-continuing type must not be recognized, got {result:?}"
+    );
+}
+
+/// A document type after another document's reference list starts a new
+/// document rather than becoming an internal reference.
+#[test]
+fn a_second_document_ends_the_first_reference_list() {
+    let scanned = scan("RFC-0002 G1, ADR-003 H2", 0)
+        .expect("both documents should scan")
+        .expect("the first document should be recognized");
+
+    assert_eq!(
+        scanned.reference,
+        super::ExternalReference {
+            document: "RFC-0002".to_owned(),
+            refs: vec!["G1".to_owned()],
+        },
+        "the first document should keep only its own reference"
+    );
+    assert_eq!(
+        scanned.end, 11,
+        "the scan should stop before the second document"
+    );
+    let second = scan("RFC-0002 G1, ADR-003 H2", 13)
+        .expect("the second document should scan")
+        .expect("the second document should be recognized");
+    assert_eq!(
+        second.reference,
+        super::ExternalReference {
+            document: "ADR-003".to_owned(),
+            refs: vec!["H2".to_owned()],
+        },
+        "the second document should carry its own reference"
     );
 }
 
