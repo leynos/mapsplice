@@ -217,16 +217,13 @@ fn merge_external(requirements: &mut Vec<ExportExternalRequirement>, external: &
     let index = requirements
         .iter()
         .position(|requirement| requirement.document == external.document)
-        .map_or_else(
-            || {
-                requirements.push(ExportExternalRequirement {
-                    document: external.document.clone(),
-                    refs: Vec::new(),
-                });
-                requirements.len() - 1
-            },
-            |found| found,
-        );
+        .unwrap_or_else(|| {
+            requirements.push(ExportExternalRequirement {
+                document: external.document.clone(),
+                refs: Vec::new(),
+            });
+            requirements.len() - 1
+        });
     let Some(requirement) = requirements.get_mut(index) else {
         return;
     };
