@@ -8,7 +8,7 @@
 
 use markdown::mdast::{Node, Paragraph};
 
-use super::text::{collapse_whitespace, entry_from_rendered, paragraph_entry, render_text};
+use super::text::{entry_from_rendered, paragraph_entry, render_text, render_text_segments};
 use crate::error::Result;
 
 /// How a paragraph relates to a `Requires` dependency clause.
@@ -40,19 +40,16 @@ pub(super) fn classify_paragraph(nodes: &[Node]) -> Result<RequiresParagraph> {
     if !opens_with_plain_keyword(nodes, "Requires") {
         return Ok(RequiresParagraph::Content);
     }
-    let plain = plain_text_projection(nodes);
+    let scanned = ScanMask::build(nodes, &rendered)?;
     let clause_end = super::super::ops::clause_tokens(trimmed)
         .into_iter()
-        // Collection reads only text nodes, so a token that exists solely in
-        // a code span, emphasis or link (present in the rendered string but
-        // absent from the plain projection) is not a dependency. Ignoring it
-        // here keeps classification and collection in agreement, so a code
-        // span cannot leave a stray fragment as exported prose.
-        .rfind(|token| {
-            trimmed
-                .get(token.range.clone())
-                .is_some_and(|text| plain.contains(text))
-        })
+        // Collection reads only text nodes, so a token whose rendered bytes
+        // fall inside a run the collector never scans (a code span, emphasis
+        // delimiters, or a link destination) is not a dependency. Matching on
+        // rendered positions, rather than substring membership, keeps
+        // classification in step with collection even when identical
+        // characters appear in scanned text elsewhere in the paragraph.
+        .rfind(|token| scanned.is_scanned(token.range.clone()))
         .map_or("Requires".len(), |token| token.range.end);
     let prose = trimmed
         .get(clause_end..)
@@ -131,30 +128,6 @@ fn leading_text_run(nodes: &[Node]) -> String {
     leading
 }
 
-/// Flatten every text and break node, matching the collector's projection.
-///
-/// The collector scans only text nodes (a code span, emphasis or link is
-/// invisible to it), so a token's rendered spelling is a real dependency only
-/// when that spelling also appears in this projection. Used to filter
-/// [`classify_paragraph`]'s rendered-scan tokens so classification and
-/// collection agree.
-fn plain_text_projection(nodes: &[Node]) -> String {
-    let mut plain = String::new();
-    for node in nodes {
-        match node {
-            Node::Text(text) => plain.push_str(&text.value),
-            Node::Break(_) => plain.push(' '),
-            _ => {}
-        }
-    }
-    // Tokens are matched as substrings of the *collapsed* rendered text, so
-    // this projection must collapse its whitespace identically. Otherwise a
-    // reference split across a soft line break, or one written with a doubled
-    // space, would be present here in its raw form and every `contains` check
-    // would reject it, leaking the reference into exported prose.
-    collapse_whitespace(&plain)
-}
-
 /// Append one node's contribution to a plain-text run.
 ///
 /// Returns `false` for a node that ends the run.
@@ -165,6 +138,84 @@ fn append_plain_text(node: &Node, leading: &mut String) -> bool {
         _ => return false,
     }
     true
+}
+
+/// A per-byte "the collector scans this" mask over a paragraph's rendered text.
+///
+/// Offsets match [`super::text::render_text`], which whitespace-collapses and
+/// trims the same segments, so a byte range from [`classify_paragraph`]'s scan
+/// indexes this mask directly. A byte is scanned only when every rendered byte
+/// that produced it came from a text or hard-break node the collector visits.
+struct ScanMask {
+    /// `scanned[i]` is true when rendered byte `i` came from scanned nodes.
+    scanned: Vec<bool>,
+}
+
+impl ScanMask {
+    /// Build the mask for a paragraph whose rendered text is `rendered`.
+    ///
+    /// The returned mask indexes `rendered.trim_start()`, because that is the
+    /// string [`classify_paragraph`] hands to `clause_tokens`. Leading
+    /// whitespace the classifier discards is dropped from the mask too, so the
+    /// two stay in step.
+    fn build(nodes: &[Node], rendered: &str) -> Result<Self> {
+        let segments = render_text_segments(nodes)?;
+        let mut raw = String::new();
+        let mut raw_mask = Vec::new();
+        for segment in &segments {
+            raw.push_str(&segment.text);
+            raw_mask.extend(std::iter::repeat_n(segment.scanned, segment.text.len()));
+        }
+        let (text, scanned) = collapse_with_mask(&raw, &raw_mask);
+        // Mask and classifier text must be identical, or token ranges would
+        // point at the wrong bytes. Debug builds catch drift between the two
+        // whitespace-collapse implementations.
+        debug_assert_eq!(
+            text, rendered,
+            "segments must render exactly the text classification scans",
+        );
+        let trimmed_start = rendered.len() - rendered.trim_start().len();
+        Ok(Self {
+            scanned: scanned.get(trimmed_start..).unwrap_or_default().to_vec(),
+        })
+    }
+
+    /// Return whether every byte in `range` came from scanned nodes.
+    fn is_scanned(&self, range: std::ops::Range<usize>) -> bool {
+        !range.is_empty()
+            && range.end <= self.scanned.len()
+            && self.scanned[range].iter().all(|scanned| *scanned)
+    }
+}
+
+/// Collapse whitespace exactly like [`super::text`] while carrying the mask.
+///
+/// Each whitespace run becomes one space, and leading and trailing whitespace
+/// is dropped. A resulting space counts as scanned only when every byte it
+/// replaced was scanned.
+fn collapse_with_mask(raw: &str, raw_mask: &[bool]) -> (String, Vec<bool>) {
+    let mut text = String::new();
+    let mut scanned = Vec::new();
+    let mut pending_space = None;
+    for (index, character) in raw.char_indices() {
+        let byte_scanned = raw_mask.get(index).copied().unwrap_or(false);
+        if character.is_whitespace() {
+            pending_space =
+                Some(pending_space.map_or(byte_scanned, |prior: bool| prior && byte_scanned));
+            continue;
+        }
+        if let Some(space_scanned) = pending_space.take()
+            && !text.is_empty()
+        {
+            text.push(' ');
+            scanned.push(space_scanned);
+        }
+        let mut encoded = [0_u8; 4];
+        let slice = character.encode_utf8(&mut encoded);
+        text.push_str(slice);
+        scanned.extend(std::iter::repeat_n(byte_scanned, slice.len()));
+    }
+    (text, scanned)
 }
 
 /// Return whether a rendered value starts with a whole keyword.

@@ -2,12 +2,27 @@
 
 use markdown::mdast::{Node, Paragraph};
 
-use super::super::render::inline::render_inline_export;
+use super::super::render::inline::{
+    RenderSegment,
+    render_inline_export,
+    render_inline_export_segments,
+};
 use crate::error::Result;
 
 /// Render inline Markdown while collapsing source whitespace to one space.
 pub(super) fn render_text(nodes: &[Node]) -> Result<String> {
     render_inline_export(nodes).map(|rendered| collapse_whitespace(&rendered))
+}
+
+/// Render inline Markdown for export, collapsing whitespace and tagging each
+/// byte run with whether the dependency collector scans it.
+///
+/// Used to decide whether a clause token is real: a token whose rendered bytes
+/// fall inside an unscanned run (a code span, emphasis delimiter, or link
+/// destination) is not a dependency, even when the same characters appear in
+/// scanned text elsewhere in the paragraph.
+pub(super) fn render_text_segments(nodes: &[Node]) -> Result<Vec<RenderSegment>> {
+    render_inline_export_segments(nodes)
 }
 
 /// Render a paragraph as a labelled or unlabelled export entry.

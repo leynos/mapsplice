@@ -410,8 +410,10 @@ Derived requirements and gaps:
 - `REQ-anchor-parity`: roadmap anchor scanning and validation are unchanged.
 - `REQ-export-separation`: `requires` holds anchors only; `external_requires`
   holds normalized documents and references; `format_version` is 4.
-- `REQ-rewrite-preservation`: rewriting leaves external references byte for
-  byte unchanged.
+- `REQ-rewrite-preservation`: rewriting never alters an external reference's
+  characters, zero padding, or internal references. Whitespace inside the
+  reference may normalize only when an edit re-renders the parent summary (a
+  CRLF hard break becomes a space), exactly as for any other summary text.
 - `REQ-range-rejection`: an internal-reference range fails export with a clear
   located message.
 - `GAP-external-support`: none of the above is implemented at `3125795`.
@@ -444,8 +446,10 @@ its successor is not alphanumeric and it lies inside a `Requires` clause.
   one clause never overlap. Anchors never begin inside an external reference.
 - `INV-normalize`: an exported document is `TYPE-NUMBER` with the source digits
   preserved, and references are echoed exactly.
-- `INV-preserve`: rewriting copies every byte of an external reference
-  unchanged, for every edit.
+- `INV-preserve`: rewriting copies an external reference's characters, zero
+  padding, and internal references unchanged for every edit. Whitespace may
+  normalize only when an edit re-renders the parent summary, as for any other
+  summary text; it is never altered within a clause left in place.
 - `INV-anchor-parity`: for a clause with no external reference, the anchor
   candidates are exactly those the pre-change scanner returned.
 - `INV-validation`: `1.02.3` and bare `007` still fail export; `1.4.0` is still
@@ -590,8 +594,11 @@ pull request.
 
 - All five issue reproductions export with exit 0; task `1.1.2` has
   `requires == ["1.1.1"]` and the expected `external_requires`.
-- `insert`, `delete`, and `replace` keep external references unchanged while
-  renumbering anchors, proven by golden fixtures and BDD.
+- `insert`, `delete`, and `replace` keep external references' characters, zero
+  padding, and internal references unchanged while renumbering anchors, proven
+  by golden fixtures and BDD. A re-rendered parent summary may normalize the
+  reference's internal whitespace (for example a CRLF hard break), exactly as
+  any other summary text.
 - `1.02.3` and `007` still fail export with `line N, column M`.
 - `H4-H5` fails export with a clear located message.
 - `docs/roadmap-export-format.md` documents the grammar, normalization, and

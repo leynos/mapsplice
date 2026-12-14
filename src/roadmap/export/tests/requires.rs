@@ -74,6 +74,13 @@ fn first_inline(source: &str) -> Node {
 )]
 #[case::soft_wrapped_reference("Requires 1.1.1 and RFC\n0002 G1.", RequiresParagraph::ClauseOnly)]
 #[case::doubled_space_reference("Requires 1.1.1 and RFC  0002 G1.", RequiresParagraph::ClauseOnly)]
+// The plain `RFC-0002` satisfies a substring test, but the second occurrence
+// inside the code span is not a dependency. The clause must end at the real
+// reference and keep `and \`RFC-0002\`.` as prose, not a lone backtick.
+#[case::code_span_after_real_reference(
+    "Requires RFC-0002 and `RFC-0002`.",
+    RequiresParagraph::ClauseWithProse("and `RFC-0002`.".to_owned())
+)]
 fn classify_paragraph_separates_clauses_from_content(
     #[case] source: &str,
     #[case] expected: RequiresParagraph,
