@@ -302,6 +302,25 @@ fn a_nested_checkbox_belongs_to_its_detail_not_the_task() {
     assert_unaddressable_detail(source, 2, 1, "only the direct detail should be counted");
 }
 
+#[test]
+fn an_ordered_checkbox_is_not_an_addressable_detail() {
+    // The ordered list is accepted as opaque task body, but the export adapter
+    // rejects ordered lists, so selection must skip it: only the unordered
+    // detail counts, and an ordinal reaching into the ordered list fails.
+    let source = concat!(
+        "## 1. Phase one\n\n### 1.1. Step one\n\n",
+        "- [ ] 1.1.1. Parent task.\n",
+        "  - [ ] First obligation.\n",
+        "  1. [ ] Ordered obligation.\n",
+    );
+    assert_unaddressable_detail(
+        source,
+        2,
+        1,
+        "an ordered checkbox must not count as an unnumbered detail",
+    );
+}
+
 #[rstest]
 #[case::phase("1", RoadmapItemLevel::Phase)]
 #[case::step("1.1", RoadmapItemLevel::Step)]

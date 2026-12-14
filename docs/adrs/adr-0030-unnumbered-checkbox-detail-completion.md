@@ -28,8 +28,8 @@ does not revisit the patch strategy.
 ## Decision drivers
 
 - The selector must be deterministic and require no retyping of the detail.
-- The ordinal must match the order the version 2 export uses in `details`, so a
-  caller can correlate the export with the command.
+- The ordinal must match the order the export uses for unnumbered `details`, so
+  a caller can correlate the export with the command.
 - The edit must keep every byte outside the selected detail's marker and
   optional suffix, including the parent's checkbox, numbering, wrapping,
   `Requires` references, and nested bullets or paragraphs.

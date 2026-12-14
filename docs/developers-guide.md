@@ -46,7 +46,13 @@ boundary, and roadmap domain modules:
   roadmap output to standard output, and reports diagnostics on standard error.
 - `src/lib.rs` owns the application workflow: parse CLI input, read the target
   and optional fragment, translate CLI commands into roadmap operations, render
-  the result, and perform in-place writes.
+  the result, and perform in-place writes. It routes `complete` to
+  `src/complete_command.rs`.
+- `src/complete_command.rs` composes completion: it reads and parses the target,
+  applies `complete_item` with a `CompletionSelector`, and either emits the
+  patched document to standard output or rewrites the target in place. It stays
+  outside the render-based pipeline because completion patches the original
+  source bytes rather than rendering the model.
 - `src/cli.rs` is the command-line and `ortho-config` adapter. It exposes
   `CommandKind`, `GlobalOptions`, and `CliRequest`. The `insert`, `complete`,
   and `export` argument types and their configuration merges live in the sibling
@@ -113,6 +119,9 @@ boundary, and roadmap domain modules:
   `complete_detail.rs` selects the Nth directly owned unnumbered checkbox
   detail, and `complete_suffix.rs`, `complete_text.rs`, and `complete_wrap.rs`
   own suffix placement, rendered-text matching, and 80-column wrapping.
+  `src/roadmap/ops/complete_selector.rs` defines `CompletionSelector`, the
+  crate-visible pairing of a `RoadmapAnchor` with an optional one-based detail
+  ordinal that `complete.rs` passes to `complete_detail.rs` for resolution.
   `complete_text:: RenderedText` and raw source byte offsets remain distinct
   types. See
   [design section 12](mapsplice-design.md#12-in-place-checkbox-completion).
@@ -189,10 +198,12 @@ Configuration behaviour has three current owners:
 - `src/cli_insert.rs::InsertConfig` owns the insert command's `after` option. It
   removes Clap's implicit `false` value when `--after` is absent, then merges
   defaults through `ortho_config::load_and_merge_subcommand_for`.
-- `src/cli_complete.rs::CompleteConfig` owns the complete command's `suffix`
-  option. It merges defaults the same way, then rejects embedded line breaks
-  and treats blank input as no suffix, because the patcher inserts the text
-  inside a single Markdown paragraph.
+- `src/cli_complete.rs::CompleteConfig` owns the complete command's `suffix` and
+  `detail` options. It merges defaults the same way. `suffix` rejects embedded
+  line breaks and treats blank input as no suffix, because the patcher inserts
+  the text inside a single Markdown paragraph; `detail` carries the optional
+  one-based unnumbered-detail ordinal through unchanged, and its range is
+  validated when the command runs rather than at merge time.
 - Required values such as target paths, anchors, and fragment paths remain
   command-line arguments.
 

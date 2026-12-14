@@ -101,11 +101,17 @@ mod tests;
 /// let anchor = parse_anchor("1.3.1")?;
 /// let selector = CompletionSelector { anchor, detail: None };
 /// let completed = complete_item(&roadmap, source, selector, Some("— done"))?;
-/// assert!(completed.contains("- [x] 1.3.1."));
+/// assert!(
+///     completed.contains("- [x] 1.3.1."),
+///     "completing the task should check its marker: {completed}"
+/// );
 ///
 /// let selector = CompletionSelector { anchor, detail: Some(1) };
 /// let detail = complete_item(&roadmap, source, selector, None)?;
-/// assert!(detail.contains("  - [x] Deliver the first obligation."));
+/// assert!(
+///     detail.contains("  - [x] Deliver the first obligation."),
+///     "detail completion should check the selected detail: {detail}"
+/// );
 /// ```
 pub(crate) fn complete_item(
     roadmap: &RoadmapDocument,
