@@ -172,16 +172,26 @@ status=0
 # Each file's masked copy is scanned on standard input; ripgrep then prints
 # `LINE:MATCH` without a file name, so the source path is prefixed here.
 read -r -a perl_cmd <<<"${PERL:-perl}"
+# A raw string hashes delimiters, so `r#"…"#` and its friends must be masked
+# before the plain string alternative can mistake their quotes for terminators.
+# No character-literal alternative is used: `'a` is a lifetime far more often
+# than a character, and treating lifetimes as quotes masked the code between
+# them. A real character literal contains no boundary import, so leaving it
+# unmasked costs nothing.
 mask_script='
     s{
-        ("(?:\\.|[^"\\])*")
-      | (\x27(?:\\.|[^\x27\\])*\x27)
+        (undefined)
+      | (r\#*"(?:.|\n)*?"\#*)
+      | ("(?:\\.|[^"\\])*")
       | (//[^\n]*)
       | (/\*.*?\*/)
     }{
-        my $text = defined $1 ? $1 : defined $2 ? $2 : defined $3 ? $3 : $4;
-        if (defined $1 || defined $2) {
-            substr($text, 0, 1) . (" " x (length($text) - 2)) . substr($text, -1)
+        my $text = defined $2 ? $2 : defined $3 ? $3 : defined $4 ? $4 : $5;
+        if (defined $2 || defined $3) {
+            # Keep the delimiters and every newline, so a string that spans
+            # lines does not shift the lines below it.
+            $text =~ s/(?<=.)[^\n](?=.)/ /gs;
+            $text
         } else {
             $text =~ s/[^\n]/ /g;
             $text

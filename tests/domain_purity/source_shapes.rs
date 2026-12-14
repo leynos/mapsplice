@@ -7,7 +7,6 @@
 //! tree and assertion helpers stay in the parent module.
 
 use cap_std::{ambient_authority, fs_utf8::Dir};
-use rstest::rstest;
 use tempfile::TempDir;
 
 use super::{
@@ -130,83 +129,6 @@ fn a_domain_source_reading_the_build_environment_is_rejected() -> TestResult {
     assert_rejected("render.rs", "fn f() { let _ = current_dir(); }\n")
 }
 
-// The domain returns its own error type. Naming the crate-wide command error,
-// the export-contract error, or the module that defines them would make the
-// domain depend on the boundaries that convert it, which is the dependency
-// direction the gate exists to prevent.
-#[rstest]
-#[case::crate_error_type("use crate::MapspliceError;\n", false)]
-#[case::export_error_type("use crate::ExportError;\n", false)]
-#[case::grouped_boundary_type("use crate::error::{MapspliceError, Result};\n", false)]
-#[case::qualified_error_type("pub fn fail() -> crate::MapspliceError { todo!() }\n", false)]
-#[case::grouped_error_module("use crate::{error::Result, roadmap::RoadmapDocument};\n", false)]
-#[case::bare_error_module("use crate::{error};\n", false)]
-#[case::renamed_error_module("use crate::{error as boundary};\n", false)]
-#[case::later_bare_error_module("use crate::{roadmap::RoadmapDocument, error};\n", false)]
-#[case::error_after_nested_group(
-    "use crate::{roadmap::{RoadmapResult}, error as boundary};\n",
-    false
-)]
-#[case::aliased_crate_root("use crate as boundary;\nuse boundary::error::Result;\n", false)]
-#[case::grouped_crate_root_alias(
-    "use crate::{self as boundary};\nuse boundary::error::Result;\n",
-    false
-)]
-#[case::later_grouped_crate_root_alias(
-    "use crate::{roadmap::RoadmapDocument, self as boundary};\nuse boundary::error::Result;\n",
-    false
-)]
-#[case::spaced_crate_error_alias("use crate :: error as boundary;\nuse boundary::Result;\n", false)]
-#[case::spaced_grouped_error("use crate :: { error };\n", false)]
-#[case::spaced_grouped_crate_root_alias(
-    "use crate :: { self as root };\nuse root::error::Result;\n",
-    false
-)]
-#[case::spaced_grouped_error_separator("use crate::{error :: Result as Boundary};\n", false)]
-#[case::spaced_later_grouped_error_separator(
-    "use crate::{roadmap::RoadmapDocument, error :: Result as Boundary};\n",
-    false
-)]
-#[case::broken_grouped_error_separator("use crate::{error\n    :: Result as Boundary};\n", false)]
-#[case::broken_later_grouped_error_separator(
-    "use crate::{roadmap::RoadmapDocument, error\n    :: Result as Boundary};\n",
-    false
-)]
-// A `//` inside a string literal must not start a comment. If comments are
-// masked before strings, the string's tail is treated as a comment and the
-// following import is hidden inside the unterminated string.
-#[case::url_string_before_broken_separator(
-    concat!(
-        "const URL: &str = \"https://example.org\";\n",
-        "use crate::{error\n    ::Result as Boundary};\n",
-        "const MARKER: &str = \"marker\";\n",
-    ),
-    false
-)]
-#[case::domain_error_path("use crate::roadmap::error::{RoadmapError, RoadmapResult};\n", true)]
-#[case::nested_domain_error_path(
-    "use crate::{roadmap::error::RoadmapError, roadmap::RoadmapDocument};\n",
-    true
-)]
-#[case::nested_error_group("use crate::{roadmap::{error::RoadmapError}};\n", true)]
-#[case::nested_renamed_error(
-    "use crate::{roadmap::RoadmapDocument, roadmap::{error as nested}};\n",
-    true
-)]
-#[case::longer_boundary_name("pub struct MapspliceErrorKind;\n", true)]
-#[case::longer_export_name("pub struct ExportErrors;\n", true)]
-#[case::unrelated_error_module("mod errors { pub struct Marker; }\n", true)]
-fn a_domain_source_naming_a_boundary_error_has_the_expected_verdict(
-    #[case] source: &str,
-    #[case] should_accept: bool,
-) -> TestResult {
-    if should_accept {
-        assert_accepted("error.rs", source)
-    } else {
-        assert_rejected("error.rs", source)
-    }
-}
-
 #[test]
 fn a_domain_source_reading_a_file_at_build_time_is_rejected() -> TestResult {
     assert_rejected(
@@ -266,6 +188,61 @@ fn a_finding_reports_the_true_source_line() -> TestResult {
         return Err(format!("the finding must report line 3; stderr was {stderr:?}").into());
     }
     Ok(())
+}
+
+/// A string literal that spans lines must not hide the import below it.
+#[test]
+fn an_import_after_a_multi_line_string_is_rejected() -> TestResult {
+    assert_rejected(
+        "error.rs",
+        concat!(
+            "const MESSAGE: &str = \"first\n",
+            "second\";\n",
+            "use crate::error::Result;\n",
+        ),
+    )
+}
+
+/// A finding after a multi-line string still reports its true source line.
+///
+/// Masking a string keeps its newlines, so the import on line four must be
+/// reported as line four rather than collapsed upward.
+#[test]
+fn a_multi_line_string_does_not_shift_the_reported_line() -> TestResult {
+    let tree = tree_with(
+        "error.rs",
+        concat!(
+            "// comment\n",
+            "const MESSAGE: &str = \"first\n",
+            "second\";\n",
+            "use crate::error::Result;\n",
+        ),
+    )?;
+    let output = run_purity_check(&tree.root)?;
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if output.status.success() {
+        return Err("the import on line four must be rejected".into());
+    }
+    if !stderr.contains("error.rs:4") {
+        return Err(format!("the finding must report line 4; stderr was {stderr:?}").into());
+    }
+    Ok(())
+}
+
+/// Lifetime annotations are not character literals.
+///
+/// Treating `'a` as the start of a quoted character would mask everything
+/// between two lifetimes, including the import between them.
+#[test]
+fn lifetimes_do_not_mask_an_import_between_them() -> TestResult {
+    assert_rejected(
+        "error.rs",
+        concat!(
+            "fn before<'a>(x: &'a str) -> &'a str { x }\n",
+            "use crate::error::Result;\n",
+            "fn after<'b>(x: &'b str) -> &'b str { x }\n",
+        ),
+    )
 }
 
 /// The counterpart: the same name outside a comment is still rejected.
