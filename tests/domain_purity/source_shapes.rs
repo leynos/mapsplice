@@ -288,6 +288,33 @@ fn an_import_after_a_raw_string_is_rejected() -> TestResult {
     )
 }
 
+/// A nested block comment is masked whole, including its inner terminator.
+///
+/// Rust block comments nest, so a regex that stops at the first `*/` would
+/// expose the rest of the comment — here the boundary import — as code.
+#[test]
+fn a_nested_block_comment_is_masked_whole() -> TestResult {
+    assert_accepted(
+        "error.rs",
+        concat!(
+            "/* outer /* nested */ still comment use crate::error::Result; */\n",
+            "use std::fmt;\n",
+        ),
+    )
+}
+
+/// The counterpart: an import after a nested comment is still rejected.
+#[test]
+fn an_import_after_a_nested_block_comment_is_rejected() -> TestResult {
+    assert_rejected(
+        "error.rs",
+        concat!(
+            "/* outer /* nested */ still comment */\n",
+            "use crate::error::Result;\n",
+        ),
+    )
+}
+
 /// The counterpart: the same name outside a comment is still rejected.
 #[test]
 fn the_same_name_outside_a_comment_is_rejected() -> TestResult {

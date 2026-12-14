@@ -166,47 +166,90 @@ status=0
 # whitespace rather than normalizing the text. Before matching, one lexical pass
 # replaces comments and string literals with spaces while keeping every newline:
 # a name in prose is not a violation, and masking in a single pass means a `//`
-# inside a string cannot start a comment. Because the pass never adds or removes
-# a newline and never joins lines, each finding reports its true source line.
+# inside a string cannot start a comment. The pass is a small scanner, not a
+# regex, because block comments nest. It never adds or removes a newline, so each
+# finding reports its true source line.
 #
 # Each file's masked copy is scanned on standard input; ripgrep then prints
 # `LINE:MATCH` without a file name, so the source path is prefixed here.
 read -r -a perl_cmd <<<"${PERL:-perl}"
-# Order matters. A raw string is matched first, and its closing delimiter must
-# repeat the opening hash count, so an inner quote does not end it early; a
-# character literal is matched next so that `'"'` cannot open a string; the
-# plain string follows. The character literal is exactly one
-# character, escaped or not, and never a newline, so `'a` in a lifetime
-# annotation cannot match it — a lifetime is a quote, an identifier, and no
-# closing quote.
+# A state machine rather than a regex: Rust block comments nest, and a regex
+# cannot match balanced nesting. The scanner reads the file once and copies it
+# to the output with every non-code byte replaced by a space; newlines are
+# always kept, so masking never shifts a line. Lifetime annotations are not
+# character literals: a character literal is exactly one character followed by
+# a closing quote, which a lifetime never has.
 mask_script='
-    s{
-        (?<raw>r(?<hashes>\#*)"(?:.|\n)*?"\k<hashes>)
-      | (?<char>\x27(?:\\.|[^\x27\\\n])\x27)
-      | (?<string>"(?:\\.|[^"\\])*")
-      | (?<line>//[^\n]*)
-      | (?<block>/\*.*?\*/)
-    }{
-        my $text = exists $+{raw} ? $+{raw}
-                 : exists $+{char} ? $+{char}
-                 : exists $+{string} ? $+{string}
-                 : exists $+{line} ? $+{line}
-                 : $+{block};
-        if (exists $+{raw} || exists $+{char} || exists $+{string}) {
-            # Keep the delimiters and every newline, so a string that spans
-            # lines does not shift the lines below it.
-            $text =~ s/(?<=.)[^\n](?=.)/ /gs;
-            $text
-        } else {
-            $text =~ s/[^\n]/ /g;
-            $text
+use strict;
+use warnings;
+local $/;
+my $s = <>;
+my $out = $s;
+my $n = length $s;
+my $i = 0;
+my $quote = chr(39);
+sub blank { my ($from, $to) = @_; substr($out, $from, $to - $from) =~ s/[^\n]/ /g }
+while ($i < $n) {
+    my $c = substr($s, $i, 1);
+    if ($c eq q{/} && substr($s, $i + 1, 1) eq q{/}) {
+        my $end = index($s, "\n", $i);
+        $end = $n if $end < 0;
+        blank($i, $end);
+        $i = $end;
+    } elsif ($c eq q{/} && substr($s, $i + 1, 1) eq q{*}) {
+        my ($depth, $j) = (1, $i + 2);
+        while ($j < $n && $depth > 0) {
+            if (substr($s, $j, 2) eq q{/*}) { $depth++; $j += 2 }
+            elsif (substr($s, $j, 2) eq q{*/}) { $depth--; $j += 2 }
+            else { $j++ }
         }
-    }gsex;
+        blank($i, $j);
+        $i = $j;
+    } elsif ($c eq q{r} && substr($s, $i + 1, 1) =~ /^[#"]$/) {
+        my $j = $i + 1;
+        my $hashes = 0;
+        while (substr($s, $j, 1) eq q{#}) { $hashes++; $j++ }
+        if (substr($s, $j, 1) eq q{"}) {
+            my $close = q{"} . (q{#} x $hashes);
+            my $end = index($s, $close, $j + 1);
+            $end = $n if $end < 0;
+            $end += length $close;
+            blank($i, $end);
+            $i = $end;
+        } else {
+            $i++;
+        }
+    } elsif ($c eq q{"}) {
+        my $j = $i + 1;
+        while ($j < $n) {
+            my $d = substr($s, $j, 1);
+            if ($d eq q{\\}) { $j += 2 }
+            elsif ($d eq q{"}) { $j++; last }
+            else { $j++ }
+        }
+        blank($i, $j);
+        $i = $j;
+    } elsif ($c eq $quote) {
+        my $body = substr($s, $i + 1, 2);
+        if ($body =~ /^\\[^\n]/ || $body =~ /^[^\\\n]\Q$quote\E/s) {
+            my $j = $i + 2;
+            $j++ while $j < $n && substr($s, $j, 1) ne $quote;
+            $j++;
+            blank($i, $j);
+            $i = $j;
+        } else {
+            $i++;
+        }
+    } else {
+        $i++;
+    }
+}
+print $out;
 '
 matched=""
 while IFS= read -r source; do
     hits="$("${rg_cmd[@]}" -U --multiline --line-number --no-heading --color never \
-        -e "${pattern}" <("${perl_cmd[@]}" -0777 -pe "${mask_script}" "${source}"))" || hit_status=$?
+        -e "${pattern}" <("${perl_cmd[@]}" -e "${mask_script}" "${source}"))" || hit_status=$?
     case "${hit_status:-0}" in
         0) matched+="${source}:${hits}"$'\n' ;;
         1) ;;
