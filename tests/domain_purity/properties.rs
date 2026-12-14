@@ -3,10 +3,12 @@
 //! The `rstest` cases in the parent module name specific import shapes that the
 //! gate must reject or accept. This module states the rule those examples are
 //! samples of: a boundary error name is reserved only as a whole identifier,
-//! and the `error` and `self` members of a `crate::{…}` group are reserved in
-//! every position and spelling. A generated name that merely contains the
-//! reserved text, such as `RoadmapError`, `errors`, or `selfish`, must be
-//! accepted, or the gate would ban the domain's own error names.
+//! the `error` and `self` members of a `crate::{…}` group are reserved in
+//! every position and spelling, and that rule holds under any whitespace
+//! around the path separators, which Rust accepts. A generated name that
+//! merely contains the reserved text, such as `RoadmapError`, `errors`, or
+//! `selfish`, must be accepted, or the gate would ban the domain's own error
+//! names.
 //!
 //! Every case runs the real script against a scratch tree, so the verdict comes
 //! from the same `rg` invocation the lint target uses. The case count is kept
@@ -93,6 +95,33 @@ proptest! {
         prop_assert!(
             near_miss_accepted,
             "a longer identifier must be accepted: {near_miss:?}"
+        );
+    }
+
+    #[test]
+    fn a_member_path_separator_is_rejected_with_any_spacing(
+        slot in 0usize..3,
+        gap in "[ ]{0,3}",
+    ) {
+        // A grouped `error` member followed by a path uses `error :: Result`,
+        // and Rust accepts whitespace before the separator. The gate normalizes
+        // that spacing, so the member must be rejected whether or not the gap
+        // is present.
+        let members: Vec<String> = (0..3)
+            .map(|index| {
+                if index == slot {
+                    format!("error{gap}::Result")
+                } else {
+                    format!("member{index}")
+                }
+            })
+            .collect();
+        let source = format!("use crate::{{{}}};\n", members.join(", "));
+        let accepted = purity_verdict("error.rs", &source)
+            .expect("the purity gate should run on a generated source");
+        prop_assert!(
+            !accepted,
+            "a spaced error path separator must be rejected: {source:?}"
         );
     }
 }

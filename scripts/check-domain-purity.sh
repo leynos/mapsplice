@@ -70,19 +70,23 @@
 # (`use crate::{self as boundary};` or
 # `use crate::{roadmap::RoadmapDocument, self as boundary};`), because the
 # alias can reach `crate::error` without naming it. Rust accepts whitespace
-# around the path separator, so every boundary shape allows it: a spaced
-# `use crate :: error as boundary;` or `use crate :: { self as root };` is the
-# same import and is rejected too.
+# around the path separator, so the scanned text is normalized before matching:
+# every run of whitespace becomes one space and every `::` loses its surrounding
+# whitespace. A spaced `use crate :: error as boundary;`,
+# `use crate::{error :: Result};`, or `use crate :: { self as root };` is
+# therefore the same import and is rejected too, without a spaced variant of
+# each shape.
 # That is the same name-based breadth the infrastructure shapes already accept:
 # an aliased `use boundary::fs;` is caught by the import shape. Like those
 # shapes, this scan is textual: prose that names an error type counts, so domain
 # documentation must describe the contract without spelling the boundary types.
 #
-# The scan runs under `--multiline`. A real `use` may span lines —
-# `src/roadmap/render.rs` has one — so a line-at-a-time scan cannot see the
-# terminator that separates a member list from the next statement, and would
-# miss the multi-line spelling of every shape above. `^` then anchors to the
-# start of a line rather than of the file, which is the intent.
+# The scan runs under `--multiline` on the normalized text. A real `use` may
+# span lines — `src/roadmap/render.rs` has one — so a line-at-a-time scan cannot
+# see the terminator that separates a member list from the next statement, and
+# would miss the multi-line spelling of every shape above. Normalization
+# collapses those lines, so a multi-line `use` matches the same shapes as a
+# single-line one, and `^` anchors to the start of a logical line.
 #
 # Like the verification-ledger check, this is necessary rather than sufficient.
 # Matching is textual, so a name surviving only in a doc comment triggers it: a
@@ -130,11 +134,15 @@ import="^[[:space:]]*${visibility}use([^;]*[^[:alnum:]_])?(${infrastructure})([[
 qualified="(^|[^[:alnum:]_])(std::|crate::|self::|super::)?(${infrastructure})::"
 build_time='include_str!|include_bytes!|option_env!|(^|[^[:alnum:]_])env!'
 process_calls='(^|[^[:alnum:]_])(current_dir|current_exe|std::env::args)[[:space:]]*\('
-first_error_member="use[[:space:]]+crate[[:space:]]*::[[:space:]]*\\{[[:space:]]*error(::|[[:space:]]+as[[:space:]]+[[:alnum:]_]+|[[:space:]]*[,}])"
-later_error_member="use[[:space:]]+crate[[:space:]]*::[[:space:]]*\\{[^;]*,[[:space:]]*error(::|[[:space:]]+as[[:space:]]+[[:alnum:]_]+|[[:space:]]*[,}])"
-first_self_member="use[[:space:]]+crate[[:space:]]*::[[:space:]]*\\{[[:space:]]*self([[:space:]]+as[[:space:]]+[[:alnum:]_]+)?[[:space:]]*[,}]"
-later_self_member="use[[:space:]]+crate[[:space:]]*::[[:space:]]*\\{[^;]*,[[:space:]]*self([[:space:]]+as[[:space:]]+[[:alnum:]_]+)?[[:space:]]*[,}]"
-boundary_errors="(^|[^[:alnum:]_])(MapspliceError|ExportError)([^[:alnum:]_]|$)|(^|[^[:alnum:]_])crate[[:space:]]*::[[:space:]]*error([^[:alnum:]_]|$)|use[[:space:]]+crate[[:space:]]+as[[:space:]]+[[:alnum:]_]+|${first_error_member}|${later_error_member}|${first_self_member}|${later_self_member}"
+# The text is whitespace-normalized before matching (see the scan below), so a
+# path separator is exactly `::` and a `use` keyword is followed by one space.
+# Normalizing beats enumerating spaces in each shape: `use crate :: error`,
+# `error :: Result`, and `crate :: { self as root }` all reduce to one spelling.
+first_error_member='use crate::\{ *error(::| as [[:alnum:]_]+| *[,}])'
+later_error_member='use crate::\{[^;]*, *error(::| as [[:alnum:]_]+| *[,}])'
+first_self_member='use crate::\{ *self( as [[:alnum:]_]+)? *[,}]'
+later_self_member='use crate::\{[^;]*, *self( as [[:alnum:]_]+)? *[,}]'
+boundary_errors="(^|[^[:alnum:]_])(MapspliceError|ExportError)([^[:alnum:]_]|$)|(^|[^[:alnum:]_])crate::error([^[:alnum:]_]|$)|use crate as [[:alnum:]_]+|${first_error_member}|${later_error_member}|${first_self_member}|${later_self_member}"
 
 pattern="${import}|${qualified}|${build_time}|${process_calls}|${boundary_errors}"
 
@@ -146,27 +154,44 @@ if [[ "${production_scanned}" -eq 0 ]]; then
 fi
 
 status=0
-# `-U --multiline` lets the import shape see a `use` statement that spans lines.
-# The scan is captured before any formatting so that the exit status read below
-# is ripgrep's own, rather than whichever command a pipeline happened to end
-# with.
-matched="$("${rg_cmd[@]}" -U --multiline --line-number --no-heading --color never \
-    --glob '*.rs' --glob '!*_tests.rs' \
-    -e "${pattern}" "${domain_dir}")" || status=$?
+# Rust accepts whitespace around `::` and around a `use` path's braces, so each
+# file is normalized before matching: runs of whitespace collapse to one space,
+# and any whitespace around `::` is removed. Every shape above can then spell a
+# separator as `::` and a keyword gap as one space, instead of enumerating the
+# spaced variants that a review keeps finding. The normalization is applied per
+# file so findings still name the file and line.
+normalize='s/[[:space:]]*::[[:space:]]*/::/g; s/[[:space:]]+/ /g'
+# Each file's normalized copy is scanned on standard input; ripgrep then prints
+# `LINE:MATCH` without a file name, so the source path is prefixed here. A
+# multi-line match prints only its first line, which is all a reader needs, and
+# `-U --multiline` keeps a `use` statement that spans lines visible as one
+# statement after normalization.
+matched=""
+while IFS= read -r source; do
+    hits="$("${rg_cmd[@]}" -U --multiline --line-number --no-heading --color never \
+        -e "${pattern}" <(sed -E "${normalize}" "${source}"))" || hit_status=$?
+    case "${hit_status:-0}" in
+        0) matched+="${source}:${hits}"$'\n' ;;
+        1) ;;
+        *) status="${hit_status}" ;;
+    esac
+    unset hit_status
+done < <("${rg_cmd[@]}" --files --glob '*.rs' --glob '!*_tests.rs' "${domain_dir}")
 
-# A multiline match may itself span lines, and ripgrep then prints only the
-# first, so the remainder is trimmed rather than left as a half-printed
-# fragment. A file and a line number are all a reader needs to open the finding.
-findings="$(printf '%s' "${matched}" | sed -E 's/^([^:]+:[0-9]+):.*/\1/')"
 case "${status}" in
-    0)
-        printf '%s\n' "${findings}" >&2
-        echo "roadmap domain must not reach infrastructure or adapter-facing error types; move the access to an adapter" >&2
-        exit 1
-        ;;
+    0) ;;
     1) ;;
     *)
         echo "failed to scan the roadmap domain for infrastructure (rg exit ${status})" >&2
         exit "${status}"
         ;;
 esac
+
+# A finding is a file, a line, and the matched text. Only the file and line are
+# printed, so the message is short and the reader can open the location.
+findings="$(printf '%s' "${matched}" | sed -E 's/^([^:]+:[0-9]+):.*/\1/')"
+if [[ -n "${matched}" ]]; then
+    printf '%s\n' "${findings}" >&2
+    echo "roadmap domain must not reach infrastructure or adapter-facing error types; move the access to an adapter" >&2
+    exit 1
+fi
