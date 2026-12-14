@@ -380,6 +380,8 @@ mod diagnostics;
 mod drift;
 #[path = "roadmap_export/external.rs"]
 mod external;
+#[path = "roadmap_export/references.rs"]
+mod references;
 #[path = "roadmap_export/strict.rs"]
 mod strict;
 #[path = "roadmap_export/tables.rs"]

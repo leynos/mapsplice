@@ -1,0 +1,11 @@
+--- a/src/roadmap/anchor_kernel.macro.rs
++++ b/src/roadmap/anchor_kernel.macro.rs
+@@ -118,7 +118,7 @@
+             ) {
+                 let byte = bytes[index];
+                 if digits == 0 {
+-                    if byte < b'1' || byte > b'9' {
++                    if byte < b'0' || byte > b'9' {
+                         error = Some(AnchorError::NonCanonical);
+                     } else {
+                         component_start = index;

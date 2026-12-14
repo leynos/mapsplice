@@ -312,8 +312,12 @@ fn the_gate_is_wired_into_the_lint_target() -> TestResult {
         .map_err(|error| format!("open repository root: {error}"))?
         .read_to_string("Makefile")
         .map_err(|error| format!("read Makefile: {error}"))?;
-    if !makefile.contains("\nlint: check-verification-ledger check-domain-purity") {
-        return Err("the domain-purity gate must be a prerequisite of `make lint`".into());
+    if !makefile.contains(
+        "\nlint: check-verification-ledger check-verification-manifest check-domain-purity",
+    ) {
+        return Err(
+            "the domain-purity and manifest gates must be prerequisites of `make lint`".into(),
+        );
     }
     if !makefile.contains("\ncheck-domain-purity: check-ripgrep") {
         return Err("the domain-purity gate must require ripgrep like its sibling check".into());

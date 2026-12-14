@@ -1,0 +1,1 @@
+Verus binary not found after install: <scratch>/.verus/0.2026.09.06.8dea4a2/verus/verus

@@ -103,6 +103,27 @@ exports `bold` and the check reports drift. Source formatting that renders
 identically is invisible to the check, so `**bold**` and escaped literal
 `\*\*bold\*\*` both export as `**bold**`.
 
+Links export as inline links whatever syntax expressed them. A full reference
+(`[text][label]`), a collapsed reference (`[text][]`) and a shortcut reference
+(`[label]`) each resolve against the document's link reference definitions and
+export as `[text](destination)`, with the definition's title when it has one.
+The exported value therefore depends on the link's destination, not its syntax:
+moving a link between inline and reference form with the same destination
+produces no semantic drift. If a label is defined more than once, the first
+definition in source order wins, as in CommonMark.
+
+Link reference definitions are excluded from the JSON, exactly as the
+document's preamble is, so a definition never contributes an entry or a value.
+A reference the parser leaves unresolved is literal text in CommonMark; the
+exporter never sees it as a link. Should an unresolved reference ever reach the
+adapter, export fails with a source location rather than exporting the label as
+content. A definition that is the only child of a nested bullet is removed with
+its bullet: a bullet holding nothing but `[note]: docs/note.md` would otherwise
+leave an empty item that the strict block grammar cannot represent, even though
+the definition itself contributes no value. Only structure that resolution
+empties is removed; a bullet that was already empty in the source still fails
+the strict block check with a source location.
+
 A leading label is a short phrase of ASCII letters, spaces or hyphens ending in
 `:`, or a leading strong-emphasis node containing such a phrase and colon.
 Label whitespace is normalized before the label is recognized and stored, so a
@@ -177,20 +198,23 @@ unsafe. Name each reference separately instead.
 ## Strictness
 
 The exporter rejects unsupported or malformed structures instead of omitting
-them. It requires checkboxes on tasks and details. Task bodies accept
-paragraphs and unordered bullets, including numbered structural sub-tasks and
-checkbox details. Code blocks, HTML, block quotes, ordered lists, unsupported
-inline nodes, and malformed numbered checkbox prefixes fail with a source
-location, except that a comment-only HTML block is skipped as described below.
-A numbered checkbox nested beneath a checkbox detail has no anchor in the
-four-level grammar, because only a task owns addendum sub-tasks, so the parser
-rejects it with a source location. Phase and step lists are accepted only
-beneath an empty labelled paragraph. Phase and step content also accepts GFM
-tables, which export as structured entries. A table inside a task body or
-checkbox detail fails with a source location that suggests a list instead. The
-preamble is parsed for Markdown validity but is not included in the JSON
-document; a preamble table is accepted for Markdown validity but contributes no
-JSON value, matching the rest of the excluded preamble.
+them. Link reference definitions are excluded rather than rejected: they are
+structural metadata that is resolved and then dropped, like the preamble, not
+content the exporter must represent. Otherwise, it requires checkboxes on tasks
+and details. Task bodies accept paragraphs and unordered bullets, including
+numbered structural sub-tasks and checkbox details. Code blocks, HTML, block
+quotes, ordered lists, unsupported inline nodes, and malformed numbered
+checkbox prefixes fail with a source location, except that a comment-only HTML
+block is skipped as described below. A numbered checkbox nested beneath a
+checkbox detail has no anchor in the four-level grammar, because only a task
+owns addendum sub-tasks, so the parser rejects it with a source location. Phase
+and step lists are accepted only beneath an empty labelled paragraph. Phase and
+step content also accepts GFM tables, which export as structured entries. A
+table inside a task body or checkbox detail fails with a source location that
+suggests a list instead. The preamble is parsed for Markdown validity but is
+not included in the JSON document; a preamble table is accepted for Markdown
+validity but contributes no JSON value, matching the rest of the excluded
+preamble.
 
 A bold `Requires` keyword is rejected with a source location because the shared
 scanner reads plain text and cannot reach a formatted keyword. A thematic break

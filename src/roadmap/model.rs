@@ -343,6 +343,31 @@ impl MarkdownNodes {
     /// Return mutable contained nodes for parse/render adapters.
     pub(crate) fn nodes_mut(&mut self) -> &mut [Node] { &mut self.nodes }
 
+    /// Remove the nodes for which `keep` returns false.
+    ///
+    /// `keep` sees each node mutably, so a caller can resolve it and decide in a
+    /// single pass; a returned `false` removes it. The preserved-source slots
+    /// are filtered in lockstep so the collection stays aligned for
+    /// [`Self::is_aligned`]. Removing a node therefore also drops the source
+    /// block recorded for it, while the remaining nodes keep their own
+    /// preserved source. Rewriting a node in place needs no such handling: the
+    /// count, order and alignment do not change.
+    pub(crate) fn retain_nodes(&mut self, mut keep: impl FnMut(&mut Node) -> bool) {
+        let mut nodes = Vec::with_capacity(self.nodes.len());
+        let mut blocks = Vec::with_capacity(self.original_blocks.len());
+        for (mut node, block) in std::mem::take(&mut self.nodes)
+            .into_iter()
+            .zip(std::mem::take(&mut self.original_blocks))
+        {
+            if keep(&mut node) {
+                nodes.push(node);
+                blocks.push(block);
+            }
+        }
+        self.nodes = nodes;
+        self.original_blocks = blocks;
+    }
+
     /// Clear preserved source snippets after a semantic node rewrite.
     pub(crate) fn clear_original_blocks(&mut self) { self.original_blocks.fill(None); }
 }

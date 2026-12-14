@@ -1,0 +1,11 @@
+--- a/src/roadmap/ops/select_resolution.macro.rs
++++ b/src/roadmap/ops/select_resolution.macro.rs
+@@ -26,7 +26,7 @@
+ macro_rules! select_resolution_body {
+     ($local:expr, $cross_unique:expr, $source_is_fragment:expr) => {
+         match $local {
+-            Some(mapped) => Some(mapped),
++            Some(_mapped) => $cross_unique,
+             None => {
+                 if $source_is_fragment { $cross_unique } else { None }
+             }

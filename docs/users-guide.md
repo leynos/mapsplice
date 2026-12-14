@@ -153,7 +153,12 @@ tables. Its complete version 4 contract is documented in the
 [roadmap export format](roadmap-export-format.md). The Markdown preamble is
 excluded. Plain text is exported literally, so characters such as `(` and `_`
 appear as written rather than backslash-escaped; formatting such as `**bold**`
-keeps its Markdown delimiters.
+keeps its Markdown delimiters. Reference-style links — full `[text][label]`,
+collapsed `[text][]` and shortcut `[label]` — export as inline
+`[text](destination)` links resolved from the roadmap's link reference
+definitions, and the definitions themselves are excluded. A link therefore
+exports the same value however its source spells it, and `--check` reports no
+drift when it moves between inline and reference syntax.
 
 A GFM table in a phase preamble, in step content before the task list, or in
 trailing phase or step content exports as one entry whose `table` field holds
