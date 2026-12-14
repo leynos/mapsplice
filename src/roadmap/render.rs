@@ -5,6 +5,9 @@ pub(super) mod inline;
 #[path = "render_preservation.rs"]
 mod preservation;
 #[cfg(test)]
+#[path = "render_footnote_tests.rs"]
+mod render_footnote_tests;
+#[cfg(test)]
 #[path = "render_mutation_tests.rs"]
 mod render_mutation_tests;
 #[cfg(test)]
