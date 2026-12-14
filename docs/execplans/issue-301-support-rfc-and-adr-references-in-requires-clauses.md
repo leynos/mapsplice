@@ -180,8 +180,15 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   `bumpy-road-function` on `clause_tokens` (nested dispatch); extracted
   `advance_clause`/`take_external`/`take_anchor`. `make lint-whitaker` then
   passed (EXIT=0).
-- [ ] Full five gates green on the quiescent tree at `8046b84`, then a second
-  CodeRabbit pass, then the draft pull request merged through equilibrium.
+- [x] (2026-12-14) All five gates green on the quiescent tree at `2537492`:
+  check-fmt (275 unchanged), lint (doc, clippy, Whitaker, yamllint, actionlint;
+  exit 0), test (exit 0, 1886s: nextest 1035/1035 plus doctests), markdownlint
+  (exit 0), spelling (exit 0).
+- [x] (2026-12-14) Draft pull request
+  [#309](https://github.com/leynos/mapsplice/pull/309) opened with
+  `Closes #301` and the session link.
+- [ ] Second CodeRabbit pass clear, then the pull request merged through
+  equilibrium.
 
 ## Surprises & discoveries
 
