@@ -217,3 +217,35 @@ def test_export_reports_a_missing_git_archive(tmp_path: Path) -> None:
         assert "git archive failed" in str(error), str(error)
     else:
         raise AssertionError("exporting a missing revision must fail")
+
+
+def test_the_classifier_reduces_captured_output_purely(tmp_path: Path) -> None:
+    """With an injected span lookup, classification touches no file system."""
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+    from verification_classify import Expectation, classify_output
+
+    fixture = FIXTURES / "guard_drop_rejected.txt"
+    output = fixture.read_text(encoding="utf-8")
+    lookups: list[tuple[str, str]] = []
+
+    def lookup(file_name: str, symbol: str) -> tuple[int, int]:
+        """Record the request and return a range that contains the line."""
+        lookups.append((file_name, symbol))
+        return (100, 200)
+
+    expectation = Expectation(
+        "expected_rejection",
+        expected_verified=45,
+        expected_errors=1,
+        proof_total=46,
+        obligation_text="postcondition not satisfied",
+        location_file="verus/lib.rs",
+        location_symbol="select_resolution",
+    )
+    classification = classify_output(
+        tmp_path, expectation, 1, output, False, lookup
+    )
+    assert classification.outcome == "expected_rejection", classification.reasons
+    assert lookups == [("verus/lib.rs", "select_resolution")], lookups

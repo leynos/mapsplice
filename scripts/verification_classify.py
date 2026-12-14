@@ -34,6 +34,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from typing import Callable
+
 from verification_common import read_text, run_command
 from verification_rust import declaration_range
 
@@ -90,14 +92,33 @@ class Classification:
         return self.outcome in {"verified", "expected_rejection"}
 
 
+def _default_span_lookup(repo: Path) -> Callable[[str, str], tuple[int, int] | None]:
+    """Return a lookup that reads a function's range from `repo`."""
+
+    def lookup(file_name: str, symbol: str) -> tuple[int, int] | None:
+        """Return the declaration range of `symbol` in `file_name`."""
+        path = repo / file_name
+        if not path.is_file():
+            return None
+        return declaration_range(read_text(path), symbol)
+
+    return lookup
+
+
 def classify_output(
     repo: Path,
     expectation: Expectation,
     result_exit: int | None,
     output: str,
     timed_out: bool = False,
+    span_lookup: Callable[[str, str], tuple[int, int] | None] | None = None,
 ) -> Classification:
-    """Reduce one captured run to a single [`Classification`]."""
+    """Reduce one captured run to a single [`Classification`].
+
+    The reduction is pure over `output` except for the declared-function range,
+    which needs the source text. `span_lookup` is that one seam; a caller may
+    pass a pure lookup, and the default reads the repository.
+    """
     counts = SUMMARY.findall(output)
     verified = int(counts[-1][0]) if counts else None
     errors = int(counts[-1][1]) if counts else None
@@ -134,7 +155,8 @@ def classify_output(
         return classification
     if expectation.kind == "verified":
         return _classify_verified(classification, expectation, verified, errors)
-    return _classify_rejection(repo, classification, expectation, verified, errors)
+    lookup = span_lookup or _default_span_lookup(repo)
+    return _classify_rejection(repo, classification, expectation, verified, errors, lookup)
 
 
 def _classify_verified(
@@ -162,6 +184,7 @@ def _classify_rejection(
     expectation: Expectation,
     verified: int,
     errors: int,
+    span_lookup: Callable[[str, str], tuple[int, int] | None],
 ) -> Classification:
     """Decide whether a rejection matches the recorded obligation."""
     if classification.exit_code == 0 and errors == 0:
@@ -171,7 +194,13 @@ def _classify_rejection(
         )
         return classification
     reasons = _rejection_reasons(
-        repo, expectation, classification.output, verified, errors, classification.exit_code
+        repo,
+        expectation,
+        classification.output,
+        verified,
+        errors,
+        classification.exit_code,
+        span_lookup,
     )
     if reasons:
         classification.outcome = "unexpected_rejection"
@@ -188,6 +217,7 @@ def _rejection_reasons(
     verified: int,
     errors: int,
     exit_code: int | None,
+    span_lookup: Callable[[str, str], tuple[int, int] | None],
 ) -> list[str]:
     """Return every reason the rejection does not match the expectation."""
     reasons: list[str] = []
@@ -217,7 +247,7 @@ def _rejection_reasons(
             reasons.append(
                 f"failure does not name {expectation.obligation_text!r}: {text!r}"
             )
-        reasons.extend(_location_reasons(repo, expectation, location))
+        reasons.extend(_location_reasons(repo, expectation, location, span_lookup))
     return reasons
 
 
@@ -240,7 +270,10 @@ def _error_blocks(output: str) -> list[tuple[str, tuple[str, int, int] | None]]:
 
 
 def _location_reasons(
-    repo: Path, expectation: Expectation, location: tuple[str, int, int] | None
+    repo: Path,
+    expectation: Expectation,
+    location: tuple[str, int, int] | None,
+    span_lookup: Callable[[str, str], tuple[int, int] | None],
 ) -> list[str]:
     """Return the reasons a failure location does not match the expectation."""
     if location is None:
@@ -256,10 +289,7 @@ def _location_reasons(
         return [f"failure location {file_name!r} is not in {expectation.location_file!r}"]
     if not expectation.location_symbol:
         return []
-    path = repo / expectation.location_file
-    if not path.is_file():
-        return [f"expected location file {expectation.location_file} is missing"]
-    span = declaration_range(read_text(path), expectation.location_symbol)
+    span = span_lookup(expectation.location_file, expectation.location_symbol)
     if span is None:
         return [
             f"expected function {expectation.location_symbol!r} is not declared in "

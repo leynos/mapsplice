@@ -341,14 +341,30 @@ only mutable artefacts are under the output directory.
 `scripts/verification_gate.py` is a standard-library-only Python 3.11+ program.
 Subcommands: `check-manifest [--repo-root DIR]`,
 `classify --expect {verified,expected_rejection} [--module FILE]
-[--obligation NAME] [--timeout SECONDS] -- COMMAND…`,
+[--obligation NAME] [--obligation-text TEXT] [--expected-verified N]
+[--expected-errors N] [--expected-file FILE] [--timeout SECONDS]
+[--log FILE] -- COMMAND…`,
 and
-`mutate (--mandatory | --id ID) [--repo-root DIR] [--verus-run COMMAND]
-[--cargo COMMAND] [--output-dir DIR]`.
-Exit status 0 means the expectation was met, 1 means a classified mismatch,
-and 2 means a usage or infrastructure error. The Makefile invokes it through
-`PYTHON`/`VERIFICATION_GATE`, and CI invokes the same Make targets.
+`mutate {--mandatory | --all | --id ID…} [--repo-root DIR] [--verus-run COMMAND]
+[--cargo COMMAND] [--output-dir DIR] [--timeout-verus SECONDS]
+[--timeout-cargo SECONDS]`.
+`--id` and `--mandatory`/`--all` are mutually exclusive.
+
+Exit status 0 means the expectation was met; 1 a classified mismatch or an
+unresolved manifest obligation; 2 a usage or infrastructure error; and 130 an
+interrupted `mutate`, which writes an `interrupted` evidence record and then
+attempts to remove its archive copy, suppressing removal errors. The Makefile
+invokes the gate through `PYTHON`/`VERIFICATION_GATE`, and CI invokes the same
+Make targets. The Verus workflow's `workflow_dispatch` input `mutations` selects
+`mandatory` (pull requests) or `all`.
 
 ## Revision note
 
 Initial plan created for issue #157 implementation.
+
+Revision 2 (14 December 2026): merged `main` at 3125795, which landed the
+anchor kernel from #158. Registered the anchor claims, added the anchor
+mutation control, recaptured the classifier fixtures for the 46-item baseline,
+and broadened the anchor property test. Addressed two CodeRabbit review rounds:
+cause-attributed mutation legs, an injectable Make and span-lookup seam, and
+the exit-status and module documentation recorded above.
