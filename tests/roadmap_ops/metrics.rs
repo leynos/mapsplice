@@ -114,11 +114,9 @@ fn trigger(scenario: FailureScenario, workspace: &Workspace) -> MapspliceError {
 fn failing_commands_record_one_failure(
     #[case] scenario: FailureScenario,
     workspace: TestResult<Workspace>,
-) {
-    let test_workspace = workspace.expect("the workspace should be created");
-    scenario
-        .prepare(&test_workspace)
-        .expect("the scenario fixture should be prepared");
+) -> TestResult {
+    let test_workspace = workspace?;
+    scenario.prepare(&test_workspace)?;
 
     let before = metrics_snapshot();
     let error = trigger(scenario, &test_workspace);
@@ -134,6 +132,7 @@ fn failing_commands_record_one_failure(
         scenario.expected_class(),
         "{scenario:?}: the scenario should reach its intended error class"
     );
+    Ok(())
 }
 
 /// Requested help and version output exits through Clap without a failure.
@@ -148,7 +147,13 @@ fn help_and_version_do_not_record_failures() {
         .expect_err("version should be surfaced as clap display");
     let after = metrics_snapshot();
 
-    assert!(matches!(help_error, MapspliceError::Clap(_)));
-    assert!(matches!(version_error, MapspliceError::Clap(_)));
+    assert!(
+        matches!(help_error, MapspliceError::Clap(_)),
+        "help should be surfaced as a Clap display error, got {help_error:?}"
+    );
+    assert!(
+        matches!(version_error, MapspliceError::Clap(_)),
+        "version should be surfaced as a Clap display error, got {version_error:?}"
+    );
     assert_equal(&after.failures, &before.failures);
 }

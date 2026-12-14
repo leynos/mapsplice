@@ -81,7 +81,10 @@ fn parse_anchor_accepts_supported_forms(#[case] raw: &str, #[case] expected: &st
 #[case("99999999999999999999")]
 fn parse_anchor_rejects_invalid_forms(#[case] raw: &str) {
     let error = parse_anchor(raw).expect_err("invalid anchors must be rejected");
-    assert!(matches!(error, RoadmapError::InvalidAnchor { .. }));
+    assert!(
+        matches!(error, RoadmapError::InvalidAnchor { .. }),
+        "{raw:?} must be rejected as an invalid anchor, got {error:?}"
+    );
 }
 
 #[rstest]

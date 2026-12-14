@@ -126,10 +126,10 @@ break for callers.
 
 ## Known risks and limitations
 
-- The purity gate is textual and name-based. Prose in a doc comment that names
-  a boundary type counts as a violation, and a longer identifier containing a
-  reserved name is allowed. This is the conservative direction, and the limits
-  are documented in the script header.
+- The purity gate is textual and name-based. It masks comments and string
+  literals before matching, so prose that names a boundary type is not a
+  violation, while a longer identifier containing a reserved name is allowed.
+  The limits are documented in the script header and the developers' guide.
 - The gate resolves no imports. An alias of an infrastructure module or of the
   crate root is caught only by the shapes the script enumerates, so a new
   aliasing form would need a new shape and a test.

@@ -57,9 +57,17 @@ fn main() {
     );
 
     let roadmap_error = RoadmapError::UnexpectedFragment { command: "delete" };
-    assert_eq!(roadmap_class(&roadmap_error), "unexpected_fragment");
+    assert_eq!(
+        roadmap_class(&roadmap_error),
+        "unexpected_fragment",
+        "direct domain classification must be stable"
+    );
     let boundary: MapspliceError = roadmap_error.into();
-    assert_eq!(mapsplice_class(&boundary), "unexpected_fragment");
+    assert_eq!(
+        mapsplice_class(&boundary),
+        "unexpected_fragment",
+        "classification after conversion must match the domain class"
+    );
 
     let anchor: RoadmapAnchor =
         parse_public_anchor("1.2.3").expect("anchor should parse through the domain alias");

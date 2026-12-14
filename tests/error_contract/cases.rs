@@ -227,8 +227,11 @@ fn dangling_dependency_contract() -> TestResult<Contract> {
     )?;
     let (line, column) = line_and_column(DANGLING_TARGET, "99.1.1");
     let display = format!(
-        "line {line}, column {column}: dependency anchor `99.1.1` was not found in the target \
-         roadmap"
+        concat!(
+            "line {0}, column {1}: dependency anchor `99.1.1` was not found in the ",
+            "target roadmap"
+        ),
+        line, column
     );
     Ok(Contract {
         name: "dangling_dependency",

@@ -78,8 +78,8 @@ fn dependency_reference_delete_preserves_incidental_numbers_and_rewrites_require
             "- [ ] 1.1.1. First task.\n\n",
             "## 2. Phase two\n\n",
             "### 2.1. Step two\n\n",
-            "- [ ] 2.1.1. Second task. See §2.1. Released 1.4.0. Count 27. Requires 2.1.1, \
-             2.1.1.\n",
+            "- [ ] 2.1.1. Second task. See §2.1. Released 1.4.0. Count 27. ",
+            "Requires 2.1.1, 2.1.1.\n",
         ))
         .expect("target should be written");
 

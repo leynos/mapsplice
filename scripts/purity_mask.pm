@@ -93,6 +93,9 @@ sub mask_text {
                     elsif ($rest =~ /^[0-9a-fA-F]{2}/) { $width = 2 }
                     $j += 1 + $width;
                 } elsif ($d ne "\n" && $d ne $quote) {
+                    # Count bytes: a multibyte UTF-8 character is read as its
+                    # leading byte plus continuation bytes, which all satisfy
+                    # this branch, so the closing quote is still found.
                     $j += 1;
                 }
                 if ($j < $n && substr($s, $j, 1) eq $quote) {
