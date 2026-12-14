@@ -181,10 +181,15 @@ impl ScanMask {
     }
 
     /// Return whether every byte in `range` came from scanned nodes.
+    ///
+    /// A range that is empty or falls outside the mask is treated as unscanned,
+    /// so an out-of-bounds token can never be mistaken for a dependency.
     fn is_scanned(&self, range: std::ops::Range<usize>) -> bool {
         !range.is_empty()
-            && range.end <= self.scanned.len()
-            && self.scanned[range].iter().all(|scanned| *scanned)
+            && self
+                .scanned
+                .get(range)
+                .is_some_and(|slice| slice.iter().all(|scanned| *scanned))
     }
 }
 
