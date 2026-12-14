@@ -344,11 +344,15 @@ for writing cannot fail with `ETXTBSY`.
 - Existing property tests remain in place. Verus proofs complement them and do
   not replace them.
 - A proof's obligations are only meaningful if they can fail. Each remaining
-  selector theorem was checked by injecting a defect and confirming the proof
-  is rejected, and the source-span kernel is checked by a scripted control. A
-  theorem that survives every injected defect is removed rather than listed,
-  which is why the ledger has twenty-two rows, of which twelve are proved and
-  not more.
+  selector and anchor theorem was checked by injecting a defect and confirming
+  the proof is rejected. The controls are now manifest mutations run by
+  `scripts/verification_gate.py mutate`: the selector fragment-guard drop, the
+  lost local precedence, the anchor leading-zero acceptance, and the
+  source-span CR and return mutations. Each exports the tracked revision,
+  leaves the specification unchanged, and requires an attributed rejection plus
+  the named production witnesses. A theorem that survives every injected defect
+  is removed rather than listed, which is why the ledger has twenty-two rows,
+  of which twelve are proved and not more.
 
   Two kinds of defect were injected into the selector, and the distinction
   matters. A **specification defect** changes `select_resolution_spec`, the

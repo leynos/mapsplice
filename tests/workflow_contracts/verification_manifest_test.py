@@ -402,3 +402,37 @@ def test_manifest_rejects_a_duplicate_ledger_row(tmp_path: Path) -> None:
         lines.insert(index + 1, lines[index])
         path.write_text("".join(lines), encoding="utf-8")
     assert_rejected(repo, "ledger claim SEL-IDENTITY has more than one row")
+
+
+def test_manifest_rejects_a_missing_executable_declaration(tmp_path: Path) -> None:
+    """A claim whose executable function is absent must be reported."""
+    repo = copy_repository(tmp_path)
+    edit(
+        repo / "src" / "roadmap" / "ops" / "remap_kernel.rs",
+        "pub const fn select_resolution<T: Copy>(",
+        "pub const fn select_resolution_renamed<T: Copy>(",
+    )
+    assert_rejected(repo, "executable select_resolution is not declared")
+
+
+def test_manifest_rejects_a_missing_production_caller(tmp_path: Path) -> None:
+    """A recorded production caller that no longer exists must be reported."""
+    repo = copy_repository(tmp_path)
+    edit(
+        repo / "src" / "roadmap" / "renumber_plan.rs",
+        "pub fn resolve_reference(",
+        "pub fn resolve_reference_renamed(",
+    )
+    assert_rejected(repo, "caller resolve_reference is not declared")
+
+
+def test_manifest_rejects_a_missing_auxiliary_edit_file(tmp_path: Path) -> None:
+    """An auxiliary edit naming an absent file must be reported, not ignored."""
+    repo = copy_repository(tmp_path)
+    edit(
+        repo / "verus" / "obligations.toml",
+        'file = "src/roadmap/ops/remap_kernel.rs"\nstart = "const _: () = {"',
+        'file = "src/roadmap/ops/absent.rs"\nstart = "const _: () = {"',
+        1,
+    )
+    assert_rejected(repo, "auxiliary edit remove-const-self-check file")

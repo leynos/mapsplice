@@ -197,3 +197,23 @@ def test_stub_runner_survives_an_open_write_descriptor(tmp_path: Path) -> None:
         )
     assert result.returncode == 0, result.stderr
     assert "verification outcome: verified" in result.stderr
+
+def test_export_reports_a_missing_git_archive(tmp_path: Path) -> None:
+    """A failing git archive names its own failure, not a downstream one."""
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+    from verification_archive import export_revision
+    from verification_common import VerificationError
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=str(repo), check=True)
+    root = tmp_path / "root"
+    root.mkdir()
+    try:
+        export_revision(repo, root, "does-not-exist")
+    except VerificationError as error:
+        assert "git archive failed" in str(error), str(error)
+    else:
+        raise AssertionError("exporting a missing revision must fail")

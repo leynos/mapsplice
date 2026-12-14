@@ -34,6 +34,7 @@ mod render_contract {
     use rstest::rstest;
 
     use super::render_component;
+    use crate::roadmap::parse_anchor;
 
     /// Render one value through the kernel and return the digit slice.
     fn rendered(value: u32) -> Vec<u8> {
@@ -71,6 +72,22 @@ mod render_contract {
     }
 
     proptest! {
+        /// No dotted component may start with `0`.
+        ///
+        /// This is the property behind the anchor grammar: any one-to-four
+        /// component spelling whose first digit is `0` is rejected, while the
+        /// canonical spelling of the same value is accepted.
+        #[test]
+        fn a_leading_zero_component_is_always_rejected(value in 1u32..=u32::MAX) {
+            let canonical = value.to_string();
+            prop_assert!(parse_anchor(&canonical).is_ok(), "canonical {canonical} must parse");
+            let padded = format!("0{canonical}");
+            prop_assert!(
+                parse_anchor(&padded).is_err(),
+                "leading-zero {padded} must be rejected",
+            );
+        }
+
         #[test]
         fn kernel_rendering_matches_the_standard_library(value in 1u32..=u32::MAX) {
             let expected = value.to_string();
