@@ -213,6 +213,22 @@ fn a_lifetime_pair_does_not_mask_the_import_between_them() -> TestResult {
     )
 }
 
+/// A multibyte plain character literal closes after one character.
+///
+/// Advancing one byte stops inside the UTF-8 sequence, misses the closing
+/// quote, and lets the comma and the next literal mask the import.
+#[test]
+fn a_multibyte_character_literal_does_not_hide_the_import_below_it() -> TestResult {
+    assert_rejected(
+        "error.rs",
+        concat!(
+            "const PAIR: (char, char) = ('\u{e9}','\"');\n",
+            "use crate::error::Result;\n",
+            "const TEXT: &str = \"marker\";\n",
+        ),
+    )
+}
+
 /// The counterpart: the same name outside a comment is still rejected.
 #[test]
 fn the_same_name_outside_a_comment_is_rejected() -> TestResult {

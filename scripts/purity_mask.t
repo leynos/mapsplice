@@ -63,6 +63,17 @@ for my $literal ("'x'", "'\\n'", "'\\''", "'\\x27'", "'\\u{1F600}'", "'\\u{1_F60
     like(masked($source), qr/use crate::error;/, "code after $literal survives");
 }
 
+# A plain multibyte character is one character, not one byte. The literals are
+# written as raw UTF-8 bytes because this file does not enable `use utf8`.
+for my $char ("\xC3\xA9", "\xF0\x9F\x98\x80") {
+    $source = "const PAIR: (char, char) = ('$char','\"');\nuse crate::error;\n";
+    like(
+        masked($source),
+        qr/use crate::error;/,
+        "code after a multibyte literal survives"
+    );
+}
+
 # Adjacent literals with no space after the comma: the closing quote of the
 # first must not be read as the opening quote of the second.
 for my $pair (q{('\'','"')}, q{('\x27','"')}, q{('\u{1_F600}','"')}) {
