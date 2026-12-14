@@ -161,8 +161,12 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   (40), and the BDD feature (26 scenarios). One pre-existing strict-export test
   was updated to declare `format_version` 3 so its unknown-field location
   assertion still exercises the decode path rather than the version path.
-- [ ] Full gate suite via `make check-fmt`, `make lint`, `make test`,
-  `make markdownlint`, and `make spelling`.
+- [x] (2026-12-14) `make check-fmt`, `make test` (nextest 1030/1030 plus
+  doctests), `make markdownlint`, and `make spelling` pass at `1cb194d`.
+- [x] (2026-12-14) Resolved two clippy rounds and one Whitaker-only failure
+  (`Option::map_or_default` is unstable on Whitaker's nightly-2026-05-28);
+  replaced with `map_or_else(Default::default, ..)` at `d11148f`.
+- [ ] `make lint` green at `d11148f` (Whitaker, yamllint, actionlint re-run).
 - [ ] CodeRabbit review clear, then draft pull request merged through
   equilibrium.
 
