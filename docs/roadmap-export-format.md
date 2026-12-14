@@ -181,11 +181,12 @@ them. It requires checkboxes on tasks and details. Task bodies accept
 paragraphs and unordered bullets, including numbered structural sub-tasks and
 checkbox details. Code blocks, HTML, block quotes, ordered lists, unsupported
 inline nodes, and malformed numbered checkbox prefixes fail with a source
-location. A numbered checkbox nested beneath a checkbox detail has no anchor in
-the four-level grammar, because only a task owns addendum sub-tasks, so the
-parser rejects it with a source location. Phase and step lists are accepted
-only beneath an empty labelled paragraph. Phase and step content also accepts
-GFM tables, which export as structured entries. A table inside a task body or
+location, except that a comment-only HTML block is skipped as described below.
+A numbered checkbox nested beneath a checkbox detail has no anchor in the
+four-level grammar, because only a task owns addendum sub-tasks, so the parser
+rejects it with a source location. Phase and step lists are accepted only
+beneath an empty labelled paragraph. Phase and step content also accepts GFM
+tables, which export as structured entries. A table inside a task body or
 checkbox detail fails with a source location that suggests a list instead. The
 preamble is parsed for Markdown validity but is not included in the JSON
 document; a preamble table is accepted for Markdown validity but contributes no
@@ -195,6 +196,18 @@ A bold `Requires` keyword is rejected with a source location because the shared
 scanner reads plain text and cannot reach a formatted keyword. A thematic break
 is accepted in phase and step content, task bodies, nested entries and checkbox
 details, but contributes no JSON value.
+
+An HTML block that consists only of comments is also accepted in those places
+and contributes no JSON value. Roadmaps use such comments for tooling
+directives, such as `<!-- markdownlint-disable-next-line MD013 -->` before a
+link that cannot be wrapped, or section markers such as `<!-- roadmap:end -->`.
+The block is skipped only when every non-whitespace byte belongs to a complete
+comment: one comment, several adjacent comments, or a multi-line comment. HTML
+that renders content, such as `<div>`, and a comment mixed with markup both
+keep failing with a source location, so no rendered content is silently
+dropped. The rewriting commands continue to preserve every comment byte for
+byte. This skip applies to this exporter only; the shared parser, dependency
+scanner and renderer are unchanged.
 
 ## Example
 

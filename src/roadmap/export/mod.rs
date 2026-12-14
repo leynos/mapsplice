@@ -4,6 +4,7 @@ mod blocks;
 mod details;
 pub(crate) mod drift;
 mod drift_report;
+mod invisible;
 mod requires;
 mod schema;
 mod tables;
