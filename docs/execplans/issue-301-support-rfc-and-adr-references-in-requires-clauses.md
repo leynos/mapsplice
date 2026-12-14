@@ -174,9 +174,14 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   token being dropped. Minors were the version-3 example, two `concat!()`
   diagnostics, two missing assertion messages, a property test that filtered
   instead of asserting the sequence, a word-boundary case scanned at byte zero,
-  a substring version check, and the section-sigil split. All fixed locally.
-- [ ] Re-run the five gates after the CodeRabbit fixes, then a second review
-  pass, then draft pull request merged through equilibrium.
+  a substring version check, and the section-sigil split. All fixed in
+  `8046b84`.
+- [x] (2026-12-14) A first Whitaker run over the fixes reported
+  `bumpy-road-function` on `clause_tokens` (nested dispatch); extracted
+  `advance_clause`/`take_external`/`take_anchor`. `make lint-whitaker` then
+  passed (EXIT=0).
+- [ ] Full five gates green on the quiescent tree at `8046b84`, then a second
+  CodeRabbit pass, then the draft pull request merged through equilibrium.
 
 ## Surprises & discoveries
 
