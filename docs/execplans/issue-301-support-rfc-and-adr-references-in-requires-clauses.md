@@ -212,8 +212,28 @@ comparable prior issue ExecPlan needed a budget increase after approval;
 - [x] (2026-12-14) All seven gates green at `4e4427d` (the `bd72f53` merge plus
   a docs-only ExecPlan note): check-fmt (5s), lint (314s), typecheck (185s),
   test (1396s, nextest 1095/1095 plus doctests), markdownlint, nixie, spelling.
-- [ ] CodeRabbit pass 3 on `4e4427d`, then the pull request marked ready and
-  pull request merged through equilibrium.
+- [x] (2026-12-14) CodeRabbit pass 3 at `4e4427d`: 2 findings, both fixed in
+  `3e4f079`. An unsupported-range token now spans the offending range rather
+  than the document before it; the byte-preservation guarantee is qualified in
+  the design document and users' guide.
+- [x] (2026-12-14) All seven gates green at `3e4f079`: check-fmt, lint,
+  typecheck, test (nextest 1096/1096 plus doctests), markdownlint, nixie,
+  spelling.
+- [x] (2026-12-14) CodeRabbit pass 4 at `3e4f079`: 4 findings, all fixed in
+  `f984bf7`. The substantive one: a code span inside a `Requires` clause
+  dropped its document and left a stray backtick entry; classification now
+  ignores any token absent from the collector's text-node projection.
+- [x] (2026-12-14) All seven gates green at `f984bf7`: check-fmt, lint,
+  typecheck, test (1689s, nextest 1096/1096 plus doctests), markdownlint,
+  nixie, spelling.
+- [ ] CodeRabbit pass 5 at `f984bf7`: 2 findings —
+  - the ExecPlan's baseline statements still assumed the pre-merge version 2;
+    reconciled with the merged version-3 baseline and the version-4 contract;
+  - `plain_text_projection` did not collapse whitespace, so a soft-wrapped or
+    doubled-space reference leaked into exported prose; it is now collapsed
+    with `rstest` cases for both.
+- [ ] Re-run the seven gates on the fixed tree, then mark the pull request
+  ready and merge it through equilibrium.
 
 ## Surprises & discoveries
 
@@ -369,8 +389,10 @@ repository documents. The upstream artefacts are:
 
 - `docs/mapsplice-design.md` section 7, "The dependency-reference model
   (normative)", which must gain the external-reference rule.
-- `docs/roadmap-export-format.md` version 2 contract, which must become version
-  3.
+- `docs/roadmap-export-format.md`, whose contract must become version 4 on the
+  merged baseline. It was version 2 when this plan was written and version 3 on
+  `main` after an independent bump; merging `main` leaves this branch's
+  contract one step above it.
 - `docs/users-guide.md` "Requires" guarantees.
 - `docs/adrs/adr-0002-in-place-checkbox-completion.md` for the convention that
   source-preserving edits keep unrelated bytes.
@@ -539,7 +561,8 @@ pull request.
   Requirements: `REQ-export-separation`, `REQ-range-rejection`. Acceptance:
   export unit tests and the golden JSON pass. Conformance: schema change is
   versioned and documented. Recovery: revert the commit; format version returns
-  to 2. Remaining: behavioural and documentation coverage.
+  to the merged baseline of 3. Remaining: behavioural and documentation
+  coverage.
 - `EP-M3`: end-to-end coverage, documentation, and delivery. Requirements:
   `REQ-rewrite-preservation`. Acceptance: all gates pass, CodeRabbit is clear,
   the draft pull request is open. Conformance: docs match behaviour. Recovery:

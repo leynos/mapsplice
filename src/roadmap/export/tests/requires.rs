@@ -71,6 +71,8 @@ fn first_inline(source: &str) -> Node {
     "Requires 1.1.1. **Success**: keep this.",
     RequiresParagraph::ClauseWithProse("**Success**: keep this.".to_owned())
 )]
+#[case::soft_wrapped_reference("Requires 1.1.1 and RFC\n0002 G1.", RequiresParagraph::ClauseOnly)]
+#[case::doubled_space_reference("Requires 1.1.1 and RFC  0002 G1.", RequiresParagraph::ClauseOnly)]
 fn classify_paragraph_separates_clauses_from_content(
     #[case] source: &str,
     #[case] expected: RequiresParagraph,

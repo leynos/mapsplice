@@ -6,7 +6,7 @@ use markdown::mdast::{ListItem, Node, Paragraph};
 
 use super::{
     schema::ExportExternalRequirement,
-    text::{entry_from_rendered, paragraph_entry, render_text},
+    text::{collapse_whitespace, entry_from_rendered, paragraph_entry, render_text},
 };
 use crate::{
     error::{MapspliceError, Result, SourceLocation},
@@ -371,7 +371,12 @@ fn plain_text_projection(nodes: &[Node]) -> String {
             _ => {}
         }
     }
-    plain
+    // Tokens are matched as substrings of the *collapsed* rendered text, so
+    // this projection must collapse its whitespace identically. Otherwise a
+    // reference split across a soft line break, or one written with a doubled
+    // space, would be present here in its raw form and every `contains` check
+    // would reject it, leaking the reference into exported prose.
+    collapse_whitespace(&plain)
 }
 
 /// Append one node's contribution to a plain-text run.
