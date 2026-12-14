@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -46,11 +47,13 @@ if mode == "sleep":
     time.sleep(30)
 macro = (cwd / "src/selector.macro.rs").read_text(encoding="utf-8")
 mutated = "None => $cross_unique," in macro
-if mode == "compiler_error":
+if mode == "compiler_error" and mutated:
     print("error[E0308]: mismatched types")
     print("Verus proofs failed (exit 1).")
     raise SystemExit(1)
-if mode == "forged" or (not mutated and mode not in {"wrong_obligation", "baseline_failure"}):
+if mode == "forged" or (not mutated and mode != "baseline_failure"):
+    print("verification results:: 46 verified, 0 errors")
+    raise SystemExit(0)
     print("verification results:: 24 verified, 0 errors")
     raise SystemExit(0)
 lines = (cwd / "verus/lib.rs").read_text(encoding="utf-8").splitlines()
@@ -62,7 +65,7 @@ text = (
 )
 print(f"error: {text}")
 print(f" --> verus/lib.rs:{line}:9")
-print("verification results:: 23 verified, 1 errors")
+print("verification results:: 45 verified, 1 errors")
 print("error: aborting due to 1 previous error")
 print("Verus proofs failed (exit 1).")
 raise SystemExit(1)
@@ -146,8 +149,8 @@ MANIFEST = '''schema = 1
 [[module]]
 path = "verus/lib.rs"
 make_target = "verus"
-expected_verified = 24
-proof_total = 24
+expected_verified = 46
+proof_total = 46
 expected_errors = 0
 
 [[claim]]
@@ -186,7 +189,7 @@ replace = """        match $local {
         }"""
 description = "fixture"
 proof_module = "verus/lib.rs"
-expected_verified = 23
+expected_verified = 45
 expected_errors = 1
 expected_obligation_text = "postcondition not satisfied"
 expected_location_file = "verus/lib.rs"
@@ -336,9 +339,9 @@ def run_mutation(
         "--repo-root",
         str(repo),
         "--verus-run",
-        f"{sys.executable} {verus} --no-install-missing",
+        shlex.join([sys.executable, str(verus), "--no-install-missing"]),
         "--cargo",
-        f"{sys.executable} {cargo}",
+        shlex.join([sys.executable, str(cargo)]),
         "--output-dir",
         str(repo / "evidence"),
         *(extra_arguments or []),

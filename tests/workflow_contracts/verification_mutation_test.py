@@ -41,7 +41,14 @@ def test_a_faithful_control_passes_and_records_the_revision(tmp_path: Path) -> N
     assert result.returncode == 0, result.stdout + result.stderr
     record = evidence(repo)
     assert record["status"] == "passed", record
-    assert len(record["source_revision"]) == 40
+    head = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=str(repo),
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert record["source_revision"] == head
     assert record["mutations"][0]["verus"]["outcome"] == "expected_rejection"
     assert record["mutations"][0]["cargo"]["outcome"] == "witnesses_failed"
     logs = sorted((repo / "evidence" / "logs").iterdir())
@@ -268,10 +275,13 @@ def test_interruption_removes_the_scratch_root(tmp_path: Path) -> None:
     )
     try:
         deadline = time.monotonic() + 5
-        while time.monotonic() < deadline and not root_log.exists():
+        while time.monotonic() < deadline:
+            if root_log.exists() and root_log.read_text(encoding="utf-8").strip():
+                break
             time.sleep(0.05)
-        assert root_log.exists(), "the fake verifier never started"
-        scratch = Path(root_log.read_text(encoding="utf-8").splitlines()[0])
+        lines = root_log.read_text(encoding="utf-8").splitlines() if root_log.exists() else []
+        assert lines, "the fake verifier never wrote a complete root record"
+        scratch = Path(lines[0])
         process.send_signal(signal.SIGINT)
         _, stderr = process.communicate(timeout=TIMEOUT_SECONDS)
         assert process.returncode == 130, stderr

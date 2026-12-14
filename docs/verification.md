@@ -48,14 +48,18 @@ the manifest gate requires them to exist inside a `verus!` block in the proof
 closure. `Sampled` rows rely on named tests, properties, or generators over a
 sampled input space, and `Sampled (conditional)` rows hold only relative to the
 named adapter relation or witness. `Open` rows have runtime tests and a
-registered obligation but no theorem. The titles above name the obligation; the
-specification comment in the proof states its premise. `make verus-selftest`
-runs `verus/smoke.rs`, whose assertion is deliberately unprovable, and fails
-unless Verus rejects it — so a run in which the verifier never started cannot
-pass as a successful one. `scripts/check-verification-ledger.sh`, wired into
-`make lint`, fails when a claim names a function that no longer exists in
-`src/`; `scripts/verification_gate.py check-manifest` also fails when a
-non-open claim has no row here or a row names no manifest claim.
+registered obligation but no theorem. An `Open` row may leave the open set only
+through the evidence its category names: a reviewed theorem for `Proved`, a
+compile-time check for `Type-enforced`, a named runtime guard for
+`Checked output`, or a named witness set for `Sampled`. The titles above name
+the obligation; the specification comment in the proof states its premise.
+`make verus-selftest` runs `verus/smoke.rs`, whose assertion is deliberately
+unprovable, and fails unless Verus rejects it — so a run in which the verifier
+never started cannot pass as a successful one.
+`scripts/check-verification-ledger.sh`, wired into `make lint`, fails when a
+claim names a function that no longer exists in `src/`;
+`scripts/verification_gate.py check-manifest` also fails when a non-open claim
+has no row here or a row names no manifest claim.
 
 The proofs run under Verus `0.2026.09.06.8dea4a2`, the release pinned in
 `tools/verus/VERSION`, and `make verus` reports forty-six verified items with

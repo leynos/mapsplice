@@ -68,12 +68,23 @@ def find_declaration(text: str, name: str) -> re.Match[str] | None:
 
 
 def declaration_range(text: str, name: str) -> tuple[int, int] | None:
-    """Return the one-based `(start_line, end_line_exclusive)` of `name`."""
+    """Return the one-based `(start_line, end_line_exclusive)` of `name`.
+
+    The range ends after the declaration's own closing brace when one can be
+    found, so a `const`, `struct` or `impl` that follows it is outside the
+    range. A declaration whose body cannot be located falls back to the next
+    line-initial declaration, which keeps a malformed fixture diagnosable.
+    """
     match = find_declaration(text, name)
     if match is None:
         return None
     lines = text.splitlines()
     start = text.count("\n", 0, match.start()) + 1
+    opening = _body_opening(text, match.end())
+    if opening is not None:
+        closing = _matching_brace(text, opening)
+        if closing is not None:
+            return start, text.count("\n", 0, closing) + 2
     pattern = declaration_boundary_pattern()
     end = len(lines) + 1
     for index in range(start + 1, len(lines) + 1):
@@ -81,6 +92,35 @@ def declaration_range(text: str, name: str) -> tuple[int, int] | None:
             end = index
             break
     return start, end
+
+
+def _body_opening(text: str, offset: int) -> int | None:
+    """Return the `{` that opens the declaration body after `offset`."""
+    depth = 0
+    for index in range(offset, len(text)):
+        character = text[index]
+        if character == "(":
+            depth += 1
+        elif character == ")":
+            depth = max(0, depth - 1)
+        elif character == "{" and depth == 0:
+            return index
+        elif character == ";" and depth == 0:
+            return None
+    return None
+
+
+def _matching_brace(text: str, opening: int) -> int | None:
+    """Return the `}` matching the `{` at `opening`."""
+    depth = 0
+    for index in range(opening, len(text)):
+        if text[index] == "{":
+            depth += 1
+        elif text[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return index
+    return None
 
 
 def line_of_offset(text: str, offset: int) -> int:
