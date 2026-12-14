@@ -298,9 +298,12 @@ contract behind C3.
   appear anywhere in the clause, including with prose around them and across a
   hard line break, which the scanner flattens before matching. They are
   lexical: they never resolve against the roadmap, never take part in
-  renumbering, and every rewriting command copies their bytes unchanged. The
-  JSON export records them separately in `external_requires`, normalizing the
-  document to the hyphenated form while keeping source padding and echoing
+  renumbering, and no rewrite edits their text. Rewriting a parent summary
+  re-renders it, so whitespace inside a reference can normalize (a CRLF hard
+  break becomes a single space) exactly as it does for any other text; the
+  reference's characters, padding and internal references are never altered.
+  The JSON export records them separately in `external_requires`, normalizing
+  the document to the hyphenated form while keeping source padding and echoing
   references as written. A range of internal references (`H4-H5`) is rejected
   by export with a source location rather than guessed at. Anchor scanning and
   validation are unchanged, so the clause scanner consumes a whole external

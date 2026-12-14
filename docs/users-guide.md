@@ -278,9 +278,12 @@ digits, with or without a hyphen (`G1` or `G-2`), separated by spaces or
 commas. External references may appear anywhere in the clause, before, between,
 or after roadmap anchors, with prose around them, as in
 `Requires 1.1.1 and the scope foundation from RFC 0002`. They never resolve
-against the roadmap and are never renumbered, so every edit copies them byte
-for byte. A range of internal references such as `H4-H5` is rejected by
-`export` rather than guessed at; name each reference separately instead.
+against the roadmap, are never renumbered, and no edit alters their text.
+Rewriting an item re-renders its summary, so whitespace inside a reference can
+normalize (a CRLF hard break becomes a single space) as it does for any other
+text; the reference's own characters, padding and internal references are kept.
+A range of internal references such as `H4-H5` is rejected by `export` rather
+than guessed at; name each reference separately instead.
 
 Dependency references follow the item, not the number. Inserting items shifts
 the anchors of everything after the insertion point while leaving every

@@ -164,6 +164,35 @@ fn dependency_reference_reports_unresolved_valid_reference() {
     );
 }
 
+// A range of internal references is reported at the range, not the document,
+// so the diagnostic underlines `H4-H5` rather than the `RFC-0002` before it.
+mod unsupported_range_span {
+    //! The unsupported-range token must cover the range text.
+
+    use super::super::{ClauseTokenKind, clause_tokens};
+
+    #[test]
+    fn an_unsupported_range_token_spans_the_range_not_the_document() {
+        let value = "Requires RFC-0002 H4-H5";
+        let tokens = clause_tokens(value);
+
+        let unsupported = tokens
+            .iter()
+            .find(|token| matches!(token.kind, ClauseTokenKind::UnsupportedRange))
+            .expect("the range should yield an unsupported-range token");
+        assert_eq!(
+            unsupported.range,
+            18..23,
+            "the token should cover `H4-H5`, not the preceding document"
+        );
+        assert_eq!(
+            value.get(unsupported.range.clone()),
+            Some("H4-H5"),
+            "the token span should select the range text"
+        );
+    }
+}
+
 // Property: an external reference is one token, and no anchor is read from
 // inside it, whatever its padding, type, or internal references.
 mod clause_scan_properties {

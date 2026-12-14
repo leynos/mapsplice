@@ -140,22 +140,25 @@ fn take_anchor(value: &str, index: usize, tokens: &mut Vec<ClauseToken>) -> usiz
 /// and yields a [`ClauseTokenKind::UnsupportedRange`] token, so the export path
 /// can reject it while rewriting leaves it untouched.
 fn external_token_at(value: &str, index: usize) -> ExternalAt {
-    let (end, kind) = match dependency_external::scan(value, index) {
-        Ok(Some(scanned)) => (scanned.end, ClauseTokenKind::External(scanned.reference)),
+    // An unsupported range keeps the offending span so the diagnostic points at
+    // `H4-H5`, not at the document that precedes it. A successful reference
+    // spans the whole reference from its start.
+    let (range, kind) = match dependency_external::scan(value, index) {
+        Ok(Some(scanned)) => (
+            index..scanned.end,
+            ClauseTokenKind::External(scanned.reference),
+        ),
         Ok(None) => return ExternalAt::None,
-        Err(error) => (error.range.end, ClauseTokenKind::UnsupportedRange),
+        Err(error) => (error.range, ClauseTokenKind::UnsupportedRange),
     };
     if is_dependency_context(value, index) {
-        return ExternalAt::Token(ClauseToken {
-            range: index..end,
-            kind,
-        });
+        return ExternalAt::Token(ClauseToken { range, kind });
     }
     // The span is a well-formed external reference but does not sit in a
     // dependency clause, such as `Requires §RFC-0002`. Skip it whole: otherwise
     // the sigil would exclude `RFC` and the scan would then read `0002` as a
     // malformed anchor. A bare `0002` in a clause is still reported.
-    ExternalAt::Skip(end)
+    ExternalAt::Skip(range.end)
 }
 
 /// The result of looking for an external reference at one offset.
