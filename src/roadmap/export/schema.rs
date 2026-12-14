@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Current roadmap export contract version.
-pub(crate) const FORMAT_VERSION: u32 = 3;
+pub(crate) const FORMAT_VERSION: u32 = 4;
 
 /// Supported task checkbox states in the versioned JSON contract.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -131,7 +131,7 @@ pub(crate) struct ExportExternalRequirement {
     pub(crate) refs: Vec<String>,
 }
 
-/// One normalized paragraph or list item, with optional nested entries.
+/// One normalized paragraph, list item or table, with optional nested entries.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ExportEntry {
@@ -141,4 +141,20 @@ pub(crate) struct ExportEntry {
     pub(crate) value: String,
     /// Ordered entries nested beneath an empty labelled paragraph or bullet.
     pub(crate) entries: Vec<Self>,
+    /// Structured table rows, or `null` when this entry is not a table.
+    pub(crate) table: Option<ExportTable>,
+}
+
+/// A GFM table exported as ordered cells.
+///
+/// Cells are rendered by the same inline rules as paragraph text, so code
+/// spans and emphasis keep their Markdown delimiters and plain text stays
+/// literal.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ExportTable {
+    /// Rendered header cells, in source order.
+    pub(crate) header: Vec<String>,
+    /// Rendered body rows, each with one cell per header column.
+    pub(crate) rows: Vec<Vec<String>>,
 }

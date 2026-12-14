@@ -276,6 +276,21 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   reported `bumpy-road-function` on `clause_tokens`, which nests a dispatch
   `match` inside the scan `match`. Extracting the per-offset step flattens both
   and keeps the loop body a single call. Date/Author: 2026-12-14, plan author.
+- D10. Decision: on merging `main`, renumber this work's ADR from 0005 to 0006
+  and bump the export `FORMAT_VERSION` from 3 to 4. Rationale: `main` advanced
+  with PR #306, which took ADR number 0005 (tables outside tasks) and, in the
+  same unreleased 0.2.0 line, also declared `format_version` 3 for its `table`
+  field. Two incompatible schemas both labelled 3 would make a tables-only
+  version-3 export indistinguishable from one emitted here and would
+  decode-fail against this build. Bumping to 4 keeps each version a single
+  shape and lets the unsupported-version message name `3 -> 4` honestly.
+  Date/Author: 2026-12-14, plan author.
+- D11. Decision: split the drift report sink out of `drift.rs` into
+  `drift_report.rs`. Rationale: the merge with #306 added table-row comparison
+  methods, pushing `drift.rs` to 427 lines and failing Whitaker's
+  `module-max-lines` limit of 400. Moving the formatting helpers leaves the
+  comparison walkers in `drift.rs` at 327 lines. Date/Author: 2026-12-14, plan
+  author.
 
 ## Outcomes & retrospective
 
@@ -347,7 +362,7 @@ Derived requirements and gaps:
   internal references.
 - `REQ-anchor-parity`: roadmap anchor scanning and validation are unchanged.
 - `REQ-export-separation`: `requires` holds anchors only; `external_requires`
-  holds normalized documents and references; `format_version` is 3.
+  holds normalized documents and references; `format_version` is 4.
 - `REQ-rewrite-preservation`: rewriting leaves external references byte for
   byte unchanged.
 - `REQ-range-rejection`: an internal-reference range fails export with a clear
@@ -470,7 +485,7 @@ visitor to collect external and range tokens for export while rewriting only
 anchors. Red tests first: `G1` boundaries, padded and unpadded numbers, prose
 before and after, clauses with no anchors, and `H4-H5` detection.
 
-### `EP-M2` Export schema version 3
+### `EP-M2` Export schema version 4
 
 Add `ExportExternalRequirement { document, refs }` and an `external_requires`
 field to phase, step, task, and detail. Raise `FORMAT_VERSION` to 3.
@@ -487,7 +502,7 @@ Add integration tests for all five reproductions, golden fixtures for rewriting
 with external references, a BDD scenario, and a schema drift property case.
 Update `docs/mapsplice-design.md` section 7, `docs/roadmap-export-format.md`,
 `docs/users-guide.md`, `docs/migrations/0.2.0.md`, and add
-`docs/adrs/adr-0005-external-design-document-requirements.md`. The repository
+`docs/adrs/adr-0006-external-design-document-requirements.md`. The repository
 has no `docs/contents.md`; the developers guide's normative-reference list
 deliberately excludes transient ExecPlans, and existing issue plans are not
 indexed, so the plan is linked from the issue and pull request instead. Run the
@@ -501,7 +516,7 @@ pull request.
   Acceptance: unit and property tests pass. Conformance: no infrastructure in
   the domain; no new dependency; kernels untouched. Recovery: revert the
   commit; the scanner is additive. Remaining: export fields.
-- `EP-M2`: export emits format version 3 with `external_requires`.
+- `EP-M2`: export emits format version 4 with `external_requires`.
   Requirements: `REQ-export-separation`, `REQ-range-rejection`. Acceptance:
   export unit tests and the golden JSON pass. Conformance: schema change is
   versioned and documented. Recovery: revert the commit; format version returns
@@ -532,7 +547,7 @@ pull request.
 - `1.02.3` and `007` still fail export with `line N, column M`.
 - `H4-H5` fails export with a clear located message.
 - `docs/roadmap-export-format.md` documents the grammar, normalization, and
-  version 3.
+  version 4.
 - `make check-fmt`, `make lint`, `make typecheck`, `make test`,
   `make markdownlint`, and `make spelling` pass, and CodeRabbit reports no
   unresolved concerns.

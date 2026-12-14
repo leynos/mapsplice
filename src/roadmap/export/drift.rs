@@ -1,14 +1,8 @@
 //! Semantic comparison for committed roadmap export documents.
 
-use super::schema::{
-    ExportDetail,
-    ExportDocument,
-    ExportEntry,
-    ExportExternalRequirement,
-    ExportPhase,
-    ExportState,
-    ExportStep,
-    ExportTask,
+use super::{
+    drift_report::DriftReport,
+    schema::{ExportDetail, ExportDocument, ExportEntry, ExportPhase, ExportStep, ExportTask},
 };
 
 /// Return stable item-oriented differences between two decoded exports.
@@ -26,63 +20,6 @@ pub(crate) fn differences(committed: &ExportDocument, fresh: &ExportDocument) ->
     report.order("roadmap phases", &old_phase_numbers, &new_phase_numbers);
     compare_phases(&committed.phases, &fresh.phases, &mut report);
     output
-}
-
-/// Collect semantic drift lines without coupling comparisons to formatting.
-struct DriftReport<'a> {
-    /// Ordered human-readable difference lines.
-    lines: &'a mut Vec<String>,
-}
-
-impl<'a> DriftReport<'a> {
-    /// Start a report over the supplied output buffer.
-    const fn new(lines: &'a mut Vec<String>) -> Self { Self { lines } }
-
-    /// Report a changed sequence of identifiers.
-    fn order(&mut self, field: &str, old: &[String], new: &[String]) {
-        if old != new {
-            self.lines
-                .push(format!("~ {field} order: {old:?} -> {new:?}"));
-        }
-    }
-
-    /// Report a changed string value.
-    fn string(&mut self, field: &str, old: &str, new: &str) {
-        if old != new {
-            self.lines.push(format!("~ {field}: {old:?} -> {new:?}"));
-        }
-    }
-
-    /// Report a changed string list.
-    fn strings(&mut self, field: &str, old: &[String], new: &[String]) {
-        if old != new {
-            self.lines.push(format!("~ {field}: {old:?} -> {new:?}"));
-        }
-    }
-
-    /// Report a changed external-requirement list.
-    fn external(
-        &mut self,
-        field: &str,
-        old: &[ExportExternalRequirement],
-        new: &[ExportExternalRequirement],
-    ) {
-        if old != new {
-            self.lines.push(format!("~ {field}: {old:?} -> {new:?}"));
-        }
-    }
-
-    /// Report a changed optional string value.
-    fn optional_string(&mut self, field: &str, old: Option<&str>, new: Option<&str>) {
-        if old != new {
-            self.lines.push(format!("~ {field}: {old:?} -> {new:?}"));
-        }
-    }
-
-    /// Report a changed checkbox state.
-    fn state(&mut self, item: &str, old: ExportState, new: ExportState) {
-        self.string(&format!("{item} state"), old.as_str(), new.as_str());
-    }
 }
 
 /// Compare phases by their dotted number.
@@ -379,6 +316,7 @@ fn compare_entries(
             entry.key.as_deref(),
         );
         report.string(&format!("{name} value"), &previous.value, &entry.value);
+        report.table(&name, previous.table.as_ref(), entry.table.as_ref());
         compare_entries(&name, &previous.entries, &entry.entries, report);
     }
     for index in new.len()..old.len() {

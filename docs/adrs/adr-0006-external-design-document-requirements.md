@@ -1,4 +1,4 @@
-# Architectural decision record (ADR) 0005: Record external design-document requirements separately
+# Architectural decision record (ADR) 0006: Record external design-document requirements separately
 
 ## Status
 
@@ -65,7 +65,7 @@ detail objects. Each element is `{ "document": "RFC-0002", "refs": ["G1"] }`.
 The document is normalized to the hyphenated form while keeping source padding,
 and internal references are echoed as written. Documents are merged by name in
 first-occurrence order, and references are deduplicated. Because a field is
-added, `FORMAT_VERSION` rises to `3`.
+added, `FORMAT_VERSION` rises to `4`.
 
 A range of internal references such as `H4-H5` is rejected by export with a
 source location rather than expanded, because guessing which references it
@@ -77,10 +77,11 @@ not move, and the export is where an ambiguous shape is interpreted.
 
 - A roadmap may name an RFC or an ADR in a `Requires` clause and still export
   and edit cleanly, which unblocks the roadmaps that motivated the change.
-- Consumers of the JSON contract must read `format_version` 3 and the new
-  array. A committed export still declaring version 2 is reported as drift
-  naming the version change when its fields decode against the current schema,
-  and otherwise as an invalid committed export naming the unsupported version.
+- Consumers of the JSON contract must read `format_version` 4 and the new
+  array. A committed export still declaring an earlier version is reported as
+  drift naming the version change when its fields decode against the current
+  schema, and otherwise as an invalid committed export naming the unsupported
+  version.
 - The clause scanner is now the single owner of what a clause contains, so the
   rewriter and the export cannot disagree about an external reference.
 - The verified anchor and source-span kernels are untouched, because the change

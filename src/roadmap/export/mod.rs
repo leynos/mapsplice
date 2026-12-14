@@ -3,8 +3,10 @@
 mod blocks;
 mod details;
 pub(crate) mod drift;
+mod drift_report;
 mod requires;
 mod schema;
+mod tables;
 mod text;
 
 #[cfg(test)]

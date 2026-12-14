@@ -180,7 +180,7 @@ fn export_of_repository_roadmap_is_deterministic_and_well_formed(
         .map_err(|error| format!("the export should be valid JSON: {error}"))?;
     require_equal(
         &document.get("format_version"),
-        &Some(&serde_json::json!(3)),
+        &Some(&serde_json::json!(4)),
         "format version",
     )?;
 
@@ -382,3 +382,5 @@ mod drift;
 mod external;
 #[path = "roadmap_export/strict.rs"]
 mod strict;
+#[path = "roadmap_export/tables.rs"]
+mod tables;

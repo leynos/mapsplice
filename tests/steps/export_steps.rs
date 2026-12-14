@@ -7,6 +7,9 @@ use crate::support::{TestResult, Workspace};
 
 const EXPORT_ROADMAP: &str = concat!(
     "## 1. Phase\n\n",
+    "| Goal | Evidence |\n",
+    "| ---- | -------- |\n",
+    "| Ship | Tests    |\n\n",
     "### 1.1. Step\n\n",
     "- [ ] 1.1.1. First task. Requires 1.1.2.\n",
     "- [ ] 1.1.2. Second task.\n",
@@ -86,13 +89,17 @@ fn change_checkbox_and_check_export(cli_state: &mut CliFixture) -> TestResult {
 #[then("stdout contains the exported format version")]
 fn stdout_contains_export_version(cli_state: &mut CliFixture) -> TestResult {
     let stdout = &state_mut(cli_state)?.stdout;
-    // Parse rather than substring-match: `"format_version": 3.0` would satisfy
+    // Parse rather than substring-match: `"format_version": 4.0` would satisfy
     // a substring check but is not the integer version the contract requires.
     let document: serde_json::Value = serde_json::from_str(stdout)?;
     assert_eq!(
         document.get("format_version"),
-        Some(&serde_json::json!(3)),
-        "expected integer format_version 3 in exported stdout, got: {stdout}"
+        Some(&serde_json::json!(4)),
+        "expected integer format_version 4 in exported stdout, got: {stdout}"
+    );
+    assert!(
+        stdout.contains("\"header\":") && stdout.contains("\"Ship\""),
+        "expected the phase preamble table in exported stdout, got: {stdout}"
     );
     Ok(())
 }

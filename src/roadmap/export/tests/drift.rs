@@ -20,6 +20,7 @@ fn entry(key: Option<&str>, value: &str, nested: Vec<ExportEntry>) -> ExportEntr
         key: key.map(str::to_owned),
         value: value.to_owned(),
         entries: nested,
+        table: None,
     }
 }
 

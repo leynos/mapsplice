@@ -254,6 +254,6 @@ fn a_version_two_committed_export_reports_version_drift(
     ])
     .expect_err("version 2 is no longer current");
 
-    require_contains(&error.to_string(), "~ format_version: 2 -> 3")?;
+    require_contains(&error.to_string(), "~ format_version: 2 -> 4")?;
     Ok(())
 }

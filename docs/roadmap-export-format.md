@@ -7,26 +7,30 @@ checks that a committed view is current.
 
 ## Versioning
 
-The root `format_version` is `3`. Consumers should check this value before
+The root `format_version` is `4`. Consumers should check this value before
 reading other fields. Any change to the JSON shape or to the meaning of an
 existing field requires incrementing `FORMAT_VERSION` and updating this
 document. The exporter emits pretty JSON with two-space indentation, fixed
 field order, and one final newline.
 
-Version 2 emits plain text literally, so the backslash escapes that exist only
-to keep a rewritten roadmap reparsable no longer appear in exported values.
-Version 1 escaped them, so a value such as `Cost (estimate)` arrived as
-`Cost \(estimate\)`. No field was added, removed or renamed.
-
-Version 3 adds the `external_requires` array to phase, step, task, and detail
+Version 4 adds the `external_requires` array to phase, step, task, and detail
 objects, recording dependencies on external design documents such as RFCs and
 ADRs. The array is always present and is empty when no external reference
-appears. `format_version` rises to `3`. A committed export that still declares
-`2` is reported as drift naming the version change when its fields still decode
-against the current schema; when decoding fails, the command instead reports an
-invalid committed export that names the unsupported version. A version-2 export
-that contains items lacks the new array and so takes the invalid-export path,
-while a document with no items still decodes and takes the drift path.
+appears. Version 3 added the `table` field to every entry and exported GFM
+tables in phase and step content: a table is one entry whose `table` object
+carries `header` and `rows`, and every other entry declares `table: null`.
+Version 2 exported plain text literally, so the backslash escapes that exist
+only to keep a rewritten roadmap reparsable no longer appeared in exported
+values; version 1 escaped them, so a value such as `Cost (estimate)` arrived as
+`Cost \(estimate\)`.
+
+A build at the current version reports a committed export from an earlier
+version as drift naming the version change when its fields still decode against
+the current schema; when decoding fails, the command instead reports an invalid
+committed export that names the unsupported version. A version-3 export that
+contains items lacks the new `external_requires` array and so takes the
+invalid-export path, while a document with no items still decodes and takes the
+drift path.
 
 ## Root and item fields
 
@@ -41,7 +45,8 @@ value is `null` or an empty array.
 | Step   | `number`, `title`, `question`, `entries`, `requires`, `external_requires`, `tasks`, `trailing` |
 | Task   | `number`, `title`, `state`, `requires`, `external_requires`, `entries`, `details`              |
 | Detail | `number`, `title`, `state`, `requires`, `external_requires`, `entries`, `details`              |
-| Entry  | `key`, `value`, `entries`                                                                      |
+| Entry  | `key`, `value`, `entries`, `table`                                                             |
+| Table  | `header`, `rows`                                                                               |
 
 `question` is the first unlabelled step paragraph, or `null` when there is no
 such paragraph. A detail's `number` is its dotted structural sub-task number;
@@ -55,6 +60,29 @@ its task list other than the question, and step `trailing` represents content
 after the task list. Task and detail entries represent their own paragraphs and
 non-checkbox bullets. Numbered addendum sub-tasks and nested checkbox bullets
 appear in `details` in source order.
+
+## Tables
+
+A GFM table in phase or step content, before or after the task list, exports as
+one entry. Its `key` is `null`, its `value` is empty, and its `table` object
+holds the rendered cells:
+
+- `header` lists the header cell values in column order.
+- `rows` lists body rows, each an array of cell values in column order. The
+  exporter normalizes every body row to the header width, so each row has one
+  value per header column: a short row is padded with empty strings and cells
+  beyond the header width are dropped.
+
+Cells are rendered by the same inline rules as paragraph text, so `**bold**` and
+`` `code` `` keep their Markdown delimiters and plain text stays literal.
+Whitespace collapses exactly as it does in a `value`. A table contributes no
+dependency of its own beyond the anchors its cells contain, which are scanned
+like any other content.
+
+A table inside a task body or checkbox detail is unsupported. The exporter
+rejects it with a located diagnostic that says so and suggests expressing the
+rows as a list, because a list is the supported way to record structured detail
+inside a task.
 
 ## Text and labels
 
@@ -151,13 +179,17 @@ unsafe. Name each reference separately instead.
 The exporter rejects unsupported or malformed structures instead of omitting
 them. It requires checkboxes on tasks and details. Task bodies accept
 paragraphs and unordered bullets, including numbered structural sub-tasks and
-checkbox details. Code blocks, tables, HTML, block quotes, ordered lists,
-unsupported inline nodes, and malformed numbered checkbox prefixes fail with a
-source location. A numbered checkbox nested beneath a checkbox detail has no
-anchor in the four-level grammar, because only a task owns addendum sub-tasks,
-so the parser rejects it with a source location. Phase and step lists are
-accepted only beneath an empty labelled paragraph. The preamble is parsed for
-Markdown validity but is not included in the JSON document.
+checkbox details. Code blocks, HTML, block quotes, ordered lists, unsupported
+inline nodes, and malformed numbered checkbox prefixes fail with a source
+location. A numbered checkbox nested beneath a checkbox detail has no anchor in
+the four-level grammar, because only a task owns addendum sub-tasks, so the
+parser rejects it with a source location. Phase and step lists are accepted
+only beneath an empty labelled paragraph. Phase and step content also accepts
+GFM tables, which export as structured entries. A table inside a task body or
+checkbox detail fails with a source location that suggests a list instead. The
+preamble is parsed for Markdown validity but is not included in the JSON
+document; a preamble table is accepted for Markdown validity but contributes no
+JSON value, matching the rest of the excluded preamble.
 
 A bold `Requires` keyword is rejected with a source location because the shared
 scanner reads plain text and cannot reach a formatted keyword. A thematic break
@@ -168,7 +200,7 @@ details, but contributes no JSON value.
 
 ```json
 {
-  "format_version": 3,
+  "format_version": 4,
   "phases": [
     {
       "number": "1",
@@ -177,7 +209,25 @@ details, but contributes no JSON value.
         {
           "key": "Idea",
           "value": "Keep Markdown canonical.",
-          "entries": []
+          "entries": [],
+          "table": null
+        },
+        {
+          "key": null,
+          "value": "",
+          "entries": [],
+          "table": {
+            "header": [
+              "Item",
+              "Note"
+            ],
+            "rows": [
+              [
+                "A",
+                "B"
+              ]
+            ]
+          }
         }
       ],
       "requires": [],

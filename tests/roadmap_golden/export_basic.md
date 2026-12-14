@@ -8,6 +8,10 @@ See:
 
 - mapsplice-design.md
 
+| Item | Note |
+| ---- | ---- |
+| A    | B    |
+
 ### 1.1. Export the roadmap
 
 Can tools read this roadmap reliably?
