@@ -4,6 +4,7 @@ mod blocks;
 mod details;
 mod drift;
 mod invisible;
+mod references;
 mod requires;
 mod schema;
 mod table_drift;
