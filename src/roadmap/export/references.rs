@@ -24,7 +24,7 @@ use markdown::mdast::{Definition, Link, LinkReference, Node};
 
 use super::super::{
     RoadmapDocument,
-    model::{MarkdownNodes, PhaseSection, StepSection, TaskEntry},
+    model::{MarkdownNodes, PhaseSection, StepSection, TaskChild, TaskEntry},
     source_location::source_location,
 };
 use crate::error::{MapspliceError, Result};
@@ -150,35 +150,59 @@ fn collect_definitions(roadmap: &RoadmapDocument) -> Definitions {
     definitions
 }
 
-/// Collect definitions from one phase's sections and its steps.
+/// Collect definitions from one phase in document order.
+///
+/// A phase's trailing content follows its last step in the source, so it is
+/// visited after the steps. Visiting it earlier would let a later duplicate
+/// definition win over an earlier one, because [`Definitions::insert`] keeps
+/// the first identifier it sees.
 fn collect_phase(definitions: &mut Definitions, phase: &PhaseSection) {
-    for section in [&phase.title, &phase.body, &phase.trailing] {
+    for section in [&phase.title, &phase.body] {
         definitions.collect_from(section.nodes());
     }
     for step in &phase.steps {
         collect_step(definitions, step);
     }
+    definitions.collect_from(phase.trailing.nodes());
 }
 
-/// Collect definitions from one step's sections and its tasks.
+/// Collect definitions from one step in document order.
+///
+/// Like [`collect_phase`], a step's trailing content follows its tasks in the
+/// source, so it is visited last to preserve first-definition-wins.
 fn collect_step(definitions: &mut Definitions, step: &StepSection) {
-    for section in [&step.title, &step.body, &step.trailing] {
+    for section in [&step.title, &step.body] {
         definitions.collect_from(section.nodes());
     }
     for task in step.tasks() {
         collect_task(definitions, task);
     }
+    definitions.collect_from(step.trailing.nodes());
 }
 
-/// Collect definitions from one task, its body blocks and its sub-tasks.
+/// Collect definitions from one task in document order.
+///
+/// A task's body runs and structural sub-tasks interleave in the source, so
+/// the ordered child sequence is walked rather than the two separate vectors.
+/// Collecting the body runs first would reorder a sub-task's definition ahead
+/// of an earlier body definition and break first-definition-wins.
 fn collect_task(definitions: &mut Definitions, task: &TaskEntry) {
     definitions.collect_from(task.summary.nodes());
-    for body in task.body_children() {
-        definitions.collect_from(body.nodes());
-    }
-    for sub_task in task.sub_tasks() {
-        definitions.collect_from(sub_task.summary.nodes());
-        definitions.collect_from(sub_task.body.nodes());
+    for child in task.children() {
+        match child {
+            TaskChild::Body(body) => definitions.collect_from(body.nodes()),
+            TaskChild::SubTask(identity) => {
+                let Some(sub_task) = task
+                    .sub_tasks()
+                    .iter()
+                    .find(|sub_task| sub_task.identity == *identity)
+                else {
+                    continue;
+                };
+                definitions.collect_from(sub_task.summary.nodes());
+                definitions.collect_from(sub_task.body.nodes());
+            }
+        }
     }
 }
 

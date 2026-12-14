@@ -175,6 +175,55 @@ fn the_first_definition_wins_for_a_repeated_label() {
     );
 }
 
+/// A definition in a task body precedes the step's trailing content in the
+/// source, so it must win even though the trailing collection is a separate
+/// node collection.
+#[test]
+fn a_task_body_definition_beats_later_step_trailing_content() {
+    let source = concat!(
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. See [the note][note].\n\n",
+        "  [note]: docs/task-body.md\n\n",
+        "After the task list, [the note][note] again.\n\n",
+        "[note]: docs/trailing.md\n",
+    );
+    let exported = export(source);
+
+    assert!(
+        exported.contains("[the note](docs/task-body.md)"),
+        "the task-body definition is earlier in the source and must win: {exported}"
+    );
+    assert!(
+        !exported.contains("docs/trailing.md"),
+        "the later trailing definition must be ignored: {exported}"
+    );
+}
+
+/// A definition in an earlier step body precedes a phase's trailing content.
+#[test]
+fn an_earlier_step_definition_beats_later_phase_trailing_content() {
+    let source = concat!(
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "[note]: docs/step-body.md\n\n",
+        "- [ ] 1.1.1. See [the note][note].\n\n",
+        "### 1.2. Other step\n\n",
+        "- [ ] 1.2.1. Task.\n\n",
+        "[note]: docs/phase-trailing.md\n",
+    );
+    let exported = export(source);
+
+    assert!(
+        exported.contains("[the note](docs/step-body.md)"),
+        "the earlier step-body definition must win: {exported}"
+    );
+    assert!(
+        !exported.contains("docs/phase-trailing.md"),
+        "the later phase-trailing definition must be ignored: {exported}"
+    );
+}
+
 #[test]
 fn resolution_leaves_the_original_document_unchanged() {
     let parsed = roadmap(&linked_roadmap("See the [design note][design].", "design"));
@@ -237,7 +286,10 @@ fn a_resolved_link_renders_like_an_inline_link() {
 
     let rendered = render_text(&paragraph.children).expect("the inline link should render");
 
-    assert_eq!(rendered, "See the [design note](docs/design.md).");
+    assert_eq!(
+        rendered, "See the [design note](docs/design.md).",
+        "a resolved reference must render as the expected inline link"
+    );
 }
 
 /// Resolve one node and then every child beneath it.

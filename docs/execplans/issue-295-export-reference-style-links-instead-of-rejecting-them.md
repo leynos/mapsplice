@@ -122,16 +122,30 @@ come from a survey of the files listed in `Context and orientation`.
   equivalence, `--check` equivalence) pass; the full `roadmap_export` suite is
   green.
 - [x] (2026-12-14) `EP-M3`: documentation updated and all seven gates green.
+- [x] (2026-12-14) CodeRabbit review round 1: both minor findings fixed —
+  missing assertion diagnostic, and definition collection order now follows the
+  source for duplicate labels. 27 focused unit tests pass.
 
-Gate evidence (2026-12-14, HEAD `cdfa8be`):
-`check-build-tools`, `check-fmt`, `lint`, `markdownlint`, `spelling` and
-`nixie` pass. `spelling` initially failed on `hand-written` in
-`src/roadmap/export/references.rs`; corrected to `handwritten` and re-run
-green. `make test` completed green: `1013` nextest tests passed, `0` skipped,
-`0` failed, and doctests `13` passed with `5` ignored. An earlier test
-attempt was interrupted by the gate runner's own SIGINT against the slow
-trybuild compile-time test; all five trybuild fixtures were observed `ok`, and
-the re-run passed the whole suite in one go.
+Gate evidence (2026-12-14, HEAD `cdfa8be`): `check-build-tools`, `check-fmt`,
+`lint`, `markdownlint`, `spelling` and `nixie` pass. `spelling` initially
+failed on a hyphenated spelling in `src/roadmap/export/references.rs`;
+corrected and re-run green. `make test` completed green: `1013` nextest tests
+passed, `0` skipped, `0` failed, and doctests `13` passed with `5` ignored. An earlier test attempt was interrupted by the gate runner's own
+SIGINT against the slow trybuild compile-time test; all five trybuild fixtures
+were observed `ok`, and the re-run passed the whole suite in one go.
+
+### Review round 1 (CodeRabbit, 2026-12-14)
+
+Two minor findings, both accepted and fixed:
+
+1. `src/roadmap/export/tests/references.rs` had an `assert_eq!` without a
+   custom diagnostic. Added one.
+2. The definition collectors visited `trailing` content before nested
+   steps/tasks, which is not document order. A duplicate label could therefore
+   resolve to a later definition. `collect_phase`, `collect_step` and
+   `collect_task` now walk the source order (title, body, nested items, then
+   trailing), and `collect_task` walks the ordered `TaskChild` sequence so body
+   and sub-task definitions stay in source order. Two tests pin the precedence.
 
 ## Surprises & discoveries
 
@@ -175,6 +189,13 @@ the re-run passed the whole suite in one go.
   nested entries. Rationale: the issue requires definitions to stay out of the
   JSON like the preamble; leaving a `Definition` block would fail the strict
   block allow-list. Date/Author: 2026-12-14, implementation agent.
+- D5. Decision: collect definitions strictly in document order, including
+  walking the ordered task-child sequence so body and sub-task definitions do
+  not reorder. Rationale: `Definitions::insert` keeps the first definition, and
+  the model splits a phase into `body`/`steps`/`trailing` and a task into body
+  runs and sub-tasks. Collecting those vectors in field order does not match
+  the source, so a later duplicate could win. Date/Author: 2026-12-14,
+  implementation agent after CodeRabbit round 1.
 - D4. Decision: raise the code tolerance from 220 to 420 net lines.
   Rationale: the measured delta is about 370 net code lines, of which about 270
   are the two test modules required to cover all three reference forms, the
