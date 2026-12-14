@@ -193,8 +193,16 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   verification lists, whole-`ItemRequirements` assertions in two unit tests,
   and three `external_requires` drift cases. Focused unit (19/19) and drift
   (3/3) suites pass.
-- [ ] Six gates green on the final tree at `aba3fca`, then a third CodeRabbit
-  pass, then the pull request merged through equilibrium.
+- [x] (2026-12-14) `main` advanced with #306 (tables outside tasks), which
+  took ADR 0005 and also declared `format_version` 3. Merged `origin/main` into
+  the branch at `f24f11e`: renumbered this ADR to 0006, bumped `FORMAT_VERSION`
+  to 4, resolved three content conflicts (export-format table, users guide,
+  export-step assertion), split the drift sink into `drift_report.rs` for
+  Whitaker's 400-line limit, and added `external_requires` to the table-drift
+  initialisers. `cargo check --workspace --all-targets --all-features` passes;
+  PR #309 is now MERGEABLE.
+- [ ] Seven gates green on `f24f11e`, then a CodeRabbit pass, then the pull
+  request merged through equilibrium.
 
 ## Surprises & discoveries
 
