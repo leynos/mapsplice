@@ -10,6 +10,7 @@ positive control records the revision, the pins, the diff, and complete logs.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import shlex
 import signal
@@ -381,3 +382,58 @@ def test_the_compile_gate_attributes_a_coloured_diagnostic() -> None:
         "target references must never use cross-source fallback",
         Path(__file__).resolve().parents[2],
     ), "a coloured diagnostic must still be attributed to the registered const check"
+
+
+def test_an_archive_failure_keeps_the_resolved_revision(tmp_path: Path) -> None:
+    """A `git archive` failure after HEAD resolves records that revision.
+
+    The record must name the resolved HEAD and the archive error, so a failure
+    during export cannot be mistaken for a HEAD-resolution failure.
+    """
+    repo = synthetic_repository(tmp_path)
+    head = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=str(repo), capture_output=True, text=True, check=True
+    ).stdout.strip()
+    # A `git` wrapper that resolves HEAD normally but refuses to archive.
+    fake_bin = tmp_path / "fake-bin"
+    fake_bin.mkdir()
+    git_wrapper = fake_bin / "git"
+    git_wrapper.write_text(
+        "#!/usr/bin/env bash\n"
+        'if [[ "$1" == "archive" ]]; then\n'
+        '  echo "fatal: cannot archive" >&2\n'
+        "  exit 128\n"
+        "fi\n"
+        'exec /usr/bin/git "$@"\n',
+        encoding="utf-8",
+    )
+    git_wrapper.chmod(0o755)
+    verus, cargo = recorders(tmp_path)
+    arguments = [
+        "mutate",
+        "--repo-root",
+        str(repo),
+        "--verus-run",
+        shlex.join([sys.executable, str(verus), "--no-install-missing"]),
+        "--cargo",
+        shlex.join([sys.executable, str(cargo)]),
+        "--output-dir",
+        str(repo / "evidence"),
+    ]
+    environment = controlled_environment(
+        {"PATH": f"{fake_bin}:{os.environ.get('PATH', '')}"}
+    )
+    result = subprocess.run(
+        [sys.executable, "-I", str(GATE), *arguments],
+        cwd=str(repo),
+        env=environment,
+        capture_output=True,
+        text=True,
+        timeout=TIMEOUT_SECONDS,
+        check=False,
+    )
+    assert result.returncode == 2, result.stdout + result.stderr
+    record = evidence(repo)
+    assert record["status"] == "failed", record
+    assert record["source_revision"] == head, record
+    assert "git archive failed" in record.get("error", ""), record

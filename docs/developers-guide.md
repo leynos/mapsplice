@@ -519,6 +519,37 @@ unproved are recorded in [verification.md](verification.md); the Markdown
 clause recognizer is outside every proof, which is why the CLI regressions and
 golden fixtures carry that part of the contract.
 
+### 8.1.2 The verification-gate modules
+
+`scripts/verification_gate.py` is the entry point, run as `python3 -I`. It
+offers three subcommands: `check-manifest`, which validates the obligation
+manifest and its linkage;
+`classify --expect verified|expected_rejection --module FILE`, which reduces a
+proof run to one outcome; and `mutate --mandatory | --all | --id ID`, which
+runs revision-attributed mutation controls. Exit status 0 means the expectation
+was met, 1 a classified mismatch, and 2 a usage or infrastructure error.
+
+The supporting modules are standard-library only:
+
+| Module                   | Responsibility                                                                             |
+| ------------------------ | ------------------------------------------------------------------------------------------ |
+| `verification_common`    | Subprocess execution with process-group cleanup, masking, includes, and the proof closure. |
+| `verification_rust`      | Declaration ranges, attribute lookup, and keyword-block ranges over Rust text.             |
+| `verification_schema`    | Result-class map, required field sets, and ID patterns.                                    |
+| `verification_manifest`  | Manifest shape, claim, and witness validation; `ManifestChecker`.                          |
+| `verification_records`   | Mutation, trust, evidence, and behavioural-child records; `RecordsChecker`.                |
+| `verification_ledger`    | Ledger claim-ID and fixture byte-copy checks.                                              |
+| `verification_linkage`   | Include, expansion, registration, theorem, and witness linkage; `LinkageChecker`.          |
+| `verification_witnesses` | Witness attribute and registration checks, and the trust-construct scan.                   |
+| `verification_classify`  | The nine-outcome classifier over captured verifier output.                                 |
+| `verification_recorders` | Verus and Cargo legs, witness argv, and the compile-gate attribution.                      |
+| `verification_archive`   | `git archive` export, the prover-tree link, and the recorded pins.                         |
+| `verification_mutate`    | Orchestration of the selected mutation controls and the JSON evidence.                     |
+
+The Verus workflow's `workflow_dispatch` input `mutations` selects `mandatory`
+(the default, used for pull requests) or `all`, which runs every registered
+mutation. `docs/contributing.md` names the same choice.
+
 ### 8.1.1 Writing a shared kernel
 
 A kernel body that needs a loop invariant cannot share only its body: the

@@ -100,9 +100,10 @@ that must be maintained alongside each new proof.
 ## Progress
 
 - [x] M1: Obligation manifest, static gate, ledger IDs, and Makefile
-      registration. `verus/obligations.toml`, six standard-library Python
-      modules, `make check-verification-manifest`, ledger IDs, and 33 negative
-      and positive contract tests are in place.
+      registration. `verus/obligations.toml`, the standard-library Python
+      modules listed in the developers' guide, `make
+      check-verification-manifest`, ledger IDs, and the negative and positive
+      contract tests are in place.
 - [x] M2: Cause-based Verus outcome classification with captured pinned-release
       diagnostics, routed through `make verus` and `make verus-selftest`.
       Nine outcomes, ten fixtures with provenance, interpreter-launched stubs,
