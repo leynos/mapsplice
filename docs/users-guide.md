@@ -118,7 +118,7 @@ mapsplice insert <target> <anchor> <file-to-insert>
 mapsplice insert --after <target> <anchor> <file-to-insert>
 mapsplice delete <target> <anchor>
 mapsplice replace <target> <anchor> <file-to-replace-with>
-mapsplice complete [--suffix <text>] <target> <anchor>
+mapsplice complete [--suffix <text>] [--detail <n>] <target> <anchor>
 mapsplice export [--format json] <target> [--check <export>]
 ```
 
@@ -431,6 +431,7 @@ changes, or whose sub-task content is edited, are rendered canonically.
 mapsplice complete docs/roadmap.md 1.3.1
 mapsplice --in-place complete docs/roadmap.md 1.3.1
 mapsplice --in-place complete --suffix "— done" docs/roadmap.md 1.3.1
+mapsplice --in-place complete --detail 1 docs/roadmap.md 1.3.1
 ```
 
 `complete` checks off exactly one addressed task (`8.2.3`) or addendum sub-task
@@ -438,6 +439,22 @@ mapsplice --in-place complete --suffix "— done" docs/roadmap.md 1.3.1
 with a typed error. Unlike the structural edits, `complete` takes no fragment
 file and never validates or rewrites `Requires` references, so a task can be
 checked off whatever other tasks depend on it.
+
+Task and addendum bodies may carry unnumbered checkbox details: follow-on
+obligations written as nested `- [ ]` bullets and exported with `number: null`.
+`--detail N` completes the Nth such detail directly owned by the anchored item,
+counting from 1 in Markdown source order, which is the same order `export` uses
+in `details`. Numbered addendum sub-tasks are not unnumbered details and keep
+their anchor selector, and a checkbox nested beneath another detail belongs to
+that detail rather than to the anchored item.
+
+Only the selected detail's marker changes; the parent's checkbox, numbering,
+wrapping, `Requires` references, and any nested bullets or paragraphs stay
+byte-for-byte. The done marker follows the same placement rules as a task
+title. Completing an already ticked detail is a no-op. A zero or out-of-range
+ordinal fails with `MapspliceError::DetailOutOfRange`, whose message states how
+many unnumbered details the item directly owns and locates the item in the
+source. An item with no unnumbered details therefore reports a count of zero.
 
 The edit is a source patch, not a re-render: the only bytes that change are the
 addressed item's `- [ ]` marker, which becomes `- [x]`, and the optional done
@@ -493,8 +510,9 @@ the title formatter-stable: the inserted break follows the formatter's own
 80-column reflow, so `make fmt` makes no further change and `make check-fmt`
 still passes. The suffix is configured by `--suffix`,
 `MAPSPLICE_CMDS_COMPLETE_SUFFIX`, or a `[cmds.complete]` table (see
-[Complete `suffix`](#complete-suffix)); it is trimmed, an empty value selects
-no marker, and a value containing a line break is rejected.
+[Complete `suffix` and `detail`](#complete-suffix-and-detail)); it is trimmed,
+an empty value selects no marker, and a value containing a line break is
+rejected.
 
 Completing an item that is already `- [x]` changes nothing: no byte of the
 title is rewritten and no done marker is added, even when one is configured and
@@ -505,13 +523,15 @@ itself: the shell truncates that file before `mapsplice` reads it, whatever the
 command would print. Use `--in-place` for same-file updates; a no-op run exits
 0 without touching the target. A suffix is therefore never added twice.
 
-Library callers use `CommandKind::Complete { anchor, suffix }`. A successful
-completion returns the patched document on `RunOutcome::stdout`, or
+Library callers use `CommandKind::Complete { anchor, suffix, detail }`, where
+`detail: Option<usize>` is the one-based unnumbered-detail selector. A
+successful completion returns the patched document on `RunOutcome::stdout`, or
 `RunOutcome::written_path` in place. Previewing an already-completed item
 returns the unchanged document on `RunOutcome::stdout`; only an in-place no-op
 returns a silent success. A phase or step anchor fails with
-`MapspliceError::UnsupportedAnchorLevel`, and an edit that cannot be proven
-safe fails with `MapspliceError::UnsafeCompletionEdit`.
+`MapspliceError::UnsupportedAnchorLevel`, an absent detail ordinal fails with
+`MapspliceError::DetailOutOfRange`, and an edit that cannot be proven safe
+fails with `MapspliceError::UnsafeCompletionEdit`.
 
 ## Output modes
 
@@ -547,7 +567,7 @@ no roadmap body is emitted on standard output.
 Required inputs such as target paths, anchors, and fragment paths remain
 command-line arguments. Configuration only supplies optional defaults for the
 global `in_place` setting, the `insert` command's `after` setting, and the
-`complete` command's `suffix` setting.
+`complete` command's `suffix` and `detail` settings.
 
 Boolean configuration values use `true` or `false`.
 
@@ -636,16 +656,21 @@ The command-line flag can only force `after = true`. There is no command-line
 flag that forces `after = false`; use `MAPSPLICE_CMDS_INSERT_AFTER=false` when
 a file default should be disabled for one process.
 
-### Complete `suffix`
+### Complete `suffix` and `detail`
 
 `suffix` is the text `mapsplice complete` appends to the completed item's
 title. It defaults to no suffix, so completion only changes `[ ]` to `[x]`.
 
-Set the file default under the complete command table:
+`detail` is the one-based ordinal of an unnumbered checkbox detail to complete
+instead of the anchored item. It defaults to no detail selector, so `complete`
+addresses the anchored item itself.
+
+Set the file defaults under the complete command table:
 
 ```toml
 [cmds.complete]
 suffix = "— done"
+detail = 1
 ```
 
 `mapsplice` searches the same three files for `complete` defaults, in
@@ -655,10 +680,11 @@ increasing precedence order:
 2. `$XDG_CONFIG_HOME/mapsplice/config.toml`, when present.
 3. `./.mapsplice.toml` in the current working directory.
 
-The environment variable is:
+The environment variables are:
 
 ```bash
 MAPSPLICE_CMDS_COMPLETE_SUFFIX='— done'
+MAPSPLICE_CMDS_COMPLETE_DETAIL=1
 ```
 
 Final precedence for `suffix` is:
@@ -669,6 +695,12 @@ Final precedence for `suffix` is:
 4. XDG `$XDG_CONFIG_HOME/mapsplice/config.toml`.
 5. Home `~/.mapsplice.toml`.
 6. Default no suffix.
+
+`detail` uses the same chain, substituting `--detail <n>` and
+`MAPSPLICE_CMDS_COMPLETE_DETAIL`, with a default of no detail selector. The
+selector is validated when the command runs, so a configured zero or an ordinal
+past the item's unnumbered details fails with the same typed error as a
+command-line value.
 
 The suffix is trimmed, and an empty suffix selects no marker. An explicitly
 empty environment value therefore suppresses a file default rather than falling
@@ -707,6 +739,8 @@ for the upstream rules.
 - a step appears before the first phase
 - a task list appears without a containing step
 - a `complete` anchor names a phase or step, which has no checkbox
+- a `complete --detail` ordinal is zero or exceeds the item's unnumbered detail
+  count
 - unsupported heading structure appears inside the roadmap body
 - a valid `Requires` dependency reference cannot be resolved to a roadmap item
   after a structural edit; `complete` does not validate dependencies

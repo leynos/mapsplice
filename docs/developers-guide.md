@@ -104,11 +104,15 @@ boundary, and roadmap domain modules:
   failures must surface as `MapspliceError::Io`, not roadmap validation errors.
 - `src/roadmap/model_source_span.rs` defines `ItemSourceSpan`, the retained
   byte range for an addressed item, and `is_valid_in` rejects a span that does
-  not fit its source. `src/roadmap/model_renumber_plan.rs` defines
-  `RenumberPlan`. `src/roadmap/ops/complete.rs` resolves the target, patches
-  the checkbox byte, and re-parses the result as a post-condition; the sibling
-  `complete_suffix.rs`, `complete_text.rs`, and `complete_wrap.rs` own suffix
-  placement, rendered-text matching, and 80-column wrapping.
+  not fit its source. `ItemSourceSpan::from_item` builds the span for a
+  checklist item's opening paragraph, and `has_numbered_prefix` distinguishes a
+  task or addendum title from an unnumbered checkbox detail.
+  `src/roadmap/model_renumber_plan.rs` defines `RenumberPlan`.
+  `src/roadmap/ops/complete.rs` resolves the target, patches the checkbox byte,
+  and re-parses the result as a post-condition; the sibling
+  `complete_detail.rs` selects the Nth directly owned unnumbered checkbox
+  detail, and `complete_suffix.rs`, `complete_text.rs`, and `complete_wrap.rs`
+  own suffix placement, rendered-text matching, and 80-column wrapping.
   `complete_text:: RenderedText` and raw source byte offsets remain distinct
   types. See
   [design section 12](mapsplice-design.md#12-in-place-checkbox-completion).

@@ -731,3 +731,17 @@ can record progress without rewriting any surrounding prose.
     marker `complete` wrote.
   - Success: `reopen` after `complete` restores the original bytes, rejects
     phase and step anchors, and never removes incidental trailing text.
+
+- [x] 8.3.4. Complete an unnumbered checkbox detail.
+
+  - Requires 8.3.1.
+  - Add `--detail N` so `complete` ticks the Nth unnumbered checkbox detail
+    directly owned by the anchored task or addendum sub-task, counted in the
+    source order the export uses, changing only that detail's marker and
+    optional done marker.
+  - Success: `git diff` shows only the selected detail line; `export` then
+    reports the detail as done and `export --check` names it; a second run is
+    byte-identical; zero, out-of-range, and phase or step selectors fail with
+    typed errors that state the item's unnumbered detail count and locate it;
+    and a detail with nested bullets or paragraphs is ticked without
+    disturbing them.
