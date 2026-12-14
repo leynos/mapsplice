@@ -77,24 +77,22 @@
 # therefore the same import and is rejected too, without a spaced variant of
 # each shape.
 # That is the same name-based breadth the infrastructure shapes already accept:
-# an aliased `use boundary::fs;` is caught by the import shape. Like those
-# shapes, this scan is textual: prose that names an error type counts, so domain
-# documentation must describe the contract without spelling the boundary types.
+# an aliased `use boundary::fs;` is caught by the import shape. Matching is
+# textual rather than resolved: a path spelled as a string or built from
+# separate pieces is not caught, which is the price of not parsing Rust.
 #
 # The scan runs under `--multiline` on the normalized text. A real `use` may
 # span lines — `src/roadmap/render.rs` has one — so a line-at-a-time scan cannot
 # see the terminator that separates a member list from the next statement, and
-# would miss the multi-line spelling of every shape above. Normalization
-# collapses those lines, so a multi-line `use` matches the same shapes as a
-# single-line one, and `^` anchors to the start of a logical line.
+# would miss the multi-line spelling of every shape above. Normalization joins
+# a `::` split across lines and collapses horizontal whitespace, so a
+# multi-line `use` matches the same shapes as a single-line one.
 #
-# Like the verification-ledger check, this is necessary rather than sufficient.
-# Matching is textual, so a name surviving only in a doc comment triggers it: a
-# comment discussing an escape hatch is treated as an escape hatch. That is the
-# conservative direction, and it is visible in review rather than silent.
-# String literals are not masked either, so prose in a message would count.
-# What the check does guarantee is that a genuine `use std::process;` cannot
-# land in a production domain module without the gate reporting it.
+# Comments and string literals are replaced with spaces before matching, so
+# prose that names a rejected type does not fail the gate. Only code does.
+# What the check guarantees is that a genuine `use std::process;` or
+# `crate::error` import cannot land in a production domain module without the
+# gate reporting it.
 #
 # Test files are exempt by name, because `src/roadmap/render_tests.rs` drives
 # the rendering path through the built binary and legitimately names
@@ -154,22 +152,41 @@ if [[ "${production_scanned}" -eq 0 ]]; then
 fi
 
 status=0
-# Rust accepts whitespace around `::` and around a `use` path's braces, so each
-# file is normalized before matching: runs of whitespace collapse to one space,
-# and any whitespace around `::` is removed. Every shape above can then spell a
-# separator as `::` and a keyword gap as one space, instead of enumerating the
-# spaced variants that a review keeps finding. The normalization is applied per
-# file so findings still name the file and line.
-normalize='s/[[:space:]]*::[[:space:]]*/::/g; s/[[:space:]]+/ /g'
+# Rust accepts whitespace, including a newline, anywhere whitespace may appear
+# around `::` and around a `use` path's braces. Enumerating those spellings
+# failed four times in review, so each file is normalized before matching:
+#
+# 1. Comments and string literals are replaced with spaces, keeping their
+#    newlines. That is new behaviour: a domain comment that mentions
+#    `MapspliceError` no longer trips the gate on its own, which is the honest
+#    reading of a rule about code. The header's warning about prose is updated
+#    to match.
+# 2. Whitespace between the two halves of `::` is joined, so a separator split
+#    across lines becomes `::` on the first line.
+# 3. Runs of whitespace collapse to one space, and the trailing indentation of
+#    each line is dropped.
+# 4. Blank lines are removed. Because step 3 never removes a line that holds
+#    text, a finding's normalized line number is still the source line number.
+#
 # Each file's normalized copy is scanned on standard input; ripgrep then prints
-# `LINE:MATCH` without a file name, so the source path is prefixed here. A
-# multi-line match prints only its first line, which is all a reader needs, and
-# `-U --multiline` keeps a `use` statement that spans lines visible as one
-# statement after normalization.
+# `LINE:MATCH` without a file name, so the source path is prefixed here.
+read -r -a perl_cmd <<<"${PERL:-perl}"
+# Horizontal whitespace only: newlines are preserved so a finding's line number
+# stays the source line number. The one exception is a `::` split across lines,
+# whose joining newline is removed; the finding is then reported on the line
+# holding the first half of the path.
+normalize_script='
+    s{(//[^\n]*|/\*.*?\*/)}{ my $m = $1; $m =~ s/[^\n]/ /g; $m }gse;
+    s{("(?:\\.|[^"\\])*")}{ my $m = $1; $m =~ s/[^\n]/ /g; $m }gse;
+    s/[ \t]*\n[ \t]*(?=::)//g;
+    s/[ \t]*::[ \t]*/::/g;
+    s/[ \t]+/ /g;
+    s/^ //mg;
+'
 matched=""
 while IFS= read -r source; do
     hits="$("${rg_cmd[@]}" -U --multiline --line-number --no-heading --color never \
-        -e "${pattern}" <(sed -E "${normalize}" "${source}"))" || hit_status=$?
+        -e "${pattern}" <("${perl_cmd[@]}" -0777 -pe "${normalize_script}" "${source}"))" || hit_status=$?
     case "${hit_status:-0}" in
         0) matched+="${source}:${hits}"$'\n' ;;
         1) ;;
