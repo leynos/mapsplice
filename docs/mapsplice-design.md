@@ -491,6 +491,14 @@ suggests a list, because a list is the supported way to record structured
 detail inside a task. [ADR 0005](adrs/adr-0005-export-tables-outside-tasks.md)
 records the decision and its rejected alternatives.
 
+Reference-style links are resolved to inline links inside the export adapter,
+not in the shared renderer. The adapter clones the model, collects every link
+reference definition the document holds, rewrites each reference link to its
+inline form and drops the definitions, so the export depends on the link's
+destination rather than its syntax without changing how edits re-render a
+roadmap. The shared renderer still rejects a reference link, which keeps a
+rewritten roadmap from silently losing the definition that makes it valid.
+
 Export text is literal while the rewriter still escapes: `render_inline_export`
 emits plain text without the backslash escapes that keep a rewritten roadmap
 reparsable, because the JSON is data rather than Markdown source. Dependency

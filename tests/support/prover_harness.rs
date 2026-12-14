@@ -1,4 +1,11 @@
 //! Shared fixtures for the Verus harness contract tests.
+//!
+//! The fake `prover-tools` runner serves the captured diagnostics under
+//! `tests/data/verus_output/`, so the Make targets are driven by the output
+//! the pinned release actually produces rather than by a handwritten banner.
+//! The runner is launched through `bash`, never executed directly: a file that
+//! another thread still holds open for writing fails with `ETXTBSY` when it is
+//! executed, and the interpreter route removes that race.
 
 use std::{
     error::Error,
@@ -67,56 +74,6 @@ pub fn read_repo_file(path: &str) -> TestResult<String> {
         .map_err(|error| format!("read {path}: {error}").into())
 }
 
-/// A fake `prover-tools` runner for the mutation control.
-pub struct FakeMutationRunner {
-    _directory: TempDir,
-    path: Utf8PathBuf,
-}
-
-impl FakeMutationRunner {
-    /// The fake runner's path, for `VERUS_RUN`.
-    #[must_use]
-    pub fn path(&self) -> &Utf8Path { &self.path }
-}
-
-/// The fake mutation runner's script.
-///
-/// The runner derives the copied kernel from the proof file it is given, so it
-/// observes the mutation the control actually wrote rather than a fixture
-/// guess. `FAKE_MUTATION_MODE` selects the answer:
-///
-/// - `faithful`: accept the unmutated tree and reject each mutation with the obligation that
-///   mutation violates, reported at the declaration line the control's attribution window covers.
-/// - `accepted`: exit 0 for every proof run.
-/// - `unattributed`: reject with the runner's banner but name no kernel location.
-/// - `startup_failure`: fail without the runner's banner.
-///
-/// The reported line is always the real `fn line_start_offset(` declaration,
-/// so the only variable under test is the mode, not the fixture's arithmetic.
-const MUTATION_RUNNER: &str = include_str!("../data/verus_harness/mutation_runner.sh");
-
-/// Create a fake runner that answers the mutation control's proof runs.
-///
-/// # Errors
-///
-/// Returns an error when the scratch directory cannot be populated.
-pub fn fake_mutation_runner() -> TestResult<FakeMutationRunner> {
-    let directory = TempDir::new().map_err(|error| format!("create scratch: {error}"))?;
-    let root = utf8(directory.path())?;
-    let handle = open_dir(root)?;
-    let path = root.join("prover-tools");
-    handle
-        .write("prover-tools", MUTATION_RUNNER)
-        .map_err(|error| format!("write fake mutation runner: {error}"))?;
-    handle
-        .set_permissions("prover-tools", Permissions::from_mode(0o755))
-        .map_err(|error| format!("make fake mutation runner executable: {error}"))?;
-    Ok(FakeMutationRunner {
-        _directory: directory,
-        path,
-    })
-}
-
 /// Path to the verification-ledger checker under test.
 #[must_use]
 pub fn ledger_script_path() -> Utf8PathBuf {
@@ -141,14 +98,18 @@ pub fn run_ledger_check(directory: &Utf8Path) -> TestResult<Output> {
 
 /// A fake `prover-tools` runner plus the log it writes.
 pub struct FakeProverTools {
+    /// Kept alive so the runner script outlives the test.
     _directory: TempDir,
+    /// The runner script path.
     path: Utf8PathBuf,
+    /// The NUL-separated invocation log.
     log_path: Utf8PathBuf,
-    smoke_mode: &'static str,
+    /// The fixture-selection mode.
+    mode: &'static str,
 }
 
 impl FakeProverTools {
-    /// Return the recorded invocations, one per line.
+    /// Return the raw invocation log.
     ///
     /// # Errors
     ///
@@ -163,6 +124,20 @@ impl FakeProverTools {
             .map_err(|error| format!("read fake prover-tools log: {error}").into())
     }
 
+    /// Return the invocations as NUL-separated argument vectors.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the log cannot be read.
+    pub fn invocations(&self) -> TestResult<Vec<Vec<String>>> {
+        Ok(self
+            .log()?
+            .split("\0\0")
+            .filter(|record| !record.is_empty())
+            .map(|record| record.split('\0').map(str::to_owned).collect())
+            .collect())
+    }
+
     /// Build a `make` invocation of `target` against this fake runner.
     #[must_use]
     pub fn make(&self, target: &str) -> Command {
@@ -171,52 +146,80 @@ impl FakeProverTools {
             .arg("--no-print-directory")
             .arg(target)
             .current_dir(manifest_dir())
-            .env("PROVER_TOOLS", &self.path)
+            .env("PROVER_TOOLS", format!("bash {}", self.path))
             .env("FAKE_PROVER_TOOLS_LOG", &self.log_path)
-            .env("FAKE_PROVER_TOOLS_SMOKE_MODE", self.smoke_mode);
+            .env("FAKE_PROVER_TOOLS_MODE", self.mode)
+            .env(
+                "FAKE_PROVER_TOOLS_FIXTURES",
+                manifest_dir().join("tests/data/verus_output"),
+            )
+            .env_remove("MAKEFLAGS")
+            .env_remove("MFLAGS")
+            .env_remove("MAKELEVEL");
         command
     }
 }
 
-/// Create a fake `prover-tools` runner that logs its arguments.
+/// The fake runner's script.
 ///
-/// `smoke_mode` selects how it answers the smoke-proof invocation:
+/// `FAKE_PROVER_TOOLS_MODE` and the proof file select one captured fixture:
 ///
-/// - `rejected`: print the runner's failure banner and exit 1, as the real runner does when Verus
-///   rejects a proof.
-/// - `accepted`: exit 0, standing in for a verifier that proved the falsity.
-/// - `unrelated_failure`: exit 1 with output that is not the runner's banner, standing in for a
-///   missing install or a crashed verifier.
+/// - `faithful`: verify the library and reject the smoke proof.
+/// - `accepted`: serve a clean verification for the smoke invocation.
+/// - `compiler_error`: serve the type-error fixture.
+/// - `unsupported_feature`: serve the unsupported-feature fixture.
+/// - `empty_proof_set`: serve the empty-proof fixture.
+/// - `startup_failure`: serve the missing-install fixture.
+/// - `unexpected_rejection`: serve the guard-drop rejection to the smoke target.
+const FAKE_PROVER_TOOLS: &str = r#"#!/usr/bin/env bash
+set -euo pipefail
+log="${FAKE_PROVER_TOOLS_LOG:?}"
+printf '%s\0' "VERUS_Z3_PATH=${VERUS_Z3_PATH:-}" "$@" >> "$log"
+printf '\0' >> "$log"
+proof=''
+expects_file=false
+for argument in "$@"; do
+    if [[ "$expects_file" == true ]]; then
+        proof=$argument
+        expects_file=false
+    elif [[ "$argument" == "--proof-file" ]]; then
+        expects_file=true
+    fi
+done
+mode="${FAKE_PROVER_TOOLS_MODE:?}"
+fixtures="${FAKE_PROVER_TOOLS_FIXTURES:?}"
+case "$mode:$proof" in
+    faithful:verus/lib.rs) fixture=verified_clean.txt; code=0 ;;
+    faithful:verus/smoke.rs) fixture=smoke_rejected.txt; code=1 ;;
+    accepted:verus/smoke.rs) fixture=verified_clean.txt; code=0 ;;
+    compiler_error:verus/smoke.rs) fixture=type_error.txt; code=1 ;;
+    unsupported_feature:verus/smoke.rs) fixture=unsupported_feature.txt; code=1 ;;
+    empty_proof_set:verus/smoke.rs|empty_proof_set:verus/lib.rs) fixture=empty_proof.txt; code=0 ;;
+    startup_failure:verus/smoke.rs|startup_failure:verus/lib.rs) fixture=missing_install.txt; code=1 ;;
+    unexpected_rejection:verus/smoke.rs|unexpected_rejection:verus/lib.rs)
+        fixture=guard_drop_rejected.txt; code=1 ;;
+    *)
+        echo "fake prover-tools: unhandled mode $mode for $proof" >&2
+        exit 3
+        ;;
+esac
+cat "$fixtures/$fixture"
+exit "$code"
+"#;
+
+/// Create a fake `prover-tools` runner that serves the captured fixtures.
 ///
 /// # Errors
 ///
 /// Returns an error when the scratch directory cannot be populated.
-pub fn fake_prover_tools(smoke_mode: &'static str) -> TestResult<FakeProverTools> {
+pub fn fake_prover_tools(mode: &'static str) -> TestResult<FakeProverTools> {
     let directory = TempDir::new().map_err(|error| format!("create scratch: {error}"))?;
     let root = utf8(directory.path())?;
     let handle = open_dir(root)?;
     let path = root.join("prover-tools");
     let log_path = root.join("prover-tools.log");
-    let script = r#"#!/usr/bin/env bash
-set -euo pipefail
-printf '%s\n' "$*" >> "${FAKE_PROVER_TOOLS_LOG:?}"
-printf 'VERUS_Z3_PATH=%s\n' "${VERUS_Z3_PATH:-}" >> "${FAKE_PROVER_TOOLS_LOG:?}"
-if [[ "$*" == "verus run --repo-root . --no-install-missing --proof-file verus/smoke.rs" ]]; then
-    case "${FAKE_PROVER_TOOLS_SMOKE_MODE:?}" in
-        rejected)
-            echo "Verus proofs failed (exit 1)."
-            exit 1
-            ;;
-        accepted) exit 0 ;;
-        unrelated_failure)
-            echo "runner unavailable"
-            exit 1
-            ;;
-    esac
-fi
-"#;
     handle
-        .write("prover-tools", script)
+        .write("prover-tools", FAKE_PROVER_TOOLS)
         .map_err(|error| format!("write fake prover-tools runner: {error}"))?;
     handle
         .set_permissions("prover-tools", Permissions::from_mode(0o755))
@@ -225,6 +228,6 @@ fi
         _directory: directory,
         path,
         log_path,
-        smoke_mode,
+        mode,
     })
 }

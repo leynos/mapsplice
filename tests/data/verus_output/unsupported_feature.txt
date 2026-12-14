@@ -1,0 +1,17 @@
+error: `core::str::impl&%0::get` is not supported (note: you may be able to add a Verus specification to this function with `assume_specification`) (note: the vstd library provides some specification for the Rust std library, but it is currently limited)
+ --> <scratch>/verus/unsupported_probe.rs:6:5
+  |
+6 |     source.get(..offset)
+  |     ^^^^^^^^^^^^^^^^^^^^
+  |
+  = help: The following declaration may resolve this error:
+          pub assume_specification<I> [core::str::<impl str>::get] (_0: &str, _1: I) -> std::option::Option<&<I as std::slice::SliceIndex<str>>::Output>
+          where
+          I: std::slice::SliceIndex<str>,;
+
+error: aborting due to 1 previous error
+
+Verus proofs failed (exit 1).
+Binary: <repo>/.verus/0.2026.09.06.8dea4a2/verus/verus
+Proof file: <scratch>/verus/unsupported_probe.rs
+Toolchain: 1.98.0-x86_64-unknown-linux-gnu

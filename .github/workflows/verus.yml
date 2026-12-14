@@ -3,7 +3,16 @@ name: Verus
 'on':
   pull_request:
     types: [opened, synchronize, reopened]
+  # Pull requests run only the mandatory mutation. A hand dispatch can run
+  # every mutation the manifest registers when the broader evidence is wanted.
   workflow_dispatch:
+    inputs:
+      mutations:
+        description: Mutation set to verify
+        required: false
+        default: mandatory
+        type: choice
+        options: [mandatory, all]
 
 # A push to a pull request supersedes the run already in flight, and there is
 # nothing left to learn from the superseded one. Cancellation is conditioned
@@ -25,8 +34,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      # The development linker and the Cargo registry cache come from the
+      # pinned shared action. The manifest's mutation control compiles the
+      # exported copy, so the linker must be present before that step runs.
       - name: Setup Rust
         uses: leynos/shared-actions/.github/actions/setup-rust@82feb2b7aac45b7efff40c9c4bb632551b14521c
+        with:
+          # Let the exported copy's `.cargo/config.toml` supply the development
+          # frontend and linker flags to the mutation Cargo leg.
+          rustflags: ''
+          install-mold: 'true'
       # The shared action installs the Verus release named in
       # `tools/verus/VERSION`, and the Z3 solver beside it, through the pinned
       # rust-prover-tools. It checks the digest in `tools/verus/SHA256SUMS` and
@@ -44,8 +61,26 @@ jobs:
         run: make verus
       - name: Verify the harness rejects false proofs
         run: make verus-selftest
-      # The shared kernel body is the same text the product compiles. This
-      # control mutates it in a copy and requires both the verifier and the
-      # runtime preservation regressions to reject the defect.
-      - name: Verify a shared-kernel regression is rejected
-        run: make verus-mutation
+      # The mutation controls export the tracked tree and build the Cargo leg,
+      # so the development tools the Make targets expect are installed first.
+      # This follows the ordering in the mutation-testing caller.
+      - name: Install build tools
+        run: make install-build-tools
+      - name: Register build tools on PATH
+        run: echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Check build tools
+        run: make check-build-tools
+      # The shared-kernel body is the same text the product compiles. This
+      # control mutates it in an exported copy and requires both the verifier
+      # and the production witnesses to reject the defect. Pull requests run
+      # the mandatory selector control only; a dispatch can run every
+      # registered mutation.
+      - name: Verify production-body mutations are rejected
+        run: if [ "${{ inputs.mutations }}" = "all" ]; then make verus-mutation-all; else make verus-mutation-controls; fi
+      - name: Upload verification evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verification-evidence
+          path: target/verification-evidence
+          if-no-files-found: warn

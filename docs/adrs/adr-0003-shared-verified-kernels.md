@@ -256,3 +256,29 @@ builds with through `rustup`.
   present, and `tests/ui/verified_function_malformed.rs`, which omits a slot
   and must fail. The fixtures compile the shipped macro text without exporting
   it as public API.
+
+## Amendment: obligation manifest and manifest-driven mutation controls
+
+Amended on 8 December 2026 for issue
+[#157](https://github.com/leynos/mapsplice/issues/157). The decision to share
+one executable body between the proof and the product is unchanged. The
+verification infrastructure around it changed:
+
+- `verus/obligations.toml` records each claim's executable definition, shared
+  body, production callers, specification, input domain, prerequisites, proof
+  entry point, trust dependencies, result class, witnesses, negative controls,
+  recorded result, and reviewer. `make lint` validates it with
+  `scripts/verification_gate.py check-manifest`.
+- The mutation control is declared in the manifest and run by
+  `scripts/verification_gate.py mutate`, not by a separate shell script. The
+  two source-span mutations are unchanged; the manifest adds the mandatory
+  selector fragment-guard mutation and a local-precedence mutation. The control
+  exports `HEAD` with `git archive`, so both the clean and rejected runs are
+  attributed to one revision, and it writes JSON evidence with the pins, diffs,
+  outcomes, and log digests.
+- `make verus` and `make verus-selftest` classify the runner's output by cause
+  rather than accepting an exit code and a banner. Nine outcomes are defined in
+  `docs/verification.md`.
+- The known risk above about exact one-occurrence substitutions now applies to
+  the manifest records; the gate and the mutator both refuse a target that
+  matches zero or several times.

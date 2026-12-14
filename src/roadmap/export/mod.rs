@@ -4,6 +4,7 @@ mod blocks;
 mod details;
 pub(crate) mod drift;
 mod invisible;
+mod references;
 mod requires;
 mod schema;
 mod tables;
@@ -41,9 +42,14 @@ pub(crate) fn serialize(
 }
 
 /// Adapt roadmap model values to the explicit schema without performing I/O.
+///
+/// Reference-style links are resolved to inline links on a clone of the model
+/// before adapting, so the exported value reflects the link's destination
+/// rather than its syntax. Definitions are excluded like the preamble.
 pub(crate) fn to_schema(roadmap: &RoadmapDocument) -> RoadmapResult<ExportDocument> {
-    let known_anchors = known_anchor_numbers(roadmap);
-    let phases = roadmap
+    let resolved = references::resolve_for_export(roadmap)?;
+    let known_anchors = known_anchor_numbers(&resolved);
+    let phases = resolved
         .phases
         .iter()
         .map(|phase| {

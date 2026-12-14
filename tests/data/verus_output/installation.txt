@@ -1,0 +1,6 @@
+uvx --from git+https://github.com/leynos/rust-prover-tools@592558f7183b554fc749696246984c5d7300d029 prover-tools verus install --repo-root .
+Installed Verus 0.2026.09.06.8dea4a2 in <repo>/.verus/0.2026.09.06.8dea4a2/verus
+Export VERUS_BIN=<repo>/.verus/0.2026.09.06.8dea4a2/verus/verus
+uvx --from git+https://github.com/leynos/rust-prover-tools@592558f7183b554fc749696246984c5d7300d029 prover-tools z3 install --repo-root . --install-dir .verus/z3 --cache-dir .verus/z3-archive
+Installed Z3 4.16.0 at <repo>/.verus/z3/z3
+Export VERUS_Z3_PATH=<repo>/.verus/z3/z3
