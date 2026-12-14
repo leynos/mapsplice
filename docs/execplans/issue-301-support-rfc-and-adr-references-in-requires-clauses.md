@@ -1,0 +1,490 @@
+# Support RFC and ADR references in `Requires` clauses
+
+This ExecPlan (execution plan) is a living document. The sections `Constraints`,
+`Tolerances`, `Risks`, `Progress`, `Surprises & discoveries`, `Decision log`,
+`Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
+be kept up to date as work proceeds.
+
+Status: IN PROGRESS
+
+Branch: `issue-301-support-rfc-and-adr-references-in-requires-clauses`
+
+Roadmap item: none. This plan closes GitHub issue
+[#301](https://github.com/leynos/mapsplice/issues/301).
+
+The user supplied the coding plan in the task packet and instructed execution
+and delivery, so the approval gate is satisfied by that standing instruction.
+
+## Purpose / big picture
+
+`mapsplice` treats every dotted number in a `Requires` clause as a roadmap
+anchor. A roadmap that depends on an external design document therefore cannot
+be exported or edited: the clause fails with `invalid dependency anchor token`
+because the document number is read as a malformed anchor.
+
+After this change, a `Requires` clause may name an external design document and,
+optionally, internal references within it. This roadmap, for example, exports
+and edits cleanly:
+
+```markdown
+# Roadmap
+
+## 1. Phase
+
+### 1.1. Step
+
+- [ ] 1.1.1. First.
+- [ ] 1.1.2. Second.
+  - Requires 1.1.1 and RFC-0002 G1.
+```
+
+`mapsplice export --format json` records `requires` as `["1.1.1"]` and
+`external_requires` as `[{"document": "RFC-0002", "refs": ["G1"]}]` for task
+`1.1.2`. `insert`, `delete`, and `replace` rewrite `1.1.1` when renumbering and
+leave `RFC-0002 G1` byte for byte unchanged.
+
+Terms used in this plan:
+
+- An **external reference** is a document type, `RFC` or `ADR`, followed by a
+  document number, optionally followed by internal references. The type match
+  is case-sensitive.
+- An **internal reference** names a gate, decision, or section inside the
+  document: ASCII letters followed by digits, with or without a hyphen
+  (`G1`, `G-1`).
+- A **roadmap anchor** is the existing dotted number (`1.1.1`) that resolves
+  against the roadmap.
+
+The existing anchor scanning, validation, and renumbering are preserved. The
+only deliberately changed failure is that a range of internal references
+(`H4-H5`) is rejected in export with a located message rather than guessed at.
+
+## Constraints
+
+- Only `Requires` clauses are dependency contexts. External references outside
+  a clause, after a clause terminator (`;` or a non-numeric `.`), or preceded by
+  `§` are not recognized.
+- Roadmap anchors keep their current scanning and validation: `1.02.3` and a
+  bare zero-padded number such as `007` still fail export with a source
+  location. `1.4.0` remains an incidental version-like token.
+- External references never resolve against the roadmap, never take part in
+  renumbering, and are preserved byte for byte by rewriting commands.
+- `external_requires` is a new required array on phase, step, task, and detail
+  objects. `FORMAT_VERSION` becomes `3`. No serde defaults are added.
+- The roadmap domain (`src/roadmap`) reaches no filesystem, process, network, or
+  environment infrastructure (`scripts/check-domain-purity.sh`).
+- No new dependency is added. No `unwrap`, `expect`, `panic`, indexing, or
+  string slicing in production code (Cargo `[lints.clippy]`).
+- No single code file exceeds 400 lines (`AGENTS.md`). The 399-line
+  `src/roadmap/ops/dependency_visitor.rs` must be split by responsibility before
+  it grows.
+- The verified anchor and source-span kernels, and their Verus proofs, are not
+  modified.
+- Completed ExecPlans are historical and are not retroactively updated.
+- Documentation follows the documentation style guide: en-GB-oxendict spelling,
+  80-column prose, captioned tables, and inline links in roadmap-shaped
+  Markdown.
+
+## Tolerances (exception triggers)
+
+The comparison base is `origin/main` at `3125795` plus the commits this plan
+adds. Line counts measure net lines (additions minus deletions) per category.
+ExecPlan files are excluded from every count, including this file.
+
+- Files: stop and escalate if more than 24 non-ExecPlan files change.
+- Code: stop and escalate if code changes exceed 900 net lines. Code covers
+  `src/**` production modules, unit tests inside `src/**`, and integration,
+  golden, property, and BDD test files under `tests/**`.
+- Configuration: stop and escalate if configuration changes exceed 80 net
+  lines. Configuration covers `Cargo.toml`, `Cargo.lock`, `Makefile`, and
+  workflow files. No configuration change is expected.
+- Documentation: stop and escalate if documentation changes, excluding this
+  ExecPlan, exceed 500 net lines. Documentation covers `docs/**` prose and
+  `README.md`.
+- Interface: stop and escalate if a public library API beyond the new
+  `external_requires` export field is required.
+- Dependencies: stop and escalate if any dependency beyond those already in
+  `Cargo.toml` is needed.
+- Architecture: stop and escalate if the change requires a new port/adapter
+  boundary, a filesystem or environment access in the domain, or a change to
+  the verified kernels.
+- Iterations: stop and escalate if the same focused test still fails after four
+  fix attempts.
+- Time: stop and escalate if a milestone takes more than six hours of active
+  work.
+- Ambiguity: stop and present options if two interpretations change observable
+  output materially, for example whether internal references are normalized or
+  echoed verbatim.
+
+The budgets are estimated from the existing scanner (about 660 lines across
+`dependency_text.rs` and `dependency_visitor.rs`), the export adapter (about
+1,700 lines), and the existing test surfaces (unit, golden, BDD, property). No
+comparable prior issue ExecPlan needed a budget increase after approval;
+`issue-228` was completed within its original bounds.
+
+## Risks
+
+- Risk: external recognition widens what counts as a dependency token and could
+  change rewriting of unrelated prose.
+  Severity: high Likelihood: low Mitigation: gate recognition on the existing
+  `Requires` clause context and clause terminator, keep anchor scanning intact,
+  and cover both with rstest tables and property tests.
+- Risk: a zero-padded number inside an external reference is still picked up as
+  an anchor by a separate scan.
+  Severity: high Likelihood: medium Mitigation: use one interleaved left-to-right
+  scanner that consumes the whole external span before considering anchors, and
+  assert no anchor candidate overlaps an external span.
+- Risk: the new struct field breaks committed JSON fixtures or drift checks.
+  Severity: medium Likelihood: high Mitigation: regenerate the golden JSON,
+  update every struct literal, extend drift comparison, and run the full export
+  suite.
+- Risk: file-size gate breaches in the visitor while adding collection.
+  Severity: medium Likelihood: high Mitigation: split the text-group visitor into
+  its own module as the first step of `EP-M1`.
+- Risk: internal-reference ranges are mistaken for two references.
+  Severity: medium Likelihood: medium Mitigation: detect a hyphen followed by a
+  reference after a completed reference and fail export with a located message.
+
+## Progress
+
+- [x] (2026-12-14) Reconnaissance, contract reading, and initial draft.
+- [ ] `EP-M1` Domain scanner recognizes external references and preserves them
+  during rewriting.
+- [ ] `EP-M2` Export emits `external_requires` under format version 3.
+- [ ] `EP-M3` Behavioural, golden, property, and BDD coverage with documentation
+  and delivery closure.
+
+## Surprises & discoveries
+
+- Observation: the shared scanner is used by both the rewriter and the export
+  adapter, but rewriting silently preserves malformed anchor tokens while
+  export rejects them.
+  Evidence: `rewrite_text_value` keeps `1.4.0`; `dependencies()` errors when
+  `candidate.anchor` is `None`.
+  Impact: external references belong in the shared scanner, and the
+  unsupported-range diagnostic belongs in the export adapter to match the
+  existing asymmetry.
+- Observation: `export::requires::classify_paragraph` decides where a clause
+  ends from the last anchor candidate, so an external-only clause would be
+  misread as prose.
+  Evidence: `classify_paragraph` uses `dependency_candidates(trimmed).last()`.
+  Impact: the clause scanner must report external tokens as clause tokens so
+  the end offset is correct.
+
+## Decision log
+
+- D1. Decision: implement one interleaved clause scanner that yields anchor,
+  external, and unsupported-range tokens in source order, rather than a second
+  independent scan.
+  Rationale: a separate scan could classify `0002` as an invalid anchor before
+  the external reference is seen. Interleaving keeps anchor boundaries and
+  external spans mutually exclusive. Rejected: masking text before scanning,
+  which would lose source ranges needed for diagnostics.
+  Date/Author: 2026-12-14, plan author.
+- D2. Decision: echo internal references exactly as written (`G1`, `G-2`) and
+  normalize only the document to `TYPE-NUMBER`, preserving zero padding.
+  Rationale: the issue specifies normalization for the document only; echoing
+  references is the least surprising and keeps export faithful to source.
+  Date/Author: 2026-12-14, plan author.
+- D3. Decision: merge external references by normalized document in
+  first-occurrence order, deduplicating references, mirroring anchor
+  deduplication.
+  Rationale: consumers want one entry per document; repeated spelling variants
+  (`RFC 0002`, `RFC-0002`) denote the same document.
+  Date/Author: 2026-12-14, plan author.
+- D4. Decision: reject an internal-reference range such as `H4-H5` only in
+  export, leaving it byte-identical during rewriting, matching the existing
+  malformed-anchor asymmetry.
+  Rationale: rewriting should not fail an edit over prose it does not move;
+  export is where the ambiguity would be interpreted.
+  Date/Author: 2026-12-14, plan author.
+- D5. Decision: split the text-group visitor out of
+  `src/roadmap/ops/dependency_visitor.rs` into `dependency_group.rs` before
+  adding external collection.
+  Rationale: the visitor is at 399 lines against a 400-line limit.
+  Date/Author: 2026-12-14, plan author.
+
+## Outcomes & retrospective
+
+Pending completion.
+
+## Context and orientation
+
+The inspected base revision is `3125795` on `main`. Repeating the reconnaissance
+starts from these symbols:
+
+- `rg -n "dependency_candidates" src/roadmap/ops`
+- `rg -n "collect_dependencies" src/roadmap`
+- `rg -n "FORMAT_VERSION" src docs tests`
+
+The current pipeline is:
+
+- `src/roadmap/parse` builds `RoadmapDocument` values of phases, steps, tasks,
+  and sub-tasks. `Requires` text lives in Markdown nodes owned by those items.
+- `src/roadmap/ops/dependency_text.rs` scans a text value for anchor-like
+  tokens. `dependency_candidates` returns `DependencyCandidate { range, anchor }`
+  for dotted numbers that are inside a `Requires` clause (keyword before, no
+  terminator between, not preceded by `§`). `parse_anchor` decides validity;
+  `rewrite_text_value` applies a `RenumberPlan`.
+- `src/roadmap/ops/dependency_visitor.rs` walks Markdown nodes, flattens runs of
+  text and hard breaks, and either rewrites anchors or collects them with source
+  locations. `collect_dependencies` is the export entry point.
+- `src/roadmap/export/requires.rs` validates collected anchors against the
+  known anchor set and converts paragraphs into content or clauses.
+  `classify_paragraph` splits a dependency clause from trailing prose.
+- `src/roadmap/export/schema.rs` defines the versioned JSON types;
+  `FORMAT_VERSION` is `2`. `src/roadmap/export/mod.rs`, `blocks.rs`, and
+  `details.rs` adapt the model. `src/roadmap/export/drift.rs` compares committed
+  and fresh exports.
+- `src/export_command/mod.rs` rejects an unsupported committed version.
+
+Relevant documentation: `docs/mapsplice-design.md` section 7 is the normative
+dependency-reference model; `docs/roadmap-export-format.md` is the JSON contract;
+`docs/users-guide.md` documents clause positions and rewriting;
+`docs/developers-guide.md` section 4 requires a version bump for semantic schema
+changes.
+
+Existing test surfaces: unit tests under `src/**/tests` using `rstest`;
+integration tests in `tests/*.rs` using `rstest` and `proptest`; the golden
+harness under `tests/golden` and `tests/fixtures`; `rstest-bdd` scenarios in
+`tests/features/mapsplice.feature` driven by `tests/behaviour_cli.rs`.
+
+The pinned toolchain is `nightly-2026-12-02`; the configured gates are
+`make check-fmt`, `make lint`, `make test`, `make markdownlint`, and
+`make spelling`. Formatting, lint, and tests must run sequentially per
+`AGENTS.md`.
+
+## Conformance basis
+
+No Terms of Reference or technical-design revision exists outside the repository
+documents. The upstream artefacts are:
+
+- `docs/mapsplice-design.md` section 7, "The dependency-reference model
+  (normative)", which must gain the external-reference rule.
+- `docs/roadmap-export-format.md` version 2 contract, which must become version
+  3.
+- `docs/users-guide.md` "Requires" guarantees.
+- `docs/adrs/adr-0002-in-place-checkbox-completion.md` for the convention that
+  source-preserving edits keep unrelated bytes.
+
+Derived requirements and gaps:
+
+- `REQ-external-grammar`: clauses accept `RFC`/`ADR`, a number, and optional
+  internal references.
+- `REQ-anchor-parity`: roadmap anchor scanning and validation are unchanged.
+- `REQ-export-separation`: `requires` holds anchors only; `external_requires`
+  holds normalized documents and references; `format_version` is 3.
+- `REQ-rewrite-preservation`: rewriting leaves external references byte for
+  byte unchanged.
+- `REQ-range-rejection`: an internal-reference range fails export with a clear
+  located message.
+- `GAP-external-support`: none of the above is implemented at `3125795`.
+
+Trace chain: `REQ-external-grammar` and `REQ-anchor-parity` -> `EP-M1` ->
+`src/roadmap/ops/dependency_text.rs` unit and property tests;
+`REQ-export-separation` and `REQ-range-rejection` -> `EP-M2` ->
+`tests/roadmap_export.rs` and schema unit tests; `REQ-rewrite-preservation` ->
+`EP-M3` -> golden fixtures, BDD scenarios, and integration tests.
+
+## Verification plan
+
+### Abstract model
+
+The clause scanner reads a byte string and a set of positions. An external
+reference is recognized at position `p` when `p` begins `RFC` or `ADR` on a word
+boundary, the next byte is `-` or whitespace, digits follow, and `p` is inside a
+`Requires` clause. It consumes the type, separator, number, and an optional
+comma-separated list of internal references. After a complete reference, a `-`
+immediately followed by another reference marks an unsupported range.
+
+A roadmap anchor is recognized at a digit whose predecessor is not alphanumeric,
+greedily consumes dotted digit groups, and is accepted only when its successor
+is not alphanumeric and it lies inside a `Requires` clause.
+
+### Invariants and lemmas
+
+- `INV-exclusive`: the byte ranges of roadmap anchors and external references in
+  one clause never overlap. Anchors never begin inside an external reference.
+- `INV-normalize`: an exported document is `TYPE-NUMBER` with the source digits
+  preserved, and references are echoed exactly.
+- `INV-preserve`: rewriting copies every byte of an external reference
+  unchanged, for every edit.
+- `INV-anchor-parity`: for a clause with no external reference, the anchor
+  candidates are exactly those the pre-change scanner returned.
+- `INV-validation`: `1.02.3` and bare `007` still fail export; `1.4.0` is still
+  preserved.
+- `L-clause-end`: the clause end used to separate prose is the end of the last
+  anchor, external reference, or unsupported range.
+- `L-context`: external recognition holds exactly when anchor recognition would
+  hold at the same position, except for the `§` sigil.
+
+### Axioms (trusted, not verified here)
+
+- `AXIOM-markdown`: the `markdown` crate produces text nodes and hard-break
+  nodes as documented; the existing visitor relies on this already.
+- `AXIOM-serde`: `serde_json` serializes struct fields in declaration order and
+  rejects unknown fields under `deny_unknown_fields`.
+
+### Methods per obligation
+
+- Obligation: `INV-exclusive`, `INV-anchor-parity`, `INV-validation`,
+  `L-context`.
+  Method: `rstest` tables over the grammar corpus plus a `proptest` over
+  generated padded numbers, types, references, and surrounding prose.
+  Rationale: the input space is lexical and cheap; tables pin normative cases
+  and the property catches boundary mistakes.
+  Artefact: `src/roadmap/ops/dependency_text_tests.rs` and a new
+  `src/roadmap/ops/dependency_external_tests.rs`.
+  Evidence: `make test`; the property asserts that every generated external
+  document number yields exactly one external token and no anchor token inside
+  its span, and that a generated dotted anchor outside the span still parses.
+  Non-vacuity: the generator emits both padded and unpadded numbers, both types,
+  with and without references; a seeded mutation that disables the external
+  branch makes the property fail.
+- Obligation: `INV-normalize`, `REQ-export-separation`.
+  Method: `rstest` unit tests on `from_task`, `from_markdown`, and schema
+  serialization, plus a byte-exact golden JSON fixture.
+  Artefact: `src/roadmap/export/tests/requires.rs`,
+  `src/roadmap/export/tests/schema.rs`,
+  `tests/roadmap_golden/export_basic.json`.
+  Evidence: `cargo test export`; expected JSON contains `external_requires` in
+  declaration order.
+- Obligation: `INV-preserve`.
+  Method: golden rewrite fixtures for `delete`, `insert`, and `replace`, and a
+  BDD scenario through the CLI.
+  Artefact: `tests/fixtures/golden/*` and
+  `tests/features/mapsplice.feature`.
+  Evidence: expected output keeps the external reference bytes while anchors
+  renumber; the formatter gate passes.
+- Obligation: `L-clause-end`, `REQ-range-rejection`.
+  Method: `rstest` over clause-only, clause-with-prose, and range cases on the
+  export path.
+  Artefact: `src/roadmap/export/tests/requires.rs` and
+  `tests/roadmap_export/strict.rs`.
+  Evidence: a range error names the source line and column and a clause of only
+  external references contributes no prose entry.
+
+No new formal proof is planned: the change is a lexical recognizer whose
+obligations are finite grammar cases and boundary properties, and the verified
+anchor and source-span kernels are untouched. Bounded model checking or Verus
+would model the same byte comparisons without strengthening the contract.
+
+### Suggested BDD features
+
+Proposed additions to `tests/features/mapsplice.feature`, linked to
+`REQ-export-separation` and `REQ-rewrite-preservation`:
+
+```gherkin
+Scenario: Export records an external design-document requirement
+  Given the target roadmap with an external requirement
+  When I export the roadmap as JSON
+  Then the command succeeds
+  And stdout records the external requirement RFC-0002 G1
+
+Scenario: A renumbering edit preserves an external design-document reference
+  Given the target roadmap with an external requirement
+  When I delete phase 1
+  Then the command succeeds
+  And stdout preserves the external reference and rewrites the roadmap anchor
+```
+
+## Plan of work
+
+### `EP-M1` Clause scanning and rewrite preservation
+
+Add `src/roadmap/ops/dependency_external.rs` with the external lexer:
+type boundary, separator, digits, references, and range detection. Move the
+text-group visitor out of `dependency_visitor.rs` into
+`src/roadmap/ops/dependency_group.rs`. Add `ClauseToken`,
+`ExternalReference`, and `dependency_tokens` to `dependency_text.rs`, and
+reimplement `dependency_candidates` as the anchor filter over the shared scan.
+Update the visitor to collect external and range tokens for export while
+rewriting only anchors. Red tests first: `G1` boundaries, padded and unpadded
+numbers, prose before and after, clauses with no anchors, and `H4-H5` detection.
+
+### `EP-M2` Export schema version 3
+
+Add `ExportExternalRequirement { document, refs }` and an `external_requires`
+field to phase, step, task, and detail. Raise `FORMAT_VERSION` to 3.
+`export/requires.rs` returns anchors and external requirements; it validates
+anchors, merges external requirements by document, and rejects ranges with a
+located `InvalidRoadmap`. Extend drift comparison at every level. Regenerate
+`tests/roadmap_golden/export_basic.json` from the built binary. Update the
+version assertions in `tests/roadmap_export.rs`,
+`tests/steps/export_steps.rs`, and `tests/roadmap_export/strict.rs`.
+
+### `EP-M3` Behaviour, documentation, and delivery
+
+Add integration tests for all five reproductions, golden fixtures for rewriting
+with external references, a BDD scenario, and a schema drift property case.
+Update `docs/mapsplice-design.md` section 7, `docs/roadmap-export-format.md`,
+`docs/users-guide.md`, `docs/migrations/0.2.0.md`, and add
+`docs/adrs/adr-0005-external-design-document-requirements.md`. The repository
+has no `docs/contents.md`; the developers guide's normative-reference list
+deliberately excludes transient ExecPlans, and existing issue plans are not
+indexed, so the plan is linked from the issue and pull request instead. Run the
+full gates sequentially, then CodeRabbit review, then push and open the draft
+pull request.
+
+## Milestones and plateaus
+
+- `EP-M1`: the scanner and rewriter handle external references; anchors are
+  unchanged. Requirements: `REQ-external-grammar`, `REQ-anchor-parity`.
+  Acceptance: unit and property tests pass. Conformance: no infrastructure in
+  the domain; no new dependency; kernels untouched. Recovery: revert the commit;
+  the scanner is additive. Remaining: export fields.
+- `EP-M2`: export emits format version 3 with `external_requires`.
+  Requirements: `REQ-export-separation`, `REQ-range-rejection`. Acceptance:
+  export unit tests and the golden JSON pass. Conformance: schema change is
+  versioned and documented. Recovery: revert the commit; format version returns
+  to 2. Remaining: behavioural and documentation coverage.
+- `EP-M3`: end-to-end coverage, documentation, and delivery. Requirements:
+  `REQ-rewrite-preservation`. Acceptance: all gates pass, CodeRabbit is clear,
+  the draft pull request is open. Conformance: docs match behaviour. Recovery:
+  fix forward on the branch.
+
+## Concrete steps
+
+1. Write the ExecPlan (this file) and commit it as a checkpoint.
+2. Add the external lexer and unified scanner with failing tests first.
+3. Split the text-group visitor; update collection.
+4. Add the schema field and version bump; regenerate fixtures.
+5. Add integration, golden, BDD, and property coverage.
+6. Update documentation and the ADR.
+7. Run `make check-fmt`, `make lint`, `make test`, `make markdownlint`, and
+   `make spelling` sequentially, then `coderabbit review --agent`.
+
+## Validation and acceptance
+
+- All five issue reproductions export with exit 0; task `1.1.2` has
+  `requires == ["1.1.1"]` and the expected `external_requires`.
+- `insert`, `delete`, and `replace` keep external references unchanged while
+  renumbering anchors, proven by golden fixtures and BDD.
+- `1.02.3` and `007` still fail export with `line N, column M`.
+- `H4-H5` fails export with a clear located message.
+- `docs/roadmap-export-format.md` documents the grammar, normalization, and
+  version 3.
+- `make check-fmt`, `make lint`, `make test`, `make markdownlint`, and
+  `make spelling` pass, and CodeRabbit reports no unresolved concerns.
+
+## Idempotence and recovery
+
+Every step is a normal commit on the branch. A failed milestone is recovered by
+reverting its commit; the scanner is additive and the schema bump is isolated to
+its commit. No step deletes or rewrites user data outside the test workspace.
+
+## Artefacts and notes
+
+Pending implementation.
+
+## Interfaces and dependencies
+
+- New internal types: `ClauseToken`, `ExternalReference` in the roadmap domain;
+  `ExportExternalRequirement` in the export schema.
+- New export field: `external_requires` on phase, step, task, and detail.
+- No new crate dependency. No public library function is added or removed; the
+  JSON contract changes under a version bump.
+
+## Revision note
+
+- 2026-12-14: Initial draft created from the supplied coding plan and
+  reconnaissance at `3125795`.
