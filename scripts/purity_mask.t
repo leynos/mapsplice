@@ -63,6 +63,18 @@ for my $literal ("'x'", "'\\n'", "'\\''", "'\\x27'", "'\\u{1F600}'", "'\"'") {
     like(masked($source), qr/use crate::error;/, "code after $literal survives");
 }
 
+# Adjacent literals with no space after the comma: the closing quote of the
+# first must not be read as the opening quote of the second.
+for my $pair (q{('\'','"')}, q{('\x27','"')}) {
+    $source = "const PAIR: (char, char) = $pair;\nuse crate::error;\n";
+    like(masked($source), qr/use crate::error;/, "code after pair $pair survives");
+}
+
+# Two lifetimes on one line with code between them: a lifetime has no closing
+# quote, so the code after the first must not be masked up to the second.
+$source = "fn f<'a>() {} use crate::error; fn g<'b>() {}\n";
+like(masked($source), qr/use crate::error;/, "code between lifetimes survives");
+
 # A lifetime has no closing quote, so it is not a character literal.
 $source = "fn f<'a>(x: &'a str) -> &'a str { x }\nuse crate::error;\n";
 like(masked($source), qr/use crate::error;/, "lifetimes do not mask later code");

@@ -182,13 +182,33 @@ fn an_import_after_a_nested_block_comment_is_rejected() -> TestResult {
 /// then treats `"` as the start of a string, hiding the import.
 #[test]
 fn an_escaped_quote_literal_does_not_hide_the_import_below_it() -> TestResult {
+    // No space after the comma: with one, the closing quote of the first
+    // literal already separates the pair and the defect stays hidden.
     assert_rejected(
         "error.rs",
         concat!(
-            "const PAIR: (char, char) = ('\\'', '\"');\n",
+            "const PAIR: (char, char) = ('\\'','\"');\n",
             "use crate::error::Result;\n",
             "const TEXT: &str = \"marker\";\n",
         ),
+    )?;
+    // The hex spelling is the same defect with a wider escape.
+    assert_rejected(
+        "error.rs",
+        concat!(
+            "const PAIR: (char, char) = ('\\x27','\"');\n",
+            "use crate::error::Result;\n",
+            "const TEXT: &str = \"marker\";\n",
+        ),
+    )
+}
+
+/// Two lifetimes on one line must not mask the code between them.
+#[test]
+fn a_lifetime_pair_does_not_mask_the_import_between_them() -> TestResult {
+    assert_rejected(
+        "error.rs",
+        "fn before<'a>() {} use crate::error::Result; fn after<'b>() {}\n",
     )
 }
 

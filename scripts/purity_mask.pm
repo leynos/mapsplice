@@ -76,24 +76,28 @@ sub mask_text {
             blank(\$out, $i, $j);
             $i = $j;
         } elsif ($c eq $quote) {
-            # A character literal closes at the next quote after one character.
-            # The character is escaped or plain; an escape skips its payload.
+            # A character literal is a quote, at most one character, and a
+            # quote. The one character is plain or an escape, and an escape has
+            # a known width, so the closing quote sits at one of a few offsets.
+            # A lifetime has no closing quote within one character, so it never
+            # matches and the code between two lifetimes is never masked.
             my $j = $i + 1;
             my $closed = 0;
-            while ($j < $n) {
+            if ($j < $n) {
                 my $d = substr($s, $j, 1);
-                if ($d eq "\n") { last }
                 if ($d eq q{\\}) {
-                    $j++;
-                    $j += 2 while $j < $n && substr($s, $j, 2) =~ /^[0-9a-fA-F]{2}$/;
-                    $j += 4 if substr($s, $j, 1) eq q{u};
-                    $j++ if $j < $n;
-                } elsif ($d eq $quote) {
+                    my $rest = substr($s, $j + 1, 9);
+                    my $width = 1;
+                    if ($rest =~ /^x([0-9a-fA-F]{2})/) { $width = 3 }
+                    elsif ($rest =~ /^u\{([0-9a-fA-F]{1,6})\}/) { $width = length($1) + 3 }
+                    elsif ($rest =~ /^[0-9a-fA-F]{2}/) { $width = 2 }
+                    $j += 1 + $width;
+                } elsif ($d ne "\n" && $d ne $quote) {
+                    $j += 1;
+                }
+                if ($j < $n && substr($s, $j, 1) eq $quote) {
                     $j++;
                     $closed = 1;
-                    last;
-                } else {
-                    $j++;
                 }
             }
             if ($closed) {
