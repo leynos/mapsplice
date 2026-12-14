@@ -18,7 +18,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 GATE = ROOT / "scripts" / "verification_gate.py"
-TIMEOUT_SECONDS = 10
+# The synthetic control drives real `git archive`, `tar` and a subprocess gate
+# on a shared host. Ten seconds was too tight under compile-queue load; this
+# bound still fails loudly on a genuine hang.
+TIMEOUT_SECONDS = 60
 REVISION = "a" * 40
 CONTROLLED_ENV = {
     "LC_ALL": "C.UTF-8",

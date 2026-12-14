@@ -184,10 +184,8 @@ def check_trust_scan(repo: Path, data: dict) -> list[str]:
             problems.append(
                 f"manifest: local trust entry {trust.get('id')} is stale: no matching construct"
             )
-    covered: set[tuple[str, str, str]] = set()
     for relative, symbol, construct, line in sorted(hits):
         key = (relative, symbol, construct)
-        covered.add(key)
         if key not in listed:
             problems.append(
                 f"manifest: unlisted trust construct {construct} in {relative}:{line} at {symbol}"
@@ -198,6 +196,7 @@ def check_trust_scan(repo: Path, data: dict) -> list[str]:
 def _trust_hits(repo: Path, data: dict) -> set[tuple[str, str, str, int]]:
     """Return every trust construct in every registered proof closure."""
     scanned: set[Path] = {path.resolve() for path in repo.glob("verus/**/*.rs")}
+    skipped: list[str] = []
     for module in data.get("module", []):
         if not isinstance(module, dict):
             continue
@@ -205,10 +204,10 @@ def _trust_hits(repo: Path, data: dict) -> set[tuple[str, str, str, int]]:
         if isinstance(entry, str) and entry:
             try:
                 scanned.update(path.resolve() for path in proof_closure(repo, entry))
-            except VerificationError:
-                # The module check reports a missing proof entry point; the
-                # trust scan simply has nothing to add for it.
-                continue
+            except VerificationError as error:
+                # The trust inventory is unreliable for this module, so the
+                # scan reports the gap rather than claiming a clean result.
+                skipped.append(f"{entry}: {error}")
     hits: set[tuple[str, str, str, int]] = set()
     root = repo.resolve()
     for path in sorted(scanned):
@@ -226,6 +225,9 @@ def _trust_hits(repo: Path, data: dict) -> set[tuple[str, str, str, int]]:
                         line,
                     )
                 )
+    if skipped:
+        # A partial closure is a gap in the inventory, not a clean scan.
+        hits.add(("<incomplete-trust-scan>", "; ".join(skipped), "incomplete", 1))
     return hits
 
 

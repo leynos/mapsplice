@@ -805,7 +805,7 @@ function = "c3_nested_bullet_requires_rewrite"
 attribute = "rstest"
 registered_by = "tests/roadmap_golden.rs"
 cargo_target = "roadmap_golden"
-cargo_filter = "c3_nested_bullet_requires_rewrite"
+cargo_filter = "nested_requires::c3_nested_bullet_requires_rewrite"
 demonstrates = "The issue #85 shape: the consumer's nested clause follows the prerequisite, so a local mapping keeps precedence over the cross-source fallback."
 
 [[witness]]

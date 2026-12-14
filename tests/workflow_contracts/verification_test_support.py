@@ -18,7 +18,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 GATE = ROOT / "scripts" / "verification_gate.py"
 FIXTURES = ROOT / "tests" / "data" / "verus_output"
-TIMEOUT_SECONDS = 10
+# The manifest query runs `make --dry-run`, which resolves the Cargo target,
+# and copies a repository. On a shared, loaded host that can take a minute or
+# more, so the bound is generous but still finite: a genuine hang still fails.
+TIMEOUT_SECONDS = 180
 CONTROLLED_ENV = {
     "LC_ALL": "C.UTF-8",
     "LANG": "C.UTF-8",

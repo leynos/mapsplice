@@ -257,18 +257,44 @@ class LinkageChecker:
                 "is missing from the proof closure"
             )
         production_code = strip_comments_and_literals(production_text)
-        if claim.get("production_expansion") not in production_code:
+        expansion = claim.get("production_expansion")
+        if expansion not in production_code:
             self._problem(
                 f"manifest: claim {claim_id} production expansion "
-                f"{claim.get('production_expansion')!r} is missing from "
+                f"{expansion!r} is missing from "
                 f"{claim.get('production_module')}"
             )
+        else:
+            self._check_expands_to_definition(claim_id, expansion, shared_text)
         self._check_registration(claim)
         self._check_ensures(claim, closure)
         self._check_theorems(claim, closure)
         self._check_cfg(claim, shared_text, proof_text, production_text)
         for caller in claim.get("production_callers", []) or []:
             self._check_caller(claim_id, caller)
+
+    def _check_expands_to_definition(self, claim_id: str, expansion: str, shared: str) -> None:
+        """Require the expansion to name a macro that emits an executable body."""
+        macro = re.match(r"([A-Za-z0-9_]+)!", expansion)
+        if macro is None:
+            return
+        name = macro.group(1)
+        stripped = strip_comments_and_literals(shared)
+        if f"macro_rules! {name}" not in stripped:
+            self._problem(
+                f"manifest: claim {claim_id} expansion {expansion!r} names no macro defined in "
+                "the shared body"
+            )
+            return
+        # A body-expression macro (the selector) emits a value inside a
+        # function the caller declares; a kernel macro emits the whole
+        # function. Either way the expansion must reach executable text.
+        emits_function = re.search(r"\bfn\s+[A-Za-z0-9_]+", stripped) is not None
+        emits_expression = re.search(r"=>\s*\{", stripped) is not None
+        if not emits_function and not emits_expression:
+            self._problem(
+                f"manifest: claim {claim_id} shared macro {name} emits no executable text"
+            )
 
     def _check_shared_macro(self, claim_id: str, shared_file: str, text: str) -> None:
         """Require the shared body to define the named macro."""
