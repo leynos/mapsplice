@@ -164,8 +164,8 @@ fn dependency_reference_reports_unresolved_valid_reference() {
     );
 }
 
-/// Property: an external reference is one token, and no anchor is read from
-/// inside it, whatever its padding, type, or internal references.
+// Property: an external reference is one token, and no anchor is read from
+// inside it, whatever its padding, type, or internal references.
 mod clause_scan_properties {
     //! Generated checks that external references and anchors stay disjoint.
 
@@ -216,7 +216,7 @@ mod clause_scan_properties {
             generated in generated(),
             separator in prop_oneof![Just("-"), Just(" ")],
         ) {
-            let (value, document) = clause(&generated, &separator);
+            let (value, document) = clause(&generated, separator);
             let tokens = clause_tokens(&value);
             let external: Vec<_> = tokens
                 .iter()
@@ -225,8 +225,7 @@ mod clause_scan_properties {
             prop_assert_eq!(external.len(), 1, "exactly one external token in {:?}", value);
             let external_range = external
                 .first()
-                .map(|token| token.range.clone())
-                .unwrap_or_default();
+                .map_or_default(|token| token.range.clone());
             match &external.first().map(|token| &token.kind) {
                 Some(ClauseTokenKind::External(reference)) => {
                     prop_assert_eq!(&reference.document, &document, "normalized document");

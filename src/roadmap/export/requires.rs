@@ -189,15 +189,18 @@ fn collect_anchor(
     location: Option<SourceLocation>,
     known_anchors: &std::collections::HashSet<String>,
 ) -> Result<()> {
-    let Some(anchor) = anchor else {
+    let Some(parsed) = anchor else {
         return Err(MapspliceError::InvalidRoadmap {
             message: "invalid dependency anchor token".to_owned(),
             location,
         });
     };
-    let number = anchor.to_string();
+    let number = parsed.to_string();
     if !known_anchors.contains(&number) {
-        return Err(MapspliceError::DanglingDependency { anchor, location });
+        return Err(MapspliceError::DanglingDependency {
+            anchor: parsed,
+            location,
+        });
     }
     if !collected.requires.contains(&number) {
         collected.requires.push(number);
@@ -211,19 +214,19 @@ fn collect_anchor(
 /// document, so its references merge into the first entry. Reference order
 /// follows first occurrence, matching anchor deduplication.
 fn merge_external(requirements: &mut Vec<ExportExternalRequirement>, external: &ExternalReference) {
-    let index = match requirements
+    let index = requirements
         .iter()
         .position(|requirement| requirement.document == external.document)
-    {
-        Some(index) => index,
-        None => {
-            requirements.push(ExportExternalRequirement {
-                document: external.document.clone(),
-                refs: Vec::new(),
-            });
-            requirements.len() - 1
-        }
-    };
+        .map_or_else(
+            || {
+                requirements.push(ExportExternalRequirement {
+                    document: external.document.clone(),
+                    refs: Vec::new(),
+                });
+                requirements.len() - 1
+            },
+            |found| found,
+        );
     let Some(requirement) = requirements.get_mut(index) else {
         return;
     };

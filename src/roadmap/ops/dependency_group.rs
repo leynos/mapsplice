@@ -64,11 +64,11 @@ fn visit_single_text(text: &mut Text, mode: &mut DependencyVisitMode<'_>) {
             source_text,
             ..
         } => {
-            let source_text = *source_text;
+            let document = *source_text;
             references.extend(
                 clause_tokens(&text.value)
                     .into_iter()
-                    .map(|token| collected_token(text, source_text, token)),
+                    .map(|token| collected_token(text, document, token)),
             );
         }
     }
