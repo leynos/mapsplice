@@ -245,6 +245,22 @@ fn lifetimes_do_not_mask_an_import_between_them() -> TestResult {
     )
 }
 
+/// A character literal containing a quote must not open a string match.
+///
+/// Without a character-literal alternative, `'"'` is read as an opening double
+/// quote and the string match consumes the import up to the next `"`.
+#[test]
+fn a_quote_character_literal_does_not_hide_the_import_below_it() -> TestResult {
+    assert_rejected(
+        "error.rs",
+        concat!(
+            "const QUOTE: char = '\"';\n",
+            "use crate::error::Result;\n",
+            "const TEXT: &str = \"marker\";\n",
+        ),
+    )
+}
+
 /// The counterpart: the same name outside a comment is still rejected.
 #[test]
 fn the_same_name_outside_a_comment_is_rejected() -> TestResult {

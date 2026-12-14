@@ -172,22 +172,23 @@ status=0
 # Each file's masked copy is scanned on standard input; ripgrep then prints
 # `LINE:MATCH` without a file name, so the source path is prefixed here.
 read -r -a perl_cmd <<<"${PERL:-perl}"
-# A raw string hashes delimiters, so `r#"…"#` and its friends must be masked
-# before the plain string alternative can mistake their quotes for terminators.
-# No character-literal alternative is used: `'a` is a lifetime far more often
-# than a character, and treating lifetimes as quotes masked the code between
-# them. A real character literal contains no boundary import, so leaving it
-# unmasked costs nothing.
+# Order matters. A raw string is matched first because its hashes change the
+# terminator; a character literal is matched next so that `'"'` cannot open a
+# string; the plain string follows. The character literal is exactly one
+# character, escaped or not, and never a newline, so `'a` in a lifetime
+# annotation cannot match it — a lifetime is a quote, an identifier, and no
+# closing quote.
 mask_script='
     s{
         (undefined)
       | (r\#*"(?:.|\n)*?"\#*)
+      | (\x27(?:\\.|[^\x27\\\n])\x27)
       | ("(?:\\.|[^"\\])*")
       | (//[^\n]*)
       | (/\*.*?\*/)
     }{
-        my $text = defined $2 ? $2 : defined $3 ? $3 : defined $4 ? $4 : $5;
-        if (defined $2 || defined $3) {
+        my $text = defined $2 ? $2 : defined $3 ? $3 : defined $4 ? $4 : defined $5 ? $5 : $6;
+        if (defined $2 || defined $3 || defined $4) {
             # Keep the delimiters and every newline, so a string that spans
             # lines does not shift the lines below it.
             $text =~ s/(?<=.)[^\n](?=.)/ /gs;
