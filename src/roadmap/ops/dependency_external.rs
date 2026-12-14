@@ -151,7 +151,10 @@ fn next_reference(value: &str, end: usize) -> Result<Option<ReferenceToken>, Sca
         });
     }
     Ok(Some(ReferenceToken {
-        text: value.get(separator_end..reference_end).unwrap_or_default().to_owned(),
+        text: value
+            .get(separator_end..reference_end)
+            .unwrap_or_default()
+            .to_owned(),
         token_end: reference_end,
     }))
 }
@@ -173,7 +176,8 @@ fn consume_reference_tail(bytes: &[u8], letters_end: usize) -> Option<usize> {
         letters_end
     };
     let digits_end = consume_digits(bytes, digits_start);
-    if digits_end == digits_start || byte_at(bytes, digits_end).is_some_and(|byte| byte.is_ascii_alphanumeric())
+    if digits_end == digits_start
+        || byte_at(bytes, digits_end).is_some_and(|byte| byte.is_ascii_alphanumeric())
     {
         return None;
     }

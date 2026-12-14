@@ -376,9 +376,9 @@ fn export_emits_literal_text_without_markdown_escapes(
 
 #[path = "roadmap_export/diagnostics.rs"]
 mod diagnostics;
-#[path = "roadmap_export/external.rs"]
-mod external;
 #[path = "roadmap_export/drift.rs"]
 mod drift;
+#[path = "roadmap_export/external.rs"]
+mod external;
 #[path = "roadmap_export/strict.rs"]
 mod strict;

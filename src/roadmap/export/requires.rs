@@ -159,8 +159,7 @@ fn requirements(
         });
     }
 
-    let tokens =
-        super::super::ops::collect_clause_tokens(nodes, source_text, skip_checkbox_items);
+    let tokens = super::super::ops::collect_clause_tokens(nodes, source_text, skip_checkbox_items);
     let mut collected = ItemRequirements::default();
     for token in tokens {
         match token {
@@ -172,8 +171,8 @@ fn requirements(
             }
             CollectedToken::UnsupportedRange { location } => {
                 return Err(MapspliceError::InvalidRoadmap {
-                    message: "an internal reference range such as `H4-H5` is not supported; \
-                              name each reference separately"
+                    message: "an internal reference range such as `H4-H5` is not supported; name \
+                              each reference separately"
                         .to_owned(),
                     location,
                 });
@@ -211,10 +210,7 @@ fn collect_anchor(
 /// A repeated document spelling (`RFC 0002` then `RFC-0002`) names one
 /// document, so its references merge into the first entry. Reference order
 /// follows first occurrence, matching anchor deduplication.
-fn merge_external(
-    requirements: &mut Vec<ExportExternalRequirement>,
-    external: &ExternalReference,
-) {
+fn merge_external(requirements: &mut Vec<ExportExternalRequirement>, external: &ExternalReference) {
     let index = match requirements
         .iter()
         .position(|requirement| requirement.document == external.document)

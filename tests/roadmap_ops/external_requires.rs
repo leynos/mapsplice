@@ -83,9 +83,7 @@ fn insert_preserves_an_external_reference_while_renumbering_anchors(
 /// roadmap source, so a rewrite keeps the source spelling byte for byte.
 #[rstest]
 #[serial_test::serial(observability_metrics)]
-fn delete_preserves_a_spaced_document_reference(
-    workspace: TestResult<Workspace>,
-) -> TestResult {
+fn delete_preserves_a_spaced_document_reference(workspace: TestResult<Workspace>) -> TestResult {
     let test_workspace = workspace?;
     test_workspace.write_target(concat!(
         "# Example\n\n",

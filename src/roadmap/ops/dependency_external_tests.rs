@@ -37,7 +37,9 @@ fn external_references_are_recognized(
     );
     assert_eq!(
         actual_refs,
-        refs.iter().map(|item| (*item).to_owned()).collect::<Vec<_>>(),
+        refs.iter()
+            .map(|item| (*item).to_owned())
+            .collect::<Vec<_>>(),
         "unexpected references for {value:?}"
     );
 }
@@ -68,11 +70,7 @@ fn a_range_of_internal_references_is_rejected() {
         "unexpected error message: {}",
         error.message
     );
-    assert_eq!(
-        error.range,
-        9..14,
-        "the range should name both endpoints"
-    );
+    assert_eq!(error.range, 9..14, "the range should name both endpoints");
 }
 
 #[test]

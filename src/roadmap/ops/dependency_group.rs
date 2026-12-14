@@ -75,18 +75,11 @@ fn visit_single_text(text: &mut Text, mode: &mut DependencyVisitMode<'_>) {
 }
 
 /// Build a collected token from a clause token, with its source location.
-fn collected_token(
-    text: &Text,
-    source_text: Option<&str>,
-    token: ClauseToken,
-) -> CollectedToken {
+fn collected_token(text: &Text, source_text: Option<&str>, token: ClauseToken) -> CollectedToken {
     let location = source_location_at(text, source_text, token.range);
     match token.kind {
         ClauseTokenKind::Anchor(anchor) => CollectedToken::Anchor { anchor, location },
-        ClauseTokenKind::External(external) => CollectedToken::External {
-            external,
-            location,
-        },
+        ClauseTokenKind::External(external) => CollectedToken::External { external, location },
         ClauseTokenKind::UnsupportedRange => CollectedToken::UnsupportedRange { location },
     }
 }

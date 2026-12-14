@@ -196,9 +196,7 @@ fn classify_dependency_reference(
     let Some(candidate) = value.get(start..end) else {
         return DependencyReferenceClassification::NotDependencyReference;
     };
-    if !has_anchor_candidate_boundaries(value, start, end)
-        || !is_dependency_context(value, start)
-    {
+    if !has_anchor_candidate_boundaries(value, start, end) || !is_dependency_context(value, start) {
         return DependencyReferenceClassification::NotDependencyReference;
     }
     parse_anchor(candidate).map_or(

@@ -360,9 +360,7 @@ fn stderr_mentions_missing_anchor(cli_state: &mut CliFixture) -> TestResult {
 fn stdout_preserves_external_reference(cli_state: &mut CliFixture) -> TestResult {
     let state = state_mut(cli_state)?;
     assert!(
-        state
-            .stdout
-            .contains("Requires 1.1.1 and RFC-0002 G1."),
+        state.stdout.contains("Requires 1.1.1 and RFC-0002 G1."),
         "expected the anchor to be rewritten and the RFC kept, got: {}",
         state.stdout
     );
