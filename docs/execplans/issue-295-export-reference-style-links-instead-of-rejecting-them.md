@@ -129,11 +129,12 @@ come from a survey of the files listed in `Context and orientation`.
   `lint` (rustdoc, Clippy and Whitaker clean), `spelling`, `markdownlint`,
   `nixie`, and `make test` (nextest `1015/1015`, trybuild contract `1/1`,
   doctests `13` passed / `5` ignored).
-- [x] (2026-12-14) CodeRabbit review round 2: definition-only bullet fix;
-  28 focused unit tests and the 41-test export suite pass. All seven gates
-  green again: `check-fmt`, `lint` (clean), `spelling`, `markdownlint`,
-  `nixie`, and `make test` (nextest `1016/1016`, trybuild contract `1/1`,
-  doctests `13` passed / `5` ignored).
+- [x] (2026-12-14) CodeRabbit review round 2 and the follow-up refinement:
+  only structure resolution empties is pruned, so an originally empty bullet is
+  still rejected. 29 focused unit tests and the 41-test export suite pass. All
+  seven gates green again: `check-fmt`, `lint` (clean), `spelling`,
+  `markdownlint`, `nixie`, and `make test` (nextest `1017/1017`, trybuild
+  contract `1/1`, doctests `13` passed / `5` ignored).
 
 Gate evidence (2026-12-14, HEAD `cdfa8be`): `check-build-tools`, `check-fmt`,
 `lint`, `markdownlint`, `spelling` and `nixie` pass. `spelling` initially
@@ -159,12 +160,15 @@ Two minor findings, both accepted and fixed:
 
 ### Review round 2 (CodeRabbit, 2026-12-14)
 
-One minor finding, accepted and fixed. A definition that is a nested bullet's
+One minor finding, accepted and fixed: a definition that is a nested bullet's
 only child left an empty list item after resolution, which the strict block
-mapper rejected with "list items must begin with a paragraph". `resolve_node`
-now removes emptied list items and any list left empty, so the definition-only
-bullet exports without failing. One test pins it and the export-format guide
-documents the rule.
+mapper rejected with "list items must begin with a paragraph". A follow-up
+finding (also accepted) noted that the first fix pruned every empty item, not
+only those resolution emptied, which would let an originally empty bullet pass
+silently. The final design has `resolve_node` report whether resolution emptied
+a list or item, and only those are removed; an item that was already empty
+reaches the mapper unchanged and is still rejected. Two tests pin both cases
+and the export-format guide documents the rule.
 
 ## Surprises & discoveries
 
@@ -190,6 +194,13 @@ documents the rule.
   export assertion on a titled link must look for `\"Note title\"`. Evidence:
   `a_link_title_is_carried_from_the_definition` failed until the assertion
   matched the escaped form.
+- Observation: an empty bullet in a task body is rejected by the grammar at the
+  list-classification boundary ("a phase or step list must follow an empty
+  labelled paragraph") before the block mapper's "list items must begin with a
+  paragraph" check. Evidence: probing the fixture with the binary. Impact: the
+  regression test for an originally empty bullet asserts only that export
+  fails, not which diagnostic fires, since either rejection preserves
+  strictness.
 
 ## Decision log
 

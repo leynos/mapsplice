@@ -192,6 +192,30 @@ fn a_definition_only_bullet_is_dropped_after_resolution() {
     );
 }
 
+/// An item that was already empty in the source must still be rejected, so
+/// resolution prunes only structure it emptied and never weakens strictness.
+///
+/// An empty bullet nested under a task body is itself outside the supported
+/// grammar, so the exact failure depends on where the grammar rejects it. The
+/// property under test is that resolution does not silently drop it and let
+/// the export succeed.
+#[test]
+fn an_originally_empty_bullet_is_still_rejected() {
+    let source = concat!(
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task.\n",
+        "  -\n",
+        "  - A valid body bullet.\n",
+    );
+    let result = to_schema(&roadmap(source));
+
+    assert!(
+        result.is_err(),
+        "an originally empty bullet must still fail rather than export silently"
+    );
+}
+
 /// A definition in a task body precedes the step's trailing content in the
 /// source, so it must win even though the trailing collection is a separate
 /// node collection.

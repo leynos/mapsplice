@@ -109,7 +109,9 @@ adapter, export fails with a source location rather than exporting the label as
 content. A definition that is the only child of a nested bullet is removed with
 its bullet: a bullet holding nothing but `[note]: docs/note.md` would otherwise
 leave an empty item that the strict block grammar cannot represent, even though
-the definition itself contributes no value.
+the definition itself contributes no value. Only structure that resolution
+empties is removed; a bullet that was already empty in the source still fails
+the strict block check with a source location.
 
 A leading label is a short phrase of ASCII letters, spaces or hyphens ending in
 `:`, or a leading strong-emphasis node containing such a phrase and colon.

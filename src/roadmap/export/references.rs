@@ -207,45 +207,57 @@ fn collect_task(definitions: &mut Definitions, task: &TaskEntry) {
 }
 
 /// Resolve one node collection, dropping definitions it holds directly.
+///
+/// A top-level node that resolution emptied is removed as well, so a
+/// definition-only bullet at a collection boundary never reaches the strict
+/// block mapper. A collection boundary cannot hold a bare `ListItem` in the
+/// roadmap grammar, so only emptied lists can occur here.
 fn resolve_collection(nodes: &mut MarkdownNodes, definitions: &Definitions) -> Result<()> {
-    nodes.retain_nodes(|node| !matches!(node, Node::Definition(_)));
+    let mut keep = Vec::with_capacity(nodes.len());
     for node in nodes.nodes_mut() {
-        resolve_node(node, definitions)?;
+        let is_definition = matches!(node, Node::Definition(_));
+        let emptied = if is_definition {
+            false
+        } else {
+            resolve_node(node, definitions)?
+        };
+        keep.push(!is_definition && !emptied);
     }
+    let mut position = 0;
+    nodes.retain_nodes(|_| {
+        let should_keep = keep.get(position).copied().unwrap_or(true);
+        position += 1;
+        should_keep
+    });
     Ok(())
 }
 
 /// Resolve a node, then drop definitions and resolve references beneath it.
-fn resolve_node(node: &mut Node, definitions: &Definitions) -> Result<()> {
+///
+/// Returns whether the caller should remove this node because resolution
+/// emptied it. Only structure that resolution emptied is reported, so a bullet
+/// that was already empty in the source still reaches the strict block mapper
+/// and is rejected exactly as before. A definition may be a nested bullet's
+/// only child, as in a bullet holding nothing but `[note]: docs/note.md`;
+/// removing it would leave an item the mapper rejects with "list items must
+/// begin with a paragraph", even though the definition contributes no JSON
+/// value.
+fn resolve_node(node: &mut Node, definitions: &Definitions) -> Result<bool> {
     resolve_reference(node, definitions)?;
+    let mut removed = 0_usize;
     if let Some(children) = node.children_mut() {
-        children.retain(|child| !matches!(child, Node::Definition(_)));
-        for child in children.iter_mut() {
-            resolve_node(child, definitions)?;
+        let mut kept = Vec::with_capacity(children.len());
+        for mut child in std::mem::take(children) {
+            if matches!(child, Node::Definition(_)) || resolve_node(&mut child, definitions)? {
+                removed += 1;
+            } else {
+                kept.push(child);
+            }
         }
-        retain_non_empty_list(children);
+        *children = kept;
     }
-    Ok(())
-}
-
-/// Drop list items and lists that resolution emptied.
-///
-/// A definition may be the only child of a nested bullet, as in a bullet that
-/// holds nothing but `[note]: docs/note.md`. Removing the definition then
-/// leaves an empty list item, which the strict block mapper rejects with
-/// "list items must begin with a paragraph". The definition contributes no
-/// JSON value either way, so the emptied item and any list it leaves empty are
-/// removed rather than exported as structure that never existed in the source.
-///
-/// This runs on every node's children after its descendants were resolved, so
-/// an emptied item is dropped when the list holding it is visited, and an
-/// emptied list is dropped when its parent is visited.
-fn retain_non_empty_list(children: &mut Vec<Node>) {
-    children.retain(|child| match child {
-        Node::List(list) => !list.children.is_empty(),
-        Node::ListItem(item) => !item.children.is_empty(),
-        _ => true,
-    });
+    let is_empty = node.children().is_some_and(Vec::is_empty);
+    Ok(removed > 0 && is_empty && matches!(node, Node::ListItem(_) | Node::List(_)))
 }
 
 /// Replace one reference link with an inline link, when the node is one.
