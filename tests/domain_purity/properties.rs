@@ -53,6 +53,12 @@ proptest! {
     fn a_reserved_member_is_rejected_in_every_group_position(
         slot in 0usize..3,
         member in proptest::sample::select(RESERVED_MEMBERS.as_slice()),
+        // Rust accepts whitespace around a path separator, and a gate that
+        // matched only `crate::{` was defeated by `use crate :: { … };`. Generate
+        // the spacing so the property covers that spelling rather than leaving
+        // it to another review round.
+        separator in "[ ]{0,2}::[ ]{0,2}",
+        brace_gap in "[ ]{0,2}",
     ) {
         let members: Vec<String> = (0..3)
             .map(|index| {
@@ -63,7 +69,7 @@ proptest! {
                 }
             })
             .collect();
-        let source = format!("use crate::{{{}}};\n", members.join(", "));
+        let source = format!("use crate{separator}{{{brace_gap}{}}};\n", members.join(", "));
         let accepted = purity_verdict("error.rs", &source)
             .expect("the purity gate should run on a generated source");
         prop_assert!(!accepted, "the reserved member must be rejected: {source:?}");

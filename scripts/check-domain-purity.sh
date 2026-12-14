@@ -69,7 +69,10 @@
 # form (`use crate as boundary;`) and in the grouped form wherever `self` sits
 # (`use crate::{self as boundary};` or
 # `use crate::{roadmap::RoadmapDocument, self as boundary};`), because the
-# alias can reach `crate::error` without naming it.
+# alias can reach `crate::error` without naming it. Rust accepts whitespace
+# around the path separator, so every boundary shape allows it: a spaced
+# `use crate :: error as boundary;` or `use crate :: { self as root };` is the
+# same import and is rejected too.
 # That is the same name-based breadth the infrastructure shapes already accept:
 # an aliased `use boundary::fs;` is caught by the import shape. Like those
 # shapes, this scan is textual: prose that names an error type counts, so domain
@@ -127,11 +130,11 @@ import="^[[:space:]]*${visibility}use([^;]*[^[:alnum:]_])?(${infrastructure})([[
 qualified="(^|[^[:alnum:]_])(std::|crate::|self::|super::)?(${infrastructure})::"
 build_time='include_str!|include_bytes!|option_env!|(^|[^[:alnum:]_])env!'
 process_calls='(^|[^[:alnum:]_])(current_dir|current_exe|std::env::args)[[:space:]]*\('
-first_error_member='use[[:space:]]+crate::\{[[:space:]]*error(::|[[:space:]]+as[[:space:]]+[[:alnum:]_]+|[[:space:]]*[,}])'
-later_error_member='use[[:space:]]+crate::\{[^;]*,[[:space:]]*error(::|[[:space:]]+as[[:space:]]+[[:alnum:]_]+|[[:space:]]*[,}])'
-first_self_member='use[[:space:]]+crate::\{[[:space:]]*self([[:space:]]+as[[:space:]]+[[:alnum:]_]+)?[[:space:]]*[,}]'
-later_self_member='use[[:space:]]+crate::\{[^;]*,[[:space:]]*self([[:space:]]+as[[:space:]]+[[:alnum:]_]+)?[[:space:]]*[,}]'
-boundary_errors="(^|[^[:alnum:]_])(MapspliceError|ExportError)([^[:alnum:]_]|$)|(^|[^[:alnum:]_])crate::error([^[:alnum:]_]|$)|use[[:space:]]+crate[[:space:]]+as[[:space:]]+[[:alnum:]_]+|${first_error_member}|${later_error_member}|${first_self_member}|${later_self_member}"
+first_error_member="use[[:space:]]+crate[[:space:]]*::[[:space:]]*\\{[[:space:]]*error(::|[[:space:]]+as[[:space:]]+[[:alnum:]_]+|[[:space:]]*[,}])"
+later_error_member="use[[:space:]]+crate[[:space:]]*::[[:space:]]*\\{[^;]*,[[:space:]]*error(::|[[:space:]]+as[[:space:]]+[[:alnum:]_]+|[[:space:]]*[,}])"
+first_self_member="use[[:space:]]+crate[[:space:]]*::[[:space:]]*\\{[[:space:]]*self([[:space:]]+as[[:space:]]+[[:alnum:]_]+)?[[:space:]]*[,}]"
+later_self_member="use[[:space:]]+crate[[:space:]]*::[[:space:]]*\\{[^;]*,[[:space:]]*self([[:space:]]+as[[:space:]]+[[:alnum:]_]+)?[[:space:]]*[,}]"
+boundary_errors="(^|[^[:alnum:]_])(MapspliceError|ExportError)([^[:alnum:]_]|$)|(^|[^[:alnum:]_])crate[[:space:]]*::[[:space:]]*error([^[:alnum:]_]|$)|use[[:space:]]+crate[[:space:]]+as[[:space:]]+[[:alnum:]_]+|${first_error_member}|${later_error_member}|${first_self_member}|${later_self_member}"
 
 pattern="${import}|${qualified}|${build_time}|${process_calls}|${boundary_errors}"
 
