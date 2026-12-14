@@ -79,8 +79,10 @@ fn renumber_plan_prefers_the_fragment_local_mapping_when_the_cross_source_is_amb
     let mut plan = RenumberPlan::default();
     let old = anchor("1.1.1");
 
-    plan.record_mapping(SourceId::Fragment, old, anchor("1.1.1"));
-    plan.record_mapping(SourceId::Target, old, anchor("1.1.3"));
+    plan.record_mapping(SourceId::Fragment, old, anchor("1.1.1"))
+        .expect("fragment mapping should be recorded");
+    plan.record_mapping(SourceId::Target, old, anchor("1.1.3"))
+        .expect("target mapping should be recorded");
 
     assert_eq!(
         plan.resolve_unique(old),
