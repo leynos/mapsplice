@@ -345,21 +345,21 @@ impl MarkdownNodes {
 
     /// Remove the nodes for which `keep` returns false.
     ///
-    /// The preserved-source slots are filtered in lockstep so the collection
-    /// stays aligned for [`Self::is_aligned`]. Removing a node therefore also
-    /// drops the source block recorded for it, while the remaining nodes keep
-    /// their own preserved source. Rewriting a node in place needs no such
-    /// handling: the count, order and alignment do not change.
-    pub(crate) fn retain_nodes(&mut self, mut keep: impl FnMut(&Node) -> bool) {
-        let flags = self.nodes.iter().map(&mut keep).collect::<Vec<_>>();
+    /// `keep` sees each node mutably, so a caller can resolve it and decide in a
+    /// single pass; a returned `false` removes it. The preserved-source slots
+    /// are filtered in lockstep so the collection stays aligned for
+    /// [`Self::is_aligned`]. Removing a node therefore also drops the source
+    /// block recorded for it, while the remaining nodes keep their own
+    /// preserved source. Rewriting a node in place needs no such handling: the
+    /// count, order and alignment do not change.
+    pub(crate) fn retain_nodes(&mut self, mut keep: impl FnMut(&mut Node) -> bool) {
         let mut nodes = Vec::with_capacity(self.nodes.len());
         let mut blocks = Vec::with_capacity(self.original_blocks.len());
-        for ((node, block), should_keep) in std::mem::take(&mut self.nodes)
+        for (mut node, block) in std::mem::take(&mut self.nodes)
             .into_iter()
             .zip(std::mem::take(&mut self.original_blocks))
-            .zip(flags)
         {
-            if should_keep {
+            if keep(&mut node) {
                 nodes.push(node);
                 blocks.push(block);
             }

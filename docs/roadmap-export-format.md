@@ -153,21 +153,21 @@ shared rewriter's scanner.
 The exporter rejects unsupported or malformed structures instead of omitting
 them. Link reference definitions are excluded rather than rejected: they are
 structural metadata that is resolved and then dropped, like the preamble, not
-content the exporter must represent. Otherwise it requires checkboxes on tasks and
-details. Task bodies accept paragraphs and unordered bullets, including
+content the exporter must represent. Otherwise, it requires checkboxes on tasks
+and details. Task bodies accept paragraphs and unordered bullets, including
 numbered structural sub-tasks and checkbox details. Code blocks, HTML, block
 quotes, ordered lists, unsupported inline nodes, and malformed numbered
 checkbox prefixes fail with a source location, except that a comment-only HTML
 block is skipped as described below. A numbered checkbox nested beneath a
 checkbox detail has no anchor in the four-level grammar, because only a task
-owns addendum sub-tasks, so the parser rejects it with a source location.
-Phase and step lists are accepted only beneath an empty labelled paragraph.
-Phase and step content also accepts GFM tables, which export as structured
-entries. A table inside a task body or checkbox detail fails with a source
-location that suggests a list instead. The preamble is parsed for Markdown
-validity but is not included in the JSON document; a preamble table is accepted
-for Markdown validity but contributes no JSON value, matching the rest of the
-excluded preamble.
+owns addendum sub-tasks, so the parser rejects it with a source location. Phase
+and step lists are accepted only beneath an empty labelled paragraph. Phase and
+step content also accepts GFM tables, which export as structured entries. A
+table inside a task body or checkbox detail fails with a source location that
+suggests a list instead. The preamble is parsed for Markdown validity but is
+not included in the JSON document; a preamble table is accepted for Markdown
+validity but contributes no JSON value, matching the rest of the excluded
+preamble.
 
 A bold `Requires` keyword is rejected with a source location because the shared
 scanner reads plain text and cannot reach a formatted keyword. A thematic break

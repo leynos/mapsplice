@@ -213,23 +213,20 @@ fn collect_task(definitions: &mut Definitions, task: &TaskEntry) {
 /// block mapper. A collection boundary cannot hold a bare `ListItem` in the
 /// roadmap grammar, so only emptied lists can occur here.
 fn resolve_collection(nodes: &mut MarkdownNodes, definitions: &Definitions) -> Result<()> {
-    let mut keep = Vec::with_capacity(nodes.len());
-    for node in nodes.nodes_mut() {
-        let is_definition = matches!(node, Node::Definition(_));
-        let emptied = if is_definition {
-            false
-        } else {
-            resolve_node(node, definitions)?
-        };
-        keep.push(!is_definition && !emptied);
-    }
-    let mut position = 0;
-    nodes.retain_nodes(|_| {
-        let should_keep = keep.get(position).copied().unwrap_or(true);
-        position += 1;
-        should_keep
+    let mut failure = None;
+    nodes.retain_nodes(|node| {
+        if matches!(node, Node::Definition(_)) {
+            return false;
+        }
+        match resolve_node(node, definitions) {
+            Ok(emptied) => !emptied,
+            Err(error) => {
+                failure = Some(error);
+                false
+            }
+        }
     });
-    Ok(())
+    failure.map_or(Ok(()), Err)
 }
 
 /// Resolve a node, then drop definitions and resolve references beneath it.

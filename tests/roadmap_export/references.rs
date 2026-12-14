@@ -38,8 +38,8 @@ fn reference_links_export_as_inline_links(
 
     require_contains(&exported, "[design note](docs/design.md)")?;
     require(
-        !exported.contains("\"value\": \"[design"),
-        "the definition label must not appear as content",
+        !exported.contains("]: docs/design.md"),
+        "a definition must not leak into the export at any position",
     )
 }
 

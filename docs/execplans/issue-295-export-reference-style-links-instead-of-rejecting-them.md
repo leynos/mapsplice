@@ -170,6 +170,16 @@ a list or item, and only those are removed; an item that was already empty
 reaches the mapper unchanged and is still rejected. Two tests pin both cases
 and the export-format guide documents the rule.
 
+### Review round 3 (CodeRabbit, after rebase onto `f677956`)
+
+Three findings, all accepted. `MarkdownNodes::retain_nodes` now hands each node
+mutably to its predicate, so `resolve_collection` resolves and decides in one
+pass instead of replaying a positional keep vector with an `unwrap_or`
+fallback. The integration test's negative assertion now rejects the definition
+text `]: docs/design.md` at any position, not only a value that begins with it.
+The documentation conflict left one paragraph unwrapped and missing a comma;
+both were fixed and `make check-fmt` passes.
+
 ## Surprises & discoveries
 
 - Observation: `markdown` 1.0.0 only builds a `LinkReference` node when the
@@ -465,9 +475,11 @@ branch is committed per milestone so a regression can be reverted by commit.
   bumped `FORMAT_VERSION` to 3) merged cleanly in code; the three documentation
   conflicts were resolved by keeping main's table and comment text and adding
   the reference-link paragraphs.
-- Gate logs for the rebased tree: `make check-build-tools`, `check-fmt`,
-  `lint`, `test` and the three fast gates all exit 0; the trybuild compile-time
-  contract and doctests pass within `make test`.
+- On the rebased tree, `make check-build-tools`, `lint` and `test` exit 0, and
+  the trybuild compile-time contract and doctests pass within `make test`.
+  `check-fmt` initially failed because the documentation conflicts left one
+  paragraph unwrapped; `mdtablefix` reflowed it and `check-fmt` then passed.
+  `markdownlint`, `spelling` and `nixie` also pass.
 
 ## Interfaces and dependencies
 
