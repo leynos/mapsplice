@@ -10,15 +10,16 @@ use markdown::{
 use rstest::rstest;
 
 use super::{anchors, at, list_item, markdown_nodes, paragraph, task};
-use crate::roadmap::export::requires::{
-    ItemRequirements,
-    RequiresParagraph,
-    classify_paragraph,
-    from_checkbox,
-    from_markdown,
-    from_task,
-    node_children,
-    paragraph_entry_or_clause,
+use crate::roadmap::export::{
+    requires::{
+        ItemRequirements,
+        from_checkbox,
+        from_markdown,
+        from_task,
+        node_children,
+        paragraph_entry_or_clause,
+    },
+    requires_clause::{RequiresParagraph, classify_paragraph},
 };
 
 /// Parse a Markdown fixture and return its root node.

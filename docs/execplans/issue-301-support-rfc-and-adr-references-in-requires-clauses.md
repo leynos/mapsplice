@@ -226,12 +226,18 @@ comparable prior issue ExecPlan needed a budget increase after approval;
 - [x] (2026-12-14) All seven gates green at `f984bf7`: check-fmt, lint,
   typecheck, test (1689s, nextest 1096/1096 plus doctests), markdownlint,
   nixie, spelling.
-- [ ] CodeRabbit pass 5 at `f984bf7`: 2 findings —
+- [x] (2026-12-14) CodeRabbit pass 5 at `f984bf7`: 2 findings —
   - the ExecPlan's baseline statements still assumed the pre-merge version 2;
     reconciled with the merged version-3 baseline and the version-4 contract;
   - `plain_text_projection` did not collapse whitespace, so a soft-wrapped or
     doubled-space reference leaked into exported prose; it is now collapsed
     with `rstest` cases for both.
+- [x] (2026-12-14) Six gates green at `895a68d`; `make lint` failed only on a
+  Whitaker `module-max-lines` finding: the extra explanatory comment pushed
+  `requires.rs` to 402 lines. Split paragraph classification into a new
+  `export/requires_clause.rs` (178 lines), leaving collection and validation in
+  `requires.rs` (235 lines); both are well under 400 and the workspace compiles
+  warning-free.
 - [ ] Re-run the seven gates on the fixed tree, then mark the pull request
   ready and merge it through equilibrium.
 

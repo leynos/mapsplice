@@ -6,6 +6,7 @@ pub(crate) mod drift;
 mod drift_report;
 mod invisible;
 mod requires;
+mod requires_clause;
 mod schema;
 mod tables;
 mod text;
