@@ -220,11 +220,32 @@ fn resolve_node(node: &mut Node, definitions: &Definitions) -> Result<()> {
     resolve_reference(node, definitions)?;
     if let Some(children) = node.children_mut() {
         children.retain(|child| !matches!(child, Node::Definition(_)));
-        for child in children {
+        for child in children.iter_mut() {
             resolve_node(child, definitions)?;
         }
+        retain_non_empty_list(children);
     }
     Ok(())
+}
+
+/// Drop list items and lists that resolution emptied.
+///
+/// A definition may be the only child of a nested bullet, as in a bullet that
+/// holds nothing but `[note]: docs/note.md`. Removing the definition then
+/// leaves an empty list item, which the strict block mapper rejects with
+/// "list items must begin with a paragraph". The definition contributes no
+/// JSON value either way, so the emptied item and any list it leaves empty are
+/// removed rather than exported as structure that never existed in the source.
+///
+/// This runs on every node's children after its descendants were resolved, so
+/// an emptied item is dropped when the list holding it is visited, and an
+/// emptied list is dropped when its parent is visited.
+fn retain_non_empty_list(children: &mut Vec<Node>) {
+    children.retain(|child| match child {
+        Node::List(list) => !list.children.is_empty(),
+        Node::ListItem(item) => !item.children.is_empty(),
+        _ => true,
+    });
 }
 
 /// Replace one reference link with an inline link, when the node is one.

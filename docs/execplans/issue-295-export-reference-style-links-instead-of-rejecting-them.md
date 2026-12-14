@@ -125,9 +125,14 @@ come from a survey of the files listed in `Context and orientation`.
 - [x] (2026-12-14) CodeRabbit review round 1: both minor findings fixed —
   missing assertion diagnostic, and definition collection order now follows the
   source for duplicate labels. 27 focused unit tests pass.
-- [x] (2026-12-14) All seven gates green after the review fixes: `check-fmt`,
+- [x] (2026-12-14) All seven gates green after review round 1: `check-fmt`,
   `lint` (rustdoc, Clippy and Whitaker clean), `spelling`, `markdownlint`,
   `nixie`, and `make test` (nextest `1015/1015`, trybuild contract `1/1`,
+  doctests `13` passed / `5` ignored).
+- [x] (2026-12-14) CodeRabbit review round 2: definition-only bullet fix;
+  28 focused unit tests and the 41-test export suite pass. All seven gates
+  green again: `check-fmt`, `lint` (clean), `spelling`, `markdownlint`,
+  `nixie`, and `make test` (nextest `1016/1016`, trybuild contract `1/1`,
   doctests `13` passed / `5` ignored).
 
 Gate evidence (2026-12-14, HEAD `cdfa8be`): `check-build-tools`, `check-fmt`,
@@ -151,6 +156,15 @@ Two minor findings, both accepted and fixed:
    `collect_task` now walk the source order (title, body, nested items, then
    trailing), and `collect_task` walks the ordered `TaskChild` sequence so body
    and sub-task definitions stay in source order. Two tests pin the precedence.
+
+### Review round 2 (CodeRabbit, 2026-12-14)
+
+One minor finding, accepted and fixed. A definition that is a nested bullet's
+only child left an empty list item after resolution, which the strict block
+mapper rejected with "list items must begin with a paragraph". `resolve_node`
+now removes emptied list items and any list left empty, so the definition-only
+bullet exports without failing. One test pins it and the export-format guide
+documents the rule.
 
 ## Surprises & discoveries
 
@@ -230,8 +244,8 @@ now fixed and covered.
 What would be done differently: the definition-collection order bug is the kind
 of thing a property test ("collecting then resolving is order-independent")
 would have caught earlier than review, had one been written up front; and the
-test fixtures initially mis-modelled collapsed/shortcut identifiers, which cost
-a red-green cycle. Neither changed the design.
+test fixtures initially assigned the wrong identifier to the collapsed and
+shortcut forms, which cost a red-green cycle. Neither changed the design.
 
 ## Context and orientation
 

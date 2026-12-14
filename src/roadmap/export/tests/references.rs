@@ -175,6 +175,23 @@ fn the_first_definition_wins_for_a_repeated_label() {
     );
 }
 
+/// A definition that is a nested bullet's only child is removed with its
+/// bullet, so the emptied item never reaches the strict block mapper.
+#[test]
+fn a_definition_only_bullet_is_dropped_after_resolution() {
+    let source = concat!(
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. See [note].\n\n",
+        "  - [note]: docs/note.md\n",
+    );
+
+    assert!(
+        export(source).contains("[note](docs/note.md)"),
+        "the reference must resolve even when its definition is a nested bullet"
+    );
+}
+
 /// A definition in a task body precedes the step's trailing content in the
 /// source, so it must win even though the trailing collection is a separate
 /// node collection.

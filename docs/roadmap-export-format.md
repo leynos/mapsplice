@@ -106,7 +106,10 @@ document's preamble is, so a definition never contributes an entry or a value.
 A reference the parser leaves unresolved is literal text in CommonMark; the
 exporter never sees it as a link. Should an unresolved reference ever reach the
 adapter, export fails with a source location rather than exporting the label as
-content.
+content. A definition that is the only child of a nested bullet is removed with
+its bullet: a bullet holding nothing but `[note]: docs/note.md` would otherwise
+leave an empty item that the strict block grammar cannot represent, even though
+the definition itself contributes no value.
 
 A leading label is a short phrase of ASCII letters, spaces or hyphens ending in
 `:`, or a leading strong-emphasis node containing such a phrase and colon.
