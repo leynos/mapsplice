@@ -236,16 +236,16 @@ fn ordinary_command_failures_have_only_a_stderr_diagnostic_and_fail() -> TestRes
 
     // An anchor the value parser rejects must render the same diagnostic the
     // library reports, rather than a bare parse failure or a panic.
-    let output = run_cli(&workspace, &["delete", "target.md", "not-an-anchor"])?;
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    verify_exit_code(&output, 1, "invalid-anchor command")?;
+    let invalid_output = run_cli(&workspace, &["delete", "target.md", "not-an-anchor"])?;
+    let invalid_stderr = String::from_utf8_lossy(&invalid_output.stderr);
+    verify_exit_code(&invalid_output, 1, "invalid-anchor command")?;
     verify(
-        output.stdout.is_empty(),
+        invalid_output.stdout.is_empty(),
         "invalid-anchor command wrote stdout",
     )?;
     verify(
-        stderr.contains("invalid roadmap anchor `not-an-anchor`"),
-        format!("invalid-anchor diagnostic was {stderr:?}"),
+        invalid_stderr.contains("invalid roadmap anchor `not-an-anchor`"),
+        format!("invalid-anchor diagnostic was {invalid_stderr:?}"),
     )?;
     Ok(())
 }
