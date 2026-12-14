@@ -199,7 +199,7 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   to 4, resolved three content conflicts (export-format table, users guide,
   export-step assertion), split the drift sink into `drift_report.rs` for
   Whitaker's 400-line limit, and added `external_requires` to the table-drift
-  initialisers. `cargo check --workspace --all-targets --all-features` passes;
+  initializers. `cargo check --workspace --all-targets --all-features` passes;
   PR #309 is now MERGEABLE.
 - [ ] Seven gates green on `f24f11e`, then a CodeRabbit pass, then the pull
   request merged through equilibrium.
