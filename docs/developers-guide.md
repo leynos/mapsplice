@@ -526,8 +526,17 @@ offers three subcommands: `check-manifest`, which validates the obligation
 manifest and its linkage;
 `classify --expect verified|expected_rejection --module FILE`, which reduces a
 proof run to one outcome; and `mutate --mandatory | --all | --id ID`, which
-runs revision-attributed mutation controls. Exit status 0 means the expectation
-was met, 1 a classified mismatch, and 2 a usage or infrastructure error.
+runs revision-attributed mutation controls.
+
+The exit status is shared across the subcommands, with one command-specific
+code:
+
+| Status | Meaning                                                                                                                                                                                    |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0      | The expectation was met: the manifest is consistent, the run classified as the expected outcome, or every selected mutation was rejected for its recorded reason.                          |
+| 1      | A classified mismatch or unresolved obligation: the manifest has missing or inconsistent entries, the run classified as the wrong outcome, or a mutation did not meet its recorded result. |
+| 2      | A usage or infrastructure error: an unknown option, an unprovisioned prover tree, a runner that may install, a duplicate or escaping selection, or a missing command.                      |
+| 130    | `mutate` was interrupted by `SIGINT`; it wrote an `interrupted` evidence record and removed its archive copy.                                                                              |
 
 The supporting modules are standard-library only:
 

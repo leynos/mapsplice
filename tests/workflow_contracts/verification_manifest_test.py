@@ -8,8 +8,14 @@ fixture itself is already invalid.
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+
+from verification_linkage import check_linkage
+from verification_manifest import load_manifest
 from verification_test_support import (
     assert_rejected,
     check_manifest,
@@ -436,3 +442,49 @@ def test_manifest_rejects_a_missing_auxiliary_edit_file(tmp_path: Path) -> None:
         1,
     )
     assert_rejected(repo, "auxiliary edit remove-const-self-check file")
+
+
+def test_the_manifest_query_is_read_only_with_one_make_dry_run(tmp_path: Path) -> None:
+    """`check-manifest` writes nothing to the working tree.
+
+    The query proves the Make route with `make --dry-run`, which evaluates no
+    recipe; every other check is text analysis. A snapshot of every file's
+    contents and modification time must be unchanged after the query.
+    """
+    repo = copy_repository(tmp_path)
+
+    def snapshot() -> dict[str, tuple[int, bytes]]:
+        """Return each file's modification time and bytes."""
+
+        return {
+            str(path.relative_to(repo)): (path.stat().st_mtime_ns, path.read_bytes())
+            for path in sorted(repo.rglob("*"))
+            if path.is_file()
+        }
+
+    before = snapshot()
+    result = check_manifest(repo)
+    assert result.returncode == 0, result.stderr
+    after = snapshot()
+    assert after == before, "check-manifest must not write to the working tree"
+
+
+def test_the_make_seam_can_forbid_the_dry_run(tmp_path: Path) -> None:
+    """The Make dry run is one substitutable boundary, not a hidden call."""
+    repo = copy_repository(tmp_path)
+    data = load_manifest(repo)
+    calls: list[str] = []
+
+    def forbidden(_repo: Path, target: str):
+        """Record the target and refuse to run it."""
+
+        calls.append(target)
+        raise AssertionError(f"the query must not run make {target}")
+
+    try:
+        check_linkage(repo, data, forbidden)
+    except AssertionError as error:
+        assert "must not run make" in str(error)
+    else:
+        raise AssertionError("the seam must be consulted for each registered module")
+    assert calls, "the seam must be consulted for each registered module"

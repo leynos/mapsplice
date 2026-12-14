@@ -15,6 +15,7 @@ import re
 from pathlib import Path
 
 from verification_common import (
+    CommandResult,
     include_paths,
     proof_closure,
     read_text,
@@ -39,19 +40,42 @@ PROVEN_CLASSES = {
 }
 
 
-def check_linkage(repo: Path, data: dict) -> list[str]:
-    """Return every linkage, witness, and trust problem in `data`."""
-    checker = LinkageChecker(repo, data)
+def check_linkage(repo: Path, data: dict, make_runner=None) -> list[str]:
+    """Return every linkage, witness, and trust problem in `data`.
+
+    `check-manifest` is a validation query, but proving the Make target routes
+    the proof through the classifier needs one `make --dry-run`. The dry run
+    evaluates no recipe, so it starts no compiler and writes nothing; it is the
+    only external call this query makes. `make_runner` is the seam that lets a
+    test substitute it (or forbid it), and the real runner is the default.
+    """
+    checker = LinkageChecker(repo, data, make_runner or _dry_run_make)
     return checker.check()
+
+
+def _dry_run_make(repo: Path, target: str) -> CommandResult:
+    """Return the printed recipe of one Make target without running it."""
+    return run_command(
+        [
+            "make",
+            "--no-print-directory",
+            "--dry-run",
+            target,
+            "VERUS_RUN=verification-recording-runner",
+        ],
+        repo,
+        60,
+    )
 
 
 class LinkageChecker:
     """Validate the structural obligations of the obligation manifest."""
 
-    def __init__(self, repo: Path, data: dict) -> None:
-        """Store the repository root and parsed manifest."""
+    def __init__(self, repo: Path, data: dict, make_runner=None) -> None:
+        """Store the repository root, parsed manifest, and the Make seam."""
         self.repo = repo
         self.data = data
+        self.make_runner = make_runner or _dry_run_make
         self.problems: list[str] = []
         self.modules = {module.get("path"): module for module in data.get("module", [])}
         self.claims = [claim for claim in data.get("claim", []) if claim.get("result_class")]
@@ -114,17 +138,7 @@ class LinkageChecker:
         if not isinstance(target, str) or not target:
             self._problem(f"manifest: module {path} has no make_target")
             return
-        result = run_command(
-            [
-                "make",
-                "--no-print-directory",
-                "--dry-run",
-                target,
-                "VERUS_RUN=verification-recording-runner",
-            ],
-            self.repo,
-            60,
-        )
+        result = self.make_runner(self.repo, target)
         if result.returncode != 0:
             self._problem(f"manifest: make {target} failed its dry run: {result.output.strip()}")
             return
