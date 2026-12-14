@@ -35,6 +35,10 @@ my $source = "let x = 1; // MapspliceError\nuse std::fmt;\n";
 my $out = masked($source);
 like($out, qr/use std::fmt;/, "code after a line comment survives");
 unlike($out, qr/MapspliceError/, "line comment content is masked");
+# Blanking the whole construct, not just its name, is the property that stops a
+# partly-masked span from exposing a boundary import; assert it directly.
+is_blank(substr($out, index($out, q{//}), index($out, "\n") - index($out, q{//})),
+         "a line comment");
 is(scalar(() = $out =~ /\n/g), 2, "line comment keeps the newline");
 
 # A block comment nests, so the inner terminator does not end it.

@@ -102,7 +102,22 @@ fn run_purity_check(root: &Utf8Path) -> TestResult<std::process::Output> {
 fn purity_verdict(file: &str, source: &str) -> TestResult<bool> {
     let tree = tree_with(file, source)?;
     let output = run_purity_check(&tree.root)?;
-    Ok(output.status.success())
+    if output.status.success() {
+        return Ok(true);
+    }
+    // A non-zero exit is only a rejection when the checker names the file it
+    // rejected. A crashed `rg`, a missing `perl`, or the anti-vacuity guard also
+    // exit non-zero, and counting those as rejections would let a property pass
+    // against a checker that never actually inspected the source.
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if stderr.contains(file) {
+        Ok(false)
+    } else {
+        Err(
+            format!("the purity checker failed without naming {file}; stderr was {stderr:?}")
+                .into(),
+        )
+    }
 }
 
 /// Assert the checker rejects a domain source, naming the file it rejected.

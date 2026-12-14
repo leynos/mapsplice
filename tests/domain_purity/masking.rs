@@ -2,26 +2,24 @@
 //!
 //! The gate masks comments and string and character literals before matching,
 //! so a boundary name in prose does not fail it and a spelling that a masker
-//! mishandles cannot hide a real import. Each pair below is an accepted case
-//! (the name survives only in prose) and its rejected counterpart (the same
-//! name in code), so a masking bug on either side changes a verdict.
+//! mishandles cannot hide a real import. The verdict cases are one table of an
+//! accepted source (the name survives only in prose) and its rejected
+//! counterpart (the same name in code), so a masking bug on either side changes
+//! a verdict. The two line-number cases stay separate because they assert the
+//! reported line, not only the verdict.
+
+use rstest::rstest;
 
 use super::{TestResult, assert_accepted, assert_rejected, run_purity_check, tree_with};
 
-/// A comment that names a rejected type is prose, not a violation.
-///
-/// The gate masks comments before matching, so a doc comment can describe the
-/// contract without failing itself.
-#[test]
-fn a_comment_naming_a_rejected_type_is_accepted() -> TestResult {
-    assert_accepted(
-        "error.rs",
-        concat!(
-            "//! The domain returns `RoadmapError`; `MapspliceError` and\n",
-            "//! `crate::error` belong to the boundary.\n",
-            "pub fn identity(text: &str) -> &str { text }\n",
-        ),
-    )
+/// One masking scenario: a source and whether the gate must accept it.
+struct VerdictCase {
+    /// The scenario name used in assertion diagnostics.
+    name: &'static str,
+    /// The source written to `error.rs`.
+    source: &'static str,
+    /// Whether the gate must accept the source.
+    should_accept: bool,
 }
 
 /// A finding reports the source line even after a comment or string is masked.
@@ -39,28 +37,7 @@ fn a_finding_reports_the_true_source_line() -> TestResult {
             "use crate::{error\n    ::Result as Boundary};\n",
         ),
     )?;
-    let output = run_purity_check(&tree.root)?;
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    if output.status.success() {
-        return Err("the import on line three must be rejected".into());
-    }
-    if !stderr.contains("error.rs:3") {
-        return Err(format!("the finding must report line 3; stderr was {stderr:?}").into());
-    }
-    Ok(())
-}
-
-/// A string literal that spans lines must not hide the import below it.
-#[test]
-fn an_import_after_a_multi_line_string_is_rejected() -> TestResult {
-    assert_rejected(
-        "error.rs",
-        concat!(
-            "const MESSAGE: &str = \"first\n",
-            "second\";\n",
-            "use crate::error::Result;\n",
-        ),
-    )
+    assert_reports_line(&tree.root, 3)
 }
 
 /// A finding after a multi-line string still reports its true source line.
@@ -78,165 +55,147 @@ fn a_multi_line_string_does_not_shift_the_reported_line() -> TestResult {
             "use crate::error::Result;\n",
         ),
     )?;
-    let output = run_purity_check(&tree.root)?;
+    assert_reports_line(&tree.root, 4)
+}
+
+/// Assert the checker rejects a tree and names `line` for `error.rs`.
+fn assert_reports_line(root: &camino::Utf8Path, line: usize) -> TestResult {
+    let output = run_purity_check(root)?;
     let stderr = String::from_utf8_lossy(&output.stderr);
     if output.status.success() {
-        return Err("the import on line four must be rejected".into());
+        return Err(format!("the import on line {line} must be rejected").into());
     }
-    if !stderr.contains("error.rs:4") {
-        return Err(format!("the finding must report line 4; stderr was {stderr:?}").into());
-    }
-    Ok(())
-}
-
-/// Lifetime annotations are not character literals.
-///
-/// Treating `'a` as the start of a quoted character would mask everything
-/// between two lifetimes, including the import between them.
-#[test]
-fn lifetimes_do_not_mask_an_import_between_them() -> TestResult {
-    assert_rejected(
-        "error.rs",
-        concat!(
-            "fn before<'a>(x: &'a str) -> &'a str { x }\n",
-            "use crate::error::Result;\n",
-            "fn after<'b>(x: &'b str) -> &'b str { x }\n",
-        ),
-    )
-}
-
-/// A character literal containing a quote must not open a string match.
-///
-/// Without a character-literal alternative, `'"'` is read as an opening double
-/// quote and the string match consumes the import up to the next `"`.
-#[test]
-fn a_quote_character_literal_does_not_hide_the_import_below_it() -> TestResult {
-    assert_rejected(
-        "error.rs",
-        concat!(
-            "const QUOTE: char = '\"';\n",
-            "use crate::error::Result;\n",
-            "const TEXT: &str = \"marker\";\n",
-        ),
-    )
-}
-
-/// A raw string ends only at a delimiter with the same hash count.
-///
-/// The boundary name occurs only inside the literal, so the file is valid: the
-/// inner quote must not close the string early and expose the text after it.
-#[test]
-fn a_raw_string_with_an_inner_quote_is_accepted() -> TestResult {
-    assert_accepted(
-        "error.rs",
-        concat!(
-            "const TEXT: &str = r#\"before \" use crate::error::Result; after\"#;\n",
-            "use std::fmt;\n",
-        ),
-    )
-}
-
-/// An import after a raw string is still rejected.
-#[test]
-fn an_import_after_a_raw_string_is_rejected() -> TestResult {
-    assert_rejected(
-        "error.rs",
-        concat!(
-            "const TEXT: &str = r#\"before \" after\"#;\n",
-            "use crate::error::Result;\n",
-        ),
-    )
-}
-
-/// A nested block comment is masked whole, including its inner terminator.
-///
-/// Rust block comments nest, so a regex that stops at the first `*/` would
-/// expose the rest of the comment — here the boundary import — as code.
-#[test]
-fn a_nested_block_comment_is_masked_whole() -> TestResult {
-    assert_accepted(
-        "error.rs",
-        concat!(
-            "/* outer /* nested */ still comment use crate::error::Result; */\n",
-            "use std::fmt;\n",
-        ),
-    )
-}
-
-/// The counterpart: an import after a nested comment is still rejected.
-#[test]
-fn an_import_after_a_nested_block_comment_is_rejected() -> TestResult {
-    assert_rejected(
-        "error.rs",
-        concat!(
-            "/* outer /* nested */ still comment */\n",
-            "use crate::error::Result;\n",
-        ),
-    )
-}
-
-/// An escaped single quote closes its literal at the right place.
-///
-/// `('\'', '"')` has an escaped quote in the first literal; a scan that stops
-/// at the first `'` reads the comma and the following quotes as a literal and
-/// then treats `"` as the start of a string, hiding the import.
-#[test]
-fn an_escaped_quote_literal_does_not_hide_the_import_below_it() -> TestResult {
-    // No space after the comma: with one, the closing quote of the first
-    // literal already separates the pair and the defect stays hidden.
-    assert_rejected(
-        "error.rs",
-        concat!(
-            "const PAIR: (char, char) = ('\\'','\"');\n",
-            "use crate::error::Result;\n",
-            "const TEXT: &str = \"marker\";\n",
-        ),
-    )?;
-    // The hex and braced-Unicode spellings are the same defect with a wider
-    // escape; a braced body may contain underscores.
-    for pair in ["('\\x27','\"')", "('\\u{1_F600}','\"')"] {
-        let source = format!(
-            "const PAIR: (char, char) = {pair};\nuse crate::error::Result;\nconst TEXT: &str = \
-             \"marker\";\n"
-        );
-        assert_rejected("error.rs", &source)?;
+    let expected = format!("error.rs:{line}");
+    if !stderr.contains(&expected) {
+        return Err(format!("the finding must report {expected}; stderr was {stderr:?}").into());
     }
     Ok(())
 }
 
-/// Two lifetimes on one line must not mask the code between them.
-#[test]
-fn a_lifetime_pair_does_not_mask_the_import_between_them() -> TestResult {
-    assert_rejected(
-        "error.rs",
-        "fn before<'a>() {} use crate::error::Result; fn after<'b>() {}\n",
-    )
-}
-
-/// A multibyte plain character literal closes after one character.
-///
-/// Advancing one byte stops inside the UTF-8 sequence, misses the closing
-/// quote, and lets the comma and the next literal mask the import.
-#[test]
-fn a_multibyte_character_literal_does_not_hide_the_import_below_it() -> TestResult {
-    assert_rejected(
-        "error.rs",
-        concat!(
-            "const PAIR: (char, char) = ('\u{e9}','\"');\n",
-            "use crate::error::Result;\n",
-            "const TEXT: &str = \"marker\";\n",
-        ),
-    )
-}
-
-/// The counterpart: the same name outside a comment is still rejected.
-#[test]
-fn the_same_name_outside_a_comment_is_rejected() -> TestResult {
-    assert_rejected(
-        "error.rs",
-        concat!(
-            "//! The boundary owns `MapspliceError`.\n",
-            "pub fn fail() -> crate::MapspliceError { todo!() }\n",
-        ),
-    )
+/// Every masking scenario has the expected verdict.
+#[rstest]
+#[case::comment_prose(VerdictCase {
+    name: "doc comment naming a boundary type",
+    source: concat!(
+        "//! The domain returns `RoadmapError`; `MapspliceError` and\n",
+        "//! `crate::error` belong to the boundary.\n",
+        "pub fn identity(text: &str) -> &str { text }\n",
+    ),
+    should_accept: true,
+})]
+#[case::counterpart_code(VerdictCase {
+    name: "the same name in code",
+    source: concat!(
+        "//! The boundary owns `MapspliceError`.\n",
+        "pub fn fail() -> crate::MapspliceError { todo!() }\n",
+    ),
+    should_accept: false,
+})]
+#[case::multi_line_string(VerdictCase {
+    name: "import after a multi-line string",
+    source: concat!(
+        "const MESSAGE: &str = \"first\n",
+        "second\";\n",
+        "use crate::error::Result;\n",
+    ),
+    should_accept: false,
+})]
+#[case::lifetimes(VerdictCase {
+    name: "import between lifetimes",
+    source: concat!(
+        "fn before<'a>(x: &'a str) -> &'a str { x }\n",
+        "use crate::error::Result;\n",
+        "fn after<'b>(x: &'b str) -> &'b str { x }\n",
+    ),
+    should_accept: false,
+})]
+#[case::quote_literal(VerdictCase {
+    name: "import after a quote character literal",
+    source: concat!(
+        "const QUOTE: char = '\"';\n",
+        "use crate::error::Result;\n",
+        "const TEXT: &str = \"marker\";\n",
+    ),
+    should_accept: false,
+})]
+#[case::raw_string_inner_quote(VerdictCase {
+    name: "raw string with an inner quote",
+    source: concat!(
+        "const TEXT: &str = r#\"before \" use crate::error::Result; after\"#;\n",
+        "use std::fmt;\n",
+    ),
+    should_accept: true,
+})]
+#[case::import_after_raw_string(VerdictCase {
+    name: "import after a raw string",
+    source: concat!(
+        "const TEXT: &str = r#\"before \" after\"#;\n",
+        "use crate::error::Result;\n",
+    ),
+    should_accept: false,
+})]
+#[case::nested_comment(VerdictCase {
+    name: "nested block comment",
+    source: concat!(
+        "/* outer /* nested */ still comment use crate::error::Result; */\n",
+        "use std::fmt;\n",
+    ),
+    should_accept: true,
+})]
+#[case::import_after_nested_comment(VerdictCase {
+    name: "import after a nested block comment",
+    source: concat!(
+        "/* outer /* nested */ still comment */\n",
+        "use crate::error::Result;\n",
+    ),
+    should_accept: false,
+})]
+#[case::escaped_quote_literal(VerdictCase {
+    name: "import after an escaped quote literal",
+    source: concat!(
+        "const PAIR: (char, char) = ('\\'','\"');\n",
+        "use crate::error::Result;\n",
+        "const TEXT: &str = \"marker\";\n",
+    ),
+    should_accept: false,
+})]
+#[case::hex_escape_literal(VerdictCase {
+    name: "import after a hex escape literal",
+    source: concat!(
+        "const PAIR: (char, char) = ('\\x27','\"');\n",
+        "use crate::error::Result;\n",
+        "const TEXT: &str = \"marker\";\n",
+    ),
+    should_accept: false,
+})]
+#[case::unicode_underscore_escape(VerdictCase {
+    name: "import after a braced Unicode escape",
+    source: concat!(
+        "const PAIR: (char, char) = ('\\u{1_F600}','\"');\n",
+        "use crate::error::Result;\n",
+        "const TEXT: &str = \"marker\";\n",
+    ),
+    should_accept: false,
+})]
+#[case::lifetime_pair(VerdictCase {
+    name: "import between a lifetime pair",
+    source: "fn before<'a>() {} use crate::error::Result; fn after<'b>() {}\n",
+    should_accept: false,
+})]
+#[case::multibyte_literal(VerdictCase {
+    name: "import after a multibyte character literal",
+    source: concat!(
+        "const PAIR: (char, char) = ('\u{e9}','\"');\n",
+        "use crate::error::Result;\n",
+        "const TEXT: &str = \"marker\";\n",
+    ),
+    should_accept: false,
+})]
+fn every_masking_scenario_has_the_expected_verdict(#[case] case: VerdictCase) -> TestResult {
+    let verdict = if case.should_accept {
+        assert_accepted("error.rs", case.source)
+    } else {
+        assert_rejected("error.rs", case.source)
+    };
+    verdict.map_err(|error| format!("{}: {error}", case.name).into())
 }

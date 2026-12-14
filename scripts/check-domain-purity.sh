@@ -178,7 +178,7 @@ read -r -a perl_cmd <<<"${PERL:-perl}"
 # test failure there rather than a review finding here.
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 mask_module="${script_dir}/purity_mask.pm"
-mask_command="require q{${mask_module}}; local $/; print PurityMask::mask_text(<>)"
+mask_command="require q{${mask_module}}; local $/; open my \$fh, q{<:raw}, \$ARGV[0] or die qq{cannot read \$ARGV[0]: \$!}; print PurityMask::mask_text(<\$fh>)"
 # The masked copy is written to a real file, not a process-substitution pipe:
 # scan an fd path and ripgrep reports `/dev/fd/63` as the file, losing the source
 # name on Linux runners. A per-file temp file keeps the source path in the

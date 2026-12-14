@@ -7,6 +7,7 @@
 //! tree and assertion helpers stay in the parent module.
 
 use cap_std::{ambient_authority, fs_utf8::Dir};
+use rstest::rstest;
 use tempfile::TempDir;
 
 use super::{
@@ -19,121 +20,141 @@ use super::{
     utf8,
 };
 
-#[test]
-fn a_domain_source_using_the_filesystem_is_rejected() -> TestResult {
-    assert_rejected("render.rs", "use std::fs;\n")
+/// One source-shape scenario: a source and whether the gate must accept it.
+struct ShapeCase {
+    /// The scenario name used in assertion diagnostics.
+    name: &'static str,
+    /// The source written to the roadmap file.
+    source: &'static str,
+    /// Whether the gate must accept the source.
+    should_accept: bool,
 }
 
-#[test]
-fn a_grouped_or_aliased_infrastructure_import_is_rejected() -> TestResult {
-    // A brace group puts the infrastructure a level further in and an alias
-    // hides it again at the call site, so neither the line-anchored `use` shape
-    // nor the qualified-path shape matches. The import itself is the violation,
-    // whatever local name it is bound to, so the gate must catch it before any
-    // alias is resolved.
-    assert_rejected("render.rs", "use std::{fs as files};\n")?;
-    assert_rejected("render.rs", "use std::{fs};\n")?;
-    assert_rejected("render.rs", "use std::{path, fs};\n")?;
-    assert_rejected("render.rs", "use std::{io as stream, process as proc};\n")?;
-    assert_rejected("render.rs", "pub use std::env;\n")?;
-    // The near misses: a domain module may group imports freely, and a name
-    // that merely starts with an infrastructure name is not infrastructure.
-    assert_accepted("render.rs", "use std::{collections::HashMap};\n")?;
-    assert_accepted("render.rs", "use crate::roadmap::{fs_helpers};\n")?;
-    assert_accepted("render.rs", "use std::fmt::{self, Display};\n")
-}
-
-#[test]
-fn a_nested_brace_group_does_not_hide_an_infrastructure_import() -> TestResult {
-    // The third defeat of the same approach, and the one that shows why it was
-    // abandoned rather than patched again. A group matcher that reads to the
-    // *first* closing brace stops inside `fmt::{self, Display}` and never sees
-    // the `fs` after it, while the declaration shape needs the name adjacent to
-    // the root and the qualified shape needs the alias `files::read` to spell a
-    // known module. All three miss, and this file is written to the domain with
-    // the gate reporting success.
-    //
-    // The remedy is a production file, not a fragment, because that is what the
-    // scan actually reads: a fragment would prove the pattern matches a string
-    // rather than that the gate rejects a file.
-    assert_rejected(
-        "render.rs",
-        concat!(
-            "use std::{fmt::{self, Display}, fs as files};\n",
-            "\n",
-            "pub fn render(text: &str) -> Result<String, fmt::Error> {\n",
-            "    let _ = files::read(\"AGENTS.md\");\n",
-            "    Ok(text.into())\n",
-            "}\n",
-        ),
-    )?;
-    // Deeper nesting is the same defect one level down, so it is asserted
-    // rather than assumed: a fix that only counted one brace would pass the
-    // case above and fail this one.
-    assert_rejected("render.rs", "use std::{fmt::{self::{a, b}, D}, net};\n")?;
-    // An inner brace whose *root* is the infrastructure, so the name is
-    // followed by `::` rather than by its own terminator.
-    assert_rejected("render.rs", "use std::{fmt::Debug, fs::{self, File}};\n")
-}
-
-#[test]
-fn an_infrastructure_import_that_spans_lines_is_rejected() -> TestResult {
-    // `src/roadmap/render.rs` really does hold a `use` that spans lines, so a
-    // line-at-a-time scan cannot see where the statement ends and misses the
-    // multi-line spelling of every shape above. This case is what makes the
-    // scan's `--multiline` flag load-bearing rather than incidental: with the
-    // flag removed, this test fails and the others still pass.
-    assert_rejected(
-        "render.rs",
-        concat!(
-            "use std::{\n",
-            "    fmt::{self, Display},\n",
-            "    fs as files,\n",
-            "};\n",
-            "\n",
-            "pub fn render(text: &str) -> Result<String, fmt::Error> {\n",
-            "    Ok(text.into())\n",
-            "}\n",
-        ),
-    )?;
-    // A nested pair that is *not* infrastructure must still be accepted across
-    // lines, so the flag widens the pattern's reach without widening its rule.
-    assert_accepted(
-        "render.rs",
-        concat!(
-            "use std::{\n",
-            "    fmt::{self, Display},\n",
-            "    collections::HashMap,\n",
-            "};\n",
-        ),
-    )
-}
-
-#[test]
-fn the_root_of_an_infrastructure_import_is_not_what_matters() -> TestResult {
-    // The offence is reaching the filesystem, not spelling the crate root one
-    // way. A rule that only knew `std::` would let the crate-rooted form land.
-    assert_rejected("render.rs", "use crate::fs;\n")
-}
-
-#[test]
-fn a_domain_source_reading_the_build_environment_is_rejected() -> TestResult {
-    // The historical defect, in the shape it actually took: locating the proof
-    // kernel through the build environment.
-    assert_rejected(
-        "render.rs",
-        "const KERNEL: &str = env!(\"CARGO_MANIFEST_DIR\");\n",
-    )?;
-    assert_rejected("render.rs", "fn f() { let _ = std::env::args(); }\n")?;
-    assert_rejected("render.rs", "fn f() { let _ = current_dir(); }\n")
-}
-
-#[test]
-fn a_domain_source_reading_a_file_at_build_time_is_rejected() -> TestResult {
-    assert_rejected(
-        "render.rs",
-        "const AGENTS: &str = include_str!(\"AGENTS.md\");\n",
-    )
+/// Import, environment, and build-time shapes have the expected verdict.
+#[rstest]
+#[case::bare_filesystem(ShapeCase {
+    name: "bare filesystem import",
+    source: "use std::fs;\n",
+    should_accept: false,
+})]
+#[case::aliased_infrastructure(ShapeCase {
+    name: "aliased infrastructure import",
+    source: "use std::{fs as files};\n",
+    should_accept: false,
+})]
+#[case::bare_grouped(ShapeCase {
+    name: "bare grouped import",
+    source: "use std::{fs};\n",
+    should_accept: false,
+})]
+#[case::grouped_with_sibling(ShapeCase {
+    name: "grouped import with a sibling",
+    source: "use std::{path, fs};\n",
+    should_accept: false,
+})]
+#[case::multiple_aliases(ShapeCase {
+    name: "two aliased infrastructure imports",
+    source: "use std::{io as stream, process as proc};\n",
+    should_accept: false,
+})]
+#[case::pub_use_environment(ShapeCase {
+    name: "re-exported environment module",
+    source: "pub use std::env;\n",
+    should_accept: false,
+})]
+#[case::nested_brace(ShapeCase {
+    name: "nested brace group hiding fs",
+    source: concat!(
+        "use std::{fmt::{self, Display}, fs as files};\n",
+        "\n",
+        "pub fn render(text: &str) -> Result<String, fmt::Error> {\n",
+        "    let _ = files::read(\"AGENTS.md\");\n",
+        "    Ok(text.into())\n",
+        "}\n",
+    ),
+    should_accept: false,
+})]
+#[case::deeper_nesting(ShapeCase {
+    name: "deeper nested brace group",
+    source: "use std::{fmt::{self::{a, b}, D}, net};\n",
+    should_accept: false,
+})]
+#[case::nested_infrastructure_root(ShapeCase {
+    name: "nested group rooted at infrastructure",
+    source: "use std::{fmt::Debug, fs::{self, File}};\n",
+    should_accept: false,
+})]
+#[case::multi_line_import(ShapeCase {
+    name: "import that spans lines",
+    source: concat!(
+        "use std::{\n",
+        "    fmt::{self, Display},\n",
+        "    fs as files,\n",
+        "};\n",
+        "\n",
+        "pub fn render(text: &str) -> Result<String, fmt::Error> {\n",
+        "    Ok(text.into())\n",
+        "}\n",
+    ),
+    should_accept: false,
+})]
+#[case::crate_rooted(ShapeCase {
+    name: "crate-rooted filesystem path",
+    source: "use crate::fs;\n",
+    should_accept: false,
+})]
+#[case::build_environment_macro(ShapeCase {
+    name: "build environment macro",
+    source: "const KERNEL: &str = env!(\"CARGO_MANIFEST_DIR\");\n",
+    should_accept: false,
+})]
+#[case::environment_call(ShapeCase {
+    name: "environment call",
+    source: "fn f() { let _ = std::env::args(); }\n",
+    should_accept: false,
+})]
+#[case::current_dir_call(ShapeCase {
+    name: "current directory call",
+    source: "fn f() { let _ = current_dir(); }\n",
+    should_accept: false,
+})]
+#[case::build_time_file(ShapeCase {
+    name: "build-time file read",
+    source: "const AGENTS: &str = include_str!(\"AGENTS.md\");\n",
+    should_accept: false,
+})]
+#[case::grouped_collections(ShapeCase {
+    name: "grouped non-infrastructure import",
+    source: "use std::{collections::HashMap};\n",
+    should_accept: true,
+})]
+#[case::near_miss_module(ShapeCase {
+    name: "near-miss module name",
+    source: "use crate::roadmap::{fs_helpers};\n",
+    should_accept: true,
+})]
+#[case::import_self(ShapeCase {
+    name: "grouped self with Display",
+    source: "use std::fmt::{self, Display};\n",
+    should_accept: true,
+})]
+#[case::multi_line_non_infrastructure(ShapeCase {
+    name: "multi-line non-infrastructure import",
+    source: concat!(
+        "use std::{\n",
+        "    fmt::{self, Display},\n",
+        "    collections::HashMap,\n",
+        "};\n",
+    ),
+    should_accept: true,
+})]
+fn a_source_shape_has_the_expected_verdict(#[case] case: ShapeCase) -> TestResult {
+    let verdict = if case.should_accept {
+        assert_accepted("render.rs", case.source)
+    } else {
+        assert_rejected("render.rs", case.source)
+    };
+    verdict.map_err(|error| format!("{}: {error}", case.name).into())
 }
 
 #[test]
