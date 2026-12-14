@@ -5,6 +5,8 @@ mod details;
 mod drift;
 mod requires;
 mod schema;
+mod table_drift;
+mod tables;
 mod text;
 
 use std::{collections::HashSet, sync::Arc};

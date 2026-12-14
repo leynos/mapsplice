@@ -465,6 +465,16 @@ source order. Unsupported content fails with a located `InvalidRoadmap`
 diagnostic rather than disappearing from the export. JSON schema and semantic
 changes require a `FORMAT_VERSION` increment.
 
+GFM tables are roadmap content when they appear in a phase preamble, step
+content before the task list, or trailing phase or step content. The adapter
+maps each table to one entry whose `table` object carries the rendered header
+and rows, using the same inline renderer and whitespace normalization as
+paragraph text. A table inside a task body or checkbox detail stays
+unsupported: it fails with a located diagnostic that names the block and
+suggests a list, because a list is the supported way to record structured
+detail inside a task. [ADR 0005](adrs/adr-0005-export-tables-outside-tasks.md)
+records the decision and its rejected alternatives.
+
 Export text is literal while the rewriter still escapes: `render_inline_export`
 emits plain text without the backslash escapes that keep a rewritten roadmap
 reparsable, because the JSON is data rather than Markdown source. Dependency

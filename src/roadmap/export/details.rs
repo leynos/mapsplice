@@ -13,6 +13,7 @@ use super::{
     },
     requires::{from_checkbox, from_sub_task, paragraph_entry_or_clause},
     schema::{ExportDetail, ExportEntry, ExportState},
+    tables,
     text::render_text,
 };
 use crate::{
@@ -234,6 +235,7 @@ fn detail_blocks(
                 }
             }
             Node::List(list) => append_task_list(list, &mut content)?,
+            Node::Table(table) => return Err(tables::reject_task_table(table)),
             Node::ThematicBreak(_) => {}
             other => return Err(invalid_node(other, "unsupported block in checkbox detail")),
         }
