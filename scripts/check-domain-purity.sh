@@ -149,7 +149,13 @@ first_error_member="${group_open}${w}*error(${w}*::|${w}+as${w}+[[:alnum:]_]+|${
 later_error_member="${group_open}[^;]*,${w}*error(${w}*::|${w}+as${w}+[[:alnum:]_]+|${w}*[,}])"
 first_self_member="${group_open}${w}*self(${w}+as${w}+[[:alnum:]_]+)?${w}*[,}]"
 later_self_member="${group_open}[^;]*,${w}*self(${w}+as${w}+[[:alnum:]_]+)?${w}*[,}]"
-boundary_errors="(^|[^[:alnum:]_])(MapspliceError|ExportError)([^[:alnum:]_]|$)|(^|[^[:alnum:]_])crate${w}*::${w}*error([^[:alnum:]_]|$)|use${w}+crate${w}+as${w}+[[:alnum:]_]+|${first_error_member}|${later_error_member}|${first_self_member}|${later_self_member}"
+# The crate root re-exports the boundary `Result` alias and both boundary error
+# types, so `use crate::Result;`, a grouped `Result` member, and a written
+# `crate::Result<T>` reach the same types as `crate::error`. They are matched as
+# whole identifiers, so the domain's own `RoadmapResult` is untouched.
+first_result_member="${group_open}${w}*Result([[:space:]]+as[[:space:]]+[[:alnum:]_]+)?${w}*[,}]"
+later_result_member="${group_open}[^;]*,${w}*Result([[:space:]]+as[[:space:]]+[[:alnum:]_]+)?${w}*[,}]"
+boundary_errors="(^|[^[:alnum:]_])(MapspliceError|ExportError)([^[:alnum:]_]|$)|(^|[^[:alnum:]_])crate${w}*::${w}*(error|Result)([^[:alnum:]_]|$)|use${w}+crate${w}+as${w}+[[:alnum:]_]+|${first_error_member}|${later_error_member}|${first_self_member}|${later_self_member}|${first_result_member}|${later_result_member}"
 
 pattern="${import}|${qualified}|${build_time}|${process_calls}|${boundary_errors}"
 

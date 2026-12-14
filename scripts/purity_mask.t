@@ -30,15 +30,23 @@ sub is_blank {
     is($stripped, q{}, "$label is fully masked");
 }
 
+# Assert the span at [$from, $to) of the SOURCE is blank in the masked output.
+# Offsets come from the source, so a masker that deleted or moved the opening
+# delimiter cannot satisfy the check by shifting the lookup.
+sub span_is_blank {
+    my ($out, $from, $to, $label) = @_;
+    is_blank(substr($out, $from, $to - $from), $label);
+}
+
 # A line comment runs to the newline, which must survive.
 my $source = "let x = 1; // MapspliceError\nuse std::fmt;\n";
 my $out = masked($source);
 like($out, qr/use std::fmt;/, "code after a line comment survives");
 unlike($out, qr/MapspliceError/, "line comment content is masked");
 # Blanking the whole construct, not just its name, is the property that stops a
-# partly-masked span from exposing a boundary import; assert it directly.
-is_blank(substr($out, index($out, q{//}), index($out, "\n") - index($out, q{//})),
-         "a line comment");
+# partly-masked span from exposing a boundary import; assert it directly, with
+# the span located in the source.
+span_is_blank($out, index($source, q{//}), index($source, "\n"), "a line comment");
 is(scalar(() = $out =~ /\n/g), 2, "line comment keeps the newline");
 
 # A block comment nests, so the inner terminator does not end it.
@@ -46,20 +54,26 @@ $source = "/* outer /* inner */ crate::error */\nuse std::fmt;\n";
 $out = masked($source);
 unlike($out, qr/crate::error/, "nested block comment content is masked");
 like($out, qr/use std::fmt;/, "code after a nested block comment survives");
+span_is_blank($out, 0, index($source, "\n"), "a nested block comment");
 
 # A raw string closes only at a delimiter with the same hash count.
 $source = "let s = r#\"before \" crate::error after\"#;\nuse std::fmt;\n";
 $out = masked($source);
 unlike($out, qr/crate::error/, "inner quote does not close a hashed raw string");
 like($out, qr/use std::fmt;/, "code after a raw string survives");
+span_is_blank($out, index($source, q{r#"}), index($source, q{"#}) + 2,
+             "a hashed raw string");
 
 $source = "let s = r#\"text \"#; use crate::error;\n";
 like(masked($source), qr/use crate::error;/, "an import after a raw string survives");
 
 # A plain string honours escapes.
 $source = "let s = \"a \\\" crate::error\";\nuse std::fmt;\n";
-unlike(masked($source), qr/crate::error/, "escaped quote stays inside a string");
-like(masked($source), qr/use std::fmt;/, "code after a string survives");
+$out = masked($source);
+unlike($out, qr/crate::error/, "escaped quote stays inside a string");
+like($out, qr/use std::fmt;/, "code after a string survives");
+span_is_blank($out, index($source, q{"}), rindex($source, q{"}) + 1,
+             "a string with an escaped quote");
 
 # A character literal closes after its one character, escaped or not.
 for my $literal ("'x'", "'\\n'", "'\\''", "'\\x27'", "'\\u{1F600}'", "'\\u{1_F600}'", "'\"'", "b'x'") {

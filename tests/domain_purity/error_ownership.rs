@@ -64,6 +64,10 @@ use super::{TestResult, assert_accepted, assert_rejected};
     ),
     false
 )]
+#[case::crate_root_result("use crate::Result;\n", false)]
+#[case::grouped_crate_root_result("use crate::{Result, RoadmapDocument};\n", false)]
+#[case::written_crate_root_result("fn f() -> crate::Result<()> { todo!() }\n", false)]
+#[case::crate_root_result_alias("use crate::{Result as Outcome};\n", false)]
 #[case::domain_error_path("use crate::roadmap::error::{RoadmapError, RoadmapResult};\n", true)]
 #[case::nested_domain_error_path(
     "use crate::{roadmap::error::RoadmapError, roadmap::RoadmapDocument};\n",
