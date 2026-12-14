@@ -458,7 +458,16 @@ branch is committed per milestone so a regression can be reverted by commit.
 
 ## Artefacts and notes
 
-Pending implementation.
+- Issue reproductions (`/tmp/repro295/full.md`, `/tmp/repro295/short.md`) both
+  export with exit 0 after the change, with the task value carrying the inline
+  link and no definition line in the JSON.
+- Rebasing onto `f677956` (which added GFM table and HTML-comment export and
+  bumped `FORMAT_VERSION` to 3) merged cleanly in code; the three documentation
+  conflicts were resolved by keeping main's table and comment text and adding
+  the reference-link paragraphs.
+- Gate logs for the rebased tree: `make check-build-tools`, `check-fmt`,
+  `lint`, `test` and the three fast gates all exit 0; the trybuild compile-time
+  contract and doctests pass within `make test`.
 
 ## Interfaces and dependencies
 
