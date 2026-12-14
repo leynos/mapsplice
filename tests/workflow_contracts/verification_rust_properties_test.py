@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from verification_common import strip_comments, strip_comments_and_literals
 from verification_rust import declaration_range, find_declaration
 
-NAME = st.from_regex(r"[a-z][a-z0-9_]{0,8}", fullmatch=True)
+NAME = st.from_regex(r"(?!missing\b)[a-z][a-z0-9_]{0,8}", fullmatch=True)
 BODY = st.sampled_from(["value", "value + 1", "1", "value * 2"])
 
 
