@@ -83,14 +83,24 @@ mod render_contract {
             components in prop::collection::vec(1u32..=u32::MAX, 1..=4),
             position in 0usize..4,
         ) {
-            let index = position % components.len();
-            let mut parts = components
+            let index = position.min(components.len().saturating_sub(1));
+            let canonical = components
                 .iter()
                 .map(u32::to_string)
-                .collect::<Vec<_>>();
-            let canonical = parts.join(".");
-            parts[index] = format!("0{}", parts[index]);
-            let padded = parts.join(".");
+                .collect::<Vec<_>>()
+                .join(".");
+            let padded = components
+                .iter()
+                .enumerate()
+                .map(|(offset, value)| {
+                    if offset == index {
+                        format!("0{value}")
+                    } else {
+                        value.to_string()
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(".");
             prop_assert!(
                 parse_anchor(&canonical).is_ok(),
                 "canonical {canonical} must parse",
