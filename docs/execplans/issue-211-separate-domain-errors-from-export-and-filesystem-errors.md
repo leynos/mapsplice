@@ -90,15 +90,16 @@ Rebase scope (2026-12-09): the branch was rebased onto `bc8f2b1` after #158
 merged, so a comparison from `aebf1d7` includes inherited #158 work. That
 comparison changes 96 non-ExecPlan files and 4,294 net Rust lines, which
 exceeds both triggers; it is not PR-owned scope and is not a regression in this
-change. Against the actual PR base `bc8f2b1`, the split changes 91 non-ExecPlan
-files and 1,483 net Rust lines under `src/` and `tests/`. The line count is
-within the 1,800-line trigger; the file count exceeds the 90-file trigger by
-one, and that exception is recorded rather than assumed: the extra file is the
-domain-purity masker module split out once the gate grew direct tests, plus the
-test modules that keep every file under the 400-line limit, so the growth is
-review tooling and its tests rather than feature surface. The rebased base is
-the counting base for this PR's scope; the original merge-base comparison
-remains recorded as history.
+change. Against the current target after the 2026-12-15 merge, the split
+changes 93 non-ExecPlan files and 1,508 net Rust lines under `src/` and
+`tests/`. The line count is within the 1,800-line trigger; the file count
+exceeds the 90-file trigger by three, and that exception is recorded rather
+than assumed: the extra files are the domain-purity masker module and its Perl
+test suite, split out once the gate grew direct tests, plus the test modules
+that keep every file under the 400-line limit, so the growth is review tooling
+and its tests rather than feature surface. The rebased base is the counting
+base for this PR's scope; the original merge-base comparison remains recorded
+as history.
 
 ## Risks
 
