@@ -179,12 +179,22 @@ read -r -a perl_cmd <<<"${PERL:-perl}"
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 mask_module="${script_dir}/purity_mask.pm"
 mask_command="require q{${mask_module}}; local $/; print PurityMask::mask_text(<>)"
+# The masked copy is written to a real file, not a process-substitution pipe:
+# scan an fd path and ripgrep reports `/dev/fd/63` as the file, losing the source
+# name on Linux runners. A per-file temp file keeps the source path in the
+# finding. The trap removes the directory on any exit, including a failure.
+scan_scratch="$(mktemp -d)"
+trap 'rm -rf "${scan_scratch}"' EXIT
 matched=""
+index=0
 while IFS= read -r source; do
-    hits="$("${rg_cmd[@]}" -U --multiline --line-number --no-heading --color never \
-        -e "${pattern}" <("${perl_cmd[@]}" -e "${mask_command}" "${source}"))" || hit_status=$?
+    index=$((index + 1))
+    masked="${scan_scratch}/masked-${index}.rs"
+    "${perl_cmd[@]}" -e "${mask_command}" "${source}" > "${masked}"
+    hits="$("${rg_cmd[@]}" -U --multiline --line-number --no-heading --with-filename \
+        --color never -e "${pattern}" "${masked}")" || hit_status=$?
     case "${hit_status:-0}" in
-        0) matched+="${source}:${hits}"$'\n' ;;
+        0) matched+="${hits//${masked}/${source}}"$'\n' ;;
         1) ;;
         *) status="${hit_status}" ;;
     esac
