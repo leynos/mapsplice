@@ -66,6 +66,22 @@ fn parse_anchor_accepts_supported_forms(#[case] raw: &str, #[case] expected: &st
     assert_eq!(anchor.to_string(), expected);
 }
 
+/// A leading zero never starts a canonical anchor component.
+///
+/// This is the runtime witness for the anchor grammar's "no leading zero"
+/// rule. It is a plain test rather than a parameterized case so the mutation
+/// control can select it with `--exact`.
+#[test]
+fn parse_anchor_rejects_a_leading_zero_component() {
+    for raw in ["01", "8.02", "8.2.03", "0", "0.1"] {
+        let error = parse_anchor(raw).expect_err("a leading zero must be rejected");
+        assert!(
+            matches!(error, MapspliceError::InvalidAnchor { .. }),
+            "{raw:?} must be rejected as a non-canonical anchor, got {error:?}"
+        );
+    }
+}
+
 #[rstest]
 #[case("8.")]
 #[case("8.2.")]

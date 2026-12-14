@@ -1,0 +1,14 @@
+error: this file contains an unclosed delimiter
+ --> <scratch>/verus/syntax_error_probe.rs:4:3
+  |
+3 | fn broken( {
+  |          - unclosed delimiter
+4 | }
+  |  ^
+
+error: aborting due to 1 previous error
+
+Verus proofs failed (exit 1).
+Binary: <repo>/.verus/0.2026.09.06.8dea4a2/verus/verus
+Proof file: <scratch>/verus/syntax_error_probe.rs
+Toolchain: 1.98.0-x86_64-unknown-linux-gnu

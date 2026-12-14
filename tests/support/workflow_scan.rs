@@ -52,7 +52,14 @@ impl Line {
 
     /// Return whether this line opens a block sequence item, such as a step.
     #[must_use]
-    fn opens_item(&self) -> bool { self.text.starts_with("- ") }
+    pub fn opens_item(&self) -> bool { self.text.starts_with("- ") }
+
+    /// Return the number of leading spaces on the source line.
+    ///
+    /// A workflow contract can use this to keep every required step in one
+    /// job: a step inside `jobs.verify.steps` is indented six spaces.
+    #[must_use]
+    pub const fn indent(&self) -> usize { self.indent }
 
     /// Return the value of a `key: value` entry.
     ///

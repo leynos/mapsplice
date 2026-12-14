@@ -1,0 +1,13 @@
+--- a/src/roadmap/ops/select_resolution.macro.rs
++++ b/src/roadmap/ops/select_resolution.macro.rs
+@@ -27,9 +27,7 @@
+     ($local:expr, $cross_unique:expr, $source_is_fragment:expr) => {
+         match $local {
+             Some(mapped) => Some(mapped),
+-            None => {
+-                if $source_is_fragment { $cross_unique } else { None }
+-            }
++            None => $cross_unique,
+         }
+     };
+ }
