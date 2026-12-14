@@ -207,7 +207,10 @@ comparable prior issue ExecPlan needed a budget increase after approval;
 - [x] (2026-12-14) `main` advanced again with #307 (ignore HTML comments),
   touching `blocks.rs`, `details.rs`, `split` tests and docs. Merged cleanly at
   `bd72f53` — the weave driver auto-resolved every file with no conflicts.
-- [ ] Seven gates green on the `bd72f53` merge, then a CodeRabbit pass, then the
+- [x] (2026-12-14) All seven gates green at `4e4427d` (the `bd72f53` merge plus
+  a docs-only ExecPlan note): check-fmt (5s), lint (314s), typecheck (185s),
+  test (1396s, nextest 1095/1095 plus doctests), markdownlint, nixie, spelling.
+- [ ] CodeRabbit pass 3 on `4e4427d`, then the pull request marked ready and
   pull request merged through equilibrium.
 
 ## Surprises & discoveries
