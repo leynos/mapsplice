@@ -620,13 +620,14 @@ trusted, and `tests/domain_purity.rs` asserts it from both sides: the same text
 in a production file must fail.
 
 Like the verification-ledger check, the gate is necessary rather than
-sufficient, and matching is textual. Each file is normalized before matching:
-comments and string literals are replaced with spaces, whitespace around `::`
-is removed (including a separator split across lines), and horizontal
-whitespace is collapsed. Spacing therefore cannot hide an import, and prose
-that merely names a rejected type does not fail the gate. A path built from
-separate runtime pieces, rather than written literally, remains out of reach;
-that is the boundary of a text scan rather than a resolved one.
+sufficient, and matching is textual. Before matching, one lexical pass replaces
+comments and string literals with spaces while keeping every newline, so prose
+that merely names a rejected type does not fail the gate and a finding still
+reports its true source line. The boundary shapes accept any whitespace around
+`::` and around a `use` path's braces, including a newline, so spacing cannot
+hide an import. A path built from separate runtime pieces, rather than written
+literally, remains out of reach; that is the boundary of a text scan rather
+than a resolved one.
 
 Both this gate and the verification-ledger check run through the shared
 `check-ripgrep` prerequisite, so a missing `rg` fails `make lint` before either

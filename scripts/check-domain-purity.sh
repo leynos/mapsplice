@@ -69,30 +69,32 @@
 # form (`use crate as boundary;`) and in the grouped form wherever `self` sits
 # (`use crate::{self as boundary};` or
 # `use crate::{roadmap::RoadmapDocument, self as boundary};`), because the
-# alias can reach `crate::error` without naming it. Rust accepts whitespace
-# around the path separator, so the scanned text is normalized before matching:
-# every run of whitespace becomes one space and every `::` loses its surrounding
-# whitespace. A spaced `use crate :: error as boundary;`,
-# `use crate::{error :: Result};`, or `use crate :: { self as root };` is
-# therefore the same import and is rejected too, without a spaced variant of
-# each shape.
+# alias can reach `crate::error` without naming it. Rust accepts whitespace,
+# including a newline, around a path separator and around a `use` path's
+# braces, so every boundary shape writes its separators as "any whitespace
+# around `::`". A spaced `use crate :: error as boundary;`,
+# `use crate::{error :: Result};`, a separator broken across lines, and
+# `use crate :: { self as root };` are therefore all rejected without a spaced
+# variant of each shape.
 # That is the same name-based breadth the infrastructure shapes already accept:
 # an aliased `use boundary::fs;` is caught by the import shape. Matching is
-# textual rather than resolved: a path spelled as a string or built from
-# separate pieces is not caught, which is the price of not parsing Rust.
+# textual rather than resolved: a path built from separate runtime pieces,
+# rather than written literally, is not caught, which is the price of not
+# parsing Rust.
 #
-# The scan runs under `--multiline` on the normalized text. A real `use` may
-# span lines — `src/roadmap/render.rs` has one — so a line-at-a-time scan cannot
-# see the terminator that separates a member list from the next statement, and
-# would miss the multi-line spelling of every shape above. Normalization joins
-# a `::` split across lines and collapses horizontal whitespace, so a
-# multi-line `use` matches the same shapes as a single-line one.
+# The scan runs under `--multiline`. A real `use` may span lines —
+# `src/roadmap/render.rs` has one — so a line-at-a-time scan cannot see the
+# terminator that separates a member list from the next statement, and would
+# miss the multi-line spelling of every shape above; the shapes match across
+# newlines, so they do not need the text joined.
 #
-# Comments and string literals are replaced with spaces before matching, so
-# prose that names a rejected type does not fail the gate. Only code does.
-# What the check guarantees is that a genuine `use std::process;` or
-# `crate::error` import cannot land in a production domain module without the
-# gate reporting it.
+# Comments and string literals are replaced with spaces before matching, one
+# lexical pass that keeps each newline, so prose that names a rejected type does
+# not fail the gate and a finding still reports its true source line. A `//`
+# inside a string is therefore a string, not the start of a comment. Only code
+# fails the gate. What the check guarantees is that a genuine
+# `use std::process;` or `crate::error` import cannot land in a production
+# domain module without the gate reporting it.
 #
 # Test files are exempt by name, because `src/roadmap/render_tests.rs` drives
 # the rendering path through the built binary and legitimately names
@@ -132,15 +134,22 @@ import="^[[:space:]]*${visibility}use([^;]*[^[:alnum:]_])?(${infrastructure})([[
 qualified="(^|[^[:alnum:]_])(std::|crate::|self::|super::)?(${infrastructure})::"
 build_time='include_str!|include_bytes!|option_env!|(^|[^[:alnum:]_])env!'
 process_calls='(^|[^[:alnum:]_])(current_dir|current_exe|std::env::args)[[:space:]]*\('
-# The text is whitespace-normalized before matching (see the scan below), so a
-# path separator is exactly `::` and a `use` keyword is followed by one space.
-# Normalizing beats enumerating spaces in each shape: `use crate :: error`,
-# `error :: Result`, and `crate :: { self as root }` all reduce to one spelling.
-first_error_member='use crate::\{ *error(::| as [[:alnum:]_]+| *[,}])'
-later_error_member='use crate::\{[^;]*, *error(::| as [[:alnum:]_]+| *[,}])'
-first_self_member='use crate::\{ *self( as [[:alnum:]_]+)? *[,}]'
-later_self_member='use crate::\{[^;]*, *self( as [[:alnum:]_]+)? *[,}]'
-boundary_errors="(^|[^[:alnum:]_])(MapspliceError|ExportError)([^[:alnum:]_]|$)|(^|[^[:alnum:]_])crate::error([^[:alnum:]_]|$)|use crate as [[:alnum:]_]+|${first_error_member}|${later_error_member}|${first_self_member}|${later_self_member}"
+# Comments and string literals are masked first (see the scan below), and only
+# horizontal whitespace is collapsed afterwards, so a newline survives and a
+# path may be split across lines. `w` is therefore "any whitespace"; every
+# boundary shape writes its separators as `w::w` and its keyword gaps as `w+`.
+# That keeps line numbers exact while accepting `use crate :: error`,
+# `error\n :: Result`, and `crate :: { self as root }` alike.
+w='[[:space:]]'
+# The group is the import's own braces, so the scan runs from `crate` to the
+# first closing brace of that group; `[^}]*` spans newlines and stops at the
+# group end, where `[^;]*` wrongly stopped at a preceding statement's semicolon.
+group_open="use${w}+crate${w}*::${w}*\\{"
+first_error_member="${group_open}${w}*error(${w}*::|${w}+as${w}+[[:alnum:]_]+|${w}*[,}])"
+later_error_member="${group_open}[^;]*,${w}*error(${w}*::|${w}+as${w}+[[:alnum:]_]+|${w}*[,}])"
+first_self_member="${group_open}${w}*self(${w}+as${w}+[[:alnum:]_]+)?${w}*[,}]"
+later_self_member="${group_open}[^;]*,${w}*self(${w}+as${w}+[[:alnum:]_]+)?${w}*[,}]"
+boundary_errors="(^|[^[:alnum:]_])(MapspliceError|ExportError)([^[:alnum:]_]|$)|(^|[^[:alnum:]_])crate${w}*::${w}*error([^[:alnum:]_]|$)|use${w}+crate${w}+as${w}+[[:alnum:]_]+|${first_error_member}|${later_error_member}|${first_self_member}|${later_self_member}"
 
 pattern="${import}|${qualified}|${build_time}|${process_calls}|${boundary_errors}"
 
@@ -153,40 +162,36 @@ fi
 
 status=0
 # Rust accepts whitespace, including a newline, anywhere whitespace may appear
-# around `::` and around a `use` path's braces. Enumerating those spellings
-# failed four times in review, so each file is normalized before matching:
+# around `::` and around a `use` path's braces, so the shapes above accept any
+# whitespace rather than normalizing the text. Before matching, one lexical pass
+# replaces comments and string literals with spaces while keeping every newline:
+# a name in prose is not a violation, and masking in a single pass means a `//`
+# inside a string cannot start a comment. Because the pass never adds or removes
+# a newline and never joins lines, each finding reports its true source line.
 #
-# 1. Comments and string literals are replaced with spaces, keeping their
-#    newlines. That is new behaviour: a domain comment that mentions
-#    `MapspliceError` no longer trips the gate on its own, which is the honest
-#    reading of a rule about code. The header's warning about prose is updated
-#    to match.
-# 2. Whitespace between the two halves of `::` is joined, so a separator split
-#    across lines becomes `::` on the first line.
-# 3. Runs of whitespace collapse to one space, and the trailing indentation of
-#    each line is dropped.
-# 4. Blank lines are removed. Because step 3 never removes a line that holds
-#    text, a finding's normalized line number is still the source line number.
-#
-# Each file's normalized copy is scanned on standard input; ripgrep then prints
+# Each file's masked copy is scanned on standard input; ripgrep then prints
 # `LINE:MATCH` without a file name, so the source path is prefixed here.
 read -r -a perl_cmd <<<"${PERL:-perl}"
-# Horizontal whitespace only: newlines are preserved so a finding's line number
-# stays the source line number. The one exception is a `::` split across lines,
-# whose joining newline is removed; the finding is then reported on the line
-# holding the first half of the path.
-normalize_script='
-    s{(//[^\n]*|/\*.*?\*/)}{ my $m = $1; $m =~ s/[^\n]/ /g; $m }gse;
-    s{("(?:\\.|[^"\\])*")}{ my $m = $1; $m =~ s/[^\n]/ /g; $m }gse;
-    s/[ \t]*\n[ \t]*(?=::)//g;
-    s/[ \t]*::[ \t]*/::/g;
-    s/[ \t]+/ /g;
-    s/^ //mg;
+mask_script='
+    s{
+        ("(?:\\.|[^"\\])*")
+      | (\x27(?:\\.|[^\x27\\])*\x27)
+      | (//[^\n]*)
+      | (/\*.*?\*/)
+    }{
+        my $text = defined $1 ? $1 : defined $2 ? $2 : defined $3 ? $3 : $4;
+        if (defined $1 || defined $2) {
+            substr($text, 0, 1) . (" " x (length($text) - 2)) . substr($text, -1)
+        } else {
+            $text =~ s/[^\n]/ /g;
+            $text
+        }
+    }gsex;
 '
 matched=""
 while IFS= read -r source; do
     hits="$("${rg_cmd[@]}" -U --multiline --line-number --no-heading --color never \
-        -e "${pattern}" <("${perl_cmd[@]}" -0777 -pe "${normalize_script}" "${source}"))" || hit_status=$?
+        -e "${pattern}" <("${perl_cmd[@]}" -0777 -pe "${mask_script}" "${source}"))" || hit_status=$?
     case "${hit_status:-0}" in
         0) matched+="${source}:${hits}"$'\n' ;;
         1) ;;

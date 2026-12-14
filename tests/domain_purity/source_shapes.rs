@@ -16,6 +16,7 @@ use super::{
     assert_rejected,
     manifest_dir,
     run_purity_check,
+    tree_with,
     tree_with_production_plus,
     utf8,
 };
@@ -171,6 +172,17 @@ fn a_domain_source_reading_the_build_environment_is_rejected() -> TestResult {
     "use crate::{roadmap::RoadmapDocument, error\n    :: Result as Boundary};\n",
     false
 )]
+// A `//` inside a string literal must not start a comment. If comments are
+// masked before strings, the string's tail is treated as a comment and the
+// following import is hidden inside the unterminated string.
+#[case::url_string_before_broken_separator(
+    concat!(
+        "const URL: &str = \"https://example.org\";\n",
+        "use crate::{error\n    ::Result as Boundary};\n",
+        "const MARKER: &str = \"marker\";\n",
+    ),
+    false
+)]
 #[case::domain_error_path("use crate::roadmap::error::{RoadmapError, RoadmapResult};\n", true)]
 #[case::nested_domain_error_path(
     "use crate::{roadmap::error::RoadmapError, roadmap::RoadmapDocument};\n",
@@ -228,6 +240,32 @@ fn a_comment_naming_a_rejected_type_is_accepted() -> TestResult {
             "pub fn identity(text: &str) -> &str { text }\n",
         ),
     )
+}
+
+/// A finding reports the source line even after a comment or string is masked.
+///
+/// Masking replaces characters but never newlines, so a violation on the third
+/// line must still be reported on line three. A normalizer that joined lines to
+/// neutralize whitespace would shift it.
+#[test]
+fn a_finding_reports_the_true_source_line() -> TestResult {
+    let tree = tree_with(
+        "error.rs",
+        concat!(
+            "//! Prose naming `MapspliceError` on line one.\n",
+            "const URL: &str = \"https://example.org\";\n",
+            "use crate::{error\n    ::Result as Boundary};\n",
+        ),
+    )?;
+    let output = run_purity_check(&tree.root)?;
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if output.status.success() {
+        return Err("the import on line three must be rejected".into());
+    }
+    if !stderr.contains("error.rs:3") {
+        return Err(format!("the finding must report line 3; stderr was {stderr:?}").into());
+    }
+    Ok(())
 }
 
 /// The counterpart: the same name outside a comment is still rejected.
