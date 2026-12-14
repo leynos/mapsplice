@@ -172,3 +172,17 @@ Feature: Mapsplice roadmap editing
     When I try to complete step 1.1
     Then the command fails
     And stderr mentions that anchor 1.1 has no checkbox
+
+  Scenario: Export records an external design-document requirement
+    Given the target roadmap with an external design-document requirement
+    When I export the roadmap as JSON
+    Then the command succeeds
+    And stdout records the external requirement RFC-0002 G1
+    And the target file remains unchanged
+
+  Scenario: A renumbering edit preserves an external design-document reference
+    Given the target roadmap with an external design-document requirement
+    When I delete phase 1
+    Then the command succeeds
+    And stdout preserves the external reference and rewrites the roadmap anchor
+    And the target file remains unchanged

@@ -148,7 +148,8 @@ mapsplice export --check docs/roadmap.json docs/roadmap.md
 `export` reads the canonical Markdown roadmap and writes a deterministic,
 versioned JSON representation to standard output. The JSON contains phases,
 steps, tasks, checkbox states, dependency references, labelled content and
-nested checkbox details. Its complete version 2 contract is documented in the
+nested checkbox details and external design-document requirements. Its complete
+version 3 contract is documented in the
 [roadmap export format](roadmap-export-format.md). The Markdown preamble is
 excluded. Plain text is exported literally, so characters such as `(` and `_`
 appear as written rather than backslash-escaped; formatting such as `**bold**`
@@ -253,6 +254,19 @@ anchors keeps exactly two anchors, however many items the range spanned.
 Deleting `1.1.2` from a roadmap requiring `1.1.1-1.1.3` therefore yields
 `Requires 1.1.1-1.1.2.`, while deleting an endpoint fails the edit as a
 dangling dependency.
+
+A clause may also name an external design document, such as an RFC or an ADR.
+Write the type, `RFC` or `ADR` (matched case-sensitively), then the number,
+with a hyphen (`RFC-0002`) or a space (`RFC 0002`). Zero padding is kept, so
+`ADR 007` and `ADR-007` both name ADR 7. One or more internal references may
+follow the number, naming a gate, decision or section: letters followed by
+digits, with or without a hyphen (`G1` or `G-2`), separated by spaces or
+commas. External references may appear anywhere in the clause, before, between,
+or after roadmap anchors, with prose around them, as in
+`Requires 1.1.1 and the scope foundation from RFC 0002`. They never resolve
+against the roadmap and are never renumbered, so every edit copies them byte
+for byte. A range of internal references such as `H4-H5` is rejected by
+`export` rather than guessed at; name each reference separately instead.
 
 Dependency references follow the item, not the number. Inserting items shifts
 the anchors of everything after the insertion point while leaving every

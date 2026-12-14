@@ -147,9 +147,16 @@ comparable prior issue ExecPlan needed a budget increase after approval;
 ## Progress
 
 - [x] (2026-12-14) Reconnaissance, contract reading, and initial draft.
-- [ ] `EP-M1` Domain scanner recognizes external references and preserves them
-  during rewriting.
-- [ ] `EP-M2` Export emits `external_requires` under format version 3.
+- [x] (2026-12-14) `EP-M1` implementation: external lexer, unified clause
+  scanner, visitor split, rewrite preservation. Compilation verification
+  pending (`EP-M1` acceptance).
+- [x] (2026-12-14) `EP-M2` implementation: schema version 3, `external_requires`
+  wiring, drift comparison, golden JSON update. Compilation verification
+  pending.
+- [x] (2026-12-14) `cargo check --lib --all-features` passes with no warnings
+  after replacing `is_some_and(u8::is_ascii_*)` with closures at owned-byte
+  sites.
+- [ ] `EP-M1` and `EP-M2` acceptance: focused unit tests pass.
 - [ ] `EP-M3` Behavioural, golden, property, and BDD coverage with documentation
   and delivery closure.
 
@@ -169,6 +176,21 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   Evidence: `classify_paragraph` uses `dependency_candidates(trimmed).last()`.
   Impact: the clause scanner must report external tokens as clause tokens so
   the end offset is correct.
+- Observation: `u8::is_ascii_*` takes `&self`, so it does not satisfy
+  `Option::<u8>::is_some_and`, whose closure takes `u8` by value.
+  Evidence: `cargo check --lib` reported E0277 at three `byte_at(..)
+  .is_some_and(u8::is_ascii_alphanumeric)` sites.
+  Impact: helper sites that own the byte use `|byte| byte.is_ascii_*()`
+  closures; sites reading `bytes.get(..)` keep the method reference because
+  that yields `Option<&u8>`.
+- Observation: the shared Cargo build directory is locked by this worktree's
+  `rust-analyzer` full-targets check, which re-runs on each save and queues in
+  the same compile-admission pool. Builds therefore progressed slowly but
+  remained healthy.
+  Evidence: `build-limits-status` stayed `healthy`; the RA child compiled all
+  integration targets before releasing the lock.
+  Impact: verification took far longer than the code change; no workaround was
+  applied, as the host guidance forbids bypassing admission.
 
 ## Decision log
 

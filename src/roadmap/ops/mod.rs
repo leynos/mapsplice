@@ -10,6 +10,12 @@ mod complete_wrap;
 
 mod continuity;
 
+mod dependency_bytes;
+
+mod dependency_external;
+
+mod dependency_group;
+
 mod dependency_text;
 
 mod dependency_visitor;
@@ -26,8 +32,9 @@ mod sub_task;
 
 pub(crate) use complete::complete_item;
 use continuity::ContinuityPlan;
-pub(crate) use dependency_text::dependency_candidates;
-pub(crate) use dependency_visitor::collect_dependencies;
+pub(crate) use dependency_external::ExternalReference;
+pub(crate) use dependency_text::clause_tokens;
+pub(crate) use dependency_visitor::{CollectedToken, collect_clause_tokens};
 use level_edit::{
     delete_phase,
     delete_step,

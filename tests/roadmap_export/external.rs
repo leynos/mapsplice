@@ -1,0 +1,185 @@
+//! External design-document requirements on the export path.
+//!
+//! These cases are the reproductions from issue #301. Each one used to fail
+//! with `invalid dependency anchor token` because the document number was read
+//! as a roadmap anchor. After the change, the anchor list keeps only real
+//! anchors and the document moves into `external_requires`.
+
+use super::*;
+
+/// Export a roadmap written into the workspace and return the decoded JSON.
+fn export_document(test_workspace: &Workspace, source: &str) -> TestResult<serde_json::Value> {
+    test_workspace.write_target(source)?;
+    let exported = export(test_workspace)?;
+    Ok(serde_json::from_str(&exported)?)
+}
+
+/// Return the external requirements of task `index` in the first step.
+fn task_external(
+    document: &serde_json::Value,
+    task_index: usize,
+) -> TestResult<&serde_json::Value> {
+    task_value(document, task_index)?
+        .get("external_requires")
+        .ok_or_else(|| "the requested task should have external requirements".into())
+}
+
+/// Return a task's anchor requirements as an owned JSON value.
+fn task_anchor_requires(
+    document: &serde_json::Value,
+    task_index: usize,
+) -> TestResult<serde_json::Value> {
+    Ok(task_requires(document, task_index)?.clone())
+}
+
+/// A roadmap whose second task depends on an anchor and an RFC.
+const HYPHENATED_RFC: &str = concat!(
+    "## 1. Phase\n\n",
+    "### 1.1. Step\n\n",
+    "- [ ] 1.1.1. First.\n",
+    "- [ ] 1.1.2. Second.\n",
+    "  - Requires 1.1.1 and RFC-0002 G1.\n",
+);
+
+/// A roadmap whose second task names a spaced ADR before a roadmap anchor.
+const SPACED_ADR_BEFORE_ANCHOR: &str = concat!(
+    "## 1. Phase\n\n",
+    "### 1.1. Step\n\n",
+    "- [ ] 1.1.1. First.\n",
+    "- [ ] 1.1.2. Second.\n",
+    "  - Requires ADR 007 and 1.1.1.\n",
+);
+
+/// A roadmap whose second task names an RFC with several internal references.
+const RFC_WITH_REFERENCES: &str = concat!(
+    "## 1. Phase\n\n",
+    "### 1.1. Step\n\n",
+    "- [ ] 1.1.1. First.\n",
+    "- [ ] 1.1.2. Second.\n",
+    "  - Requires RFC 0002 G1, G-2 and 1.1.1.\n",
+);
+
+/// A roadmap whose clause names an anchor and an RFC in prose.
+const ANCHOR_AND_PROSE_RFC: &str = concat!(
+    "## 1. Phase\n\n",
+    "### 1.1. Step\n\n",
+    "- [ ] 1.1.1. First.\n",
+    "- [ ] 1.1.2. Second.\n",
+    "  - Requires 1.1.1 and the scope foundation from RFC 0002.\n",
+);
+
+/// A roadmap whose clause is only prose about an RFC decision.
+const PROSE_ONLY_RFC: &str = concat!(
+    "## 1. Phase\n\n",
+    "### 1.1. Step\n\n",
+    "- [ ] 1.1.1. Task.\n",
+    "  - Requires an explicit RFC 0002 G1 decision to proceed.\n",
+);
+
+#[rstest]
+#[case::hyphenated_rfc(HYPHENATED_RFC, "RFC-0002", &["G1"])]
+#[case::spaced_adr_before_anchor(SPACED_ADR_BEFORE_ANCHOR, "ADR-007", &[])]
+#[case::rfc_with_references(RFC_WITH_REFERENCES, "RFC-0002", &["G1", "G-2"])]
+#[case::anchor_and_prose_rfc(ANCHOR_AND_PROSE_RFC, "RFC-0002", &[])]
+fn external_requirements_export_separately(
+    workspace: TestResult<Workspace>,
+    #[case] source: &str,
+    #[case] document: &str,
+    #[case] refs: &[&str],
+) -> TestResult {
+    let test_workspace = workspace?;
+    let exported = export_document(&test_workspace, source)?;
+
+    require_equal(
+        &task_anchor_requires(&exported, 1)?,
+        &serde_json::json!(["1.1.1"]),
+        "anchor requirements",
+    )?;
+    require_equal(
+        task_external(&exported, 1)?,
+        &serde_json::json!([{ "document": document, "refs": refs }]),
+        "external requirements",
+    )?;
+    Ok(())
+}
+
+/// The prose-only clause carries no roadmap anchors, yet it must still export.
+#[rstest]
+fn a_clause_naming_only_an_rfc_exports(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    let exported = export_document(&test_workspace, PROSE_ONLY_RFC)?;
+
+    require_equal(
+        &task_anchor_requires(&exported, 0)?,
+        &serde_json::json!([]),
+        "anchor requirements",
+    )?;
+    require_equal(
+        task_external(&exported, 0)?,
+        &serde_json::json!([{ "document": "RFC-0002", "refs": ["G1"] }]),
+        "external requirements",
+    )?;
+    Ok(())
+}
+
+/// A bare zero-padded number is still not an anchor, and names no document.
+#[rstest]
+fn a_bare_zero_padded_number_still_fails(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task. Requires 007.\n",
+    ))?;
+
+    let error = export(&test_workspace).expect_err("a bare padded number is malformed");
+    let diagnostic = error.to_string();
+
+    require_contains(&diagnostic, "invalid dependency anchor token")?;
+    require_contains(&diagnostic, "line 5, column 29")?;
+    Ok(())
+}
+
+/// A range of internal references is rejected with a located message.
+#[rstest]
+fn an_internal_reference_range_is_rejected(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task. Requires RFC-0002 H4-H5.\n",
+    ))?;
+
+    let error = export(&test_workspace).expect_err("a range is not supported");
+    let diagnostic = error.to_string();
+
+    require_contains(&diagnostic, "an internal reference range")?;
+    require_contains(&diagnostic, "line 5, column")?;
+    Ok(())
+}
+
+/// A committed export that still declares version 2 is reported as drift, so
+/// the change names the version transition rather than a generic failure.
+#[rstest]
+fn a_version_two_committed_export_reports_version_drift(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(BASIC_ROADMAP)?;
+    let export_path = write_committed_export(
+        &test_workspace,
+        "{\n  \"format_version\": 2,\n  \"phases\": []\n}\n",
+    )?;
+
+    let error = run_from_args([
+        "mapsplice",
+        "export",
+        "--check",
+        export_path.as_str(),
+        test_workspace.target.as_str(),
+    ])
+    .expect_err("version 2 is no longer current");
+
+    require_contains(&error.to_string(), "~ format_version: 2 -> 3")?;
+    Ok(())
+}

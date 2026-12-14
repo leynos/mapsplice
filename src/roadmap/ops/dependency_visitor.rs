@@ -1,26 +1,45 @@
 //! Shared dependency traversal for rewrite and export collection.
+//!
+//! The traversal walks Markdown nodes and hands each run of adjacent text and
+//! break nodes to [`visit_text_group`]. Rewriting resolves anchors through a
+//! renumber plan; collection records every clause token, including external
+//! design-document references, for the export adapter. Both share one scanner so
+//! they cannot disagree about what a clause contains.
 
-use std::ops::Range;
-
-use markdown::mdast::{Node, Text};
+use markdown::mdast::Node;
 
 use super::{
     super::{
         RoadmapAnchor,
         model::{RenumberPlan, SourceId},
-        source_location::source_location_at,
     },
-    dependency_text::{dependency_candidates, rewrite_text_value},
+    dependency_external::ExternalReference,
+    dependency_group::visit_text_group,
 };
 use crate::error::SourceLocation;
 
-/// A dependency candidate and the Markdown source position of its text node.
+/// One clause token collected during an export traversal.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct CollectedDependency {
-    /// Parsed anchor, or `None` for a malformed dependency token.
-    pub(crate) anchor: Option<RoadmapAnchor>,
-    /// Source location of the text node containing the candidate.
-    pub(crate) location: Option<SourceLocation>,
+pub(crate) enum CollectedToken {
+    /// A roadmap anchor, valid or malformed.
+    Anchor {
+        /// Parsed anchor, or `None` for a malformed dependency token.
+        anchor: Option<RoadmapAnchor>,
+        /// Source location of the text node containing the token.
+        location: Option<SourceLocation>,
+    },
+    /// An external design-document reference.
+    External {
+        /// Recognized document and internal references.
+        external: ExternalReference,
+        /// Source location of the reference start.
+        location: Option<SourceLocation>,
+    },
+    /// An unsupported range of internal references such as `H4-H5`.
+    UnsupportedRange {
+        /// Source location of the range start.
+        location: Option<SourceLocation>,
+    },
 }
 
 /// Select whether the shared dependency visitor rewrites or only collects.
@@ -40,10 +59,10 @@ pub(crate) enum DependencyVisitMode<'a> {
         /// Location of the first unresolved reference.
         unresolved_location: &'a mut Option<SourceLocation>,
     },
-    /// Collect candidates and text-node source positions without mutation.
+    /// Collect tokens and text-node source positions without mutation.
     Collect {
-        /// Destination for candidates found during the traversal.
-        references: &'a mut Vec<CollectedDependency>,
+        /// Destination for tokens found during the traversal.
+        references: &'a mut Vec<CollectedToken>,
         /// Document the nodes were parsed from, used to locate diagnostics.
         source_text: Option<&'a str>,
         /// Whether nested checkbox items belong to another export item.
@@ -51,16 +70,16 @@ pub(crate) enum DependencyVisitMode<'a> {
     },
 }
 
-/// Collect dependency candidates from Markdown nodes without changing them.
+/// Collect dependency tokens from Markdown nodes without changing them.
 ///
 /// `source_text` is the document the nodes were parsed from. Supplying it keeps
 /// a diagnostic on its token when the clause wraps across lines; omitting it
 /// falls back to the text node's start.
-pub(crate) fn collect_dependencies(
+pub(crate) fn collect_clause_tokens(
     nodes: &[Node],
     source_text: Option<&str>,
     skip_checkbox_items: bool,
-) -> Vec<CollectedDependency> {
+) -> Vec<CollectedToken> {
     let mut cloned_nodes = nodes.to_vec();
     let mut references = Vec::new();
     visit_dependency_nodes(
@@ -75,7 +94,7 @@ pub(crate) fn collect_dependencies(
 }
 
 /// Return the document text a visit mode can use to locate diagnostics.
-const fn mode_source_text<'a>(mode: &DependencyVisitMode<'a>) -> Option<&'a str> {
+pub(super) const fn mode_source_text<'a>(mode: &DependencyVisitMode<'a>) -> Option<&'a str> {
     match mode {
         DependencyVisitMode::Rewrite { source_text, .. }
         | DependencyVisitMode::Collect { source_text, .. } => *source_text,
@@ -123,232 +142,9 @@ const fn should_skip_checkbox(node: Option<&Node>, mode: &DependencyVisitMode<'_
     )
 }
 
-/// A source text node's span in the flattened inline sequence.
-struct TextSegment {
-    /// Position within the current sibling group.
-    index: usize,
-    /// Byte range occupied in the flattened text.
-    range: Range<usize>,
-}
-
-/// Visit adjacent text and hard-break nodes as one whitespace-normalized run.
-///
-/// Markdown represents a hard line break as a separate node, so combining the
-/// run keeps dependency clauses consistent with soft-wrapped paragraphs.
-fn visit_text_group(nodes: &mut [Node], mode: &mut DependencyVisitMode<'_>) {
-    if let [Node::Text(text)] = nodes {
-        visit_single_text(text, mode);
-        return;
-    }
-
-    let (flattened, segments) = flatten_text_group(nodes);
-    let node_count = nodes.len();
-    let mut visitor = TextGroupVisitor {
-        nodes,
-        replacements: vec![Vec::new(); node_count],
-        mode,
-    };
-    record_group_candidates(&mut visitor, &flattened, &segments);
-    visitor.apply_replacements();
-}
-
-/// Join a group's text and hard breaks into one string, noting where each text node sits.
-fn flatten_text_group(nodes: &[Node]) -> (String, Vec<TextSegment>) {
-    let mut flattened = String::new();
-    let mut segments = Vec::new();
-    for (index, node) in nodes.iter().enumerate() {
-        match node {
-            Node::Text(text) => {
-                let start = flattened.len();
-                flattened.push_str(&text.value);
-                segments.push(TextSegment {
-                    index,
-                    range: start..flattened.len(),
-                });
-            }
-            Node::Break(_) => flattened.push(' '),
-            _ => {}
-        }
-    }
-    (flattened, segments)
-}
-
-/// Record each dependency token that lies wholly inside one text node.
-fn record_group_candidates(
-    visitor: &mut TextGroupVisitor<'_, '_, '_>,
-    flattened: &str,
-    segments: &[TextSegment],
-) {
-    for candidate in dependency_candidates(flattened) {
-        let Some((segment_index, local_range)) = candidate_text_segment(&candidate.range, segments)
-        else {
-            continue;
-        };
-        visitor.record_candidate(&candidate, segment_index, local_range);
-    }
-}
-
-/// Find the text node containing a whole dependency token and its local span.
-fn candidate_text_segment(
-    candidate: &Range<usize>,
-    segments: &[TextSegment],
-) -> Option<(usize, Range<usize>)> {
-    let segment = segments.iter().find(|segment| {
-        candidate.start >= segment.range.start && candidate.end <= segment.range.end
-    })?;
-    Some((
-        segment.index,
-        candidate.start - segment.range.start..candidate.end - segment.range.start,
-    ))
-}
-
-/// Visitor state for a flattened adjacent-text group.
-struct TextGroupVisitor<'nodes, 'mode, 'context> {
-    /// Mutable Markdown nodes in the adjacent text group being visited.
-    nodes: &'nodes mut [Node],
-    /// Replacements collected by source node index.
-    replacements: Vec<Vec<(Range<usize>, String)>>,
-    /// Collector or rewrite policy for this traversal.
-    mode: &'mode mut DependencyVisitMode<'context>,
-}
-
-/// Source segment and byte range targeted by a dependency rewrite.
-struct ReplacementTarget {
-    /// Index of the owning text node in the visited group.
-    segment_index: usize,
-    /// Byte range occupied by the dependency token in that text node.
-    range: Range<usize>,
-}
-
-impl TextGroupVisitor<'_, '_, '_> {
-    /// Collect a candidate or record its rewrite outcome at its source node.
-    fn record_candidate(
-        &mut self,
-        candidate: &super::dependency_text::DependencyCandidate,
-        segment_index: usize,
-        local_range: Range<usize>,
-    ) {
-        let Some(Node::Text(text)) = self.nodes.get_mut(segment_index) else {
-            return;
-        };
-        let location = source_location_at(text, mode_source_text(self.mode), local_range.clone());
-        match self.mode {
-            DependencyVisitMode::Rewrite { .. } => {
-                self.record_rewrite(
-                    candidate.anchor,
-                    ReplacementTarget {
-                        segment_index,
-                        range: local_range,
-                    },
-                    location,
-                );
-            }
-            DependencyVisitMode::Collect { references, .. } => {
-                references.push(CollectedDependency {
-                    anchor: candidate.anchor,
-                    location,
-                });
-            }
-        }
-    }
-
-    /// Resolve one rewrite candidate or retain it as an unresolved dependency.
-    fn record_rewrite(
-        &mut self,
-        candidate_anchor: Option<RoadmapAnchor>,
-        target: ReplacementTarget,
-        location: Option<SourceLocation>,
-    ) {
-        let DependencyVisitMode::Rewrite {
-            source,
-            plan,
-            rewrite_count,
-            unresolved,
-            unresolved_location,
-            ..
-        } = self.mode
-        else {
-            return;
-        };
-        let Some(anchor) = candidate_anchor else {
-            return;
-        };
-        if let Some(mapped) = plan.resolve_reference(*source, anchor) {
-            **rewrite_count += u64::from(mapped != anchor);
-            if mapped != anchor
-                && let Some(replacement_group) = self.replacements.get_mut(target.segment_index)
-            {
-                replacement_group.push((target.range, mapped.to_string()));
-            }
-        } else {
-            unresolved.push(anchor);
-            if (**unresolved_location).is_none() {
-                **unresolved_location = location;
-            }
-        }
-    }
-
-    /// Apply collected replacements from right to left in each source segment.
-    fn apply_replacements(&mut self) {
-        for (index, ranges) in self.replacements.iter_mut().enumerate() {
-            if let Some(Node::Text(text)) = self.nodes.get_mut(index) {
-                apply_text_replacements(text, ranges);
-            }
-        }
-    }
-}
-
-/// Apply one text node's replacements from right to left.
-fn apply_text_replacements(text: &mut Text, replacements: &mut Vec<(Range<usize>, String)>) {
-    replacements.sort_by_key(|(range, _)| std::cmp::Reverse(range.start));
-    for (range, replacement) in replacements.drain(..) {
-        text.value.replace_range(range, &replacement);
-    }
-}
-
 /// Visit one non-text Markdown node, descending into containers as needed.
 fn visit_dependency_node(node: &mut Node, mode: &mut DependencyVisitMode<'_>) {
     visit_container_node(node, mode);
-}
-
-/// Visit one text node with the same scanner used for mixed hard-break runs.
-fn visit_single_text(text: &mut Text, mode: &mut DependencyVisitMode<'_>) {
-    match mode {
-        DependencyVisitMode::Rewrite {
-            source,
-            source_text,
-            plan,
-            rewrite_count,
-            unresolved,
-            unresolved_location,
-        } => {
-            let report = rewrite_text_value(&text.value, *source, plan);
-            // A recorded range exists exactly when the report found an
-            // unresolved anchor, so it alone decides whether to report one.
-            if unresolved_location.is_none()
-                && let Some(range) = report.first_unresolved_range.clone()
-            {
-                **unresolved_location = source_location_at(text, *source_text, range);
-            }
-            unresolved.extend(report.unresolved);
-            text.value = report.value;
-            **rewrite_count += report.rewrite_count;
-        }
-        DependencyVisitMode::Collect {
-            references,
-            source_text,
-            ..
-        } => {
-            references.extend(
-                dependency_candidates(&text.value)
-                    .into_iter()
-                    .map(|candidate| CollectedDependency {
-                        anchor: candidate.anchor,
-                        location: source_location_at(text, *source_text, candidate.range),
-                    }),
-            );
-        }
-    }
 }
 
 /// Visit children of a Markdown container while respecting excluded leaves.

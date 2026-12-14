@@ -45,11 +45,14 @@ pub(crate) fn to_schema(roadmap: &RoadmapDocument) -> Result<ExportDocument> {
         .iter()
         .map(|phase| {
             let content = [&phase.body, &phase.trailing];
+            let phase_requirements =
+                requires::from_markdown(&phase.title, &content, &known_anchors)?;
             Ok(ExportPhase {
                 number: phase.number.to_string(),
                 title: text::render_text(phase.title.nodes())?,
                 entries: blocks::entries(&phase.body)?,
-                requires: requires::from_markdown(&phase.title, &content, &known_anchors)?,
+                requires: phase_requirements.requires,
+                external_requires: phase_requirements.external_requires,
                 steps: phase
                     .steps
                     .iter()
@@ -69,12 +72,14 @@ pub(crate) fn to_schema(roadmap: &RoadmapDocument) -> Result<ExportDocument> {
 fn export_step(step: &StepSection, known_anchors: &HashSet<String>) -> Result<ExportStep> {
     let content = [&step.body, &step.trailing];
     let (question, entries) = blocks::step_content(&step.body)?;
+    let step_requirements = requires::from_markdown(&step.title, &content, known_anchors)?;
     Ok(ExportStep {
         number: step.number.to_string(),
         title: text::render_text(step.title.nodes())?,
         question,
         entries,
-        requires: requires::from_markdown(&step.title, &content, known_anchors)?,
+        requires: step_requirements.requires,
+        external_requires: step_requirements.external_requires,
         tasks: step
             .tasks()
             .iter()
@@ -102,11 +107,13 @@ fn export_task(task: &TaskEntry, known_anchors: &HashSet<String>) -> Result<Expo
         |is_done| Ok(export_state(is_done)),
     )?;
     let (entries, details) = blocks::task_content(task, known_anchors)?;
+    let task_requirements = requires::from_task(task, known_anchors)?;
     Ok(ExportTask {
         number: task.number().to_string(),
         title: text::render_text(task.summary.nodes())?,
         state,
-        requires: requires::from_task(task, known_anchors)?,
+        requires: task_requirements.requires,
+        external_requires: task_requirements.external_requires,
         entries,
         details,
     })

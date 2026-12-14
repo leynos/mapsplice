@@ -114,6 +114,19 @@ fn target_with_scoped_reference_text(cli_state: &mut CliFixture) -> TestResult {
     ))
 }
 
+#[given("the target roadmap with an external design-document requirement")]
+fn target_with_external_requirement(cli_state: &mut CliFixture) -> TestResult {
+    state_mut(cli_state)?.write_target(concat!(
+        "# Example\n\n",
+        "## 1. Phase one\n\n",
+        "### 1.1. Step one\n\n",
+        "- [ ] 1.1.1. First task.\n\n",
+        "## 2. Phase two\n\n",
+        "### 2.1. Step two\n\n",
+        "- [ ] 2.1.1. Second task. Requires 2.1.1 and RFC-0002 G1.\n",
+    ))
+}
+
 #[given("the target roadmap with a dangling dependency reference")]
 fn target_with_dangling_dependency(cli_state: &mut CliFixture) -> TestResult {
     state_mut(cli_state)?.write_target(TARGET_DANGLING_DEPENDENCY)
@@ -340,6 +353,40 @@ fn stderr_mentions_mismatch(cli_state: &mut CliFixture) -> TestResult {
 fn stderr_mentions_missing_anchor(cli_state: &mut CliFixture) -> TestResult {
     let stderr = &state_mut(cli_state)?.stderr;
     assert!(stderr.contains("anchor `99` was not found in the target roadmap"));
+    Ok(())
+}
+
+#[then("stdout preserves the external reference and rewrites the roadmap anchor")]
+fn stdout_preserves_external_reference(cli_state: &mut CliFixture) -> TestResult {
+    let state = state_mut(cli_state)?;
+    assert!(
+        state
+            .stdout
+            .contains("Requires 1.1.1 and RFC-0002 G1."),
+        "expected the anchor to be rewritten and the RFC kept, got: {}",
+        state.stdout
+    );
+    Ok(())
+}
+
+#[then("stdout records the external requirement RFC-0002 G1")]
+fn stdout_records_external_requirement(cli_state: &mut CliFixture) -> TestResult {
+    let state = state_mut(cli_state)?;
+    assert!(
+        state.stdout.contains("\"external_requires\""),
+        "expected an external_requires array, got: {}",
+        state.stdout
+    );
+    assert!(
+        state.stdout.contains("\"document\": \"RFC-0002\""),
+        "expected the normalized document, got: {}",
+        state.stdout
+    );
+    assert!(
+        state.stdout.contains("\"G1\""),
+        "expected the internal reference, got: {}",
+        state.stdout
+    );
     Ok(())
 }
 

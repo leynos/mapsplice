@@ -180,7 +180,7 @@ fn export_of_repository_roadmap_is_deterministic_and_well_formed(
         .map_err(|error| format!("the export should be valid JSON: {error}"))?;
     require_equal(
         &document.get("format_version"),
-        &Some(&serde_json::json!(2)),
+        &Some(&serde_json::json!(3)),
         "format version",
     )?;
 
@@ -207,7 +207,15 @@ fn export_of_repository_roadmap_is_deterministic_and_well_formed(
     for task in &tasks {
         require_keys(
             task,
-            &["number", "title", "state", "requires", "entries", "details"],
+            &[
+                "number",
+                "title",
+                "state",
+                "requires",
+                "external_requires",
+                "entries",
+                "details",
+            ],
             "task",
         )?;
         let number = task
@@ -368,6 +376,8 @@ fn export_emits_literal_text_without_markdown_escapes(
 
 #[path = "roadmap_export/diagnostics.rs"]
 mod diagnostics;
+#[path = "roadmap_export/external.rs"]
+mod external;
 #[path = "roadmap_export/drift.rs"]
 mod drift;
 #[path = "roadmap_export/strict.rs"]

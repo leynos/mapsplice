@@ -142,7 +142,7 @@ fn from_task_excludes_dependencies_owned_by_nested_sub_tasks() {
     let dependencies =
         from_task(&task(source), &anchors(source)).expect("task dependencies should scan");
 
-    assert_eq!(dependencies, vec!["1.1.2".to_owned()]);
+    assert_eq!(dependencies.requires, vec!["1.1.2".to_owned()]);
 }
 
 #[test]
@@ -158,7 +158,7 @@ fn from_checkbox_deduplicates_repeated_dependencies() {
     let dependencies =
         from_checkbox(&item, None, &anchors).expect("checkbox dependencies should scan");
 
-    assert_eq!(dependencies, vec!["1.1.1".to_owned()]);
+    assert_eq!(dependencies.requires, vec!["1.1.1".to_owned()]);
 }
 
 #[test]

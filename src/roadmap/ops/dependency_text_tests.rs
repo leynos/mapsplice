@@ -163,3 +163,88 @@ fn dependency_reference_reports_unresolved_valid_reference() {
         [parse_anchor("99.1.1").expect("test anchor should parse")]
     );
 }
+
+/// Property: an external reference is one token, and no anchor is read from
+/// inside it, whatever its padding, type, or internal references.
+mod clause_scan_properties {
+    //! Generated checks that external references and anchors stay disjoint.
+
+    use proptest::prelude::*;
+
+    use super::super::{ClauseTokenKind, clause_tokens};
+
+    /// A generated external reference: type, padding, and reference names.
+    #[derive(Clone, Debug)]
+    struct Generated {
+        /// Document type, `RFC` or `ADR`.
+        kind: &'static str,
+        /// Zero padding width of the document number.
+        width: usize,
+        /// Internal reference names, each `LETTER`-digits.
+        refs: Vec<String>,
+    }
+
+    /// Generate an external reference with optional padding and references.
+    fn generated() -> impl Strategy<Value = Generated> {
+        (
+            prop_oneof![Just("RFC"), Just("ADR")],
+            1usize..4,
+            prop::collection::vec("[A-Z]{1,2}-?[0-9]{1,3}", 0..4),
+        )
+            .prop_map(|(kind, width, refs)| Generated { kind, width, refs })
+    }
+
+    /// Render the generated reference and the clause that contains it.
+    fn clause(generated: &Generated, separator: &str) -> (String, String) {
+        let number = format!("{:0>width$}", 2, width = generated.width);
+        let document = format!("{}-{number}", generated.kind);
+        let mut reference = format!("{}{separator}{number}", generated.kind);
+        for name in &generated.refs {
+            reference.push_str(", ");
+            reference.push_str(name);
+        }
+        (format!("Requires {reference} and 1.1.1."), document)
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 64, ..ProptestConfig::default() })]
+
+        /// The document number never leaks out as an anchor, and the trailing
+        /// roadmap anchor is still found exactly once.
+        #[test]
+        fn external_references_do_not_yield_anchor_tokens(
+            generated in generated(),
+            separator in prop_oneof![Just("-"), Just(" ")],
+        ) {
+            let (value, document) = clause(&generated, &separator);
+            let tokens = clause_tokens(&value);
+            let external: Vec<_> = tokens
+                .iter()
+                .filter(|token| matches!(token.kind, ClauseTokenKind::External(_)))
+                .collect();
+            prop_assert_eq!(external.len(), 1, "exactly one external token in {:?}", value);
+            let external_range = external
+                .first()
+                .map(|token| token.range.clone())
+                .unwrap_or_default();
+            match &external.first().map(|token| &token.kind) {
+                Some(ClauseTokenKind::External(reference)) => {
+                    prop_assert_eq!(&reference.document, &document, "normalized document");
+                    prop_assert_eq!(reference.refs.len(), generated.refs.len(), "ref count");
+                }
+                other => prop_assert!(false, "unexpected external kind {other:?}"),
+            }
+            let anchors: Vec<_> = tokens
+                .iter()
+                .filter(|token| matches!(token.kind, ClauseTokenKind::Anchor(Some(_))))
+                .collect();
+            prop_assert_eq!(anchors.len(), 1, "one roadmap anchor in {:?}", value);
+            let anchor = anchors.first().map(|token| &token.range);
+            prop_assert!(
+                anchor.is_some_and(|range| !external_range.contains(&range.start)),
+                "anchor must lie outside the external span in {:?}",
+                value
+            );
+        }
+    }
+}

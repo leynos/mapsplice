@@ -286,6 +286,25 @@ contract behind C3.
   context** — currently the `Requires` clause of a task body (and any future
   `Blocks` clause adopted by the grammar). Only dependency references are
   candidates for rewriting.
+- **External design documents.** A clause may name an external design
+  document such as an RFC or an ADR instead of, or alongside, roadmap anchors.
+  An external reference is `RFC` or `ADR`, matched case-sensitively, followed
+  by a hyphen or whitespace and a number that may be zero-padded (`RFC-0002`,
+  `RFC 0002`, `ADR-003`, `ADR 007`). Optional internal references follow the
+  number: ASCII letters, an optional hyphen, then digits (`G1`, `G-2`),
+  separated by whitespace or a comma. External references may appear anywhere
+  in the clause, including with prose around them. They are lexical: they never
+  resolve against the roadmap, never take part in renumbering, and every
+  rewriting command copies their bytes unchanged. The JSON export records them
+  separately in `external_requires`, normalizing the document to the hyphenated
+  form while keeping source padding and echoing references as written. A range
+  of internal references (`H4-H5`) is rejected by export with a source location
+  rather than guessed at. Anchor scanning and validation are unchanged, so the
+  clause scanner consumes a whole external reference before considering anchors
+  and a bare zero-padded number still fails as a malformed anchor.
+  [ADR 0005](adrs/adr-0005-external-design-document-requirements.md) records
+  why external references are recognized in one interleaved scan and recorded
+  in a separate `external_requires` array.
 - **Clause positions.** A `Requires` clause is recognized in three source
   positions, and all three carry the same rewrite and dangling-dependency
   guarantees:

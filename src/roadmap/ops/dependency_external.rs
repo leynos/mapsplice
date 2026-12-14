@@ -1,0 +1,195 @@
+//! Lexical recognition of external design-document references.
+//!
+//! A roadmap may make a task depend on an RFC or an ADR rather than another
+//! roadmap item, for example `Requires RFC-0002 G1`. This module recognizes
+//! that reference from source bytes. It is deliberately lexical: whether the
+//! reference sits inside a `Requires` clause is decided by the caller, so the
+//! same recognizer can be reused if another dependency keyword is ever adopted.
+//!
+//! The grammar is narrow on purpose. A document type is `RFC` or `ADR`, matched
+//! case-sensitively. The number follows either a hyphen (`RFC-0002`) or
+//! whitespace (`RFC 0002`) and keeps its zero padding. Optional internal
+//! references name a gate, decision or section: ASCII letters, an optional
+//! hyphen, then digits (`G1` or `G-1`). References are separated by whitespace
+//! or a comma. A hyphen between two references (`H4-H5`) is a range, which the
+//! caller rejects rather than guesses at.
+
+use std::ops::Range;
+
+use super::dependency_bytes::{byte_at, consume_digits, is_word_start, skip_whitespace};
+
+/// Document types accepted before a number.
+const DOCUMENT_TYPES: [&str; 2] = ["RFC", "ADR"];
+
+/// An external design-document requirement found in a dependency clause.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct ExternalReference {
+    /// Normalized document name, such as `RFC-0002`, keeping source padding.
+    pub(crate) document: String,
+    /// Internal references in source order, such as `["G1", "G-2"]`.
+    pub(crate) refs: Vec<String>,
+}
+
+/// A recognized external reference and the byte offset that follows it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct ExternalScan {
+    /// The normalized reference.
+    pub(crate) reference: ExternalReference,
+    /// Offset one past the last consumed byte.
+    pub(crate) end: usize,
+}
+
+/// A malformed external reference that must be reported rather than guessed at.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct ScanError {
+    /// Human-readable reason.
+    pub(crate) message: String,
+    /// Byte range of the offending text.
+    pub(crate) range: Range<usize>,
+}
+
+/// Recognize an external reference beginning exactly at `start`.
+///
+/// Returns `Ok(None)` when no document type begins at `start`, or when the
+/// separator or number is malformed. Returns `Err` for a recognized document
+/// followed by an unsupported range of internal references.
+///
+/// # Example
+///
+/// ```text
+/// scan("RFC-0002 G1, G-2 and 1.1.1", 0)
+/// // document "RFC-0002", refs ["G1", "G-2"], end before "and"
+/// ```
+pub(crate) fn scan(value: &str, start: usize) -> Result<Option<ExternalScan>, ScanError> {
+    let bytes = value.as_bytes();
+    let Some(kind) = document_kind_at(bytes, start) else {
+        return Ok(None);
+    };
+    if !is_word_start(bytes, start) {
+        return Ok(None);
+    }
+    let Some(number_start) = number_start_after_type(bytes, start + kind.len()) else {
+        return Ok(None);
+    };
+    let number_end = consume_digits(bytes, number_start);
+    if number_end == number_start
+        || byte_at(bytes, number_end).is_some_and(|byte| byte.is_ascii_alphanumeric())
+    {
+        return Ok(None);
+    }
+    let number = value.get(number_start..number_end).unwrap_or_default();
+    let mut end = number_end;
+    let mut refs = Vec::new();
+    while let Some(reference) = next_reference(value, end)? {
+        end = reference.token_end;
+        refs.push(reference.text);
+    }
+    Ok(Some(ExternalScan {
+        reference: ExternalReference {
+            document: format!("{kind}-{number}"),
+            refs,
+        },
+        end,
+    }))
+}
+
+/// Return the document type spelled at `start`, when it is `RFC` or `ADR`.
+fn document_kind_at(bytes: &[u8], start: usize) -> Option<&'static str> {
+    DOCUMENT_TYPES
+        .into_iter()
+        .find(|kind| super::dependency_bytes::starts_with(bytes, start, kind.as_bytes()))
+}
+
+/// Return where the document number begins after the type and its separator.
+fn number_start_after_type(bytes: &[u8], after_type: usize) -> Option<usize> {
+    match byte_at(bytes, after_type)? {
+        b'-' => Some(after_type + 1),
+        byte if byte.is_ascii_whitespace() => {
+            let after_space = skip_whitespace(bytes, after_type);
+            match byte_at(bytes, after_space)? {
+                b'-' => Some(after_space + 1),
+                _ => Some(after_space),
+            }
+        }
+        _ => None,
+    }
+}
+
+/// One internal reference parsed after the document number.
+struct ReferenceToken {
+    /// Text exactly as written, such as `G-2`.
+    text: String,
+    /// Offset one past the token.
+    token_end: usize,
+}
+
+/// Parse one internal reference that follows a separator, rejecting a range.
+///
+/// Returns `Ok(None)` when no reference begins after the separator, so the
+/// separator and any prose after it remain untouched.
+fn next_reference(value: &str, end: usize) -> Result<Option<ReferenceToken>, ScanError> {
+    let bytes = value.as_bytes();
+    let after_space = skip_whitespace(bytes, end);
+    let mut separator_end = after_space;
+    if byte_at(bytes, separator_end) == Some(b',') {
+        separator_end = skip_whitespace(bytes, separator_end + 1);
+    } else if separator_end == end {
+        return Ok(None);
+    }
+    let Some(letters_end) = consume_letters(bytes, separator_end) else {
+        return Ok(None);
+    };
+    let Some(reference_end) = consume_reference_tail(bytes, letters_end) else {
+        return Ok(None);
+    };
+    if let Some(range_end) = range_after(bytes, reference_end) {
+        return Err(ScanError {
+            message: "an internal reference range such as `H4-H5` is not supported; name each \
+                      reference separately"
+                .to_owned(),
+            range: separator_end..range_end,
+        });
+    }
+    Ok(Some(ReferenceToken {
+        text: value.get(separator_end..reference_end).unwrap_or_default().to_owned(),
+        token_end: reference_end,
+    }))
+}
+
+/// Consume the ASCII letters at the start of a reference, or return `None`.
+fn consume_letters(bytes: &[u8], start: usize) -> Option<usize> {
+    let mut index = start;
+    while byte_at(bytes, index).is_some_and(|byte| byte.is_ascii_alphabetic()) {
+        index += 1;
+    }
+    (index > start).then_some(index)
+}
+
+/// Consume an optional hyphen and the required digits that follow the letters.
+fn consume_reference_tail(bytes: &[u8], letters_end: usize) -> Option<usize> {
+    let digits_start = if byte_at(bytes, letters_end) == Some(b'-') {
+        letters_end + 1
+    } else {
+        letters_end
+    };
+    let digits_end = consume_digits(bytes, digits_start);
+    if digits_end == digits_start || byte_at(bytes, digits_end).is_some_and(|byte| byte.is_ascii_alphanumeric())
+    {
+        return None;
+    }
+    Some(digits_end)
+}
+
+/// Return the end of a `-` range whose second endpoint is another reference.
+fn range_after(bytes: &[u8], end: usize) -> Option<usize> {
+    if byte_at(bytes, end) != Some(b'-') {
+        return None;
+    }
+    let second_start = end + 1;
+    let letters_end = consume_letters(bytes, second_start)?;
+    consume_reference_tail(bytes, letters_end)
+}
+
+#[cfg(test)]
+#[path = "dependency_external_tests.rs"]
+mod tests;

@@ -7,7 +7,7 @@ checks that a committed view is current.
 
 ## Versioning
 
-The root `format_version` is `2`. Consumers should check this value before
+The root `format_version` is `3`. Consumers should check this value before
 reading other fields. Any change to the JSON shape or to the meaning of an
 existing field requires incrementing `FORMAT_VERSION` and updating this
 document. The exporter emits pretty JSON with two-space indentation, fixed
@@ -18,20 +18,26 @@ to keep a rewritten roadmap reparsable no longer appear in exported values.
 Version 1 escaped them, so a value such as `Cost (estimate)` arrived as
 `Cost \(estimate\)`. No field was added, removed or renamed.
 
+Version 3 adds the `external_requires` array to phase, step, task, and detail
+objects, recording dependencies on external design documents such as RFCs and
+ADRs. The array is always present and is empty when no external reference
+appears. `format_version` rises to `3`, and a committed export that still
+declares `2` is reported as unsupported.
+
 ## Root and item fields
 
 All arrays retain Markdown source order. Numbers are dotted strings. Checkbox
 states are `open` or `done`. Fields are always present, including fields whose
 value is `null` or an empty array.
 
-| Object | Fields                                                                    |
-| ------ | ------------------------------------------------------------------------- |
-| Root   | `format_version`, `phases`                                                |
-| Phase  | `number`, `title`, `entries`, `requires`, `steps`, `trailing`             |
-| Step   | `number`, `title`, `question`, `entries`, `requires`, `tasks`, `trailing` |
-| Task   | `number`, `title`, `state`, `requires`, `entries`, `details`              |
-| Detail | `number`, `title`, `state`, `requires`, `entries`, `details`              |
-| Entry  | `key`, `value`, `entries`                                                 |
+| Object | Fields                                                                                         |
+| ------ | ---------------------------------------------------------------------------------------------- |
+| Root   | `format_version`, `phases`                                                                     |
+| Phase  | `number`, `title`, `entries`, `requires`, `external_requires`, `steps`, `trailing`             |
+| Step   | `number`, `title`, `question`, `entries`, `requires`, `external_requires`, `tasks`, `trailing` |
+| Task   | `number`, `title`, `state`, `requires`, `external_requires`, `entries`, `details`              |
+| Detail | `number`, `title`, `state`, `requires`, `external_requires`, `entries`, `details`              |
+| Entry  | `key`, `value`, `entries`                                                                      |
 
 `question` is the first unlabelled step paragraph, or `null` when there is no
 such paragraph. A detail's `number` is its dotted structural sub-task number;
@@ -94,11 +100,43 @@ task-body content. A dependency bullet contributes no entry of its own, but its
 supported child blocks are exported as entries and unsupported nesting is
 rejected with a source location, so no content is silently discarded.
 
-A clause ends at its last recognized anchor, so prose after that point is
+A clause ends at its last recognized token, so prose after that point is
 ordinary content and is exported as an entry. For example,
 `Requires 1.1.1. Success: keep this.` retains a `Success` entry. Text between
-the keyword and the final anchor remains part of the clause, matching the
-shared rewriter's scanner.
+the keyword and the final token remains part of the clause, matching the shared
+rewriter's scanner.
+
+### External design documents
+
+A `Requires` clause may also name an external design document, such as an RFC
+or an architectural decision record (ADR). An external reference is a document
+type, `RFC` or `ADR`, followed by its number. The type match is case-sensitive.
+The number follows either a hyphen or whitespace and may be zero-padded, so
+`RFC-0002` (preferred), `RFC 0002`, `ADR-003`, and `ADR 007` are all accepted.
+One or more internal references may follow the number, naming a gate, decision
+or section: ASCII letters followed by digits, with or without a hyphen (`G1` or
+`G-2`). References are separated by whitespace or a comma, as in
+`RFC 0002 G1, G-2`.
+
+External references may appear anywhere in the clause, before, between, or
+after roadmap anchors, with prose around them.
+`Requires 14.1.3 and the scope/origin foundation from RFC 0002` records anchor
+`14.1.3` and the document `RFC-0002`. An external reference belongs to the same
+item as the clause that names it and is recorded in that item's
+`external_requires` array.
+
+Each element of `external_requires` is an object with a `document` string and a
+`refs` array of strings. The document is normalized to the hyphenated form
+while keeping the source's zero padding, so both `RFC 0002` and `RFC-0002`
+export as `RFC-0002`. Internal references are echoed exactly as written. When
+one document is named more than once in a clause, its references merge into a
+single entry, in first-occurrence order, and a repeated reference is recorded
+once. External references never resolve against the roadmap and are never
+renumbered.
+
+A range of internal references such as `H4-H5` is not supported and is rejected
+with a source location, because guessing which references it means would be
+unsafe. Name each reference separately instead.
 
 ## Strictness
 
@@ -122,7 +160,7 @@ details, but contributes no JSON value.
 
 ```json
 {
-  "format_version": 2,
+  "format_version": 3,
   "phases": [
     {
       "number": "1",

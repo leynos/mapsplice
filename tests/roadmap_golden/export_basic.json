@@ -1,5 +1,5 @@
 {
-  "format_version": 2,
+  "format_version": 3,
   "phases": [
     {
       "number": "1",
@@ -23,6 +23,7 @@
         }
       ],
       "requires": [],
+      "external_requires": [],
       "steps": [
         {
           "number": "1.1",
@@ -30,6 +31,7 @@
           "question": "Can tools read this roadmap reliably?",
           "entries": [],
           "requires": [],
+          "external_requires": [],
           "tasks": [
             {
               "number": "1.1.1",
@@ -38,6 +40,7 @@
               "requires": [
                 "1.1.2"
               ],
+              "external_requires": [],
               "entries": [],
               "details": [
                 {
@@ -45,6 +48,7 @@
                   "title": "Compare the export without writing files.",
                   "state": "done",
                   "requires": [],
+                  "external_requires": [],
                   "entries": [
                     {
                       "key": null,
@@ -61,6 +65,7 @@
               "title": "Verify the export drift.",
               "state": "done",
               "requires": [],
+              "external_requires": [],
               "entries": [],
               "details": []
             }

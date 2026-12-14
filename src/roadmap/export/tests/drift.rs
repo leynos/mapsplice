@@ -35,6 +35,7 @@ fn detail(
         title: title.to_owned(),
         state: ExportState::Open,
         requires: Vec::new(),
+        external_requires: Vec::new(),
         entries,
         details: nested,
     }
@@ -47,6 +48,7 @@ fn task(number: &str) -> ExportTask {
         title: "Task title".to_owned(),
         state: ExportState::Open,
         requires: Vec::new(),
+        external_requires: Vec::new(),
         entries: vec![entry(None, "Task entry", Vec::new())],
         details: vec![detail(Some("1.1.1.1"), "Detail", Vec::new(), Vec::new())],
     }
@@ -60,6 +62,7 @@ fn step(number: &str) -> ExportStep {
         question: Some("Question?".to_owned()),
         entries: Vec::new(),
         requires: Vec::new(),
+        external_requires: Vec::new(),
         tasks: vec![task("1.1.1")],
         trailing: Vec::new(),
     }
@@ -72,6 +75,7 @@ fn phase(number: &str) -> ExportPhase {
         title: "Phase title".to_owned(),
         entries: Vec::new(),
         requires: Vec::new(),
+        external_requires: Vec::new(),
         steps: vec![step("1.1")],
         trailing: Vec::new(),
     }

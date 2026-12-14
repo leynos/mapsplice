@@ -1,17 +1,30 @@
 //! Dependency validation for export items using the rewriter's shared scanner.
 
-use std::{collections::HashSet, sync::Arc};
+use std::sync::Arc;
 
 use markdown::mdast::{ListItem, Node, Paragraph};
 
-use super::text::{entry_from_rendered, paragraph_entry, render_text};
+use super::{
+    schema::ExportExternalRequirement,
+    text::{entry_from_rendered, paragraph_entry, render_text},
+};
 use crate::{
     error::{MapspliceError, Result, SourceLocation},
     roadmap::{
         model::{MarkdownNodes, SubTaskEntry, TaskChild, TaskEntry},
+        ops::{CollectedToken, ExternalReference},
         source_location::source_location,
     },
 };
+
+/// Anchors and external references collected for one export item.
+#[derive(Debug, Default, Eq, PartialEq)]
+pub(super) struct ItemRequirements {
+    /// Roadmap anchors, deduplicated in first-occurrence order.
+    pub(super) requires: Vec<String>,
+    /// External design-document requirements, merged by document.
+    pub(super) external_requires: Vec<ExportExternalRequirement>,
+}
 
 /// How a paragraph relates to a `Requires` dependency clause.
 #[derive(Debug, Eq, PartialEq)]
@@ -26,10 +39,10 @@ pub(super) enum RequiresParagraph {
 
 /// Classify a paragraph's dependency clause and any prose that follows it.
 ///
-/// The clause ends at its last recognized anchor, so prose after that point is
+/// The clause ends at its last recognized token, so prose after that point is
 /// ordinary content. Without this split, a paragraph such as
 /// `Requires 1.1.1. Success: keep this.` would silently lose its `Success`
-/// entry. Text between the keyword and the final anchor remains part of the
+/// entry. Text between the keyword and the final token remains part of the
 /// clause, matching the shared rewriter's scanner.
 pub(super) fn classify_paragraph(nodes: &[Node]) -> Result<RequiresParagraph> {
     let rendered = render_text(nodes)?;
@@ -42,9 +55,9 @@ pub(super) fn classify_paragraph(nodes: &[Node]) -> Result<RequiresParagraph> {
     if !opens_with_plain_keyword(nodes, "Requires") {
         return Ok(RequiresParagraph::Content);
     }
-    let clause_end = super::super::ops::dependency_candidates(trimmed)
+    let clause_end = super::super::ops::clause_tokens(trimmed)
         .last()
-        .map_or("Requires".len(), |candidate| candidate.range.end);
+        .map_or("Requires".len(), |token| token.range.end);
     let prose = trimmed
         .get(clause_end..)
         .unwrap_or_default()
@@ -69,22 +82,25 @@ pub(super) fn paragraph_entry_or_clause(
     }
 }
 
-/// Collect and validate dependencies for phase or step content.
+/// Collect and validate requirements for phase or step content.
 pub(super) fn from_markdown(
     title: &MarkdownNodes,
     content: &[&MarkdownNodes],
-    known_anchors: &HashSet<String>,
-) -> Result<Vec<String>> {
+    known_anchors: &std::collections::HashSet<String>,
+) -> Result<ItemRequirements> {
     let mut nodes = title.nodes().to_vec();
     for section in content {
         nodes.extend_from_slice(section.nodes());
     }
     let source = first_source(std::iter::once(title).chain(content.iter().copied()));
-    dependencies(&nodes, source.as_deref(), known_anchors, true)
+    requirements(&nodes, source.as_deref(), known_anchors, true)
 }
 
-/// Collect dependencies owned by a task, excluding its nested checkbox items.
-pub(super) fn from_task(task: &TaskEntry, known_anchors: &HashSet<String>) -> Result<Vec<String>> {
+/// Collect requirements owned by a task, excluding its nested checkbox items.
+pub(super) fn from_task(
+    task: &TaskEntry,
+    known_anchors: &std::collections::HashSet<String>,
+) -> Result<ItemRequirements> {
     let mut nodes = task.summary.nodes().to_vec();
     let mut bodies = Vec::new();
     for child in task.children() {
@@ -94,21 +110,21 @@ pub(super) fn from_task(task: &TaskEntry, known_anchors: &HashSet<String>) -> Re
         }
     }
     let source = first_source(std::iter::once(&task.summary).chain(bodies));
-    dependencies(&nodes, source.as_deref(), known_anchors, true)
+    requirements(&nodes, source.as_deref(), known_anchors, true)
 }
 
-/// Collect dependencies owned by a structural sub-task, excluding nested checkboxes.
+/// Collect requirements owned by a structural sub-task, excluding nested checkboxes.
 pub(super) fn from_sub_task(
     sub_task: &SubTaskEntry,
-    known_anchors: &HashSet<String>,
-) -> Result<Vec<String>> {
+    known_anchors: &std::collections::HashSet<String>,
+) -> Result<ItemRequirements> {
     let mut nodes = sub_task.summary.nodes().to_vec();
     nodes.extend_from_slice(sub_task.body.nodes());
     let source = first_source([&sub_task.summary, &sub_task.body]);
-    dependencies(&nodes, source.as_deref(), known_anchors, true)
+    requirements(&nodes, source.as_deref(), known_anchors, true)
 }
 
-/// Collect dependencies owned by an unnumbered checkbox item.
+/// Collect requirements owned by an unnumbered checkbox item.
 ///
 /// A bare list item carries no document handle of its own, so the caller
 /// supplies the document the item was parsed from. Without it, a diagnostic on
@@ -117,10 +133,10 @@ pub(super) fn from_sub_task(
 pub(super) fn from_checkbox(
     item: &ListItem,
     source_text: Option<&str>,
-    known_anchors: &HashSet<String>,
-) -> Result<Vec<String>> {
+    known_anchors: &std::collections::HashSet<String>,
+) -> Result<ItemRequirements> {
     let nodes = item.children.clone();
-    dependencies(&nodes, source_text, known_anchors, true)
+    requirements(&nodes, source_text, known_anchors, true)
 }
 
 /// Return the first document text available among the given collections.
@@ -128,13 +144,14 @@ fn first_source<'a>(collections: impl IntoIterator<Item = &'a MarkdownNodes>) ->
     collections.into_iter().find_map(MarkdownNodes::source)
 }
 
-/// Scan candidates in source order, rejecting malformed and unresolved anchors.
-fn dependencies(
+/// Scan tokens in source order, rejecting malformed anchors, ranges, and
+/// unresolved references while merging external requirements.
+fn requirements(
     nodes: &[Node],
     source_text: Option<&str>,
-    known_anchors: &HashSet<String>,
+    known_anchors: &std::collections::HashSet<String>,
     skip_checkbox_items: bool,
-) -> Result<Vec<String>> {
+) -> Result<ItemRequirements> {
     if let FormattedRequires::Found(location) = formatted_requires(nodes)? {
         return Err(MapspliceError::InvalidRoadmap {
             message: "formatted `Requires` keyword cannot be scanned for dependencies".to_owned(),
@@ -142,26 +159,83 @@ fn dependencies(
         });
     }
 
-    let candidates =
-        super::super::ops::collect_dependencies(nodes, source_text, skip_checkbox_items);
-    let mut dependencies = Vec::new();
-    for candidate in candidates {
-        let location = candidate.location;
-        let Some(anchor) = candidate.anchor else {
-            return Err(MapspliceError::InvalidRoadmap {
-                message: "invalid dependency anchor token".to_owned(),
-                location,
-            });
-        };
-        let number = anchor.to_string();
-        if !known_anchors.contains(&number) {
-            return Err(MapspliceError::DanglingDependency { anchor, location });
-        }
-        if !dependencies.contains(&number) {
-            dependencies.push(number);
+    let tokens =
+        super::super::ops::collect_clause_tokens(nodes, source_text, skip_checkbox_items);
+    let mut collected = ItemRequirements::default();
+    for token in tokens {
+        match token {
+            CollectedToken::Anchor { anchor, location } => {
+                collect_anchor(&mut collected, anchor, location, known_anchors)?;
+            }
+            CollectedToken::External { external, .. } => {
+                merge_external(&mut collected.external_requires, &external);
+            }
+            CollectedToken::UnsupportedRange { location } => {
+                return Err(MapspliceError::InvalidRoadmap {
+                    message: "an internal reference range such as `H4-H5` is not supported; \
+                              name each reference separately"
+                        .to_owned(),
+                    location,
+                });
+            }
         }
     }
-    Ok(dependencies)
+    Ok(collected)
+}
+
+/// Validate one anchor token and record it in first-occurrence order.
+fn collect_anchor(
+    collected: &mut ItemRequirements,
+    anchor: Option<crate::roadmap::RoadmapAnchor>,
+    location: Option<SourceLocation>,
+    known_anchors: &std::collections::HashSet<String>,
+) -> Result<()> {
+    let Some(anchor) = anchor else {
+        return Err(MapspliceError::InvalidRoadmap {
+            message: "invalid dependency anchor token".to_owned(),
+            location,
+        });
+    };
+    let number = anchor.to_string();
+    if !known_anchors.contains(&number) {
+        return Err(MapspliceError::DanglingDependency { anchor, location });
+    }
+    if !collected.requires.contains(&number) {
+        collected.requires.push(number);
+    }
+    Ok(())
+}
+
+/// Merge an external reference into the ordered, deduplicated requirement list.
+///
+/// A repeated document spelling (`RFC 0002` then `RFC-0002`) names one
+/// document, so its references merge into the first entry. Reference order
+/// follows first occurrence, matching anchor deduplication.
+fn merge_external(
+    requirements: &mut Vec<ExportExternalRequirement>,
+    external: &ExternalReference,
+) {
+    let index = match requirements
+        .iter()
+        .position(|requirement| requirement.document == external.document)
+    {
+        Some(index) => index,
+        None => {
+            requirements.push(ExportExternalRequirement {
+                document: external.document.clone(),
+                refs: Vec::new(),
+            });
+            requirements.len() - 1
+        }
+    };
+    let Some(requirement) = requirements.get_mut(index) else {
+        return;
+    };
+    for name in &external.refs {
+        if !requirement.refs.contains(name) {
+            requirement.refs.push(name.clone());
+        }
+    }
 }
 
 /// Find a bold `Requires` token that the plain-text scanner cannot reach.

@@ -4,6 +4,7 @@ use super::schema::{
     ExportDetail,
     ExportDocument,
     ExportEntry,
+    ExportExternalRequirement,
     ExportPhase,
     ExportState,
     ExportStep,
@@ -59,6 +60,18 @@ impl<'a> DriftReport<'a> {
         }
     }
 
+    /// Report a changed external-requirement list.
+    fn external(
+        &mut self,
+        field: &str,
+        old: &[ExportExternalRequirement],
+        new: &[ExportExternalRequirement],
+    ) {
+        if old != new {
+            self.lines.push(format!("~ {field}: {old:?} -> {new:?}"));
+        }
+    }
+
     /// Report a changed optional string value.
     fn optional_string(&mut self, field: &str, old: Option<&str>, new: Option<&str>) {
         if old != new {
@@ -85,6 +98,11 @@ fn compare_phases(old: &[ExportPhase], new: &[ExportPhase], report: &mut DriftRe
             &format!("{item} requires"),
             &previous.requires,
             &phase.requires,
+        );
+        report.external(
+            &format!("{item} external_requires"),
+            &previous.external_requires,
+            &phase.external_requires,
         );
         compare_entries(&item, &previous.entries, &phase.entries, report);
         compare_entries(
@@ -135,6 +153,11 @@ fn compare_steps(
             &previous.requires,
             &step.requires,
         );
+        report.external(
+            &format!("{item} external_requires"),
+            &previous.external_requires,
+            &step.external_requires,
+        );
         compare_entries(&item, &previous.entries, &step.entries, report);
         compare_entries(
             &format!("{item} trailing"),
@@ -177,6 +200,11 @@ fn compare_tasks(
             &format!("{item} requires"),
             &previous.requires,
             &task.requires,
+        );
+        report.external(
+            &format!("{item} external_requires"),
+            &previous.external_requires,
+            &task.external_requires,
         );
         compare_entries(&item, &previous.entries, &task.entries, report);
         compare_details(&item, &previous.details, &task.details, report);
@@ -323,6 +351,11 @@ fn compare_detail(
     report.string(&format!("{name} title"), &old.title, &new.title);
     report.state(name, old.state, new.state);
     report.strings(&format!("{name} requires"), &old.requires, &new.requires);
+    report.external(
+        &format!("{name} external_requires"),
+        &old.external_requires,
+        &new.external_requires,
+    );
     compare_entries(name, &old.entries, &new.entries, report);
     compare_details(name, &old.details, &new.details, report);
 }
