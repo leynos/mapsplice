@@ -121,16 +121,17 @@ come from a survey of the files listed in `Context and orientation`.
   `tests/roadmap_export/references.rs` cases (three forms, issue link, byte
   equivalence, `--check` equivalence) pass; the full `roadmap_export` suite is
   green.
-- [ ] `EP-M3`: documentation updated and full gates green.
+- [x] (2026-12-14) `EP-M3`: documentation updated and all seven gates green.
 
-Gate evidence (2026-12-14, HEAD `9c87c87` plus the spelling fix):
-`check-build-tools`, `check-fmt`, `lint`, `markdownlint` and `nixie` pass.
-`spelling` initially failed on `hand-written` in
+Gate evidence (2026-12-14, HEAD `cdfa8be`):
+`check-build-tools`, `check-fmt`, `lint`, `markdownlint`, `spelling` and
+`nixie` pass. `spelling` initially failed on `hand-written` in
 `src/roadmap/export/references.rs`; corrected to `handwritten` and re-run
-green. `test` was re-run after the fix because the first attempt was
-interrupted by the gate runner's own SIGINT against the slow trybuild
-compile-time test (1012 of 1013 passed; the trybuild fixtures themselves all
-reported `ok`).
+green. `make test` completed green: `1013` nextest tests passed, `0` skipped,
+`0` failed, and doctests `13` passed with `5` ignored. An earlier test
+attempt was interrupted by the gate runner's own SIGINT against the slow
+trybuild compile-time test; all five trybuild fixtures were observed `ok`, and
+the re-run passed the whole suite in one go.
 
 ## Surprises & discoveries
 
