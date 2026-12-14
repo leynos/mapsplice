@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use markdown::mdast::{List, ListItem, Node, Paragraph};
 
+pub(super) use super::diagnostics::{invalid_at, invalid_node};
 use super::{
     details::{self, NumberedDetails},
     invisible::{is_comment_only_html, is_invisible_block},
@@ -12,11 +13,8 @@ use super::{
     tables,
 };
 use crate::{
-    error::{MapspliceError, Result},
-    roadmap::{
-        model::{MarkdownNodes, TaskChild, TaskEntry},
-        source_location::source_location,
-    },
+    error::Result,
+    roadmap::model::{MarkdownNodes, TaskChild, TaskEntry},
 };
 
 /// Convert phase or trailing content into labelled entries.
@@ -383,21 +381,5 @@ pub(super) const fn empty_entry(key: Option<String>, value: String) -> ExportEnt
         value,
         entries: Vec::new(),
         table: None,
-    }
-}
-
-/// Build a located diagnostic for an unsupported block.
-pub(super) fn invalid_node(node: &Node, message: &str) -> MapspliceError {
-    invalid_at(node.position(), message.to_owned())
-}
-
-/// Build a located invalid-roadmap diagnostic.
-pub(super) fn invalid_at(
-    position: Option<&markdown::unist::Position>,
-    message: String,
-) -> MapspliceError {
-    MapspliceError::InvalidRoadmap {
-        message,
-        location: position.map(source_location),
     }
 }

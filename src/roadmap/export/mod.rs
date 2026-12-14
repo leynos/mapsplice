@@ -2,6 +2,7 @@
 
 mod blocks;
 mod details;
+mod diagnostics;
 pub(crate) mod drift;
 mod invisible;
 mod references;
