@@ -117,6 +117,9 @@ fn insert_preserves_phase_and_step_tables_outside_tasks(
             "| Zoom           | Real fixtures      |",
         ),
     );
+    // The insertion must actually happen, so a regression that returned the
+    // original source whenever a trailing table exists cannot pass vacuously.
+    assert_contains(&output, "- [ ] 1.1.2. Inserted task.");
     Ok(())
 }
 
