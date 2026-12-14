@@ -223,9 +223,11 @@ mod clause_scan_properties {
                 .filter(|token| matches!(token.kind, ClauseTokenKind::External(_)))
                 .collect();
             prop_assert_eq!(external.len(), 1, "exactly one external token in {:?}", value);
+            // `map_or_else` stays stable on Whitaker's older nightly, where
+            // `Option::map_or_default` is still unstable.
             let external_range = external
                 .first()
-                .map_or_default(|token| token.range.clone());
+                .map_or_else(Default::default, |token| token.range.clone());
             match &external.first().map(|token| &token.kind) {
                 Some(ClauseTokenKind::External(reference)) => {
                     prop_assert_eq!(&reference.document, &document, "normalized document");
