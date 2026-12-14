@@ -5,6 +5,7 @@ mod details;
 pub(crate) mod drift;
 mod requires;
 mod schema;
+mod tables;
 mod text;
 
 #[cfg(test)]

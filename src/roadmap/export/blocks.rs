@@ -8,6 +8,7 @@ use super::{
     details::{self, NumberedDetails},
     requires::paragraph_entry_or_clause,
     schema::{ExportDetail, ExportEntry},
+    tables,
 };
 use crate::{
     error::{MapspliceError, Result},
@@ -156,6 +157,7 @@ fn append_region_entries(nodes: &[Node], region: &mut RegionEntries<'_>) -> Resu
                 }
             }
             Node::List(list) => append_labelled_list(list, region.entries.as_mut_slice())?,
+            Node::Table(table) => region.entries.push(tables::table_entry(table)?),
             Node::ThematicBreak(_) => {}
             other => {
                 return Err(invalid_node(
@@ -183,6 +185,7 @@ fn append_task_blocks(nodes: &[Node], content: &mut TaskContentBuilder<'_>) -> R
                 }
             }
             Node::List(list) => details::append_task_list(list, content)?,
+            Node::Table(table) => return Err(tables::reject_task_table(table)),
             Node::ThematicBreak(_) => {}
             other => return Err(invalid_node(other, "unsupported block in task body")),
         }
@@ -208,9 +211,18 @@ fn append_labelled_list(list: &List, output: &mut [ExportEntry]) -> Result<()> {
                 "checkbox details are only valid in task bodies",
             ));
         }
-        parent.entries.extend(list_item_entries(item)?);
+        parent.entries.extend(region_list_item_entries(item)?);
     }
     Ok(())
+}
+
+/// Where a nested block sits, which decides whether a table may appear in it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum BlockContext {
+    /// Phase or step content, where a GFM table exports as a structured entry.
+    Region,
+    /// A task body or checkbox detail, where a table stays unsupported.
+    Task,
 }
 
 /// Convert one non-checkbox list item and its nested non-checkbox bullets.
@@ -221,9 +233,19 @@ fn append_labelled_list(list: &List, output: &mut [ExportEntry]) -> Result<()> {
 /// Prose after the clause is ordinary content and becomes an entry, so
 /// `Requires 1.1.1. Success: keep this.` retains its `Success` entry.
 pub(super) fn list_item_entries(item: &ListItem) -> Result<Vec<ExportEntry>> {
+    list_item_entries_in(item, BlockContext::Task)
+}
+
+/// Convert a phase or step list item, where nested tables are roadmap content.
+fn region_list_item_entries(item: &ListItem) -> Result<Vec<ExportEntry>> {
+    list_item_entries_in(item, BlockContext::Region)
+}
+
+/// Convert one list item for the given content context.
+fn list_item_entries_in(item: &ListItem, context: BlockContext) -> Result<Vec<ExportEntry>> {
     let first = leading_paragraph(item)?;
     let rest = item.children.get(1..).unwrap_or_default();
-    entries_from_clause(paragraph_entry_or_clause(first)?, rest)
+    entries_from_clause(paragraph_entry_or_clause(first)?, rest, context)
 }
 
 /// Return the paragraph a list item must begin with, or a located diagnostic.
@@ -244,19 +266,24 @@ fn leading_paragraph(item: &ListItem) -> Result<&Paragraph> {
 fn entries_from_clause(
     clause: Option<(Option<String>, String)>,
     rest: &[Node],
+    context: BlockContext,
 ) -> Result<Vec<ExportEntry>> {
     let Some((key, value)) = clause else {
         let mut entries = Vec::new();
-        append_entry_children(rest, &mut entries)?;
+        append_entry_children(rest, &mut entries, context)?;
         return Ok(entries);
     };
     let mut entry = empty_entry(key, value);
-    append_entry_children(rest, &mut entry.entries)?;
+    append_entry_children(rest, &mut entry.entries, context)?;
     Ok(vec![entry])
 }
 
-/// Map nested blocks beneath an entry, rejecting checkboxes that cannot be represented there.
-pub(super) fn append_entry_children(nodes: &[Node], entries: &mut Vec<ExportEntry>) -> Result<()> {
+/// Map nested blocks beneath an entry, rejecting blocks that cannot be represented there.
+fn append_entry_children(
+    nodes: &[Node],
+    entries: &mut Vec<ExportEntry>,
+    context: BlockContext,
+) -> Result<()> {
     for node in nodes {
         match node {
             Node::Paragraph(paragraph) => {
@@ -272,9 +299,13 @@ pub(super) fn append_entry_children(nodes: &[Node], entries: &mut Vec<ExportEntr
                     ));
                 }
                 for item in list_items(list)? {
-                    append_non_checkbox_entry(item, entries)?;
+                    append_non_checkbox_entry(item, entries, context)?;
                 }
             }
+            Node::Table(table) if context == BlockContext::Region => {
+                entries.push(tables::table_entry(table)?);
+            }
+            Node::Table(table) => return Err(tables::reject_task_table(table)),
             Node::ThematicBreak(_) => {}
             other => return Err(invalid_node(other, "unsupported nested task entry block")),
         }
@@ -283,14 +314,18 @@ pub(super) fn append_entry_children(nodes: &[Node], entries: &mut Vec<ExportEntr
 }
 
 /// Append one non-checkbox entry or reject a nested checkbox detail.
-fn append_non_checkbox_entry(item: &ListItem, entries: &mut Vec<ExportEntry>) -> Result<()> {
+fn append_non_checkbox_entry(
+    item: &ListItem,
+    entries: &mut Vec<ExportEntry>,
+    context: BlockContext,
+) -> Result<()> {
     if item.checked.is_some() {
         return Err(invalid_node(
             &Node::ListItem(item.clone()),
             "checkbox detail cannot be nested beneath a non-checkbox entry",
         ));
     }
-    entries.extend(list_item_entries(item)?);
+    entries.extend(list_item_entries_in(item, context)?);
     Ok(())
 }
 
@@ -317,6 +352,7 @@ pub(super) const fn empty_entry(key: Option<String>, value: String) -> ExportEnt
         key,
         value,
         entries: Vec::new(),
+        table: None,
     }
 }
 

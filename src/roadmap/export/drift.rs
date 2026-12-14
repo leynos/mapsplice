@@ -7,6 +7,7 @@ use super::schema::{
     ExportPhase,
     ExportState,
     ExportStep,
+    ExportTable,
     ExportTask,
 };
 
@@ -69,6 +70,45 @@ impl<'a> DriftReport<'a> {
     /// Report a changed checkbox state.
     fn state(&mut self, item: &str, old: ExportState, new: ExportState) {
         self.string(&format!("{item} state"), old.as_str(), new.as_str());
+    }
+
+    /// Report an entry's optional table gaining, losing or changing cells.
+    fn table(&mut self, entry_name: &str, old: Option<&ExportTable>, new: Option<&ExportTable>) {
+        let name = format!("{entry_name} table");
+        match (old, new) {
+            (None, None) => {}
+            (None, Some(_)) => self.lines.push(format!("+ {name} added")),
+            (Some(_), None) => self.lines.push(format!("- {name} removed")),
+            (Some(previous), Some(table)) => {
+                self.strings(&format!("{name} header"), &previous.header, &table.header);
+                self.rows(&name, &previous.rows, &table.rows);
+            }
+        }
+    }
+
+    /// Report added, removed and changed body rows by source ordinal.
+    fn rows(&mut self, table_name: &str, old: &[Vec<String>], new: &[Vec<String>]) {
+        for (index, row) in new.iter().enumerate() {
+            let name = format!("{table_name} row {}", index + 1);
+            let Some(previous) = old.get(index) else {
+                self.lines.push(format!("+ {name} added"));
+                continue;
+            };
+            if previous != row {
+                // The pipe form keeps cell boundaries visible and is easy to
+                // compare with the Markdown source a reviewer has in front of
+                // them.
+                self.lines.push(format!(
+                    "~ {name}: {:?} -> {:?}",
+                    previous.join(" | "),
+                    row.join(" | ")
+                ));
+            }
+        }
+        for index in new.len()..old.len() {
+            self.lines
+                .push(format!("- {table_name} row {} removed", index + 1));
+        }
     }
 }
 
@@ -346,6 +386,7 @@ fn compare_entries(
             entry.key.as_deref(),
         );
         report.string(&format!("{name} value"), &previous.value, &entry.value);
+        report.table(&name, previous.table.as_ref(), entry.table.as_ref());
         compare_entries(&name, &previous.entries, &entry.entries, report);
     }
     for index in new.len()..old.len() {

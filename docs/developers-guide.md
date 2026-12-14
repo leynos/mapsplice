@@ -168,6 +168,13 @@ semantic drift reports against the prior shape. Deserialization rejects unknown
 fields so consumers do not silently accept a schema they cannot interpret. The
 pre-commit quality gates must pass before the change is reviewed.
 
+Each `ExportEntry` carries an optional `table` payload.
+`src/roadmap/export/tables.rs` maps a GFM table to that payload, and
+`src/roadmap/export/blocks.rs` routes phase and step tables to it while
+rejecting task-body tables with a suggestion to use a list. When adding a new
+entry-level block, extend `blocks.rs` rather than teaching the renderer a
+second table path.
+
 ## 5. Configuration behaviour
 
 Configuration behaviour has three current owners:

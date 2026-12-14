@@ -74,6 +74,90 @@ fn append_preserves_existing_loose_task_spacing(workspace: TestResult<Workspace>
     Ok(())
 }
 
+/// Phase and step content tables keep their exact source under an edit that
+/// does not touch them (#299). The export accepts these tables, so a rewrite
+/// that reformatted them would silently change a committed export.
+const TABLE_GAP_TARGET: &str = concat!(
+    "## 1. Existing phase\n\n",
+    "| Item | Note |\n",
+    "| ---- | ---- |\n",
+    "| A    | B    |\n\n",
+    "### 1.1. Existing step\n\n",
+    "- [ ] 1.1.1. First existing task.\n\n",
+    "| Deferred scope | Reopening evidence |\n",
+    "| -------------- | ------------------ |\n",
+    "| Zoom           | Real fixtures      |\n",
+);
+
+#[rstest]
+fn insert_preserves_phase_and_step_tables_outside_tasks(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(TABLE_GAP_TARGET)?;
+    test_workspace.write_fragment("- [ ] 1.1.2. Inserted task.\n")?;
+
+    let output = run_from_args([
+        "mapsplice",
+        "insert",
+        "--after",
+        test_workspace.target.as_str(),
+        "1.1.1",
+        test_workspace.fragment.as_str(),
+    ])?
+    .stdout
+    .unwrap_or_default();
+
+    assert_contains(&output, "| Item | Note |\n| ---- | ---- |\n| A    | B    |");
+    assert_contains(
+        &output,
+        concat!(
+            "| Deferred scope | Reopening evidence |\n",
+            "| -------------- | ------------------ |\n",
+            "| Zoom           | Real fixtures      |",
+        ),
+    );
+    Ok(())
+}
+
+/// A dependency rewrite inside a task must not reach into phase content, so a
+/// table sharing the phase keeps its exact source while the task's reference
+/// is renumbered.
+const TABLE_WITH_REWRITTEN_DEPENDENCY: &str = concat!(
+    "## 1. Existing phase\n\n",
+    "| Item | Note |\n",
+    "| ---- | ---- |\n",
+    "| A    | B    |\n\n",
+    "### 1.1. Existing step\n\n",
+    "- [ ] 1.1.1. First existing task.\n",
+    "- [ ] 1.1.2. Consumer. Requires 1.1.3.\n",
+    "- [ ] 1.1.3. Depended-on task.\n",
+);
+
+#[rstest]
+fn insert_rewrites_a_dependency_without_touching_a_phase_table(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(TABLE_WITH_REWRITTEN_DEPENDENCY)?;
+    test_workspace.write_fragment("- [ ] 1.1.2. Inserted task.\n")?;
+
+    let output = run_from_args([
+        "mapsplice",
+        "insert",
+        "--after",
+        test_workspace.target.as_str(),
+        "1.1.1",
+        test_workspace.fragment.as_str(),
+    ])?
+    .stdout
+    .unwrap_or_default();
+
+    assert_contains(&output, "Requires 1.1.4.");
+    assert_contains(&output, "| Item | Note |\n| ---- | ---- |\n| A    | B    |");
+    Ok(())
+}
+
 #[rstest]
 fn insert_preserves_untouched_two_space_task_source(
     workspace: TestResult<Workspace>,

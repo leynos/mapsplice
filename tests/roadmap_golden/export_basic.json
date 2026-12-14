@@ -1,5 +1,5 @@
 {
-  "format_version": 2,
+  "format_version": 3,
   "phases": [
     {
       "number": "1",
@@ -8,7 +8,8 @@
         {
           "key": "Idea",
           "value": "Keep Markdown canonical (snake_case stays literal).",
-          "entries": []
+          "entries": [],
+          "table": null
         },
         {
           "key": "See",
@@ -17,9 +18,28 @@
             {
               "key": null,
               "value": "mapsplice-design.md",
-              "entries": []
+              "entries": [],
+              "table": null
             }
-          ]
+          ],
+          "table": null
+        },
+        {
+          "key": null,
+          "value": "",
+          "entries": [],
+          "table": {
+            "header": [
+              "Item",
+              "Note"
+            ],
+            "rows": [
+              [
+                "A",
+                "B"
+              ]
+            ]
+          }
         }
       ],
       "requires": [],
@@ -49,7 +69,8 @@
                     {
                       "key": null,
                       "value": "Preserve nested detail order.",
-                      "entries": []
+                      "entries": [],
+                      "table": null
                     }
                   ],
                   "details": []
