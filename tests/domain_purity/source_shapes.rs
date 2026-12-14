@@ -224,11 +224,33 @@ fn the_gate_is_wired_into_the_lint_target() -> TestResult {
         .map_err(|error| format!("open repository root: {error}"))?
         .read_to_string("Makefile")
         .map_err(|error| format!("read Makefile: {error}"))?;
-    if !makefile.contains("\nlint: check-verification-ledger check-domain-purity") {
-        return Err("the domain-purity gate must be a prerequisite of `make lint`".into());
+    // The prerequisite list is other issues' to change, so match the target
+    // line and its prerequisites rather than a fixed ordering.
+    let lint_line = makefile
+        .lines()
+        .find(|line| line.starts_with("lint:"))
+        .ok_or("the Makefile must define a `lint` target")?;
+    if !lint_line
+        .split_whitespace()
+        .any(|word| word == "check-domain-purity")
+    {
+        return Err(format!(
+            "the domain-purity gate must be a prerequisite of `make lint`; lint was {lint_line:?}"
+        )
+        .into());
     }
-    if !makefile.contains("\ncheck-domain-purity: check-ripgrep") {
-        return Err("the domain-purity gate must require ripgrep like its sibling check".into());
+    let purity_line = makefile
+        .lines()
+        .find(|line| line.starts_with("check-domain-purity:"))
+        .ok_or("the Makefile must define a `check-domain-purity` target")?;
+    if !purity_line
+        .split_whitespace()
+        .any(|word| word == "check-ripgrep")
+    {
+        return Err(format!(
+            "the domain-purity gate must require ripgrep; target was {purity_line:?}"
+        )
+        .into());
     }
     Ok(())
 }
