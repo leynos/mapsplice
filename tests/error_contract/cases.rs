@@ -5,11 +5,9 @@
 //! stable class, and whether a typed source is present. The table lets the
 //! contract test run unchanged before and after the domain error split.
 
-use camino::Utf8PathBuf;
 use mapsplice::{
     CliRequest,
     CommandKind,
-    ExportError,
     GlobalOptions,
     MapspliceError,
     RoadmapError,
@@ -19,11 +17,16 @@ use mapsplice::{
     parse_fragment,
     parse_roadmap,
     render_roadmap,
-    run_from_args,
     run_request,
 };
 
 use crate::{
+    boundary_cases::{
+        drift_contract,
+        missing_committed_export_contract,
+        missing_roadmap_contract,
+        serialization_contract,
+    },
     completion_cases::{unsafe_completion_edit_contract, unsupported_anchor_level_contract},
     fixtures::{
         DANGLING_TARGET,
@@ -34,7 +37,7 @@ use crate::{
         TASK_FRAGMENT,
     },
     support::{line_and_column, require_error},
-    workspace::{TestResult, Workspace, create_workspace},
+    workspace::{TestResult, create_workspace},
 };
 
 /// One expected diagnostic triple for a public failure scenario.
@@ -261,120 +264,6 @@ fn renderer_failure_contract() -> TestResult<Contract> {
         class: "invalid_roadmap",
         has_source: false,
     })
-}
-
-/// Contract for a target file that cannot be read.
-fn missing_roadmap_contract() -> TestResult<Contract> {
-    let fixture = create_workspace()?;
-    let error = require_error(
-        run_from_args(["mapsplice", "delete", fixture.target.as_str(), "1"]),
-        "a missing target must fail",
-    )?;
-    let display = format!(
-        "failed to read `{}`: {}",
-        fixture.target,
-        std::io::Error::from_raw_os_error(2)
-    );
-    Ok(Contract {
-        name: "missing_roadmap",
-        error,
-        display,
-        class: "io",
-        has_source: true,
-    })
-}
-
-/// Contract for a committed export that cannot be read.
-fn missing_committed_export_contract() -> TestResult<Contract> {
-    let fixture = create_workspace()?;
-    fixture.write_target(MINIMAL_ROADMAP)?;
-    let export = fixture.target.with_file_name("committed.json");
-    let error = require_error(
-        run_from_args([
-            "mapsplice",
-            "export",
-            "--check",
-            export.as_str(),
-            fixture.target.as_str(),
-        ]),
-        "a missing committed export must fail validation",
-    )?;
-    let display = format!(
-        "invalid export `{export}`: failed to read `{export}`: {}",
-        std::io::Error::from_raw_os_error(2)
-    );
-    Ok(Contract {
-        name: "missing_committed_export",
-        error,
-        display,
-        class: "invalid_export",
-        has_source: false,
-    })
-}
-
-/// Write a committed export for `source` and return its path.
-fn committed_export(fixture: &Workspace, source: &str) -> TestResult<Utf8PathBuf> {
-    let stale_target = fixture.target.with_file_name("stale.md");
-    fixture.dir.write("stale.md", source)?;
-    let outcome = run_from_args(["mapsplice", "export", stale_target.as_str()])?;
-    let json = outcome
-        .stdout
-        .ok_or("the export command should write JSON to stdout")?;
-    fixture.dir.write("committed.json", json)?;
-    Ok(fixture.target.with_file_name("committed.json"))
-}
-
-/// Contract for a committed export that differs semantically from the target.
-fn drift_contract() -> TestResult<Contract> {
-    let fixture = create_workspace()?;
-    fixture.write_target(MINIMAL_ROADMAP)?;
-    let stale = concat!(
-        "## 1. Phase two\n\n",
-        "### 1.1. Step one\n\n",
-        "- [ ] 1.1.1. First task.\n",
-    );
-    let export = committed_export(&fixture, stale)?;
-    let error = require_error(
-        run_from_args([
-            "mapsplice",
-            "export",
-            "--check",
-            export.as_str(),
-            fixture.target.as_str(),
-        ]),
-        "a stale committed export must report drift",
-    )?;
-    let display = format!(
-        concat!(
-            "export `{export}` differs from roadmap `{target}`:\n",
-            "~ phase 1 title: \"Phase two\" -> \"Phase one\"\n",
-            "regenerate with `mapsplice export {target} > {export}`"
-        ),
-        export = export,
-        target = fixture.target,
-    );
-    Ok(Contract {
-        name: "export_drift",
-        error,
-        display,
-        class: "export_drift",
-        has_source: false,
-    })
-}
-
-/// Contract for a serialization failure constructed directly.
-fn serialization_contract() -> Contract {
-    let error = ExportError::Serialization {
-        message: "serialization fixture".to_owned(),
-    };
-    let boundary: MapspliceError = error.into();
-    Contract {
-        name: "export_serialization",
-        error: boundary,
-        display: "failed to serialize roadmap export: serialization fixture".to_owned(),
-        class: "json_serialization",
-        has_source: false,
-    }
 }
 
 /// Build the full contract table.

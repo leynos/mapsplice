@@ -10,6 +10,8 @@
 #[path = "support/workspace.rs"]
 mod workspace;
 
+#[path = "error_contract/boundary_cases.rs"]
+mod boundary_cases;
 #[path = "error_contract/cases.rs"]
 mod cases;
 

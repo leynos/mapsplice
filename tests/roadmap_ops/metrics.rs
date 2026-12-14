@@ -122,16 +122,21 @@ fn failing_commands_record_one_failure(
     let error = trigger(scenario, &test_workspace);
     let after = metrics_snapshot();
 
-    assert_eq!(
-        after.failures,
-        before.failures + 1,
-        "{scenario:?}: exactly one failure should be recorded"
-    );
-    assert_eq!(
-        error.class(),
-        scenario.expected_class(),
-        "{scenario:?}: the scenario should reach its intended error class"
-    );
+    if after.failures != before.failures + 1 {
+        return Err(format!(
+            "{scenario:?}: exactly one failure should be recorded, before {} after {}",
+            before.failures, after.failures
+        )
+        .into());
+    }
+    if error.class() != scenario.expected_class() {
+        return Err(format!(
+            "{scenario:?}: expected class {}, got {}",
+            scenario.expected_class(),
+            error.class()
+        )
+        .into());
+    }
     Ok(())
 }
 
