@@ -55,6 +55,8 @@ include!("../src/roadmap/verified_function.macro.rs");
 include!("../src/roadmap/source_span_types.macro.rs");
 include!("../src/roadmap/source_span_kernel.macro.rs");
 include!("../src/roadmap/task_item_span_kernel.macro.rs");
+include!("../src/roadmap/anchor_kernel_types.macro.rs");
+include!("../src/roadmap/anchor_kernel.macro.rs");
 
 verus! {
 
@@ -224,6 +226,10 @@ proof fn fragment_text_uses_the_cross_source_fallback<T>(
 // The source-span specifications, lemmas and verified expansion live beside
 // this entry point to keep each proof file below the 400-line limit.
 include!("source_span_proofs.rs");
+
+// The anchor specifications, lemmas and verified expansion likewise live in
+// their own file.
+include!("anchor_proofs.rs");
 
 source_span_kernel!(verified);
 task_item_span_kernel!(verified);

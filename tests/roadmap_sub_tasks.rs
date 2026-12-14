@@ -14,7 +14,6 @@ use mapsplice::{
     MapspliceError,
     RoadmapDocument,
     RoadmapOperation,
-    SubTaskEntry,
     apply_command,
     parse_anchor,
     parse_fragment,
@@ -24,44 +23,21 @@ use mapsplice::{
 };
 use phase_support::PHASE_FRAGMENT;
 use rstest::rstest;
-use sub_task_support::TARGET_WITH_SUB_TASKS;
+use sub_task_support::{assert_render_order, sub_task_numbers};
 use workspace_support::{TestResult, Workspace, workspace};
 
 const TARGET_PHASE_EIGHT_WITH_SUB_TASK: &str =
     include_str!("fixtures/roadmap_sub_tasks/target_phase_eight_with_sub_task.txt");
 
-fn sub_task_numbers(sub_tasks: &[SubTaskEntry]) -> String {
-    sub_tasks
-        .iter()
-        .map(|sub_task| sub_task.number.to_string())
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-fn assert_render_order(rendered: &str, markers: &[&str]) {
-    let positions = markers
-        .iter()
-        .map(|marker| {
-            assert_eq!(
-                rendered.matches(marker).count(),
-                1,
-                "each expected rendered marker should appear exactly once: {marker}\n{rendered}"
-            );
-            rendered
-                .match_indices(*marker)
-                .map(|(position, _)| position)
-                .next()
-                .unwrap_or_default()
-        })
-        .collect::<Vec<_>>();
-    assert!(
-        positions
-            .iter()
-            .zip(positions.iter().skip(1))
-            .all(|(previous, next)| previous < next),
-        "canonical rendering should preserve mixed child order:\n{rendered}"
-    );
-}
+const TARGET_WITH_SUB_TASKS: &str = concat!(
+    "# Example\n\n",
+    "## 1. Phase one\n\n",
+    "### 1.1. Step one\n\n",
+    "- [ ] 1.1.1. Parent task. Requires 1.1.1.1.\n",
+    "  - [ ] 1.1.1.1. First sub-task. Requires 1.1.1.\n",
+    "  - [x] 1.1.1.2. Second sub-task.\n",
+    "- [ ] 1.1.2. Sibling task. Requires 1.1.1.2.\n",
+);
 
 fn render_after_inserting_before_parent(
     mut roadmap: RoadmapDocument,
@@ -109,7 +85,13 @@ fn parse_roadmap_keeps_nested_numbered_sub_tasks_structural() {
         .get(1)
         .expect("task should have a second sub-task");
 
-    assert_eq!(task.body.len(), 0);
+    let body_length = task
+        .body_children()
+        .fold(0usize, |total, body| total + body.len());
+    assert_eq!(
+        body_length, 0,
+        "a task with only sub-tasks has no body runs"
+    );
     assert_eq!(task.sub_tasks().len(), 2);
     assert_eq!(first_sub_task.number.to_string(), "1.1.1.1");
     assert_eq!(second_sub_task.number.to_string(), "1.1.1.2");

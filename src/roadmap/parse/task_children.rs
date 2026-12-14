@@ -57,9 +57,12 @@ impl TaskChildren {
     }
 
     /// Flush pending body nodes and return the task's child collections.
-    pub(super) fn finish(mut self) -> (MarkdownNodes, Vec<SubTaskEntry>, Vec<TaskChild>) {
+    ///
+    /// Body content lives only in the ordered [`TaskChild::Body`] runs, so the
+    /// task model has one owner per source child.
+    pub(super) fn finish(mut self) -> (Vec<SubTaskEntry>, Vec<TaskChild>) {
         self.flush_body();
-        (self.body, self.sub_tasks, self.ordered)
+        (self.sub_tasks, self.ordered)
     }
 
     /// Add a pending body span to the ordered sequence when non-empty.

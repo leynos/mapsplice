@@ -18,20 +18,16 @@ def check_ledger(repo: Path, claim_index: dict, category) -> list[str]:
     problems: list[str] = []
     ledger = read_text(repo / "docs" / "verification.md")
     ledger_ids = ledger_claim_ids(ledger)
+    known = set(claim_index)
     expected = {
         claim_id
         for claim_id, claim in claim_index.items()
         if category(claim) != "open"
     }
-    for identifier in sorted(ledger_ids - expected):
-        problems.append(f"manifest: ledger ID {identifier} is not a non-open manifest claim")
+    for identifier in sorted(ledger_ids - known):
+        problems.append(f"manifest: ledger ID {identifier} is not a manifest claim")
     for identifier in sorted(expected - ledger_ids):
         problems.append(f"manifest: claim {identifier} has no ledger row")
-    if len(ledger_ids) != len(expected):
-        problems.append(
-            "manifest: ledger IDs and non-open claim IDs differ in size "
-            f"({len(ledger_ids)} vs {len(expected)})"
-        )
     return problems
 
 

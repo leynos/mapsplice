@@ -92,10 +92,23 @@ fn render_fails_when_task_child_references_missing_sub_task() {
         "  - [ ] 1.1.1.1. Missing sub-task.\n",
     ))
     .expect("roadmap with sub-task should parse");
-    let missing_sub_task = parent_task_mut(&mut roadmap)
+    parent_task_mut(&mut roadmap)
         .expect("roadmap should contain the parent task")
         .remove_sub_task_without_child_update_for_test(0);
-
+    let direct = roadmap
+        .validate_well_formed()
+        .expect_err("model validation must reject the orphaned child directly");
+    let MapspliceError::InvalidRoadmap {
+        message: direct_message,
+        ..
+    } = &direct
+    else {
+        panic!("expected InvalidRoadmap from model validation");
+    };
+    assert_eq!(
+        direct_message, "task `1.1.1` has inconsistent structural sub-task children",
+        "validation must be the producer of the orphaned-child error"
+    );
     let error =
         render_roadmap(&roadmap).expect_err("orphaned sub-task child should fail rendering");
 
@@ -103,11 +116,8 @@ fn render_fails_when_task_child_references_missing_sub_task() {
         panic!("expected InvalidRoadmap for orphaned sub-task child");
     };
     assert_eq!(
-        message,
-        format!(
-            "task `1.1.1` child ordering references missing sub-task `{}`",
-            missing_sub_task.number
-        )
+        message, "task `1.1.1` has inconsistent structural sub-task children",
+        "model validation must reject the orphaned child before rendering"
     );
 }
 

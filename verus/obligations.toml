@@ -44,8 +44,8 @@ open = "open"
 [[module]]
 path = "verus/lib.rs"
 make_target = "verus"
-expected_verified = 24
-proof_total = 24
+expected_verified = 46
+proof_total = 46
 expected_errors = 0
 
 [[module]]
@@ -363,6 +363,105 @@ mutations = []
 evidence = ["E-BASELINE-LIB"]
 
 [[claim]]
+id = "ANCHOR-GRAMMAR-SOUND"
+title = "Anchor grammar soundness: an accepted range is one to four canonical positive components"
+result_class = "local_correctness"
+recorded_result = "verified"
+reviewed_by = "issue-157 review"
+executable_file = "src/roadmap/anchor_kernel.macro.rs"
+executable_function = "parse_anchor_range"
+shared_body_file = "src/roadmap/anchor_kernel.macro.rs"
+shared_macro = "anchor_kernel"
+proof_module = "verus/lib.rs"
+proof_include = "../src/roadmap/anchor_kernel.macro.rs"
+proof_expansion = "anchor_kernel!(verified)"
+production_module = "src/roadmap/anchor_kernel.rs"
+production_include = "anchor_kernel.macro.rs"
+production_expansion = "anchor_kernel!(exec)"
+production_registration = "src/roadmap/mod.rs"
+production_registration_marker = "mod anchor_kernel;"
+specification_function = "spec_parse_anchor"
+ensures_file = "src/roadmap/anchor_kernel.macro.rs"
+ensures_contains = "spec_parse_anchor"
+theorems = ["lemma_digits_value", "lemma_component_value_append", "lemma_digit_roundtrip", "lemma_singleton_value"]
+input_domain = "Any &str and any byte range; out-of-range ranges are rejected."
+prerequisites = ["The adapter supplies the head span of the opening plain-text node."]
+argument_preparation = "parse_anchor and every typed constructor path call parse_anchor_components with the range they already computed."
+production_callers = [
+    { file = "src/roadmap/anchor.rs", function = "parse_anchor", review_aid = true },
+]
+trust_dependencies = ["VSTD-STR-CONTRACTS", "VSTD-SLICE-AXIOMS"]
+witnesses = ["W-ANCHOR-ESCAPED-PREFIX"]
+mutations = []
+evidence = ["E-BASELINE-LIB"]
+
+[[claim]]
+id = "ANCHOR-GRAMMAR-COMPLETE"
+title = "Anchor grammar completeness: the executable accepts exactly the ranges the recursive grammar accepts"
+result_class = "local_correctness"
+recorded_result = "verified"
+reviewed_by = "issue-157 review"
+executable_file = "src/roadmap/anchor_kernel.macro.rs"
+executable_function = "parse_anchor_range"
+shared_body_file = "src/roadmap/anchor_kernel.macro.rs"
+shared_macro = "anchor_kernel"
+proof_module = "verus/lib.rs"
+proof_include = "../src/roadmap/anchor_kernel.macro.rs"
+proof_expansion = "anchor_kernel!(verified)"
+production_module = "src/roadmap/anchor_kernel.rs"
+production_include = "anchor_kernel.macro.rs"
+production_expansion = "anchor_kernel!(exec)"
+production_registration = "src/roadmap/mod.rs"
+production_registration_marker = "mod anchor_kernel;"
+specification_function = "spec_remaining"
+ensures_file = "src/roadmap/anchor_kernel.macro.rs"
+ensures_contains = "spec_parse_anchor"
+theorems = ["lemma_digits_value", "lemma_digit_roundtrip", "lemma_singleton_value"]
+input_domain = "As ANCHOR-GRAMMAR-SOUND."
+prerequisites = ["As ANCHOR-GRAMMAR-SOUND."]
+argument_preparation = "As ANCHOR-GRAMMAR-SOUND; the loop invariant equates the executable state with spec_remaining."
+production_callers = [
+    { file = "src/roadmap/anchor.rs", function = "parse_anchor", review_aid = true },
+]
+trust_dependencies = ["VSTD-STR-CONTRACTS", "VSTD-SLICE-AXIOMS"]
+witnesses = ["W-ANCHOR-ESCAPED-PREFIX"]
+mutations = []
+evidence = ["E-BASELINE-LIB"]
+
+[[claim]]
+id = "RENDER-BOUNDS"
+title = "Decimal rendering bounds: the renderer reports a one-to-ten byte slice of a ten-byte buffer"
+result_class = "local_correctness"
+recorded_result = "verified"
+reviewed_by = "issue-157 review"
+executable_file = "src/roadmap/anchor_kernel.macro.rs"
+executable_function = "render_component"
+shared_body_file = "src/roadmap/anchor_kernel.macro.rs"
+shared_macro = "anchor_kernel"
+proof_module = "verus/lib.rs"
+proof_include = "../src/roadmap/anchor_kernel.macro.rs"
+proof_expansion = "anchor_kernel!(verified)"
+production_module = "src/roadmap/anchor_kernel.rs"
+production_include = "anchor_kernel.macro.rs"
+production_expansion = "anchor_kernel!(exec)"
+production_registration = "src/roadmap/mod.rs"
+production_registration_marker = "mod anchor_kernel;"
+specification_function = "spec_render_bounds"
+ensures_file = "src/roadmap/anchor_kernel.macro.rs"
+ensures_contains = "spec_render_bounds"
+theorems = ["lemma_pow10_positive"]
+input_domain = "Any positive u32 and a ten-byte buffer."
+prerequisites = ["The caller of render_component supplies a value above zero."]
+argument_preparation = "Display and the typed constructors call render_component with the component value they hold."
+production_callers = [
+    { file = "src/roadmap/anchor.rs", function = "write_component", review_aid = true },
+]
+trust_dependencies = ["VSTD-SLICE-AXIOMS"]
+witnesses = ["W-ANCHOR-RENDER"]
+mutations = []
+evidence = ["E-BASELINE-LIB"]
+
+[[claim]]
 id = "SEL-CONST-CONTEXT"
 title = "Type-enforced kernel usability: select_resolution evaluates in a constant context"
 result_class = "type_enforced"
@@ -439,6 +538,126 @@ trust_dependencies = ["MDAST-PARSER", "FILESYSTEM"]
 witnesses = ["W-RECOGNIZER-IDENTITY", "W-TASK-SOURCE-PROPERTY"]
 mutations = []
 evidence = []
+
+[[claim]]
+id = "LIST-CLASSIFICATION-SAMPLED"
+title = "Sampled (conditional): a checkbox item is structural exactly when its source head carries a canonical anchor prefix"
+result_class = "sampled"
+recorded_result = "sampled"
+reviewed_by = "issue-157 review"
+completion_issue = 161
+executable_file = "src/roadmap/parse/classification.rs"
+executable_function = "classify_event"
+input_domain = "A validated list-item event and its source text."
+prerequisites = ["The mdast-to-event relation is adapter-owned."]
+argument_preparation = "The parser supplies validated BlockEvents built from the real document."
+production_callers = [
+    { file = "src/roadmap/parse/classification.rs", function = "classify_step_list", review_aid = true },
+]
+trust_dependencies = ["MDAST-PARSER"]
+witnesses = ["W-LIST-PARTITION"]
+mutations = []
+evidence = []
+
+[[claim]]
+id = "LIST-HOMOGENEITY-SAMPLED"
+title = "Sampled (conditional): a step-level or fragment-root list is wholly structural or wholly ordinary"
+result_class = "sampled"
+recorded_result = "sampled"
+reviewed_by = "issue-157 review"
+completion_issue = 161
+executable_file = "src/roadmap/parse/classification.rs"
+executable_function = "classify_step_list"
+input_domain = "A parsed list and its source."
+prerequisites = ["The mdast adapter relation."]
+argument_preparation = "The parser calls classify_step_list on the list it parsed."
+production_callers = [
+    { file = "src/roadmap/parse/classification.rs", function = "classify_step_list", review_aid = true },
+]
+trust_dependencies = ["MDAST-PARSER"]
+witnesses = ["W-LIST-MIXED"]
+mutations = []
+evidence = []
+
+[[claim]]
+id = "CHILD-PARTITION-SAMPLED"
+title = "Sampled: every nested item has exactly one owner in source order"
+result_class = "sampled"
+recorded_result = "sampled"
+reviewed_by = "issue-157 review"
+completion_issue = 160
+executable_file = "src/roadmap/parse/partition.rs"
+executable_function = "child_slots"
+input_domain = "Any slice of structural flags."
+prerequisites = ["The flags come from the classification of parsed items."]
+argument_preparation = "The parser passes the flags it derived from the real list."
+production_callers = [
+    { file = "src/roadmap/parse/partition.rs", function = "child_slots", review_aid = true },
+]
+trust_dependencies = ["MDAST-PARSER"]
+witnesses = ["W-LIST-PARTITION"]
+mutations = []
+evidence = []
+
+[[claim]]
+id = "RENDER-VALUE"
+title = "Open: the rendered digits evaluate to the supplied value"
+result_class = "open"
+recorded_result = "open"
+reviewed_by = ""
+completion_issue = 158
+description = "The print half of the anchor parse-print lemma is conditional on the rendering-value witness."
+prerequisites = ["A value accepted by render_component."]
+
+[[claim]]
+id = "PREFIX-LOCATION"
+title = "Open: a recognized prefix is canonical and ends after the exact separator"
+result_class = "open"
+recorded_result = "open"
+reviewed_by = ""
+completion_issue = 158
+description = "Source-prefix recognition is exercised by escaped and entity fixtures but has no theorem."
+prerequisites = ["An in-bounds head span from the parser."]
+
+[[claim]]
+id = "PARSE-OF-RENDERING"
+title = "Open: parsing the renderer's canonical suffix recovers the same component"
+result_class = "open"
+recorded_result = "open"
+reviewed_by = ""
+completion_issue = 158
+description = "The composition of rendering and parsing is not proved."
+prerequisites = ["A value accepted by render_component."]
+
+[[claim]]
+id = "MODEL-WELLFORMED"
+title = "Open: parent prefixes, unique identities, child correspondence and node alignment"
+result_class = "open"
+recorded_result = "open"
+reviewed_by = ""
+completion_issue = 158
+description = "Model well-formedness is a runtime validator with no theorem."
+prerequisites = ["A parsed document or fragment."]
+
+[[claim]]
+id = "CANONICAL-NUMBERING"
+title = "Open: every level is contiguous from one after a committed edit"
+result_class = "open"
+recorded_result = "open"
+reviewed_by = ""
+completion_issue = 159
+description = "Canonical numbering is validated at run time but not proved."
+prerequisites = ["A staged document after renumbering."]
+
+[[claim]]
+id = "DUP-IDENTITY"
+title = "Open: one old anchor cannot be mapped twice in one source"
+result_class = "open"
+recorded_result = "open"
+reviewed_by = ""
+completion_issue = 162
+description = "Duplicate identity rejection is a runtime overwrite guard with no theorem."
+prerequisites = ["A source, old anchor and new anchor."]
 
 [[claim]]
 id = "PARSE-OPEN-158"
@@ -815,6 +1034,59 @@ attribute = "test"
 registered_by = "src/roadmap/model.rs"
 demonstrates = "The RenumberPlan case behind the fragment-local precedence: the local mapping wins while resolve_unique reports the ambiguity."
 
+
+[[witness]]
+id = "W-ANCHOR-RENDER"
+claim = "RENDER-BOUNDS"
+kind = "unit"
+file = "src/roadmap/anchor_kernel.rs"
+function = "deterministic_rendering_boundaries"
+attribute = "rstest"
+registered_by = "self"
+demonstrates = "The renderer's exact bytes are checked at every digit-count boundary, including u32::MAX."
+
+[[witness]]
+id = "W-ANCHOR-ESCAPED-PREFIX"
+claim = "ANCHOR-GRAMMAR-SOUND"
+kind = "unit"
+file = "src/roadmap/parse/classification.rs"
+function = "escaped_prefix_in_a_checkbox_item_is_ordinary"
+attribute = "test"
+registered_by = "self"
+demonstrates = "A backslash-escaped prefix is ordinary body text, so recognition reads source bytes rather than the decoded value."
+
+[[witness]]
+id = "W-LIST-PARTITION"
+claim = "LIST-CLASSIFICATION-SAMPLED"
+kind = "property"
+file = "src/roadmap/parse/partition.rs"
+function = "every_classification_is_conserved"
+attribute = "proptest"
+registered_by = "self"
+demonstrates = "Every generated classification flag produces a conserved child slot in source order."
+
+[[witness]]
+id = "W-LIST-MIXED"
+claim = "LIST-HOMOGENEITY-SAMPLED"
+kind = "unit"
+file = "src/roadmap/parse/classification.rs"
+function = "step_list_with_a_structural_item_after_an_ordinary_bullet_is_rejected"
+attribute = "test"
+registered_by = "self"
+demonstrates = "A mixed step list is rejected, so homogeneity is enforced rather than assumed."
+
+[[witness]]
+id = "W-ANCHOR-LEADING-ZERO"
+claim = "ANCHOR-GRAMMAR-SOUND"
+kind = "integration"
+file = "tests/roadmap_parse.rs"
+function = "parse_anchor_rejects_invalid_forms"
+attribute = "rstest"
+registered_by = "cargo"
+cargo_target = "roadmap_parse"
+cargo_filter = "parse_anchor_rejects_invalid_forms"
+demonstrates = "Leading-zero and out-of-range component spellings are rejected by the public parser, so accepting a leading 0 changes shipped behaviour."
+
 # ---------------------------------------------------------------------------
 # Negative controls
 # ---------------------------------------------------------------------------
@@ -836,7 +1108,7 @@ replace = '''        match $local {
         }'''
 description = "Drop the fragment guard from the shared selector body while the specification is unchanged. Target text then falls through to the cross-source value."
 proof_module = "verus/lib.rs"
-expected_verified = 23
+expected_verified = 45
 expected_errors = 1
 expected_obligation_text = "postcondition not satisfied"
 expected_location_file = "verus/lib.rs"
@@ -864,7 +1136,7 @@ find = '''            Some(mapped) => Some(mapped),'''
 replace = '''            Some(_mapped) => $cross_unique,'''
 description = "Make the local branch return the cross-source value while the specification is unchanged."
 proof_module = "verus/lib.rs"
-expected_verified = 23
+expected_verified = 45
 expected_errors = 1
 expected_obligation_text = "postcondition not satisfied"
 expected_location_file = "verus/lib.rs"
@@ -892,7 +1164,7 @@ find = '''while (index > 0 && !(bytes[index - 1] == b'\n' || bytes[index - 1] ==
 replace = '''while (index > 0 && !(bytes[index - 1] == b'\n'))'''
 description = "Remove the CR test from the scan condition while the specification is unchanged; the loop invariant rejects it first."
 proof_module = "verus/lib.rs"
-expected_verified = 23
+expected_verified = 45
 expected_errors = 1
 expected_obligation_text = "invariant not satisfied at end of loop body"
 expected_location_file = "src/roadmap/source_span_kernel.macro.rs"
@@ -909,13 +1181,30 @@ find = '''            after { index }'''
 replace = '''            after { index + 1 }'''
 description = "Return an index one past the line start while the specification is unchanged; the postcondition rejects it."
 proof_module = "verus/lib.rs"
-expected_verified = 23
+expected_verified = 45
 expected_errors = 1
 expected_obligation_text = "postcondition not satisfied"
 expected_location_file = "src/roadmap/source_span_kernel.macro.rs"
 expected_location_symbol = "line_start_offset"
 recorded_evidence = "E-MUTATION-RETURN"
 cargo_witnesses = ["W-SPAN-EXTRACTION"]
+
+[[mutation]]
+id = "anchor-leading-zero-accepted"
+claim = "ANCHOR-GRAMMAR-SOUND"
+mandatory = false
+file = "src/roadmap/anchor_kernel.macro.rs"
+find = "                    if byte < b'1' || byte > b'9' {"
+replace = "                    if byte < b'0' || byte > b'9' {"
+description = "Accept a leading 0 as the first digit of a component while the grammar specification is unchanged."
+proof_module = "verus/lib.rs"
+expected_verified = 45
+expected_errors = 1
+expected_obligation_text = "invariant not satisfied at end of loop body"
+expected_location_file = "src/roadmap/anchor_kernel.macro.rs"
+expected_location_symbol = "parse_anchor_range"
+recorded_evidence = "E-MUTATION-ANCHOR"
+cargo_witnesses = ["W-ANCHOR-LEADING-ZERO"]
 
 # ---------------------------------------------------------------------------
 # Trust inventory
@@ -1100,6 +1389,15 @@ source_revision = "aebf1d71b649d24ccdf9198463f1caf667ccfd5d"
 recorded_at = "2026-12-08"
 pin = "0.2026.09.06.8dea4a2"
 
+[[evidence]]
+id = "E-MUTATION-ANCHOR"
+kind = "mutation_control"
+mutation = "anchor-leading-zero-accepted"
+recorded_result = "expected_rejection"
+source_revision = "61534d1379381a361e73827f9d2ab864b0f5fab3"
+recorded_at = "2026-12-14"
+pin = "0.2026.09.06.8dea4a2"
+
 # ---------------------------------------------------------------------------
 # Behavioural children of issue #155
 # ---------------------------------------------------------------------------
@@ -1107,8 +1405,8 @@ pin = "0.2026.09.06.8dea4a2"
 [[behavioural_child]]
 issue = 158
 title = "Proof: production parsing establishes a lossless, well-formed roadmap model"
-status = "open"
-claims = ["PARSE-OPEN-158"]
+status = "sampled"
+claims = ["PARSE-OPEN-158", "LIST-CLASSIFICATION-SAMPLED", "CHILD-PARTITION-SAMPLED"]
 
 [[behavioural_child]]
 issue = 159

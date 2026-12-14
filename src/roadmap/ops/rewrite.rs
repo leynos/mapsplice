@@ -52,12 +52,12 @@ pub(super) fn renumber_document(
             phase.identity.source,
             phase.identity.anchor,
             new_phase.into(),
-        );
+        )?;
         phase.number = new_phase;
 
         for (step_index, step) in phase.steps.iter_mut().enumerate() {
             let new_step = StepNumber::new(new_phase, to_number(step_index + 1, "step")?)?;
-            plan.record_mapping(step.identity.source, step.identity.anchor, new_step.into());
+            plan.record_mapping(step.identity.source, step.identity.anchor, new_step.into())?;
             if step.number != new_step {
                 step.clear_task_list_source();
             }
@@ -81,7 +81,7 @@ fn renumber_step_tasks(
 ) -> Result<()> {
     for (task_index, task) in tasks.iter_mut().enumerate() {
         let new_task = TaskNumber::new(new_step, to_number(task_index + 1, "task")?)?;
-        plan.record_mapping(task.identity.source, task.identity.anchor, new_task.into());
+        plan.record_mapping(task.identity.source, task.identity.anchor, new_task.into())?;
         if task.number != new_task && task.set_number(new_task) {
             report.record_invalidation(PreservationInvalidationReason::Renumber);
         }
@@ -108,7 +108,7 @@ fn renumber_sub_tasks(
             sub_task.identity.source,
             sub_task.identity.anchor,
             new_sub_task.into(),
-        );
+        )?;
         if sub_task.number != new_sub_task && sub_task.clear_original_source() {
             report.record_invalidation(PreservationInvalidationReason::Renumber);
             descendants_changed = true;
@@ -166,9 +166,8 @@ fn rewrite_task_entry(
     report: &mut PreservationReport,
 ) {
     let summary_changed = rewrite_markdown_nodes(&mut task.summary, task.identity.source, context);
-    let body_changed = rewrite_markdown_nodes(&mut task.body, task.identity.source, context);
     let children_changed = rewrite_task_body_children(task, context);
-    let task_text_changed = summary_changed || body_changed || children_changed;
+    let task_text_changed = summary_changed || children_changed;
     if task_text_changed && task.clear_original_source() {
         report.record_invalidation(PreservationInvalidationReason::DependencyRewrite);
     }
@@ -185,8 +184,7 @@ fn rewrite_task_entry(
 
 /// Rewrite nested task-body blocks, leaving structural sub-tasks untouched.
 ///
-/// Body-child blocks carry the nested body Markdown that
-/// [`TaskEntry::body`] has already had drained into them by the parser, so a
+/// Body-child blocks carry all of a task's nested body Markdown, so a
 /// dependency clause inside a body bullet is only reachable here. Sub-task
 /// children are skipped because [`TaskEntry::sub_tasks_mut`] rewrites the same
 /// content and visiting both would double-process it.

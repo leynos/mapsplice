@@ -90,27 +90,53 @@ impl RoadmapAnchor {
     }
 }
 
+/// Write one positive component through the canonical decimal kernel.
+fn write_component(formatter: &mut fmt::Formatter<'_>, value: u32) -> fmt::Result {
+    let mut buffer = [0u8; 10];
+    let (start, length) = super::anchor_kernel::render_component(value, &mut buffer);
+    let digits = buffer.get(start..start + length).ok_or(fmt::Error)?;
+    let text = std::str::from_utf8(digits).map_err(|_| fmt::Error)?;
+    formatter.write_str(text)
+}
+
+/// Write a dotted pair of components.
+fn write_components(formatter: &mut fmt::Formatter<'_>, outer: u32, inner: u32) -> fmt::Result {
+    write_component(formatter, outer)?;
+    formatter.write_str(".")?;
+    write_component(formatter, inner)
+}
+
 impl fmt::Display for PhaseNumber {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}", self.0)
+        write_component(formatter, self.0)
     }
 }
 
 impl fmt::Display for StepNumber {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}.{}", self.phase, self.step)
+        write_components(formatter, self.phase.get(), self.step)
     }
 }
 
 impl fmt::Display for TaskNumber {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}.{}", self.step, self.task)
+        write_components(formatter, self.step.phase().get(), self.step.step())?;
+        formatter.write_str(".")?;
+        write_component(formatter, self.task)
     }
 }
 
 impl fmt::Display for SubTaskNumber {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}.{}", self.task, self.sub_task)
+        write_components(
+            formatter,
+            self.task.step_number().phase().get(),
+            self.task.step_number().step(),
+        )?;
+        formatter.write_str(".")?;
+        write_component(formatter, self.task.task())?;
+        formatter.write_str(".")?;
+        write_component(formatter, self.sub_task)
     }
 }
 
@@ -281,34 +307,22 @@ struct AnchorInput<'a>(&'a str);
 impl AnchorInput<'_> {
     /// Validate the full anchor and assemble its matching roadmap level.
     fn parse(self) -> Result<RoadmapAnchor> {
-        let parts = self.0.split('.').collect::<Vec<_>>();
-        if parts.is_empty() || parts.iter().any(|part| part.is_empty()) {
-            return Err(self.invalid());
-        }
-
-        let numbers = parts
-            .iter()
-            .map(|part| self.parse_component(part))
-            .collect::<Result<Vec<_>>>()?;
-
-        match numbers.as_slice() {
-            [phase] => Ok(PhaseNumber::new(*phase)?.into()),
-            [phase, step] => Ok(build_step_number(*phase, *step)?.into()),
-            [phase, step, task] => Ok(build_task_number(*phase, *step, *task)?.into()),
-            [phase, step, task, sub_task] => {
-                Ok(build_sub_task_number(*phase, *step, *task, *sub_task)?.into())
-            }
+        let parts =
+            super::anchor_kernel::parse_anchor_components(self.0).map_err(|_| self.invalid())?;
+        let component = |index: usize| parts.component(index).ok_or_else(|| self.invalid());
+        match parts.count {
+            1 => Ok(PhaseNumber::new(component(0)?)?.into()),
+            2 => Ok(build_step_number(component(0)?, component(1)?)?.into()),
+            3 => Ok(build_task_number(component(0)?, component(1)?, component(2)?)?.into()),
+            4 => Ok(build_sub_task_number(
+                component(0)?,
+                component(1)?,
+                component(2)?,
+                component(3)?,
+            )?
+            .into()),
             _ => Err(self.invalid()),
         }
-    }
-
-    /// Parse one component and reject zero or non-canonical numeric spelling.
-    fn parse_component(&self, part: &str) -> Result<u32> {
-        let number = part.parse::<u32>().map_err(|_| self.invalid())?;
-        if number == 0 || part != number.to_string() {
-            return Err(self.invalid());
-        }
-        Ok(number)
     }
 
     /// Preserve the original anchor in the user-facing validation error.

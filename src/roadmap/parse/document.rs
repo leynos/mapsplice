@@ -4,11 +4,10 @@ use markdown::mdast::{Heading, List, Node, Root};
 
 use super::{
     SourceText,
+    classification::{ListClass, classify_step_list},
     is_phase_heading,
     is_step_heading,
     locate,
-    looks_like_sub_task_list,
-    looks_like_task_list,
     parse_phase_heading,
     parse_step_heading,
     step_accumulator::StepAccumulator,
@@ -64,17 +63,21 @@ impl<'source> DocumentParser<'source> {
     /// Route one top-level Markdown node into roadmap structure or body text.
     fn parse_node(&mut self, node: Node) -> Result<()> {
         match node {
-            Node::Heading(heading) if is_phase_heading(&heading) => self.begin_phase(&heading),
-            Node::Heading(heading) if is_step_heading(&heading) => self.begin_step(&heading),
+            Node::Heading(heading) if is_phase_heading(&heading, self.source_text) => {
+                self.begin_phase(&heading)
+            }
+            Node::Heading(heading) if is_step_heading(&heading, self.source_text) => {
+                self.begin_step(&heading)
+            }
             Node::Heading(heading) => self.handle_non_roadmap_heading(heading),
-            Node::List(list) if looks_like_task_list(&list) => self.append_task_list(&list),
-            Node::List(list) if looks_like_sub_task_list(&list) => Err(locate(
-                MapspliceError::InvalidRoadmap {
-                    message: "sub-task list appeared without a parent task".to_owned(),
-                    location: None,
-                },
-                list.position.as_ref(),
-            )),
+            Node::List(list) => {
+                let class = classify_step_list(&list, self.source_text)
+                    .map_err(|error| locate(error, list.position.as_ref()))?;
+                match class {
+                    ListClass::Structural => self.append_task_list(&list),
+                    ListClass::Body => self.push_non_structural_node(Node::List(list)),
+                }
+            }
             other => self.push_non_structural_node(other),
         }
     }
@@ -85,7 +88,7 @@ impl<'source> DocumentParser<'source> {
         if let Some(phase) = self.current_phase.take() {
             self.document.phases.push(phase);
         }
-        let (number, title) = parse_phase_heading(heading)
+        let (number, title) = parse_phase_heading(heading, self.source_text)
             .map_err(|error| locate(error, heading.position.as_ref()))?;
         self.current_phase = Some(PhaseSection {
             identity: ItemIdentity {
@@ -113,7 +116,7 @@ impl<'source> DocumentParser<'source> {
                     .as_ref()
                     .map(crate::roadmap::source_location::source_location),
             })?;
-        let (number, title) = parse_step_heading(heading)
+        let (number, title) = parse_step_heading(heading, self.source_text)
             .map_err(|error| locate(error, heading.position.as_ref()))?;
         if number.phase() != phase.number {
             return Err(locate(

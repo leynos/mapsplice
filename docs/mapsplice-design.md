@@ -142,16 +142,28 @@ summary, a roadmap has an optional preamble followed by three structural levels:
 - **Phases** — level-2 headings whose text begins with a phase number (`## 8.`).
 - **Steps** — level-3 headings whose text begins with a step number
   (`### 8.2.`).
-- **Tasks** — list items whose first inline text begins with a task number
-  (`- [ ] 8.2.3.`).
+- **Tasks** — unordered checklist list items whose opening source text begins
+  with a task number (`- [ ] 8.2.3.`).
 
 A task may carry continuation paragraphs and nested bullet lists. Addendum
-sub-tasks are recognized per nested-list item: an item whose number extends its
-parent task by one level (`- [ ] 8.2.3.1.`) is an **addendum sub-task** — a
-fourth structural level. Ordinary bullets may share that list and remain
-non-structural body content. Anchors on the command line address these levels
-directly: `8` a phase, `8.2` a step, `8.2.3` a task, `8.2.3.1` an addendum
-sub-task.
+sub-tasks are recognized per nested-list item: a checkbox item whose number
+extends its parent task by one level (`- [ ] 8.2.3.1.`) is an **addendum
+sub-task** — a fourth structural level. Ordinary bullets may share that list
+and remain non-structural body content. Anchors on the command line address
+these levels directly: `8` a phase, `8.2` a step, `8.2.3` a task, `8.2.3.1` an
+addendum sub-task.
+
+Recognition reads the original source bytes at the item's opening text span,
+not the decoded Markdown value. A backslash-escaped or entity-encoded prefix is
+therefore ordinary body text, not structure. Structural items require a
+checklist marker and an unordered list. A step-level list with no numbered task
+item is body; one that contains a numbered task item must consist only of
+numbered task items. A task's nested list is the exception: body runs and
+sub-tasks may alternate, and their order is preserved. A numeric prefix on a
+checkbox item that is malformed, or whose level does not match its container,
+is rejected rather than demoted to body text. These rules keep the parser's
+structural classification and the export adapter aligned; checkbox details
+inside task bodies remain a separately recorded adapter boundary.
 
 ## 5. Fidelity guarantees
 
@@ -214,6 +226,30 @@ Untouched gate-clean content remains byte-exact.
   out-of-order numbering survives an operation. `complete` is exempt: it
   changes no number and must preserve the document's existing numbering
   byte-for-byte, so a roadmap that already carries a gap keeps it.
+
+  A task has no separate `body` field. Its nested body Markdown lives only in
+  the ordered `TaskChild::Body` runs, so every source child has exactly one
+  owner. The public accessor `TaskEntry::body_children()` yields those runs;
+  the removed field was a duplicate view that could drift from the ordered
+  children.
+
+  An `ItemIdentity` is valid for one edit transaction. The old anchors in a
+  parsed model name the input document, so a renumbering plan records where
+  each surviving identity landed. Two surviving items that claim the same old
+  identity in one source are rejected rather than resolved by overwriting one
+  mapping with the other. After the staged edit, renumbering and dependency
+  rewrite succeed, and pre-commit validation passes, every surviving identity
+  is re-anchored to the number it now holds; only then is the staged document
+  committed. Parse exit, command entry, the pre-commit boundary and render
+  entry validate the model. The parser validates hierarchy, identity
+  uniqueness, child correspondence and node alignment; the commit boundary
+  additionally requires canonical numbering. A failed operation discards the
+  stage, so the input model keeps its original identities. A library caller may
+  therefore apply a second edit to the committed model and build a fresh plan
+  from the rebased identities, while a CLI invocation always parses a fresh
+  document. A spliced fragment item is rebased to `SourceId::Target` once the
+  commit succeeds, because it is target content from then on; until then its
+  identity stays fragment-scoped.
 - **C3 — Reference-rewrite contract.** A *dependency reference* (section 7) to a
   renumbered item is rewritten to that item's new number. A valid dependency
   reference that does not resolve after an edit is reported as a dangling

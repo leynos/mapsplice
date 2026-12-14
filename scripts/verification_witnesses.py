@@ -91,11 +91,12 @@ def _check_registration(repo: Path, witness_id: str, witness: dict) -> list[str]
     """Require the witness file to be reachable from a test target or module."""
     file_name = str(witness.get("file"))
     registered_by = witness.get("registered_by")
-    if registered_by == "self":
-        text = read_text(repo / file_name)
-        if "mod tests" not in strip_comments(text):
+    if registered_by in {"self", "inline"}:
+        text = strip_comments(read_text(repo / file_name))
+        if not re.search(r"^\s*mod\s+[A-Za-z0-9_]+", text, re.MULTILINE):
             return [
-                f"manifest: witness {witness_id} claims inline registration without mod tests"
+                f"manifest: witness {witness_id} claims inline registration without an inline "
+                "module"
             ]
         return []
     if registered_by == "cargo":

@@ -46,6 +46,7 @@ pub fn render_roadmap(roadmap: &RoadmapDocument) -> Result<String> {
 pub(crate) fn render_roadmap_with_report(
     roadmap: &RoadmapDocument,
 ) -> Result<(String, PreservationReport)> {
+    roadmap.validate_well_formed()?;
     let mut report = PreservationReport::default();
     let mut blocks = Vec::new();
     blocks.extend(render_markdown_nodes(&roadmap.preamble, 0)?);

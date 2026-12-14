@@ -7,6 +7,7 @@ use mapsplice::{
     parse_anchor,
     parse_fragment_text,
     parse_roadmap_text,
+    render_roadmap,
 };
 use rstest::rstest;
 
@@ -75,6 +76,9 @@ fn parse_anchor_accepts_supported_forms(#[case] raw: &str, #[case] expected: &st
 #[case("8.2.3.0")]
 #[case("a.b")]
 #[case("8.2.3.4.5")]
+#[case("4294967296")]
+#[case("8.4294967296")]
+#[case("99999999999999999999")]
 fn parse_anchor_rejects_invalid_forms(#[case] raw: &str) {
     let error = parse_anchor(raw).expect_err("invalid anchors must be rejected");
     assert!(matches!(error, MapspliceError::InvalidAnchor { .. }));
@@ -103,15 +107,18 @@ fn parse_fragment_detects_supported_level(
 )]
 #[case::non_checklist_task_item(
     "- 9.9.1. Missing checklist marker.\n",
-    "roadmap task lists must be unordered checklist items"
+    concat!(
+        "fragment must start with a phase heading, step heading, numbered task list, or numbered ",
+        "sub-task list"
+    )
 )]
 #[case::task_paragraph_without_plain_text(
     concat!("- [ ] 9.9.1. First task.\n", "- [ ] **9.9.2. Bold task.**\n"),
-    "task paragraphs must start with plain text"
+    "fragment lists cannot mix numbered checklist items with ordinary bullets"
 )]
 #[case::sub_task_prefix_in_task_context(
     concat!("- [ ] 9.9.1. First task.\n", "- [ ] 9.9.2.1. Wrong level.\n"),
-    "expected a task prefix in `9.9.2.1. Wrong level.`"
+    "a fragment list must contain items from one structural level"
 )]
 fn parse_task_checklist_head_diagnostics(#[case] fragment: &str, #[case] expected: &str) {
     let error = parse_fragment_text(fragment).expect_err("malformed task item should fail");
@@ -125,11 +132,11 @@ fn parse_task_checklist_head_diagnostics(#[case] fragment: &str, #[case] expecte
         "- [ ] 9.9.1.1. First sub-task.\n",
         "- [ ] **9.9.1.2. Bold sub-task.**\n",
     ),
-    "sub-task paragraphs must start with plain text"
+    "fragment lists cannot mix numbered checklist items with ordinary bullets"
 )]
 #[case::task_prefix_in_sub_task_context(
     concat!("- [ ] 9.9.1.1. First sub-task.\n", "- [ ] 9.9.2. Wrong level.\n"),
-    "expected a sub-task prefix in `9.9.2. Wrong level.`"
+    "a fragment list must contain items from one structural level"
 )]
 fn parse_sub_task_fragment_checklist_head_diagnostics(
     #[case] fragment: &str,
@@ -147,15 +154,6 @@ fn parse_sub_task_fragment_checklist_head_diagnostics(
         "### 1.1. Step one\n\n",
         "- [ ] 1.1.1. Parent task.\n",
         "  1. [ ] 1.1.1.1. Ordered sub-task.\n",
-    ),
-    "roadmap sub-task lists must be unordered checklist items"
-)]
-#[case::non_checklist_nested_sub_task_item(
-    concat!(
-        "## 1. Phase one\n\n",
-        "### 1.1. Step one\n\n",
-        "- [ ] 1.1.1. Parent task.\n",
-        "  - 1.1.1.1. Missing checklist marker.\n",
     ),
     "roadmap sub-task lists must be unordered checklist items"
 )]
@@ -367,4 +365,31 @@ fn parse_step_fragment_keeps_lifecycle_diagnostics(#[case] fragment: &str, #[cas
     let error = parse_fragment_text(fragment).expect_err("malformed step fragment should fail");
 
     assert_invalid_roadmap_error(&error, expected);
+}
+
+#[rstest]
+#[case::escaped_prefix("- [ ] 1\\.1\\.1\\. Not a task\n")]
+#[case::entity_prefix("- [ ] 1&#46;1&#46;1&#46; Not a task\n")]
+fn encoded_checklist_prefixes_remain_ordinary_body(#[case] item: &str) {
+    let roadmap = parse_roadmap_text(&format!("## 1. Phase one\n\n### 1.1. Step one\n\n{item}"))
+        .expect("a literal prefix must remain ordinary body content");
+    let step = roadmap
+        .phases
+        .first()
+        .and_then(|phase| phase.steps.first())
+        .expect("the roadmap should keep its step");
+
+    assert!(
+        step.tasks().is_empty(),
+        "an escaped or entity-encoded prefix must not create a task"
+    );
+    assert!(
+        !step.body.is_empty(),
+        "the literal item must be preserved as step body content"
+    );
+    let rendered = render_roadmap(&roadmap).expect("the roadmap should render");
+    assert!(
+        rendered.contains(item.trim_end()),
+        "the literal item's bytes must survive rendering:\n{rendered}"
+    );
 }
