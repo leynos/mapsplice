@@ -179,7 +179,7 @@ sub path_reaches_boundary {
     return 0 unless $rooted;
     return 1 if $path =~ /^\*/;
     return 1 if $path =~ /^as\b/;
-    my ($head) = $path =~ /^([A-Za-z_]\w*)/;
+    my ($head) = $path =~ /^(?:r#)?([A-Za-z_]\w*)/;
     return 1 if defined $head && $BOUNDARY_MEMBER{$head};
     return 0;
 }
@@ -195,7 +195,7 @@ sub boundary_use_lines {
         # Require `use` to be a whole word.
         my $before = $start > 0 ? substr($text, $start - 1, 1) : '';
         my $after = substr($text, $start + 3, 1);
-        if ($before =~ /\w/ || $after =~ /\w/) {
+        if ($before =~ /\w|#/ || $after =~ /\w/) {
             $offset = $start + 3;
             next;
         }

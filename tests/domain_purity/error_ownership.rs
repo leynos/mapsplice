@@ -16,41 +16,75 @@ use super::{TestResult, assert_accepted, assert_rejected};
 // domain depend on the boundaries that convert it, which is the dependency
 // direction the gate exists to prevent.
 #[rstest]
-#[case::crate_error_type("use crate::MapspliceError;\n", false)]
-#[case::export_error_type("use crate::ExportError;\n", false)]
-#[case::grouped_boundary_type("use crate::error::{MapspliceError, Result};\n", false)]
-#[case::qualified_error_type("pub fn fail() -> crate::MapspliceError { todo!() }\n", false)]
-#[case::grouped_error_module("use crate::{error::Result, roadmap::RoadmapDocument};\n", false)]
-#[case::bare_error_module("use crate::{error};\n", false)]
-#[case::renamed_error_module("use crate::{error as boundary};\n", false)]
-#[case::later_bare_error_module("use crate::{roadmap::RoadmapDocument, error};\n", false)]
-#[case::error_after_nested_group(
-    "use crate::{roadmap::{RoadmapResult}, error as boundary};\n",
+#[case::crate_error_type("use crate::MapspliceError;\n", "error.rs", false)]
+#[case::export_error_type("use crate::ExportError;\n", "error.rs", false)]
+#[case::grouped_boundary_type("use crate::error::{MapspliceError, Result};\n", "error.rs", false)]
+#[case::qualified_error_type(
+    "pub fn fail() -> crate::MapspliceError { todo!() }\n",
+    "error.rs",
     false
 )]
-#[case::aliased_crate_root("use crate as boundary;\nuse boundary::error::Result;\n", false)]
+#[case::grouped_error_module(
+    "use crate::{error::Result, roadmap::RoadmapDocument};\n",
+    "error.rs",
+    false
+)]
+#[case::bare_error_module("use crate::{error};\n", "error.rs", false)]
+#[case::renamed_error_module("use crate::{error as boundary};\n", "error.rs", false)]
+#[case::later_bare_error_module(
+    "use crate::{roadmap::RoadmapDocument, error};\n",
+    "error.rs",
+    false
+)]
+#[case::error_after_nested_group(
+    "use crate::{roadmap::{RoadmapResult}, error as boundary};\n",
+    "error.rs",
+    false
+)]
+#[case::aliased_crate_root(
+    "use crate as boundary;\nuse boundary::error::Result;\n",
+    "error.rs",
+    false
+)]
 #[case::grouped_crate_root_alias(
     "use crate::{self as boundary};\nuse boundary::error::Result;\n",
+    "error.rs",
     false
 )]
 #[case::later_grouped_crate_root_alias(
     "use crate::{roadmap::RoadmapDocument, self as boundary};\nuse boundary::error::Result;\n",
+    "error.rs",
     false
 )]
-#[case::spaced_crate_error_alias("use crate :: error as boundary;\nuse boundary::Result;\n", false)]
-#[case::spaced_grouped_error("use crate :: { error };\n", false)]
+#[case::spaced_crate_error_alias(
+    "use crate :: error as boundary;\nuse boundary::Result;\n",
+    "error.rs",
+    false
+)]
+#[case::spaced_grouped_error("use crate :: { error };\n", "error.rs", false)]
 #[case::spaced_grouped_crate_root_alias(
     "use crate :: { self as root };\nuse root::error::Result;\n",
+    "error.rs",
     false
 )]
-#[case::spaced_grouped_error_separator("use crate::{error :: Result as Boundary};\n", false)]
+#[case::spaced_grouped_error_separator(
+    "use crate::{error :: Result as Boundary};\n",
+    "error.rs",
+    false
+)]
 #[case::spaced_later_grouped_error_separator(
     "use crate::{roadmap::RoadmapDocument, error :: Result as Boundary};\n",
+    "error.rs",
     false
 )]
-#[case::broken_grouped_error_separator("use crate::{error\n    :: Result as Boundary};\n", false)]
+#[case::broken_grouped_error_separator(
+    "use crate::{error\n    :: Result as Boundary};\n",
+    "error.rs",
+    false
+)]
 #[case::broken_later_grouped_error_separator(
     "use crate::{roadmap::RoadmapDocument, error\n    :: Result as Boundary};\n",
+    "error.rs",
     false
 )]
 // A `//` inside a string literal must not start a comment. If comments are
@@ -62,43 +96,60 @@ use super::{TestResult, assert_accepted, assert_rejected};
         "use crate::{error\n    ::Result as Boundary};\n",
         "const MARKER: &str = \"marker\";\n",
     ),
+    "error.rs",
     false
 )]
-#[case::crate_root_result("use crate::Result;\n", false)]
-#[case::grouped_crate_root_result("use crate::{Result, RoadmapDocument};\n", false)]
-#[case::written_crate_root_result("fn f() -> crate::Result<()> { todo!() }\n", false)]
-#[case::crate_root_result_alias("use crate::{Result as Outcome};\n", false)]
-#[case::crate_root_glob("use crate::*;\n", false)]
-#[case::glob_then_error_alias("use crate::*;\nuse error::Result as BoundaryResult;\n", false)]
+#[case::crate_root_result("use crate::Result;\n", "error.rs", false)]
+#[case::grouped_crate_root_result("use crate::{Result, RoadmapDocument};\n", "error.rs", false)]
+#[case::written_crate_root_result("fn f() -> crate::Result<()> { todo!() }\n", "error.rs", false)]
+#[case::crate_root_result_alias("use crate::{Result as Outcome};\n", "error.rs", false)]
+#[case::crate_root_glob("use crate::*;\n", "error.rs", false)]
+#[case::glob_then_error_alias(
+    "use crate::*;\nuse error::Result as BoundaryResult;\n",
+    "error.rs",
+    false
+)]
 #[case::nested_roadmap_error_group(
     "use crate::{roadmap::{RoadmapDocument, error::RoadmapError}};\n",
+    "error.rs",
     true
 )]
-#[case::relative_super_result("use super::Result;\n", false)]
-#[case::relative_super_error("use super::error::ExportError;\n", false)]
-#[case::prefix_free_group("use {crate::{error}};\n", false)]
-#[case::nested_prefix_free_group("use crate::{{error}};\n", false)]
-#[case::prefix_free_domain_group("use {crate::roadmap::{error}};\n", true)]
-#[case::domain_error_path("use crate::roadmap::error::{RoadmapError, RoadmapResult};\n", true)]
+#[case::relative_super_result("use super::Result;\n", "mod.rs", false)]
+#[case::relative_super_error("use super::error::Result;\n", "mod.rs", false)]
+#[case::relative_super_domain("use super::roadmap::RoadmapDocument;\n", "mod.rs", true)]
+#[case::raw_error_alias("use crate::{r#error as boundary};\n", "error.rs", false)]
+#[case::raw_use_identifier("fn r#use() {}\nuse crate::{error};\n", "error.rs", false)]
+#[case::raw_identifier_domain("use crate::roadmap::{r#error};\n", "error.rs", true)]
+#[case::prefix_free_group("use {crate::{error}};\n", "error.rs", false)]
+#[case::nested_prefix_free_group("use crate::{{error}};\n", "error.rs", false)]
+#[case::prefix_free_domain_group("use {crate::roadmap::{error}};\n", "error.rs", true)]
+#[case::domain_error_path(
+    "use crate::roadmap::error::{RoadmapError, RoadmapResult};\n",
+    "error.rs",
+    true
+)]
 #[case::nested_domain_error_path(
     "use crate::{roadmap::error::RoadmapError, roadmap::RoadmapDocument};\n",
+    "error.rs",
     true
 )]
-#[case::nested_error_group("use crate::{roadmap::{error::RoadmapError}};\n", true)]
+#[case::nested_error_group("use crate::{roadmap::{error::RoadmapError}};\n", "error.rs", true)]
 #[case::nested_renamed_error(
     "use crate::{roadmap::RoadmapDocument, roadmap::{error as nested}};\n",
+    "error.rs",
     true
 )]
-#[case::longer_boundary_name("pub struct MapspliceErrorKind;\n", true)]
-#[case::longer_export_name("pub struct ExportErrors;\n", true)]
-#[case::unrelated_error_module("mod errors { pub struct Marker; }\n", true)]
+#[case::longer_boundary_name("pub struct MapspliceErrorKind;\n", "error.rs", true)]
+#[case::longer_export_name("pub struct ExportErrors;\n", "error.rs", true)]
+#[case::unrelated_error_module("mod errors { pub struct Marker; }\n", "error.rs", true)]
 fn a_domain_source_naming_a_boundary_error_has_the_expected_verdict(
     #[case] source: &str,
+    #[case] file: &str,
     #[case] should_accept: bool,
 ) -> TestResult {
     if should_accept {
-        assert_accepted("error.rs", source)
+        assert_accepted(file, source)
     } else {
-        assert_rejected("error.rs", source)
+        assert_rejected(file, source)
     }
 }
