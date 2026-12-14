@@ -125,14 +125,19 @@ come from a survey of the files listed in `Context and orientation`.
 - [x] (2026-12-14) CodeRabbit review round 1: both minor findings fixed —
   missing assertion diagnostic, and definition collection order now follows the
   source for duplicate labels. 27 focused unit tests pass.
+- [x] (2026-12-14) All seven gates green after the review fixes: `check-fmt`,
+  `lint` (rustdoc, Clippy and Whitaker clean), `spelling`, `markdownlint`,
+  `nixie`, and `make test` (nextest `1015/1015`, trybuild contract `1/1`,
+  doctests `13` passed / `5` ignored).
 
 Gate evidence (2026-12-14, HEAD `cdfa8be`): `check-build-tools`, `check-fmt`,
 `lint`, `markdownlint`, `spelling` and `nixie` pass. `spelling` initially
 failed on a hyphenated spelling in `src/roadmap/export/references.rs`;
 corrected and re-run green. `make test` completed green: `1013` nextest tests
-passed, `0` skipped, `0` failed, and doctests `13` passed with `5` ignored. An earlier test attempt was interrupted by the gate runner's own
-SIGINT against the slow trybuild compile-time test; all five trybuild fixtures
-were observed `ok`, and the re-run passed the whole suite in one go.
+passed, `0` skipped, `0` failed, and doctests `13` passed with `5` ignored. An
+earlier test attempt was interrupted by the gate runner's own SIGINT against
+the slow trybuild compile-time test; all five trybuild fixtures were observed
+`ok`, and the re-run passed the whole suite in one go.
 
 ### Review round 1 (CodeRabbit, 2026-12-14)
 
@@ -207,7 +212,26 @@ Two minor findings, both accepted and fixed:
 
 ## Outcomes & retrospective
 
-Pending implementation.
+Delivered. `mapsplice export` resolves full, collapsed and shortcut reference
+links against the document's link reference definitions and emits them as
+inline links; definitions are excluded like the preamble. The exported value
+now depends on the link's destination, not its syntax, so `export --check`
+reports no drift when a link moves between inline and reference form. The
+adapter resolves on a clone, so parsing, rendering and every edit operation are
+unchanged, and the shared renderer still rejects a reference link in a
+rewritten roadmap.
+
+The change is confined to a new `src/roadmap/export/references.rs` module, one
+`MarkdownNodes::retain_nodes` helper, three unit-test additions, an integration
+module, and three documentation edits. All seven local gates pass. The
+CodeRabbit review found a real ordering bug in duplicate-definition precedence,
+now fixed and covered.
+
+What would be done differently: the definition-collection order bug is the kind
+of thing a property test ("collecting then resolving is order-independent")
+would have caught earlier than review, had one been written up front; and the
+test fixtures initially mis-modelled collapsed/shortcut identifiers, which cost
+a red-green cycle. Neither changed the design.
 
 ## Context and orientation
 
