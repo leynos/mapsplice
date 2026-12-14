@@ -3,10 +3,13 @@
 //! `complete --detail N` addresses the Nth unnumbered checkbox detail directly
 //! owned by an anchored task or addendum sub-task. Selection walks the same
 //! body blocks and unordered lists that the export adapter maps, so the ordinal
-//! a caller reads from the version 2 `details` array is the ordinal completion
-//! accepts. Only direct children are candidates: a checkbox nested beneath
-//! another detail belongs to that detail's own `details` array and cannot be
-//! addressed from the owner's anchor.
+//! matches the detail's position among the version 2 entry's unnumbered
+//! `details`. That array also carries numbered addendum sub-tasks in source
+//! order, so a caller must first filter it to the entries with `number: null`
+//! before counting; the raw array index is not the ordinal when numbered and
+//! unnumbered details interleave. Only direct children are candidates: a
+//! checkbox nested beneath another detail belongs to that detail's own
+//! `details` array and cannot be addressed from the owner's anchor.
 //!
 //! The selected detail's source span locates the checkbox marker and opening
 //! paragraph, while its parsed inline nodes let suffix detection compare the

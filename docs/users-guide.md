@@ -443,10 +443,13 @@ checked off whatever other tasks depend on it.
 Task and addendum bodies may carry unnumbered checkbox details: follow-on
 obligations written as nested `- [ ]` bullets and exported with `number: null`.
 `--detail N` completes the Nth such detail directly owned by the anchored item,
-counting from 1 in Markdown source order, which is the same order `export` uses
-in `details`. Numbered addendum sub-tasks are not unnumbered details and keep
-their anchor selector, and a checkbox nested beneath another detail belongs to
-that detail rather than to the anchored item.
+counting from 1 in Markdown source order. This matches the detail's position
+among the item's unnumbered `details` in the export. The `details` array also
+lists numbered addendum sub-tasks, in source order, so filter it to the entries
+with `number: null` before counting; the raw array index is the ordinal only
+when the item has no numbered addenda. Numbered addendum sub-tasks are not
+unnumbered details and keep their anchor selector, and a checkbox nested
+beneath another detail belongs to that detail rather than to the anchored item.
 
 Only the selected detail's marker changes; the parent's checkbox, numbering,
 wrapping, `Requires` references, and any nested bullets or paragraphs stay
