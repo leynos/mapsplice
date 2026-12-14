@@ -187,8 +187,14 @@ comparable prior issue ExecPlan needed a budget increase after approval;
 - [x] (2026-12-14) Draft pull request
   [#309](https://github.com/leynos/mapsplice/pull/309) opened with
   `Closes #301` and the session link.
-- [ ] Second CodeRabbit pass clear, then the pull request merged through
-  equilibrium.
+- [x] (2026-12-14) CodeRabbit pass 2 at `2537492`: 4 findings (0 major, 3
+  minor, 1 trivial), all verified. Fixed in `aba3fca`: the version-2 outcome is
+  documented as conditional in three files, `make typecheck` added to the
+  verification lists, whole-`ItemRequirements` assertions in two unit tests,
+  and three `external_requires` drift cases. Focused unit (19/19) and drift
+  (3/3) suites pass.
+- [ ] Six gates green on the final tree at `aba3fca`, then a third CodeRabbit
+  pass, then the pull request merged through equilibrium.
 
 ## Surprises & discoveries
 
