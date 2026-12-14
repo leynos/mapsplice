@@ -74,6 +74,11 @@ use super::{TestResult, assert_accepted, assert_rejected};
     "use crate::{roadmap::{RoadmapDocument, error::RoadmapError}};\n",
     true
 )]
+#[case::relative_super_result("use super::Result;\n", false)]
+#[case::relative_super_error("use super::error::ExportError;\n", false)]
+#[case::prefix_free_group("use {crate::{error}};\n", false)]
+#[case::nested_prefix_free_group("use crate::{{error}};\n", false)]
+#[case::prefix_free_domain_group("use {crate::roadmap::{error}};\n", true)]
 #[case::domain_error_path("use crate::roadmap::error::{RoadmapError, RoadmapResult};\n", true)]
 #[case::nested_domain_error_path(
     "use crate::{roadmap::error::RoadmapError, roadmap::RoadmapDocument};\n",

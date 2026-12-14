@@ -127,6 +127,11 @@ for my $case (
     [q{use crate::{roadmap::{Document, error::RoadmapError}};}, 0],
     [q{use crate::{roadmap::error::RoadmapError};}, 0],
     [q{use crate::roadmap::Document;}, 0],
+    [q{use super::Result;}, 1],
+    [q{use super::*;}, 0],
+    [q{use {crate::{error}};}, 1],
+    [q{use crate::{{error}};}, 1],
+    [q{use {crate::roadmap::{error}};}, 0],
 ) {
     my ($text, $expected) = @$case;
     my @lines = PurityMask::boundary_use_lines($text);

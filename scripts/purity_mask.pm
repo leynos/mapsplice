@@ -121,8 +121,12 @@ sub mask_text {
     return $out;
 }
 
-# Split a brace-group body on commas that sit at depth zero, so a nested group
-# stays one member.
+# The boundary names a crate-root path must not bind: the error module, the
+# `Result` alias, the two error types, and `self` (the crate root itself).
+my %BOUNDARY_MEMBER = map { $_ => 1 } qw(error self Result MapspliceError ExportError);
+
+# Split a brace-group body on commas at depth zero, so a nested group stays one
+# member.
 sub split_top_level {
     my ($body) = @_;
     my @members;
@@ -138,45 +142,83 @@ sub split_top_level {
     return @members;
 }
 
-# The boundary names a crate-root `use` must not bind: the error module, the
-# `Result` alias, the two error types, and `self` (the crate root itself).
-my %BOUNDARY_MEMBER = map { $_ => 1 } qw(error self Result MapspliceError ExportError);
+# Whether a `use` path reaches the crate-root boundary.
+#
+# `$path` is one member of a use tree, already whitespace-normalized. `$rooted`
+# says the path already starts at the crate root. A relative member may carry
+# its own `crate`/`super` prefix, which re-roots it. Returns 1 on a violation.
+sub path_reaches_boundary {
+    my ($path, $rooted) = @_;
+    $path =~ s/^\s+|\s+$//g;
+    return 0 unless length $path;
 
-# Return the line numbers of crate-root `use` statements that reach the command
-# boundary. Depth-aware, because a brace group may nest: a root-level member is
-# rejected wherever it sits in the list, while a nested `roadmap::error` is a
-# domain path and is allowed. Expects masked text, so comments and strings are
-# already gone.
+    # A leading `crate` roots the path; a leading `super` is relative and only
+    # re-roots when the caller already rooted it (roadmap-root `super`).
+    if ($path =~ /^crate\b/) {
+        $rooted = 1;
+        $path =~ s/^crate\s*::\s*//;
+        $path =~ s/^crate\s+/as /;
+    } elsif ($path =~ /^super\b/ && $rooted) {
+        $path =~ s/^super\s*::\s*//;
+        $path = 'as' if $path eq 'super';
+        $path =~ s/^super\s+/as /;
+    }
+    $path =~ s/^\s+|\s+$//g;
+    return 0 unless length $path;
+
+    # A group after a prefix, or a prefix-free group, is walked member by
+    # member under the prefix's root state.
+    if (substr($path, 0, 1) eq '{') {
+        my $body = substr($path, 1, length($path) - 2);
+        for my $member (split_top_level($body)) {
+            return 1 if path_reaches_boundary($member, $rooted);
+        }
+        return 0;
+    }
+
+    return 0 unless $rooted;
+    return 1 if $path =~ /^\*/;
+    return 1 if $path =~ /^as\b/;
+    my ($head) = $path =~ /^([A-Za-z_]\w*)/;
+    return 1 if defined $head && $BOUNDARY_MEMBER{$head};
+    return 0;
+}
+
 sub boundary_use_lines {
-    my ($text) = @_;
+    my ($text, $depth) = @_;
+    $depth = 0 unless defined $depth;
     my @lines;
-    while ($text =~ /\buse\b/g) {
-        my $start = $-[0];
+    my $offset = 0;
+    while (1) {
+        my $start = index($text, 'use', $offset);
+        last if $start < 0;
+        # Require `use` to be a whole word.
+        my $before = $start > 0 ? substr($text, $start - 1, 1) : '';
+        my $after = substr($text, $start + 3, 1);
+        if ($before =~ /\w/ || $after =~ /\w/) {
+            $offset = $start + 3;
+            next;
+        }
         my $semi = index($text, ';', $start);
         last if $semi < 0;
         my $stmt = substr($text, $start + 3, $semi - $start - 3);
         $stmt =~ s/\s*::\s*/::/g;
-        $stmt =~ s/^\s+|\s+$//g;
         $stmt =~ s/\s+/ /g;
-        if ($stmt =~ /^crate\b/) {
-            my $bad = 0;
-            if ($stmt =~ /^crate as [A-Za-z_]\w*$/) { $bad = 1 }
-            elsif ($stmt =~ /^crate::\*/) { $bad = 1 }
-            elsif ($stmt =~ /^crate::(?:error|Result|MapspliceError|ExportError)(?:::| as |$)/) { $bad = 1 }
-            elsif ($stmt =~ /^crate::\{(.*)\}$/s) {
-                for my $member (split_top_level($1)) {
-                    $member =~ s/^\s+|\s+$//g;
-                    next unless length $member;
-                    my ($head) = $member =~ /^([A-Za-z_]\w*)(?:::| as |$)/;
-                    if (defined $head && $BOUNDARY_MEMBER{$head}) { $bad = 1; last }
-                }
-            }
-            if ($bad) {
-                my $line = 1 + (() = substr($text, 0, $start) =~ /\n/g);
-                push @lines, $line;
-            }
+        $stmt =~ s/^\s+|\s+$//g;
+        my $rooted = 0;
+        if ($depth == 0 && $stmt =~ /^super(?:::|\s|$)/ && $stmt !~ /^super\s*::\s*\*/) {
+            # `super` at the roadmap root is the crate root; `super::*` is a
+            # glob of the parent module and is not classified here.
+            $rooted = 1;
+            $stmt =~ s/^super\s*::\s*//;
+            $stmt = 'as' if $stmt eq 'super';
+            $stmt =~ s/^super\s+/as /;
         }
-        pos($text) = $semi + 1;
+        if (path_reaches_boundary($stmt, $rooted)) {
+            my $line = 1 + (() = substr($text, 0, $start) =~ /\n/g);
+            push @lines, $line;
+        }
+        $offset = $semi + 1;
     }
     return @lines;
 }
