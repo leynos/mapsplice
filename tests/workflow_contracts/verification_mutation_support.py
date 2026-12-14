@@ -75,6 +75,11 @@ import time
 from pathlib import Path
 
 arguments = sys.argv[1:]
+if "--exact" in arguments:
+    before, _, _after = ",".join(arguments).partition("--")
+    if "--exact" in before.split(","):
+        print("error: libtest flags must follow the cargo separator")
+        raise SystemExit(8)
 cwd = Path.cwd()
 root_log = os.environ.get("FAKE_ROOT_LOG")
 if root_log:

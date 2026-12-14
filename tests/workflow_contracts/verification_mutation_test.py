@@ -199,6 +199,14 @@ def test_the_control_times_out_instead_of_accepting_a_hang(tmp_path: Path) -> No
     assert_failed_with(repo, result, "timeout")
 
 
+def test_the_witness_argv_places_libtest_flags_after_the_separator(tmp_path: Path) -> None:
+    """Cargo rejects --exact before `--`, so the witness must pass it after."""
+    repo = synthetic_repository(tmp_path)
+    result = run_mutation(repo, recorders(tmp_path))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert evidence(repo)["status"] == "passed"
+
+
 def test_the_cargo_leg_ignores_a_callers_build_configuration(tmp_path: Path) -> None:
     """The exported copy's Cargo config supplies the linker and frontend flags."""
     repo = synthetic_repository(tmp_path)

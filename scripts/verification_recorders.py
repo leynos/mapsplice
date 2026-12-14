@@ -220,12 +220,10 @@ def cargo_witness(root: Path, cargo: str, witness: dict, timeout: float) -> Comm
         argv += ["--lib"]
     else:
         argv += ["--test", witness["cargo_target"]]
-    argv += [
-        "--exact",
-        witness["cargo_filter"],
-        "--target-dir",
-        str(root / "target"),
-    ]
+    argv += ["--target-dir", str(root / "target")]
+    # Cargo's own flags precede the libtest separator; `--exact` and the
+    # filter are libtest flags and must follow it.
+    argv += ["--", "--exact", witness["cargo_filter"]]
     return run_command(argv, root, timeout, cargo_environment())
 
 
