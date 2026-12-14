@@ -312,7 +312,7 @@ def recorders(tmp_path: Path) -> tuple[Path, Path]:
     """Write the fake Verus and Cargo recorders outside the repository."""
     directory = tmp_path / "recorders"
     directory.mkdir()
-    verus = directory / "fake_verus.py"
+    verus = directory / ("fake_verus_" + REVISION + ".py")
     cargo = directory / "fake_cargo.py"
     verus.write_text(FAKE_VERUS, encoding="utf-8")
     cargo.write_text(FAKE_CARGO, encoding="utf-8")

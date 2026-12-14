@@ -90,6 +90,12 @@ def run_command(
         _kill_process_group(process)
         output, _ = process.communicate()
         return CommandResult(argv=list(argv), returncode=None, output=output or "", timed_out=True)
+    except KeyboardInterrupt:
+        # An operator's Ctrl-C must not leave a compiler or prover holding the
+        # exported copy while the control restores or removes it.
+        _kill_process_group(process)
+        process.communicate()
+        raise
     return CommandResult(argv=list(argv), returncode=process.returncode, output=output or "")
 
 
@@ -132,9 +138,9 @@ def strip_comments_and_literals(text: str) -> str:
     index = 0
     length = len(text)
 
-    def blank(start: int, end: int) -> None:
+    def blank(start: int, end: int, limit: int = length) -> None:
         """Replace `start..end` with spaces, keeping newlines."""
-        for position in range(start, min(end, length)):
+        for position in range(start, min(end, limit)):
             if text[position] != "\n":
                 result[position] = " "
 
@@ -180,6 +186,20 @@ def _string_end(text: str, start: int) -> int:
             return position + 1
         position += 1
     return len(text)
+
+
+def _skip_over_raw_string(text: str, start: int) -> int:
+    """Return the offset past a raw string without changing the output."""
+    hashes = 0
+    position = start + 1
+    while position < len(text) and text[position] == "#":
+        hashes += 1
+        position += 1
+    if position >= len(text) or text[position] != '"':
+        return start + 1
+    terminator = '"' + ("#" * hashes)
+    end = text.find(terminator, position + 1)
+    return len(text) if end == -1 else end + len(terminator)
 
 
 def _skip_raw_string(text: str, start: int, result: list[str]) -> int:
@@ -235,6 +255,10 @@ def strip_comments(text: str) -> str:
                 if text[position] != "\n":
                     result[position] = " "
             index = end
+        elif character == "r" and (following == '"' or following == "#"):
+            index = _skip_over_raw_string(text, index)
+        elif character == '"':
+            index = _string_end(text, index + 1)
         else:
             index += 1
     return "".join(result)

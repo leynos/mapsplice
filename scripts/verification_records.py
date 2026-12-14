@@ -120,6 +120,12 @@ class RecordsChecker:
         evidence = evidence_index.get(mutation.get("recorded_evidence"))
         if evidence is None:
             self._problem(f"manifest: mutation {mutation_id} names no recorded evidence")
+        elif evidence.get("mutation") != mutation_id:
+            self._problem(
+                f"manifest: mutation {mutation_id} names evidence "
+                f"{mutation.get('recorded_evidence')!r} recorded for "
+                f"{evidence.get('mutation')!r}"
+            )
         elif evidence.get("recorded_result") != "expected_rejection":
             self._problem(
                 f"manifest: mutation {mutation_id} evidence must record expected_rejection"

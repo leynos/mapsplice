@@ -29,6 +29,13 @@ from verification_schema import (
     WITNESS_ID,
 )
 
+def _string_list(value: object) -> list[str]:
+    """Return the string elements of a manifest list, ignoring other values."""
+    if not isinstance(value, list):
+        return []
+    return [element for element in value if isinstance(element, str)]
+
+
 def manifest_path(repo: Path) -> Path:
     """Return the obligation manifest path inside `repo`."""
     return repo / "verus" / "obligations.toml"
@@ -148,11 +155,19 @@ class ManifestChecker:
 
     def _category(self, claim: dict) -> str | None:
         """Return the evidence category for a claim, or None when unknown."""
-        return RESULT_CLASSES.get(claim.get("result_class"))
+        value = claim.get("result_class")
+        if not isinstance(value, str):
+            return None
+        return RESULT_CLASSES.get(value)
 
     def _check_claims(self) -> None:
         """Check claim fields, categories, review status, and references."""
         witness_ids = {entry.get("id") for entry in self.data.get("witness", [])}
+        witness_owners = {
+            entry.get("id"): [entry.get("claim"), *_string_list(entry.get("also_supports"))]
+            for entry in self.data.get("witness", [])
+            if isinstance(entry, dict)
+        }
         mutation_ids = {entry.get("id") for entry in self.data.get("mutation", [])}
         trust_ids = {entry.get("id") for entry in self.data.get("trust", [])}
         evidence_ids = {entry.get("id") for entry in self.data.get("evidence", [])}
@@ -171,31 +186,37 @@ class ManifestChecker:
             else:
                 self._check_unproven_claim(claim, claim_id, category)
             self._check_references(
-                claim, claim_id, witness_ids, mutation_ids, trust_ids, evidence_ids
+                claim, claim_id, witness_owners, mutation_ids, trust_ids, evidence_ids
             )
 
     def _check_references(
         self,
         claim: dict,
         claim_id: str,
-        witness_ids: set,
+        witness_owners: dict,
         mutation_ids: set,
         trust_ids: set,
         evidence_ids: set,
     ) -> None:
         """Require every referenced witness, mutation, trust entry, and evidence."""
-        for reference in claim.get("witnesses", []) or []:
-            if reference not in witness_ids:
+        for reference in _string_list(claim.get("witnesses")):
+            owners = witness_owners.get(reference)
+            if owners is None:
                 self._problem(f"manifest: claim {claim_id} references unknown witness {reference}")
-        for reference in claim.get("mutations", []) or []:
+            elif claim_id not in owners:
+                self._problem(
+                    f"manifest: claim {claim_id} references witness {reference}, which does not "
+                    f"name it among {owners!r}"
+                )
+        for reference in _string_list(claim.get("mutations")):
             if reference not in mutation_ids:
                 self._problem(f"manifest: claim {claim_id} references unknown mutation {reference}")
-        for reference in claim.get("trust_dependencies", []) or []:
+        for reference in _string_list(claim.get("trust_dependencies")):
             if reference not in trust_ids:
                 self._problem(
                     f"manifest: claim {claim_id} references unknown trust entry {reference}"
                 )
-        for reference in claim.get("evidence", []) or []:
+        for reference in _string_list(claim.get("evidence")):
             if reference not in evidence_ids:
                 self._problem(
                     f"manifest: claim {claim_id} references unknown evidence {reference}"
@@ -234,6 +255,7 @@ class ManifestChecker:
         """Check the fields and recorded evidence of a proven claim."""
         for field in PROVEN_FIELDS:
             if field not in claim:
+                self.fatal = True
                 self._problem(
                     f"manifest: proven claim {claim_id} is missing required field {field}"
                 )
@@ -256,6 +278,7 @@ class ManifestChecker:
         ):
             value = claim.get(field)
             if not isinstance(value, str) or not value.strip():
+                self.fatal = True
                 self._problem(
                     f"manifest: proven claim {claim_id} field {field} must be a non-blank string"
                 )

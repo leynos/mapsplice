@@ -191,8 +191,8 @@ def _rejection_reasons(
 ) -> list[str]:
     """Return every reason the rejection does not match the expectation."""
     reasons: list[str] = []
-    if exit_code == 0:
-        reasons.append("the runner exited zero on a rejection")
+    if exit_code is None or exit_code <= 0:
+        reasons.append("the runner did not exit with a normal rejection status")
     if not BANNER.search(output):
         reasons.append("the runner's rejection banner is absent")
     if errors != expectation.expected_errors:
@@ -248,7 +248,11 @@ def _location_reasons(
     file_name, line, _column = location
     if not expectation.location_file:
         return []
-    if not file_name.endswith(expectation.location_file):
+    if file_name.startswith(("<scratch>/", "<repo>/")):
+        file_name = file_name.split("/", 1)[1]
+    reported = (repo / file_name).resolve()
+    expected = (repo / expectation.location_file).resolve()
+    if reported != expected:
         return [f"failure location {file_name!r} is not in {expectation.location_file!r}"]
     if not expectation.location_symbol:
         return []

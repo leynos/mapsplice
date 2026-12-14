@@ -29,7 +29,7 @@ from verification_test_support import (
     write_runner,
 )
 
-def lib_mutation(text: str = "postcondition not satisfied", verified: str = "23") -> list[str]:
+def lib_mutation(text: str = "postcondition not satisfied", verified: str = "45") -> list[str]:
     """Return the guard-drop expectation with one attribute varied."""
     return [
         "--expect",
@@ -74,7 +74,7 @@ SMOKE = [
         ),
         (
             "guard_drop_rejected",
-            lib_mutation(verified="24"),
+            lib_mutation(verified="46"),
             "unexpected_rejection",
             1,
         ),
@@ -146,7 +146,7 @@ def test_classifier_rejects_a_location_outside_the_named_function(tmp_path: Path
 
 def test_classifier_times_out(tmp_path: Path) -> None:
     """A runner that exceeds the configured timeout is not a rejection."""
-    body = "import time\ntime.sleep(5)\nprint('verification results:: 24 verified, 0 errors')\n"
+    body = "import time\ntime.sleep(5)\nprint('verification results:: 46 verified, 0 errors')\n"
     command = [sys.executable, str(write_runner(tmp_path, body))]
     started = time.monotonic()
     result = run_gate(

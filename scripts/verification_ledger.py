@@ -17,6 +17,8 @@ def check_ledger(repo: Path, claim_index: dict, category) -> list[str]:
     """Return the ledger ID mismatches with the manifest's non-open claims."""
     problems: list[str] = []
     ledger = read_text(repo / "docs" / "verification.md")
+    for identifier in duplicate_ledger_rows(ledger):
+        problems.append(f"manifest: ledger claim {identifier} has more than one row")
     ledger_ids = ledger_claim_ids(ledger)
     known = set(claim_index)
     expected = {
@@ -75,3 +77,30 @@ def ledger_claim_ids(ledger: str) -> set[str]:
         if CLAIM_ID.fullmatch(candidate):
             identifiers.add(candidate)
     return identifiers
+
+
+def duplicate_ledger_rows(ledger: str) -> list[str]:
+    """Return the claim IDs that appear in more than one ledger row."""
+    ids = ledger_row_ids(ledger)
+    return sorted({identifier for identifier in ids if ids.count(identifier) > 1})
+
+
+def ledger_row_ids(ledger: str) -> list[str]:
+    """Return every claim ID in the ledger table, in row order."""
+    ids: list[str] = []
+    in_table = False
+    for line in ledger.splitlines():
+        if line.startswith("## Claim ledger"):
+            in_table = True
+            continue
+        if not in_table:
+            continue
+        if not line.startswith("|"):
+            if ids:
+                break
+            continue
+        cell = line.split("|")[1].strip()
+        candidate = cell.strip("`").strip()
+        if CLAIM_ID.fullmatch(candidate):
+            ids.append(candidate)
+    return ids

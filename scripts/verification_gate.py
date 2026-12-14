@@ -29,6 +29,10 @@ import argparse
 import os
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from verification_classify import Expectation
 
 
 def _fail(message: str, status: int = 2) -> int:
@@ -65,7 +69,7 @@ def _check_manifest(args: argparse.Namespace) -> int:
     return 0
 
 
-def _expectation(args: argparse.Namespace, repo: Path) -> "Expectation":
+def _expectation(args: argparse.Namespace, repo: Path) -> Expectation:
     """Build the classified-run expectation from arguments and the manifest."""
     from verification_classify import Expectation
     from verification_common import VerificationError
@@ -97,6 +101,10 @@ def _expectation(args: argparse.Namespace, repo: Path) -> "Expectation":
     if not obligation_text:
         raise VerificationError(
             "expected_rejection needs an obligation text; pass --obligation-text"
+        )
+    if not location_symbol:
+        raise VerificationError(
+            "expected_rejection needs a function; pass --obligation or record expected_function"
         )
     return Expectation(
         kind="expected_rejection",

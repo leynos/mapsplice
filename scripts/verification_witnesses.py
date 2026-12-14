@@ -24,6 +24,7 @@ from verification_common import (
 )
 from verification_rust import (
     attribute_preceding,
+    attributes_before,
     find_declaration,
     inside_any,
     keyword_block_ranges,
@@ -128,7 +129,25 @@ def _check_registration(repo: Path, witness_id: str, witness: dict) -> list[str]
             f"manifest: witness {witness_id} path attribute is not attached to a live module "
             f"in {registered_by}"
         ]
+    conditions = _cfg_conditions(live, offset)
+    # `cfg(test)` is the ordinary test-module guard and enables the witness.
+    # Any other condition can disable it, so the witness would never run.
+    if [condition for condition in conditions if condition != "test"]:
+        return [
+            f"manifest: witness {witness_id} registration is gated by a non-test cfg in "
+            f"{registered_by}"
+        ]
     return []
+
+
+def _cfg_conditions(text: str, offset: int) -> list[str]:
+    """Return the cfg condition texts attached immediately before `offset`."""
+    prefix = text[:offset]
+    conditions: list[str] = []
+    for match in re.finditer(r"#\[cfg(?:_attr)?\(([^)]*)\)\]", prefix):
+        if prefix[match.end():].strip() == "" or not prefix[match.end():].strip():
+            conditions.append(match.group(1).strip())
+    return conditions
 
 
 def check_trust_scan(repo: Path, data: dict) -> list[str]:

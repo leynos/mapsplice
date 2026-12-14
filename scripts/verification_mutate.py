@@ -59,23 +59,29 @@ def run_mutations(
     timeout_cargo: float = 1800.0,
 ) -> int:
     """Run the selected mutations and return a process exit status."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    evidence_path = output_dir / "verification-evidence.json"
+    evidence_path.unlink(missing_ok=True)
+    logs_dir = output_dir / "logs"
+    shutil.rmtree(logs_dir, ignore_errors=True)
+    logs_dir.mkdir(parents=True, exist_ok=True)
     verus_argv = command_prefix(verus_run)
     if "--no-install-missing" not in verus_argv:
         raise VerificationError(
             "--verus-run must include --no-install-missing; a control never installs a prover"
         )
     head = git_head(repo)
-    output_dir.mkdir(parents=True, exist_ok=True)
-    logs_dir = output_dir / "logs"
-    shutil.rmtree(logs_dir, ignore_errors=True)
-    logs_dir.mkdir(parents=True, exist_ok=True)
-    evidence_path = output_dir / "verification-evidence.json"
-    evidence_path.unlink(missing_ok=True)
     root = Path(tempfile.mkdtemp(prefix="mapsplice-verification-"))
     try:
         export_revision(repo, root, head)
         link_verus(repo, root)
         data = load_manifest(root)
+        archived_runner = read_text(root / "tools" / "rust-prover-tools" / "REF").strip()
+        if archived_runner not in verus_run:
+            raise VerificationError(
+                "the runner in --verus-run does not match tools/rust-prover-tools/REF in the "
+                "exported revision"
+            )
         selections = _select(data, selection, root)
         return _run_in_root(
             root,
@@ -116,6 +122,20 @@ def run_mutations(
         shutil.rmtree(root, ignore_errors=True)
 
 
+def _write_record(
+    path: Path, head: str, root: Path, status: str, error: str | None = None
+) -> None:
+    """Write a failure record, omitting pins the archive does not hold."""
+    record: dict = {"schema": 1, "status": status, "source_revision": head}
+    try:
+        record["pins"] = _pins(root)
+    except VerificationError:
+        record["pins"] = {}
+    if error is not None:
+        record["error"] = error
+    _write_json(path, record)
+
+
 def _select(data: dict, selection: dict, root: Path) -> list[MutationSelection]:
     """Select mutations and their records from the archived revision."""
     mutations = [entry for entry in data.get("mutation", []) if isinstance(entry, dict)]
@@ -135,6 +155,10 @@ def _select(data: dict, selection: dict, root: Path) -> list[MutationSelection]:
         selected = [entry for entry in mutations if entry.get("mandatory") is True]
     if not selected:
         raise VerificationError("no mutation is selected")
+    identifiers = [mutation.get("id") for mutation in selected]
+    duplicates = sorted({value for value in identifiers if identifiers.count(value) > 1})
+    if duplicates:
+        raise VerificationError(f"duplicate mutation selection: {duplicates}")
     evidence_index = {entry.get("id"): entry for entry in data.get("evidence", [])}
     witness_index = {entry.get("id"): entry for entry in data.get("witness", [])}
     selections = []
@@ -283,7 +307,8 @@ def _run_one(
             timeout_verus,
         )
         _retain(logs_dir, f"{mutation_id}-verus.log", proof.log)
-        if proof.outcome != selection.evidence.get("recorded_result"):
+        recorded = selection.evidence.get("recorded_result")
+        if not proof.passed or proof.outcome != recorded:
             return _failed_record(mutation, selection.evidence, proof)
         production = cargo_leg(root, cargo, mutation, selection.witnesses, timeout_cargo)
         _retain(logs_dir, f"{mutation_id}-cargo.log", production.log)

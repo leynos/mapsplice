@@ -798,6 +798,7 @@ demonstrates = "A target reference with no local mapping is reported as dangling
 [[witness]]
 id = "W-SEL-GOLDEN-C3"
 claim = "SEL-LOCAL-PRECEDENCE"
+also_supports = ["RECOGNIZER-SAMPLED"]
 kind = "golden"
 file = "tests/roadmap_golden/nested_requires.rs"
 function = "c3_nested_bullet_requires_rewrite"
@@ -874,6 +875,7 @@ demonstrates = "A CR-only target keeps its preserved prefix through an append; d
 [[witness]]
 id = "W-SPAN-ENDINGS"
 claim = "SPAN-LINE-START-REJECTION"
+also_supports = ["SPAN-LINE-START"]
 kind = "unit"
 file = "src/roadmap/source_span_kernel_tests.rs"
 function = "checked_line_start_recognizes_line_endings"
@@ -884,6 +886,7 @@ demonstrates = "CRLF, CR, LF, the offset between CR and LF, and an out-of-bounds
 [[witness]]
 id = "W-SPAN-UNICODE"
 claim = "SPAN-BOUNDS"
+also_supports = ["SPAN-LINE-START-REJECTION"]
 kind = "unit"
 file = "src/roadmap/source_span_kernel_tests.rs"
 function = "unicode_offsets_are_bytes_not_scalars"
@@ -904,6 +907,7 @@ demonstrates = "Overlapping failures report the documented first check rather th
 [[witness]]
 id = "W-SPAN-ERRORS"
 claim = "SPAN-VALIDATION"
+also_supports = ["SPAN-BOUNDS"]
 kind = "unit"
 file = "src/roadmap/source_span_kernel_tests.rs"
 function = "every_error_variant_is_reachable"
@@ -1048,6 +1052,7 @@ demonstrates = "The renderer's exact bytes are checked at every digit-count boun
 [[witness]]
 id = "W-ANCHOR-ESCAPED-PREFIX"
 claim = "ANCHOR-GRAMMAR-SOUND"
+also_supports = ["ANCHOR-GRAMMAR-COMPLETE"]
 kind = "unit"
 file = "src/roadmap/parse/classification.rs"
 function = "escaped_prefix_in_a_checkbox_item_is_ordinary"
@@ -1058,6 +1063,7 @@ demonstrates = "A backslash-escaped prefix is ordinary body text, so recognition
 [[witness]]
 id = "W-LIST-PARTITION"
 claim = "LIST-CLASSIFICATION-SAMPLED"
+also_supports = ["CHILD-PARTITION-SAMPLED"]
 kind = "property"
 file = "src/roadmap/parse/partition.rs"
 function = "every_classification_is_conserved"

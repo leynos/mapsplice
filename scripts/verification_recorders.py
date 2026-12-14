@@ -24,6 +24,7 @@ from verification_common import (
     read_text,
     run_command,
     strip_comments,
+    strip_comments_and_literals,
 )
 
 
@@ -190,18 +191,7 @@ def cargo_gate(root: Path, cargo: str, mutation: dict, timeout: float) -> LegRes
 def _compile_gate_attributed(
     output: str, gate_file: str, marker: str, root: Path
 ) -> bool:
-    """Return whether the E0080 diagnostic names the registered const check."""
-    error = re.search(
-        r"(?m)^error\[E0080\]|evaluation of constant value failed", output
-    )
-    if error is None or marker not in output:
-        return False
-    location = re.search(r"(?m)^\s*-->\s+(.+?):(\d+):\d+", output[error.start():])
-    if location is None:
-        return False
-    file_name = location.group(1)
-    if not file_name.endswith(gate_file):
-        return False
+    """Return whether one E0080 diagnostic names the registered const check."""
     gate_path = root / gate_file
     if not gate_path.is_file():
         return False
@@ -209,8 +199,27 @@ def _compile_gate_attributed(
     offset = live.find(marker)
     if offset == -1:
         return False
-    marker_line = live.count("\n", 0, offset) + 1
-    return abs(int(location.group(2)) - marker_line) <= 12
+    block_start = live.rfind("const ", 0, offset)
+    if block_start == -1:
+        return False
+    block_end = live.find("};", offset)
+    if block_end == -1:
+        return False
+    start_line = live.count("\n", 0, block_start) + 1
+    end_line = live.count("\n", 0, block_end) + 1
+    for match in re.finditer(
+        r"(?ms)^error\[E0080\].*?(?=^error\[|^error: aborting|\Z)", output
+    ):
+        diagnostic = match.group(0)
+        location = re.search(r"(?m)^\s*-->\s+(.+?):(\d+):\d+", diagnostic)
+        if location is None:
+            continue
+        if not (root / gate_file).resolve() == (root / location.group(1)).resolve():
+            continue
+        line = int(location.group(2))
+        if start_line <= line <= end_line:
+            return True
+    return False
 
 
 def cargo_witness(root: Path, cargo: str, witness: dict, timeout: float) -> CommandResult:
@@ -233,7 +242,7 @@ def witness_outcome(result: CommandResult, witness: dict) -> str:
     if result.timed_out:
         return "timeout"
     if result.returncode == 0:
-        return "production_bypass"
+        return "production_bypass" if test_counts(output) == (1, 0) else "witness_missing"
     if "error[E" in output or "could not compile" in output:
         return "compiler_error"
     counts = test_counts(output)
@@ -271,16 +280,20 @@ def apply_auxiliary(root: Path, edit: dict) -> None:
     if edit["kind"] == "replace":
         apply_replace(path, edit["find"], edit["replace"])
         return
-    lines = read_text(path).splitlines(keepends=True)
+    source = read_text(path)
+    lines = source.splitlines(keepends=True)
     starts = [index for index, line in enumerate(lines) if edit["start"] in line]
     if len(starts) != 1:
         raise VerificationError(
             f"auxiliary edit {edit['id']} start marker matched {len(starts)} times"
         )
     start = starts[0]
+    # Braces inside comments and literals must not close the block early, so
+    # the boundary is found in masked text with the same line structure.
+    masked_lines = strip_comments_and_literals(source).splitlines(keepends=True)
     depth = 0
-    for index in range(start, len(lines)):
-        for character in lines[index]:
+    for index in range(start, len(masked_lines)):
+        for character in masked_lines[index]:
             if character == "{":
                 depth += 1
             elif character == "}":

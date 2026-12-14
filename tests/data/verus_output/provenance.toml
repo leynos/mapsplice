@@ -20,8 +20,8 @@ verus = "0.2026.09.06.8dea4a2"
 runner = "592558f7183b554fc749696246984c5d7300d029"
 toolchain = "1.98.0-x86_64-unknown-linux-gnu"
 host = "x86_64-unknown-linux-gnu"
-captured_at = "2026-12-08"
-captured_revision = "aebf1d71b649d24ccdf9198463f1caf667ccfd5d"
+captured_at = "2026-12-14"
+captured_revision = "61534d1379381a361e73827f9d2ab864b0f5fab3"
 
 [[fixture]]
 name = "installation"
@@ -42,14 +42,14 @@ name = "verified_clean"
 file = "verified_clean.txt"
 command = "prover-tools verus run --repo-root . --no-install-missing --proof-file verus/lib.rs"
 exit_code = 0
-summary = "24 verified, 0 errors"
+summary = "46 verified, 0 errors"
 banner = false
 compiler = false
 parse = false
 unsupported = false
 obligation = ""
 location = ""
-notes = "The clean baseline for verus/lib.rs on the pin."
+notes = "The clean baseline for verus/lib.rs on the pin, after the anchor kernel landed."
 
 [[fixture]]
 name = "smoke_rejected"
@@ -70,7 +70,7 @@ name = "guard_drop_rejected"
 file = "guard_drop_rejected.txt"
 command = "the selector-fragment-guard-dropped mutation in verus/obligations.toml"
 exit_code = 1
-summary = "23 verified, 1 errors"
+summary = "45 verified, 1 errors"
 banner = true
 compiler = false
 parse = false
@@ -84,7 +84,7 @@ name = "local_precedence_rejected"
 file = "local_precedence_rejected.txt"
 command = "the selector-local-precedence-lost mutation in verus/obligations.toml"
 exit_code = 1
-summary = "23 verified, 1 errors"
+summary = "45 verified, 1 errors"
 banner = true
 compiler = false
 parse = false
@@ -162,3 +162,17 @@ unsupported = false
 obligation = ""
 location = ""
 notes = "Zero obligations is an empty proof set, not a successful verification of the module baseline."
+
+[[fixture]]
+name = "anchor_leading_zero_rejected"
+file = "anchor_leading_zero_rejected.txt"
+command = "the anchor-leading-zero-accepted mutation in verus/obligations.toml"
+exit_code = 1
+summary = "45 verified, 1 errors"
+banner = true
+compiler = false
+parse = false
+unsupported = false
+obligation = "invariant not satisfied at end of loop body"
+location = "src/roadmap/anchor_kernel.macro.rs:101:17"
+notes = "The anchor kernel accepts a leading 0; the grammar invariant that equates the executable with spec_remaining fails."

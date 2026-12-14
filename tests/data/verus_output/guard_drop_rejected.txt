@@ -1,11 +1,11 @@
 error: postcondition not satisfied
-   --> <scratch>/verus/lib.rs:108:9
+   --> <scratch>/verus/lib.rs:110:9
     |
-108 |           result == select_resolution_spec(local, cross_unique, source_is_fragment),
+110 |           result == select_resolution_spec(local, cross_unique, source_is_fragment),
     |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition
-109 | / {
-110 | |     select_resolution_body!(local, cross_unique, source_is_fragment)
-111 | | }
+111 | / {
+112 | |     select_resolution_body!(local, cross_unique, source_is_fragment)
+113 | | }
     | |_- at the end of the function body
 
 note: automatically chose triggers for this expression:
@@ -24,6 +24,20 @@ note:   trigger 1 of 1:
     |         ^^^^^^^^^^^^^^^
 
 note: automatically chose triggers for this expression:
+   --> <scratch>/verus/anchor_proofs.rs:183:9
+    |
+183 |       &&& (forall|position: int|
+    |  _________^
+184 | |         0 <= position < 10 && start <= position ==> is_digit(buffer[position]))
+    | |_______________________________________________________________________________^
+
+note:   trigger 1 of 1:
+   --> <scratch>/verus/anchor_proofs.rs:184:62
+    |
+184 |         0 <= position < 10 && start <= position ==> is_digit(buffer[position]))
+    |                                                              ^^^^^^^^^^^^^^^^
+
+note: automatically chose triggers for this expression:
    --> <scratch>/verus/source_span_proofs.rs:198:9
     |
 198 |         forall|i: int| index <= i < offset ==> !is_line_terminator(bytes[i]),
@@ -36,14 +50,42 @@ note:   trigger 1 of 1:
     |                                                                    ^^^^^^^^
 
 note: automatically chose triggers for this expression:
+   --> <scratch>/verus/../src/roadmap/anchor_kernel.macro.rs:97:21
+    |
+ 97 | /                     forall|position: int|
+ 98 | |                         component_start as int <= position < index as int
+ 99 | |                         ==> is_digit(bytes@[position]),
+    | |______________________________________________________^
+    |
+   ::: <scratch>/verus/anchor_proofs.rs:334:1
+    |
+334 |   anchor_kernel!(verified);
+    |   ------------------------ in this macro invocation
+    |
+    = note: this note originates in the macro `anchor_kernel` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+note:   trigger 1 of 1:
+   --> <scratch>/verus/../src/roadmap/anchor_kernel.macro.rs:99:38
+    |
+ 99 |                         ==> is_digit(bytes@[position]),
+    |                                      ^^^^^^^^^^^^^^^^
+    |
+   ::: <scratch>/verus/anchor_proofs.rs:334:1
+    |
+334 | anchor_kernel!(verified);
+    | ------------------------ in this macro invocation
+    |
+    = note: this note originates in the macro `anchor_kernel` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+note: automatically chose triggers for this expression:
    --> <scratch>/verus/../src/roadmap/source_span_kernel.macro.rs:57:17
     |
  57 |                 forall|i: int| index <= i < offset as int ==> !is_line_terminator(bytes@[i]),
     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
-   ::: <scratch>/verus/lib.rs:228:1
+   ::: <scratch>/verus/lib.rs:234:1
     |
-228 | source_span_kernel!(verified);
+234 | source_span_kernel!(verified);
     | ----------------------------- in this macro invocation
     |
     = note: this note originates in the macro `source_span_kernel` (in Nightly builds, run with -Z macro-backtrace for more info)
@@ -54,9 +96,9 @@ note:   trigger 1 of 1:
  57 |                 forall|i: int| index <= i < offset as int ==> !is_line_terminator(bytes@[i]),
     |                                                                                   ^^^^^^^^^
     |
-   ::: <scratch>/verus/lib.rs:228:1
+   ::: <scratch>/verus/lib.rs:234:1
     |
-228 | source_span_kernel!(verified);
+234 | source_span_kernel!(verified);
     | ----------------------------- in this macro invocation
     |
     = note: this note originates in the macro `source_span_kernel` (in Nightly builds, run with -Z macro-backtrace for more info)
@@ -79,14 +121,14 @@ note: Verus printed one or more automatically chosen quantifier triggers
  57 |                 forall|i: int| index <= i < offset as int ==> !is_line_terminator(bytes@[i]),
     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
-   ::: <scratch>/verus/lib.rs:228:1
+   ::: <scratch>/verus/lib.rs:234:1
     |
-228 | source_span_kernel!(verified);
+234 | source_span_kernel!(verified);
     | ----------------------------- in this macro invocation
     |
     = note: this note originates in the macro `source_span_kernel` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-verification results:: 23 verified, 1 errors
+verification results:: 45 verified, 1 errors
 error: aborting due to 1 previous error
 
 Verus proofs failed (exit 1).

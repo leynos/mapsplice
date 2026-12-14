@@ -319,13 +319,33 @@ class LinkageChecker:
             if span is None:
                 continue
             start, end = span
-            lines = masked.splitlines()
-            if needle in "\n".join(lines[start - 1:end - 1]):
+            lines = masked.splitlines()[start - 1:end - 1]
+            body = "\n".join(lines)
+            # The contract sits between the signature and the body. Once the
+            # parameter list closes, the first line that opens the body is the
+            # `{` after `ensures ...`; anything in the body is not a promise.
+            contract = self._contract_before_body(body)
+            if needle in contract:
                 return
         self._problem(
             f"manifest: claim {claim_id} ensures obligation {needle!r} is missing from "
             f"the {function} ensures clause in {ensures_file}"
         )
+
+    @staticmethod
+    def _contract_before_body(body: str) -> str:
+        """Return the signature and contract text before the function body."""
+        depth = 0
+        started = False
+        for index, character in enumerate(body):
+            if character == "(":
+                depth += 1
+                started = True
+            elif character == ")":
+                depth -= 1
+            elif character == "{" and started and depth == 0:
+                return body[:index]
+        return body
 
     def _check_theorems(self, claim: dict, closure: list[Path]) -> None:
         """Require every named theorem to be a proof fn inside a verus! block."""
