@@ -192,15 +192,16 @@ fn an_escaped_quote_literal_does_not_hide_the_import_below_it() -> TestResult {
             "const TEXT: &str = \"marker\";\n",
         ),
     )?;
-    // The hex spelling is the same defect with a wider escape.
-    assert_rejected(
-        "error.rs",
-        concat!(
-            "const PAIR: (char, char) = ('\\x27','\"');\n",
-            "use crate::error::Result;\n",
-            "const TEXT: &str = \"marker\";\n",
-        ),
-    )
+    // The hex and braced-Unicode spellings are the same defect with a wider
+    // escape; a braced body may contain underscores.
+    for pair in ["('\\x27','\"')", "('\\u{1_F600}','\"')"] {
+        let source = format!(
+            "const PAIR: (char, char) = {pair};\nuse crate::error::Result;\nconst TEXT: &str = \
+             \"marker\";\n"
+        );
+        assert_rejected("error.rs", &source)?;
+    }
+    Ok(())
 }
 
 /// Two lifetimes on one line must not mask the code between them.

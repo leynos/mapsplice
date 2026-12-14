@@ -86,10 +86,10 @@ sub mask_text {
             if ($j < $n) {
                 my $d = substr($s, $j, 1);
                 if ($d eq q{\\}) {
-                    my $rest = substr($s, $j + 1, 9);
+                    my $rest = substr($s, $j + 1, 32);
                     my $width = 1;
                     if ($rest =~ /^x([0-9a-fA-F]{2})/) { $width = 3 }
-                    elsif ($rest =~ /^u\{([0-9a-fA-F]{1,6})\}/) { $width = length($1) + 3 }
+                    elsif ($rest =~ /^u\{([^}]*)\}/) { $width = length($1) + 3 }
                     elsif ($rest =~ /^[0-9a-fA-F]{2}/) { $width = 2 }
                     $j += 1 + $width;
                 } elsif ($d ne "\n" && $d ne $quote) {

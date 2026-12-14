@@ -58,14 +58,14 @@ unlike(masked($source), qr/crate::error/, "escaped quote stays inside a string")
 like(masked($source), qr/use std::fmt;/, "code after a string survives");
 
 # A character literal closes after its one character, escaped or not.
-for my $literal ("'x'", "'\\n'", "'\\''", "'\\x27'", "'\\u{1F600}'", "'\"'") {
+for my $literal ("'x'", "'\\n'", "'\\''", "'\\x27'", "'\\u{1F600}'", "'\\u{1_F600}'", "'\"'", "b'x'") {
     $source = "let c = $literal; use crate::error;\n";
     like(masked($source), qr/use crate::error;/, "code after $literal survives");
 }
 
 # Adjacent literals with no space after the comma: the closing quote of the
 # first must not be read as the opening quote of the second.
-for my $pair (q{('\'','"')}, q{('\x27','"')}) {
+for my $pair (q{('\'','"')}, q{('\x27','"')}, q{('\u{1_F600}','"')}) {
     $source = "const PAIR: (char, char) = $pair;\nuse crate::error;\n";
     like(masked($source), qr/use crate::error;/, "code after pair $pair survives");
 }
