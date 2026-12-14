@@ -78,11 +78,15 @@ fn render_footnote_reference(reference: &FootnoteReference, mode: InlineMode) ->
     }
 }
 
-/// Escape the label characters that would end or corrupt a reference marker.
+/// Escape the label characters that would end or corrupt a footnote marker.
+///
+/// GFM ends a label at an unescaped `]` and rejects an unescaped `[` inside
+/// one, and a backslash is itself the escape character, so all three need the
+/// prefix. Numeric labels such as `1` are unaffected.
 pub(super) fn escape_footnote_label(label: &str) -> String {
     let mut escaped = String::with_capacity(label.len());
     for character in label.chars() {
-        if matches!(character, '\\' | ']') {
+        if matches!(character, '\\' | '[' | ']') {
             escaped.push('\\');
         }
         escaped.push(character);

@@ -65,13 +65,19 @@ fn footnote_citations_round_trip_byte_exact(#[case] source: &str) {
 
 /// When preserved source is unavailable, a definition is rendered canonically.
 ///
-/// The reference stays a reference, each of the definition's paragraphs stays
-/// separate across a reparse, and a label carrying `]` and `\` is escaped so it
-/// cannot close the marker early. This exercises `render_footnote_definition`
-/// and `escape_footnote_label` directly, which the byte-exact cases do not
-/// reach because they reuse preserved source.
-#[test]
-fn canonical_definition_keeps_paragraphs_separate_and_escapes_the_label() {
+/// Each of the definition's paragraphs stays separate across a reparse, and a
+/// label carrying every character the grammar treats specially — `[`, `]` and
+/// `\` — is escaped so it cannot end or corrupt the marker. This exercises
+/// `render_footnote_definition` and `escape_footnote_label` directly, which the
+/// byte-exact cases do not reach because they reuse preserved source.
+#[rstest]
+#[case::closing_bracket_and_backslash("a]b\\c", "[^a\\]b\\\\c]:")]
+#[case::opening_bracket("a[b", "[^a\\[b]:")]
+#[case::numeric("1", "[^1]:")]
+fn canonical_definition_keeps_paragraphs_separate_and_escapes_the_label(
+    #[case] label: &str,
+    #[case] expected_opener: &str,
+) {
     let definition = Node::FootnoteDefinition(markdown::mdast::FootnoteDefinition {
         children: vec![
             Node::Paragraph(markdown::mdast::Paragraph {
@@ -89,16 +95,17 @@ fn canonical_definition_keeps_paragraphs_separate_and_escapes_the_label() {
                 position: None,
             }),
         ],
-        identifier: "a]b\\c".to_owned(),
-        label: Some("a]b\\c".to_owned()),
+        identifier: label.to_owned(),
+        label: Some(label.to_owned()),
         position: None,
     });
 
     let rendered = super::render_block(&definition, 0).expect("a definition should render");
 
     assert_eq!(
-        rendered, "[^a\\]b\\\\c]:\n    First paragraph.\n\n    Second paragraph.",
-        "the label must be escaped and the paragraphs kept apart"
+        rendered,
+        format!("{expected_opener}\n    First paragraph.\n\n    Second paragraph."),
+        "the label {label:?} must be escaped and the paragraphs kept apart"
     );
 }
 

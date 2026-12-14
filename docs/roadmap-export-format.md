@@ -170,11 +170,11 @@ command; only the non-content classification differs.
 
 Definitions are not exported as a root-level `footnotes` map. Version 3 keeps
 the existing field set, so adding a definition catalogue would be an additive
-shape change requiring a `format_version` bump, and a consumer that needs the
-cited text can read it from the roadmap source the export already names. This
-is a recorded design choice rather than a limitation of the parser: the export
-renders from the same `FootnoteDefinition` nodes a future version would
-serialize.
+shape change requiring a `format_version` bump. A consumer that needs a
+definition's cited text must retain the roadmap source path itself, because the
+export omits both that path and the definition bodies. This is a recorded
+design choice rather than a limitation of the parser: the export renders from
+the same `FootnoteDefinition` nodes a future version would serialize.
 
 ## Strictness
 

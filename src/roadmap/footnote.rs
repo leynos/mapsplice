@@ -35,7 +35,10 @@ use markdown::mdast::Node;
 ///     .first()
 ///     .expect("root should contain the definition");
 ///
-/// assert!(is_footnote_definition(definition));
+/// assert!(
+///     is_footnote_definition(definition),
+///     "a parsed `[^1]:` block must classify as a footnote definition"
+/// );
 /// # Ok::<(), markdown::message::Message>(())
 /// ```
 #[must_use]
