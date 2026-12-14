@@ -166,92 +166,23 @@ status=0
 # whitespace rather than normalizing the text. Before matching, one lexical pass
 # replaces comments and string literals with spaces while keeping every newline:
 # a name in prose is not a violation, and masking in a single pass means a `//`
-# inside a string cannot start a comment. The pass is a small scanner, not a
-# regex, because block comments nest. It never adds or removes a newline, so each
-# finding reports its true source line.
+# inside a string cannot start a comment. The scanner lives in
+# `scripts/purity_mask.pm`; it never adds or removes a newline, so each finding
+# reports its true source line.
 #
 # Each file's masked copy is scanned on standard input; ripgrep then prints
 # `LINE:MATCH` without a file name, so the source path is prefixed here.
 read -r -a perl_cmd <<<"${PERL:-perl}"
-# A state machine rather than a regex: Rust block comments nest, and a regex
-# cannot match balanced nesting. The scanner reads the file once and copies it
-# to the output with every non-code byte replaced by a space; newlines are
-# always kept, so masking never shifts a line. Lifetime annotations are not
-# character literals: a character literal is exactly one character followed by
-# a closing quote, which a lifetime never has.
-mask_script='
-use strict;
-use warnings;
-local $/;
-my $s = <>;
-my $out = $s;
-my $n = length $s;
-my $i = 0;
-my $quote = chr(39);
-sub blank { my ($from, $to) = @_; substr($out, $from, $to - $from) =~ s/[^\n]/ /g }
-while ($i < $n) {
-    my $c = substr($s, $i, 1);
-    if ($c eq q{/} && substr($s, $i + 1, 1) eq q{/}) {
-        my $end = index($s, "\n", $i);
-        $end = $n if $end < 0;
-        blank($i, $end);
-        $i = $end;
-    } elsif ($c eq q{/} && substr($s, $i + 1, 1) eq q{*}) {
-        my ($depth, $j) = (1, $i + 2);
-        while ($j < $n && $depth > 0) {
-            if (substr($s, $j, 2) eq q{/*}) { $depth++; $j += 2 }
-            elsif (substr($s, $j, 2) eq q{*/}) { $depth--; $j += 2 }
-            else { $j++ }
-        }
-        blank($i, $j);
-        $i = $j;
-    } elsif ($c eq q{r} && substr($s, $i + 1, 1) =~ /^[#"]$/) {
-        my $j = $i + 1;
-        my $hashes = 0;
-        while (substr($s, $j, 1) eq q{#}) { $hashes++; $j++ }
-        if (substr($s, $j, 1) eq q{"}) {
-            my $close = q{"} . (q{#} x $hashes);
-            my $end = index($s, $close, $j + 1);
-            $end = $n if $end < 0;
-            $end += length $close;
-            blank($i, $end);
-            $i = $end;
-        } else {
-            $i++;
-        }
-    } elsif ($c eq q{"}) {
-        my $j = $i + 1;
-        while ($j < $n) {
-            my $d = substr($s, $j, 1);
-            if ($d eq q{\\}) { $j += 2 }
-            elsif ($d eq q{"}) { $j++; last }
-            else { $j++ }
-        }
-        blank($i, $j);
-        $i = $j;
-    } elsif ($c eq $quote) {
-        # A literal is an opening quote, one character (escaped or not), and a
-        # closing quote, so the closing quote is at a known offset and an
-        # escaped quote inside the literal is never mistaken for the end.
-        my $next = substr($s, $i + 1, 1);
-        my $len = $next eq q{\\} ? 2 : ($next ne q{} && $next ne $quote && $next ne "\n") ? 1 : 0;
-        if ($len && substr($s, $i + 1 + $len, 1) eq $quote) {
-            my $j = $i + 2 + $len;
-            blank($i, $j);
-            $i = $j;
-        } else {
-            $i++;
-        }
-    } else {
-        $i++;
-    }
-}
-print $out;
-'
+# The lexical rules live in `scripts/purity_mask.pm`, which its own unit tests
+# exercise directly. Keeping them out of this script means a masking bug is a
+# test failure there rather than a review finding here.
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+mask_module="${script_dir}/purity_mask.pm"
+mask_command="require q{${mask_module}}; local $/; print PurityMask::mask_text(<>)"
 matched=""
 while IFS= read -r source; do
     hits="$("${rg_cmd[@]}" -U --multiline --line-number --no-heading --color never \
-        -e "${pattern}" <("${perl_cmd[@]}" -e "${mask_script}" "${source}"))" || hit_status=$?
+        -e "${pattern}" <("${perl_cmd[@]}" -e "${mask_command}" "${source}"))" || hit_status=$?
     case "${hit_status:-0}" in
         0) matched+="${source}:${hits}"$'\n' ;;
         1) ;;

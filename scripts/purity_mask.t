@@ -1,0 +1,77 @@
+# Unit tests for `scripts/purity_mask.pm`.
+#
+# Copyright (c) 2026 df12 Productions.
+#
+# SPDX-License-Identifier: MIT
+#
+# These tests exercise the masker directly, where a defect names the lexical
+# construct that broke rather than an unrelated import verdict. Each case passes
+# source text and asserts what must survive masking: a newline is kept, code
+# outside the construct is kept, and the construct's own bytes are spaces.
+
+use strict;
+use warnings;
+use FindBin qw($Bin);
+use lib $Bin;
+
+use Test::More;
+
+require "$Bin/purity_mask.pm";
+
+sub masked {
+    my ($source) = @_;
+    return PurityMask::mask_text($source);
+}
+
+sub is_blank {
+    my ($text, $label) = @_;
+    my $stripped = $text;
+    $stripped =~ s/[ \n]//g;
+    is($stripped, q{}, "$label is fully masked");
+}
+
+# A line comment runs to the newline, which must survive.
+my $source = "let x = 1; // MapspliceError\nuse std::fmt;\n";
+my $out = masked($source);
+like($out, qr/use std::fmt;/, "code after a line comment survives");
+unlike($out, qr/MapspliceError/, "line comment content is masked");
+is(scalar(() = $out =~ /\n/g), 2, "line comment keeps the newline");
+
+# A block comment nests, so the inner terminator does not end it.
+$source = "/* outer /* inner */ crate::error */\nuse std::fmt;\n";
+$out = masked($source);
+unlike($out, qr/crate::error/, "nested block comment content is masked");
+like($out, qr/use std::fmt;/, "code after a nested block comment survives");
+
+# A raw string closes only at a delimiter with the same hash count.
+$source = "let s = r#\"before \" crate::error after\"#;\nuse std::fmt;\n";
+$out = masked($source);
+unlike($out, qr/crate::error/, "inner quote does not close a hashed raw string");
+like($out, qr/use std::fmt;/, "code after a raw string survives");
+
+$source = "let s = r#\"text \"#; use crate::error;\n";
+like(masked($source), qr/use crate::error;/, "an import after a raw string survives");
+
+# A plain string honours escapes.
+$source = "let s = \"a \\\" crate::error\";\nuse std::fmt;\n";
+unlike(masked($source), qr/crate::error/, "escaped quote stays inside a string");
+like(masked($source), qr/use std::fmt;/, "code after a string survives");
+
+# A character literal closes after its one character, escaped or not.
+for my $literal ("'x'", "'\\n'", "'\\''", "'\\x27'", "'\\u{1F600}'", "'\"'") {
+    $source = "let c = $literal; use crate::error;\n";
+    like(masked($source), qr/use crate::error;/, "code after $literal survives");
+}
+
+# A lifetime has no closing quote, so it is not a character literal.
+$source = "fn f<'a>(x: &'a str) -> &'a str { x }\nuse crate::error;\n";
+like(masked($source), qr/use crate::error;/, "lifetimes do not mask later code");
+
+# Masking never changes line numbering.
+$source = "// one\nlet s = \"two\nthree\";\nuse crate::error;\n";
+$out = masked($source);
+is(scalar(() = $out =~ /\n/g), 4, "masking preserves every newline");
+my @lines = split /\n/, $out, -1;
+is($lines[3], "use crate::error;", "the import keeps its line");
+
+done_testing();
