@@ -340,15 +340,17 @@ only mutable artefacts are under the output directory.
 
 `scripts/verification_gate.py` is a standard-library-only Python 3.11+ program.
 Subcommands: `check-manifest [--repo-root DIR]`,
-`classify --expect {verified,expected_rejection} [--module FILE]
+`classify --expect {verified,expected_rejection} --module FILE [--repo-root DIR]
 [--obligation NAME] [--obligation-text TEXT] [--expected-verified N]
 [--expected-errors N] [--expected-file FILE] [--timeout SECONDS]
 [--log FILE] -- COMMAND…`,
 and
-`mutate {--mandatory | --all | --id ID…} [--repo-root DIR] [--verus-run COMMAND]
+`mutate [--mandatory | --all | --id ID…] [--repo-root DIR] [--verus-run COMMAND]
 [--cargo COMMAND] [--output-dir DIR] [--timeout-verus SECONDS]
 [--timeout-cargo SECONDS]`.
-`--id` and `--mandatory`/`--all` are mutually exclusive.
+`--module` is required for `classify`. The `mutate` selectors are optional and
+mutually exclusive, and the default is `--mandatory`, which is what pull
+requests run.
 
 Exit status 0 means the expectation was met; 1 a classified mismatch or an
 unresolved manifest obligation; 2 a usage or infrastructure error; and 130 an

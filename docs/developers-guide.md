@@ -536,7 +536,7 @@ code:
 | 0      | The expectation was met: the manifest is consistent, the run classified as the expected outcome, or every selected mutation was rejected for its recorded reason.                          |
 | 1      | A classified mismatch or unresolved obligation: the manifest has missing or inconsistent entries, the run classified as the wrong outcome, or a mutation did not meet its recorded result. |
 | 2      | A usage or infrastructure error: an unknown option, an unprovisioned prover tree, a runner that may install, a duplicate or escaping selection, or a missing command.                      |
-| 130    | `mutate` was interrupted by `SIGINT`; it wrote an `interrupted` evidence record and removed its archive copy.                                                                              |
+| 130    | `mutate` was interrupted by `SIGINT`; it wrote an `interrupted` evidence record and then attempted to remove its archive copy, suppressing removal errors.                                 |
 
 The supporting modules are standard-library only:
 
