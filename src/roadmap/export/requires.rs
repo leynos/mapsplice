@@ -55,8 +55,19 @@ pub(super) fn classify_paragraph(nodes: &[Node]) -> Result<RequiresParagraph> {
     if !opens_with_plain_keyword(nodes, "Requires") {
         return Ok(RequiresParagraph::Content);
     }
+    let plain = plain_text_projection(nodes);
     let clause_end = super::super::ops::clause_tokens(trimmed)
-        .last()
+        .into_iter()
+        // Collection reads only text nodes, so a token that exists solely in
+        // a code span, emphasis or link (present in the rendered string but
+        // absent from the plain projection) is not a dependency. Ignoring it
+        // here keeps classification and collection in agreement, so a code
+        // span cannot leave a stray fragment as exported prose.
+        .rfind(|token| {
+            trimmed
+                .get(token.range.clone())
+                .is_some_and(|text| plain.contains(text))
+        })
         .map_or("Requires".len(), |token| token.range.end);
     let prose = trimmed
         .get(clause_end..)
@@ -342,6 +353,25 @@ fn leading_text_run(nodes: &[Node]) -> String {
         }
     }
     leading
+}
+
+/// Flatten every text and break node, matching the collector's projection.
+///
+/// The collector scans only text nodes (a code span, emphasis or link is
+/// invisible to it), so a token's rendered spelling is a real dependency only
+/// when that spelling also appears in this projection. Used to filter
+/// [`classify_paragraph`]'s rendered-scan tokens so classification and
+/// collection agree.
+fn plain_text_projection(nodes: &[Node]) -> String {
+    let mut plain = String::new();
+    for node in nodes {
+        match node {
+            Node::Text(text) => plain.push_str(&text.value),
+            Node::Break(_) => plain.push(' '),
+            _ => {}
+        }
+    }
+    plain
 }
 
 /// Append one node's contribution to a plain-text run.

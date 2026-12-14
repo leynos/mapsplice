@@ -31,7 +31,10 @@ that they are not roadmap items and never resolve or renumber?
   and a bare `007` still fail with a source location, and `1.4.0` is still an
   incidental version.
 - External references never resolve against the roadmap and never take part in
-  renumbering, so a rewriting edit must leave them byte for byte unchanged.
+  renumbering, so a rewriting edit must not alter their text. A re-rendered
+  parent summary may normalize whitespace (a CRLF hard break becomes a space),
+  as it does for any other text; the document spelling, zero padding and
+  internal references are always kept.
 - The export is a versioned contract. A consumer must be able to read anchor
   dependencies without filtering out documents it cannot resolve.
 - The change must not add a dependency, reach infrastructure from the domain,

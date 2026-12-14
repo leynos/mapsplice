@@ -67,9 +67,11 @@ only deliberately changed failure is that a range of internal references
   bare zero-padded number such as `007` still fail export with a source
   location. `1.4.0` remains an incidental version-like token.
 - External references never resolve against the roadmap, never take part in
-  renumbering, and are preserved byte for byte by rewriting commands.
+  renumbering, and no rewrite edits their text; a re-rendered parent summary
+  may normalize whitespace (a CRLF hard break becomes a space) as for any text.
 - `external_requires` is a new required array on phase, step, task, and detail
-  objects. `FORMAT_VERSION` becomes `3`. No serde defaults are added.
+  objects. `FORMAT_VERSION` becomes `4` (version 3 was taken by the merged
+  tables feature). No serde defaults are added.
 - The roadmap domain (`src/roadmap`) reaches no filesystem, process, network, or
   environment infrastructure (`scripts/check-domain-purity.sh`).
 - No new dependency is added. No `unwrap`, `expect`, `panic`, indexing, or
@@ -505,7 +507,7 @@ before and after, clauses with no anchors, and `H4-H5` detection.
 ### `EP-M2` Export schema version 4
 
 Add `ExportExternalRequirement { document, refs }` and an `external_requires`
-field to phase, step, task, and detail. Raise `FORMAT_VERSION` to 3.
+field to phase, step, task, and detail. Raise `FORMAT_VERSION` to 4.
 `export/requires.rs` returns anchors and external requirements; it validates
 anchors, merges external requirements by document, and rejects ranges with a
 located `InvalidRoadmap`. Extend drift comparison at every level. Regenerate

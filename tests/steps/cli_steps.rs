@@ -370,19 +370,17 @@ fn stdout_preserves_external_reference(cli_state: &mut CliFixture) -> TestResult
 #[then("stdout records the external requirement RFC-0002 G1")]
 fn stdout_records_external_requirement(cli_state: &mut CliFixture) -> TestResult {
     let state = state_mut(cli_state)?;
-    assert!(
-        state.stdout.contains("\"external_requires\""),
-        "expected an external_requires array, got: {}",
-        state.stdout
-    );
-    assert!(
-        state.stdout.contains("\"document\": \"RFC-0002\""),
-        "expected the normalized document, got: {}",
-        state.stdout
-    );
-    assert!(
-        state.stdout.contains("\"G1\""),
-        "expected the internal reference, got: {}",
+    // Parse the document and assert the consumer task's complete
+    // `external_requires`, so the requirement cannot be attached to the phase,
+    // step, or the other task and still pass a substring check.
+    let document: serde_json::Value = serde_json::from_str(&state.stdout)?;
+    let external = document
+        .pointer("/phases/1/steps/0/tasks/0/external_requires")
+        .ok_or("the consumer task should carry external_requires")?;
+    assert_eq!(
+        external,
+        &serde_json::json!([{ "document": "RFC-0002", "refs": ["G1"] }]),
+        "the consumer task should record RFC-0002 with reference G1, got: {}",
         state.stdout
     );
     Ok(())
