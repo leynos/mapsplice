@@ -85,6 +85,11 @@ def _check_attribute(witness_id: str, witness: dict, text: str) -> list[str]:
         return [
             f"manifest: witness {witness_id} function {function} has no #[{attribute}] attribute"
         ]
+    conditions = _cfg_conditions(text, find_declaration(text, str(function)).start())
+    if [condition for condition in conditions if condition != "test"]:
+        return [
+            f"manifest: witness {witness_id} test {function} is gated by a non-test cfg"
+        ]
     return []
 
 
@@ -141,18 +146,33 @@ def _check_registration(repo: Path, witness_id: str, witness: dict) -> list[str]
 
 
 def _cfg_conditions(text: str, offset: int) -> list[str]:
-    """Return the cfg condition texts attached immediately before `offset`."""
-    prefix = text[:offset]
+    """Return the cfg conditions attached to the item that starts at `offset`."""
+    prefix = text[:offset].rstrip()
     conditions: list[str] = []
-    for match in re.finditer(r"#\[cfg(?:_attr)?\(([^)]*)\)\]", prefix):
-        if prefix[match.end():].strip() == "" or not prefix[match.end():].strip():
-            conditions.append(match.group(1).strip())
+    while prefix.endswith("]"):
+        start = prefix.rfind("#[")
+        if start == -1:
+            break
+        group = prefix[start:]
+        match = re.fullmatch(r"#\[cfg(?:_attr)?\(([^)]*)\)\]", group)
+        if match is not None:
+            conditions.insert(0, match.group(1).strip())
+            prefix = prefix[:start].rstrip()
+            continue
+        attribute = re.fullmatch(r"#\[[^\]]*\]", group)
+        if attribute is not None:
+            prefix = prefix[:start].rstrip()
+            continue
+        break
     return conditions
 
 
 def check_trust_scan(repo: Path, data: dict) -> list[str]:
     """Inventory local trust constructs and compare them with the manifest."""
     hits = _trust_hits(repo, data)
+    # A manifest entry covers every occurrence of the same construct at the
+    # same symbol; each occurrence is still inventoried, so two `assume`s in
+    # one function remain two hits and a stale entry is still reported.
     listed: set[tuple[str, str, str]] = set()
     problems: list[str] = []
     for trust in data.get("trust", []):
@@ -160,19 +180,22 @@ def check_trust_scan(repo: Path, data: dict) -> list[str]:
             continue
         key = (trust.get("file"), trust.get("symbol"), trust.get("construct"))
         listed.add(key)
-        if key not in hits:
+        if not any(hit[:3] == key for hit in hits):
             problems.append(
                 f"manifest: local trust entry {trust.get('id')} is stale: no matching construct"
             )
-    for relative, symbol, construct in sorted(hits):
-        if (relative, symbol, construct) not in listed:
+    covered: set[tuple[str, str, str]] = set()
+    for relative, symbol, construct, line in sorted(hits):
+        key = (relative, symbol, construct)
+        covered.add(key)
+        if key not in listed:
             problems.append(
-                f"manifest: unlisted trust construct {construct} in {relative} at {symbol}"
+                f"manifest: unlisted trust construct {construct} in {relative}:{line} at {symbol}"
             )
     return problems
 
 
-def _trust_hits(repo: Path, data: dict) -> set[tuple[str, str, str]]:
+def _trust_hits(repo: Path, data: dict) -> set[tuple[str, str, str, int]]:
     """Return every trust construct in every registered proof closure."""
     scanned: set[Path] = {path.resolve() for path in repo.glob("verus/**/*.rs")}
     for module in data.get("module", []):
@@ -186,7 +209,7 @@ def _trust_hits(repo: Path, data: dict) -> set[tuple[str, str, str]]:
                 # The module check reports a missing proof entry point; the
                 # trust scan simply has nothing to add for it.
                 continue
-    hits: set[tuple[str, str, str]] = set()
+    hits: set[tuple[str, str, str, int]] = set()
     root = repo.resolve()
     for path in sorted(scanned):
         text = read_text(path)
@@ -194,11 +217,13 @@ def _trust_hits(repo: Path, data: dict) -> set[tuple[str, str, str]]:
         relative = str(path.relative_to(root))
         for construct, pattern in TRUST_PATTERNS.items():
             for match in pattern.finditer(stripped):
+                line = stripped.count("\n", 0, match.start()) + 1
                 hits.add(
                     (
                         relative,
                         _enclosing_symbol(stripped, match.start(), construct),
                         construct,
+                        line,
                     )
                 )
     return hits

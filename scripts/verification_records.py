@@ -90,6 +90,7 @@ class RecordsChecker:
         witnesses = mutation.get("cargo_witnesses")
         if witnesses is not None and not isinstance(witnesses, list):
             self._problem(f"manifest: mutation {mutation_id} cargo_witnesses must be a list")
+            witnesses = None
         if mutation.get("mandatory") is True and not witnesses:
             self._problem(
                 f"manifest: mutation {mutation_id} is mandatory but records no Cargo witness"
@@ -107,7 +108,7 @@ class RecordsChecker:
         self._check_expected_counts(mutation, mutation_id)
         if mutation.get("expected_location_symbol"):
             self._check_symbol(mutation["expected_location_symbol"], mutation_id)
-        for reference in mutation.get("cargo_witnesses", []) or []:
+        for reference in witnesses if isinstance(witnesses, list) else []:
             witness = witness_index.get(reference)
             if witness is None:
                 self._problem(
@@ -159,6 +160,11 @@ class RecordsChecker:
             != module.get("proof_total")
         ):
             self._problem(f"manifest: mutation {mutation_id} must conserve the module proof_total")
+        if isinstance(mutation.get("expected_errors"), int) and mutation["expected_errors"] < 1:
+            self._problem(
+                f"manifest: mutation {mutation_id} records {mutation['expected_errors']} errors; "
+                "a control must expect at least one rejection"
+            )
 
     def _check_symbol(self, symbol: str, owner: str) -> None:
         """Report when a named symbol is not declared anywhere in `src/`."""
@@ -220,7 +226,10 @@ class RecordsChecker:
             self._problem(f"manifest: auxiliary edit {edit_id} file {source} is missing")
             return
         find = edit.get("find")
-        if not isinstance(find, str) or not find:
+        if isinstance(find, str) and not find:
+            self._problem(f"manifest: auxiliary edit {edit_id} has an empty find value")
+            return
+        if not isinstance(find, str):
             return
         count = read_text(source).count(find)
         if count != 1:

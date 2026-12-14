@@ -345,6 +345,19 @@ def validate_verus_mutation_setup(document: dict[str, object]) -> None:
         "a dispatch must be able to run every registered mutation; "
         f"observed {mutation_step['run']!r}"
     )
+    assert 'inputs.mutations }}" = "all"' in mutation_step["run"], (
+        "the 'all' branch must be selected by the mutations dispatch input; "
+        f"observed {mutation_step['run']!r}"
+    )
+    assert "make verus-mutation-controls" in mutation_step["run"].replace(
+        "make verus-mutation-all", ""
+    ), (
+        "the default branch must run the mandatory controls; "
+        f"observed {mutation_step['run']!r}"
+    )
+    assert "|| true" not in mutation_step["run"], (
+        f"the mutation step must not suppress failures: {mutation_step['run']!r}"
+    )
 
 
 def test_verus_job_provisions_before_the_mutation_controls() -> None:

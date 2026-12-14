@@ -36,6 +36,13 @@ def _string_list(value: object) -> list[str]:
     return [element for element in value if isinstance(element, str)]
 
 
+def _non_string_elements(value: object) -> list[object]:
+    """Return the elements of a manifest list that are not strings."""
+    if not isinstance(value, list):
+        return []
+    return [element for element in value if not isinstance(element, str)]
+
+
 def manifest_path(repo: Path) -> Path:
     """Return the obligation manifest path inside `repo`."""
     return repo / "verus" / "obligations.toml"
@@ -87,6 +94,8 @@ class ManifestChecker:
         """Return every manifest and ledger problem found."""
         self._check_shape()
         self._check_result_classes()
+        if self.fatal:
+            return self.problems
         self._check_claims()
         self._check_witnesses()
         self.problems.extend(
@@ -199,6 +208,12 @@ class ManifestChecker:
         evidence_ids: set,
     ) -> None:
         """Require every referenced witness, mutation, trust entry, and evidence."""
+        for field in ("witnesses", "mutations", "trust_dependencies", "evidence"):
+            for element in _non_string_elements(claim.get(field)):
+                self._problem(
+                    f"manifest: claim {claim_id} field {field} holds a non-string element "
+                    f"{element!r}"
+                )
         for reference in _string_list(claim.get("witnesses")):
             owners = witness_owners.get(reference)
             if owners is None:
@@ -293,8 +308,17 @@ class ManifestChecker:
             self._problem(
                 f"manifest: proven claim {claim_id} names no theorem and no ensures obligation"
             )
-        for caller in claim.get("production_callers", []) or []:
-            self._check_caller(claim, claim_id, caller)
+        callers = claim.get("production_callers", [])
+        if not isinstance(callers, list):
+            self._problem(f"manifest: proven claim {claim_id} production_callers must be a list")
+        else:
+            for caller in callers:
+                if not isinstance(caller, dict):
+                    self._problem(
+                        f"manifest: claim {claim_id} production_caller {caller!r} is not a table"
+                    )
+                    continue
+                self._check_caller(claim, claim_id, caller)
 
     def _check_caller(self, claim: dict, claim_id: str, caller: dict) -> None:
         """Check one production caller's fields and review-aid marker."""

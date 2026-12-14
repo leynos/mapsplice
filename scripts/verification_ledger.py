@@ -56,27 +56,9 @@ def ledger_claim_ids(ledger: str) -> set[str]:
     """Return the claim IDs in the ledger's first table column.
 
     The claim table starts at the `## Claim ledger` heading and continues while
-    lines begin with a pipe. Header and separator rows carry no ID. A row whose
-    first cell carries no recognized ID is reported by the caller as a missing
-    claim rather than silently skipped.
+    lines begin with a pipe. Header and separator rows carry no ID.
     """
-    identifiers: set[str] = set()
-    in_table = False
-    for line in ledger.splitlines():
-        if line.startswith("## Claim ledger"):
-            in_table = True
-            continue
-        if not in_table:
-            continue
-        if not line.startswith("|"):
-            if identifiers:
-                break
-            continue
-        cell = line.split("|")[1].strip()
-        candidate = cell.strip("`").strip()
-        if CLAIM_ID.fullmatch(candidate):
-            identifiers.add(candidate)
-    return identifiers
+    return set(ledger_row_ids(ledger))
 
 
 def duplicate_ledger_rows(ledger: str) -> list[str]:

@@ -290,7 +290,8 @@ def include_paths(text: str) -> list[str]:
     literal-masked copy while the path is read from the original text.
     """
     live = strip_comments_and_literals(text)
-    pattern = re.compile(r'include!\s*\(\s*"([^"]+)"\s*\)')
+    # Comments may sit between `include`, `!`, the parenthesis and the path.
+    pattern = re.compile(r'include!\s*\(\s*"([^"]+)"\s*\)', re.DOTALL)
     return [
         match.group(1)
         for match in pattern.finditer(text)

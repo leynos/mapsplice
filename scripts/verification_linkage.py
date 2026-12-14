@@ -142,9 +142,12 @@ class LinkageChecker:
         if result.returncode != 0:
             self._problem(f"manifest: make {target} failed its dry run: {result.output.strip()}")
             return
+        # `make --dry-run` prints a continued recipe as one line per physical
+        # line, so the logical command is assembled before it is inspected.
+        logical = re.sub(r"\\\n", " ", result.output)
         invocations = [
             line.strip()
-            for line in result.output.splitlines()
+            for line in logical.splitlines()
             if "verification_gate.py" in line and "classify" in line
         ]
         if not invocations:
@@ -158,8 +161,11 @@ class LinkageChecker:
                 f"manifest: make {target} must invoke the classifier, not merely print its "
                 "command"
             )
+        # The arguments must belong to the classifier invocation itself, not to
+        # a later recipe line that merely prints them.
+        joined = " ".join(invocations)
         for required in (f"--proof-file {path}", f"--module {path}"):
-            if required not in result.output:
+            if required not in joined:
                 self._problem(f"manifest: make {target} does not pass {required!r}")
 
     def _check_wrapper(self) -> None:

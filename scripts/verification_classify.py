@@ -58,7 +58,13 @@ COMPILER = re.compile(
     r"unclosed delimiter|cannot find|no method named|the trait bound|unknown start of token|"
     r"character literal|Error: The verus_builtin)"
 )
-UNSUPPORTED = re.compile(r"is not supported|unsupported feature", re.IGNORECASE)
+# Verus reports unsupported Rust or vstd calls this way. Matching the bare
+# phrase anywhere would also catch a compiler note that merely quotes it, so the
+# anchor is the diagnostic's own `is not supported` report.
+UNSUPPORTED = re.compile(
+    r"(?m)^error: `[^`]+` is not supported|^error: unsupported feature",
+    re.IGNORECASE,
+)
 ERROR_LINE = re.compile(r"(?m)^error: (.+)$")
 LOCATION = re.compile(r"(?m)^\s*-->\s+(.+?):(\d+):(\d+)$")
 
