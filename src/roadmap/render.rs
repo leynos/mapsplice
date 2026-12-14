@@ -17,7 +17,7 @@ mod task;
 #[path = "render_text.rs"]
 mod text;
 use inline::{node_name, render_inline};
-use markdown::mdast::{Code, Heading, List, ListItem, Node};
+use markdown::mdast::{Code, FootnoteDefinition, Heading, List, ListItem, Node};
 use preservation::render_preserved_or_canonical;
 use table::render_table;
 use text::{indent_block, render_code_block};
@@ -163,7 +163,10 @@ fn render_nested_body(markdown: &MarkdownNodes, indent: usize) -> Result<Vec<Str
         .count();
     let mut nested_blocks = Vec::new();
     for (node, rendered_block) in markdown.nodes().iter().zip(rendered_blocks) {
-        if matches!(node, Node::Code(_) | Node::List(_) | Node::Table(_)) {
+        if matches!(
+            node,
+            Node::Code(_) | Node::List(_) | Node::Table(_) | Node::FootnoteDefinition(_)
+        ) {
             push_blank_separator(&mut nested_blocks);
             nested_blocks.push(rendered_block);
             if !nested_blocks
@@ -254,6 +257,7 @@ fn render_block(node: &Node, indent: usize) -> Result<String> {
         Node::Html(html) => Ok(indent_block(&html.value, indent)),
         Node::Table(table) => render_table(table, indent),
         Node::ThematicBreak(_) => Ok(indent_block("---", indent)),
+        Node::FootnoteDefinition(definition) => render_footnote_definition(definition, indent),
         other => Err(MapspliceError::InvalidRoadmap {
             message: format!(
                 "unsupported block node `{}` in rendered roadmap",
@@ -332,6 +336,32 @@ fn render_first_item_block(first: &Node, prefix: &str) -> Result<String> {
         other => render_block(other, 0)?,
     };
     Ok(format!("{prefix}{body}"))
+}
+
+/// Render a footnote definition canonically, one block per continuation.
+///
+/// The label is escaped and the `:` separator is restored, while each child
+/// block is rendered by the ordinary block renderer and indented by the four
+/// spaces the continuation grammar requires. Nothing in the roadmap model
+/// renumbers or resolves footnote labels, so the label is copied, not derived;
+/// a definition is content, and renumbering it would rewrite a citation the
+/// author owns.
+fn render_footnote_definition(definition: &FootnoteDefinition, indent: usize) -> Result<String> {
+    let FootnoteDefinition {
+        children,
+        identifier,
+        label,
+        ..
+    } = definition;
+    let name = label.as_deref().unwrap_or(identifier.as_str());
+    let mut rendered = format!("[^{}]:", inline::escape_footnote_label(name));
+    for block in render_blocks(children, 0)? {
+        rendered.push('\n');
+        if !block.is_empty() {
+            rendered.push_str(&indent_block(&block, 4));
+        }
+    }
+    Ok(indent_block(&rendered, indent))
 }
 
 /// Convert a zero-based list index into a renderable ordinal offset.

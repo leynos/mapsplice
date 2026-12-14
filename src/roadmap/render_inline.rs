@@ -1,6 +1,6 @@
 //! Inline Markdown rendering and mdast names for diagnostics.
 
-use markdown::mdast::{Link, Node};
+use markdown::mdast::{FootnoteReference, Link, Node};
 
 use super::text::escape_markdown;
 use crate::{
@@ -54,8 +54,40 @@ fn render_inline_node(node: &Node, mode: InlineMode) -> Result<String> {
         Node::Break(_) if mode == InlineMode::Export => Ok(" ".to_owned()),
         Node::Break(_) => Ok("\\\n".to_owned()),
         Node::Link(link) => render_link(link, mode),
+        Node::FootnoteReference(reference) => Ok(render_footnote_reference(reference, mode)),
         other => Err(unsupported_inline_node(other)),
     }
+}
+
+/// Render a GFM footnote reference as the visible `[^label]` marker it stands
+/// for.
+///
+/// A reference is citation text, not structure: the roadmap model neither
+/// renumbers it nor resolves it, so both modes keep the marker itself. Export
+/// emits it unescaped because the exported value is data, while canonical
+/// Markdown escapes the two label characters that would otherwise end the label
+/// early and stop the rewritten roadmap from reparsing as a reference.
+fn render_footnote_reference(reference: &FootnoteReference, mode: InlineMode) -> String {
+    let label = reference
+        .label
+        .as_deref()
+        .unwrap_or(reference.identifier.as_str());
+    match mode {
+        InlineMode::Markdown => format!("[^{}]", escape_footnote_label(label)),
+        InlineMode::Export => format!("[^{label}]"),
+    }
+}
+
+/// Escape the label characters that would end or corrupt a reference marker.
+pub(super) fn escape_footnote_label(label: &str) -> String {
+    let mut escaped = String::with_capacity(label.len());
+    for character in label.chars() {
+        if matches!(character, '\\' | ']') {
+            escaped.push('\\');
+        }
+        escaped.push(character);
+    }
+    escaped
 }
 
 /// Render children between matching delimiters, such as the `**` of strong emphasis.

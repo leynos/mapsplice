@@ -79,9 +79,12 @@ consistent, and easy to maintain across projects.
 - Do not wrap tables.
 - Use GitHub-flavoured numeric footnotes referenced as `[^1]`.
 - Footnotes must be numbered in order of appearance in the document.
-- Exception: roadmap-shaped Markdown processed by the `mapsplice` tool must
-  cite references with inline links instead of footnotes, because the
-  `mapsplice` roadmap grammar rejects footnote references.
+- Roadmap-shaped Markdown processed by the `mapsplice` tool accepts footnotes.
+  A reference is valid wherever inline text is, and a definition is valid
+  wherever a body block is, including after the last phase. `mapsplice` treats
+  a definition as citation material: it preserves the definition byte for byte
+  but exports no value for it. See the
+  [`mapsplice` users' guide](users-guide.md#the-roadmap-shape-mapsplice-expects).
 - Caption every table, and caption every diagram.
 
 ## Standard document types

@@ -386,5 +386,8 @@ pub use roadmap::{
 pub mod doctest_support {
     //! Hidden helpers used by documentation examples.
 
-    pub use crate::roadmap::source_preservation::original_node_source;
+    pub use crate::roadmap::{
+        footnote::is_footnote_definition,
+        source_preservation::original_node_source,
+    };
 }

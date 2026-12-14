@@ -153,6 +153,15 @@ and remain non-structural body content. Anchors on the command line address
 these levels directly: `8` a phase, `8.2` a step, `8.2.3` a task, `8.2.3.1` an
 addendum sub-task.
 
+GitHub-flavoured Markdown footnote references (`[^1]`) are accepted wherever
+inline text is, and footnote definitions (`[^1]: Note.`) are accepted wherever
+a body block is, including after the last phase. A definition is citation
+material rather than roadmap content: it is preserved byte for byte by every
+rewriting command, but it contributes no export value, owns no dependency, and
+is never scanned for `Requires` anchors. Recognition is by mdast node kind, so
+no source spelling can promote citation text into roadmap structure.
+`src/roadmap/footnote.rs` owns that classification for both adapters.
+
 Recognition reads the original source bytes at the item's opening text span,
 not the decoded Markdown value. A backslash-escaped or entity-encoded prefix is
 therefore ordinary body text, not structure. Structural items require a
@@ -181,11 +190,12 @@ Untouched gate-clean content remains byte-exact.
 - **F1 — Content preservation.** Every node that the operation does not
   structurally target, and that is not renumbered or reference-rewritten as a
   documented consequence, is preserved exactly: text, formatting, list nesting,
-  tables, and code blocks are unchanged. Task lists keep a step-level
-  preserved-source span for the fast path and per-task source spans for dirty
-  lists, so an edit can regenerate only tasks whose content, child ordering,
-  numbering, or dependency text changed while leaving untouched tasks
-  byte-exact, including loose-list spacing.
+  tables, code blocks, footnote references and footnote definitions are
+  unchanged. Task lists keep a step-level preserved-source span for the fast
+  path and per-task source spans for dirty lists, so an edit can regenerate
+  only tasks whose content, child ordering, numbering, or dependency text
+  changed while leaving untouched tasks byte-exact, including loose-list
+  spacing.
 - **F2 — Minimal diff.** The only changes are the addressed item itself and the
   deterministic consequences of the edit — the renumbering of later items
   (section 6, C2) and the rewriting of dependency references to them (C3).

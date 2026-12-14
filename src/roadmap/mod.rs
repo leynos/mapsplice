@@ -3,6 +3,7 @@
 mod anchor;
 mod anchor_kernel;
 pub(crate) mod export;
+pub(crate) mod footnote;
 mod model;
 mod model_fragment_validation;
 mod model_validation;

@@ -353,7 +353,11 @@ fn visit_single_text(text: &mut Text, mode: &mut DependencyVisitMode<'_>) {
 
 /// Visit children of a Markdown container while respecting excluded leaves.
 ///
-/// Inline code, HTML, and link destinations are leaves and are never visited.
+/// Inline code, HTML, and link destinations are leaves and are never visited. A
+/// footnote definition is citation material, not roadmap content, so its text is
+/// never scanned for anchors or rewritten: doing so would let a citation alter
+/// a roadmap dependency, and would report a dangling anchor from prose the
+/// author never meant as one.
 fn visit_container_node(node: &mut Node, mode: &mut DependencyVisitMode<'_>) {
     match node {
         Node::Root(root) => visit_dependency_nodes(&mut root.children, mode),
@@ -365,9 +369,7 @@ fn visit_container_node(node: &mut Node, mode: &mut DependencyVisitMode<'_>) {
         Node::Table(table) => visit_dependency_nodes(&mut table.children, mode),
         Node::TableRow(row) => visit_dependency_nodes(&mut row.children, mode),
         Node::TableCell(cell) => visit_dependency_nodes(&mut cell.children, mode),
-        Node::FootnoteDefinition(definition) => {
-            visit_dependency_nodes(&mut definition.children, mode);
-        }
+        Node::FootnoteDefinition(_) => {}
         Node::Break(_) | Node::Text(_) => {}
         _ => visit_inline_container_node(node, mode),
     }
