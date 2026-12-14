@@ -388,3 +388,17 @@ def test_manifest_rejects_a_malformed_claim_entry(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert "every claim entry must be a table" in result.stderr, result.stderr
     assert "Traceback" not in result.stderr
+
+
+def test_manifest_rejects_a_duplicate_ledger_row(tmp_path: Path) -> None:
+    """A claim with two ledger rows would make its category ambiguous."""
+    repo = copy_repository(tmp_path)
+    for name in ("docs/verification.md", "tests/data/verification_ledger/real.md"):
+        path = repo / name
+        lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+        index = next(
+            i for i, line in enumerate(lines) if line.startswith("| `SEL-IDENTITY`")
+        )
+        lines.insert(index + 1, lines[index])
+        path.write_text("".join(lines), encoding="utf-8")
+    assert_rejected(repo, "ledger claim SEL-IDENTITY has more than one row")

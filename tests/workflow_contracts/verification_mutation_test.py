@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import shlex
 import signal
 import subprocess
 import sys
@@ -182,6 +183,39 @@ def test_a_failed_start_replaces_stale_success_evidence(tmp_path: Path) -> None:
     record = json.loads(stale.read_text(encoding="utf-8"))
     assert record["status"] == "failed", record
     assert "not provisioned" in record["error"], record
+
+
+def test_an_export_failure_records_the_original_error(tmp_path: Path) -> None:
+    """A failing export must write its own error, not a missing-pin message."""
+    repo = synthetic_repository(tmp_path)
+    # Corrupt HEAD so `git rev-parse HEAD` fails before an archive is exported.
+    (repo / ".git" / "HEAD").write_text("ref: refs/heads/does-not-exist\n", encoding="utf-8")
+    recorders_paths = recorders(tmp_path)
+    arguments = [
+        "mutate",
+        "--repo-root",
+        str(repo),
+        "--verus-run",
+        shlex.join([sys.executable, str(recorders_paths[0]), "--no-install-missing"]),
+        "--cargo",
+        shlex.join([sys.executable, str(recorders_paths[1])]),
+        "--output-dir",
+        str(repo / "evidence"),
+    ]
+    environment = controlled_environment({})
+    result = subprocess.run(
+        [sys.executable, "-I", str(GATE), *arguments],
+        cwd=str(repo),
+        env=environment,
+        capture_output=True,
+        text=True,
+        timeout=TIMEOUT_SECONDS,
+        check=False,
+    )
+    assert result.returncode == 2, result.stdout + result.stderr
+    record = evidence(repo)
+    assert record["status"] == "failed", record
+    assert "cannot resolve HEAD" in record.get("error", ""), record
 
 
 def test_the_control_recreates_a_removed_evidence_directory(tmp_path: Path) -> None:

@@ -62,6 +62,7 @@ def run_mutations(
     output_dir.mkdir(parents=True, exist_ok=True)
     evidence_path = output_dir / "verification-evidence.json"
     evidence_path.unlink(missing_ok=True)
+    head = "unknown"
     logs_dir = output_dir / "logs"
     shutil.rmtree(logs_dir, ignore_errors=True)
     logs_dir.mkdir(parents=True, exist_ok=True)
@@ -70,9 +71,9 @@ def run_mutations(
         raise VerificationError(
             "--verus-run must include --no-install-missing; a control never installs a prover"
         )
-    head = git_head(repo)
     root = Path(tempfile.mkdtemp(prefix="mapsplice-verification-"))
     try:
+        head = git_head(repo)
         export_revision(repo, root, head)
         link_verus(repo, root)
         data = load_manifest(root)
@@ -96,27 +97,10 @@ def run_mutations(
             timeout_cargo,
         )
     except KeyboardInterrupt:
-        _write_json(
-            evidence_path,
-            {
-                "schema": 1,
-                "status": "interrupted",
-                "source_revision": head,
-                "pins": pins(root),
-            },
-        )
+        _write_record(evidence_path, head, root, "interrupted")
         return 130
     except VerificationError as error:
-        _write_json(
-            evidence_path,
-            {
-                "schema": 1,
-                "status": "failed",
-                "source_revision": head,
-                "pins": pins(root),
-                "error": str(error),
-            },
-        )
+        _write_record(evidence_path, head, root, "failed", error=str(error))
         raise
     finally:
         shutil.rmtree(root, ignore_errors=True)
@@ -128,7 +112,7 @@ def _write_record(
     """Write a failure record, omitting pins the archive does not hold."""
     record: dict = {"schema": 1, "status": status, "source_revision": head}
     try:
-        record["pins"] = _pins(root)
+        record["pins"] = pins(root)
     except VerificationError:
         record["pins"] = {}
     if error is not None:
