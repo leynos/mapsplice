@@ -6,6 +6,7 @@ use markdown::mdast::{List, ListItem, Node, Paragraph};
 
 use super::{
     details::{self, NumberedDetails},
+    invisible::{is_comment_only_html, is_invisible_block},
     requires::paragraph_entry_or_clause,
     schema::{ExportDetail, ExportEntry},
     tables,
@@ -158,7 +159,7 @@ fn append_region_entries(nodes: &[Node], region: &mut RegionEntries<'_>) -> Resu
             }
             Node::List(list) => append_labelled_list(list, region.entries.as_mut_slice())?,
             Node::Table(table) => region.entries.push(tables::table_entry(table)?),
-            Node::ThematicBreak(_) => {}
+            other if is_invisible_block(other) => {}
             other => {
                 return Err(invalid_node(
                     other,
@@ -186,7 +187,7 @@ fn append_task_blocks(nodes: &[Node], content: &mut TaskContentBuilder<'_>) -> R
             }
             Node::List(list) => details::append_task_list(list, content)?,
             Node::Table(table) => return Err(tables::reject_task_table(table)),
-            Node::ThematicBreak(_) => {}
+            other if is_invisible_block(other) => {}
             other => return Err(invalid_node(other, "unsupported block in task body")),
         }
     }
@@ -236,6 +237,33 @@ pub(super) fn list_item_entries(item: &ListItem) -> Result<Vec<ExportEntry>> {
     list_item_entries_in(item, BlockContext::Task)
 }
 
+/// Return a bullet's leading paragraph and the blocks that follow it.
+///
+/// A comment-only HTML block may precede that paragraph; it renders nothing, so
+/// it neither becomes the clause nor displaces the paragraph that does. A
+/// bullet whose visible content is nothing but comments yields `None`, because
+/// it has no clause and no content to export. Any other leading block is still
+/// rejected: skipping it would drop rendered content without a diagnostic.
+fn leading_clause(item: &ListItem) -> Result<Option<(&Paragraph, &[Node])>> {
+    let Some(start) = item
+        .children
+        .iter()
+        .position(|node| !is_comment_only_html(node))
+    else {
+        return Ok(None);
+    };
+    let Some(Node::Paragraph(paragraph)) = item.children.get(start) else {
+        return Err(invalid_node(
+            &Node::ListItem(item.clone()),
+            "list items must begin with a paragraph",
+        ));
+    };
+    Ok(Some((
+        paragraph,
+        item.children.get(start + 1..).unwrap_or_default(),
+    )))
+}
+
 /// Convert a phase or step list item, where nested tables are roadmap content.
 fn region_list_item_entries(item: &ListItem) -> Result<Vec<ExportEntry>> {
     list_item_entries_in(item, BlockContext::Region)
@@ -243,20 +271,12 @@ fn region_list_item_entries(item: &ListItem) -> Result<Vec<ExportEntry>> {
 
 /// Convert one list item for the given content context.
 fn list_item_entries_in(item: &ListItem, context: BlockContext) -> Result<Vec<ExportEntry>> {
-    let first = leading_paragraph(item)?;
-    let rest = item.children.get(1..).unwrap_or_default();
-    entries_from_clause(paragraph_entry_or_clause(first)?, rest, context)
-}
-
-/// Return the paragraph a list item must begin with, or a located diagnostic.
-fn leading_paragraph(item: &ListItem) -> Result<&Paragraph> {
-    match item.children.first() {
-        Some(Node::Paragraph(first)) => Ok(first),
-        _ => Err(invalid_node(
-            &Node::ListItem(item.clone()),
-            "list items must begin with a paragraph",
-        )),
-    }
+    let Some((paragraph, rest)) = leading_clause(item)? else {
+        // A bullet that holds only comments renders nothing, so it becomes no
+        // entry at all rather than an empty one.
+        return Ok(Vec::new());
+    };
+    entries_from_clause(paragraph_entry_or_clause(paragraph)?, rest, context)
 }
 
 /// Build the entries for a list item from its leading clause and its remaining blocks.
@@ -306,7 +326,7 @@ fn append_entry_children(
                 entries.push(tables::table_entry(table)?);
             }
             Node::Table(table) => return Err(tables::reject_task_table(table)),
-            Node::ThematicBreak(_) => {}
+            other if is_invisible_block(other) => {}
             other => return Err(invalid_node(other, "unsupported nested task entry block")),
         }
     }

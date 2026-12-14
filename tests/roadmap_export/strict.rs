@@ -116,6 +116,146 @@ fn prose_after_a_requires_clause_is_exported(workspace: TestResult<Workspace>) -
     Ok(())
 }
 
+/// HTML comments render nothing, so the export skips them wherever block
+/// content is allowed, exactly as it already skips a thematic break. Tooling
+/// directives such as `markdownlint-disable-next-line` and section markers such
+/// as `roadmap:end` therefore stop being export errors.
+#[rstest]
+#[case::phase_comment(
+    concat!(
+        "## 1. Phase\n\n",
+        "<!-- markdownlint-disable-next-line MD013 -->\n",
+        "Phase introduction.\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task.\n",
+    ),
+    &["Phase introduction."]
+)]
+#[case::step_comment_before_question(
+    concat!(
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "<!-- roadmap:start -->\n\n",
+        "What problem does it solve?\n\n",
+        "- [ ] 1.1.1. Task.\n",
+    ),
+    &["What problem does it solve?"]
+)]
+#[case::phase_trailing_comment(
+    concat!(
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task.\n\n",
+        "<!-- roadmap:end -->\n",
+    ),
+    &["Task."]
+)]
+#[case::task_body_comment(
+    concat!(
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task. See\n",
+        "  <!-- markdownlint-disable-next-line MD013 -->\n",
+        "  [design](docs/design.md).\n",
+    ),
+    &["[design](docs/design.md)."]
+)]
+#[case::checkbox_detail_comment(
+    concat!(
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task.\n",
+        "  - [ ] Detail.\n\n",
+        "    <!-- roadmap:end -->\n\n",
+        "    Detail paragraph.\n",
+    ),
+    &["Detail paragraph."]
+)]
+#[case::nested_entry_comment(
+    concat!(
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task.\n",
+        "  - Requires 1.1.1.\n\n",
+        "    <!-- roadmap:end -->\n\n",
+        "    Success: keep this.\n",
+    ),
+    &["\"key\": \"Success\"", "\"value\": \"keep this.\""]
+)]
+fn comment_only_html_blocks_export_without_a_value(
+    workspace: TestResult<Workspace>,
+    #[case] source: &str,
+    #[case] surviving: &[&str],
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(source)?;
+
+    let exported = export(&test_workspace)?;
+
+    require(
+        !exported.contains("markdownlint") && !exported.contains("roadmap:"),
+        format!("comments must contribute no JSON value: {exported}"),
+    )?;
+    let document: serde_json::Value = serde_json::from_str(&exported)
+        .map_err(|error| format!("the export should be valid JSON: {error}"))?;
+    require(
+        !members(&document, "phases").is_empty(),
+        "the roadmap structure should still export",
+    )?;
+    // A block skipped as invisible must not drag its neighbour out with it.
+    for expected in surviving {
+        require_contains(&exported, expected)?;
+    }
+    Ok(())
+}
+
+/// Visible HTML keeps failing with its source location so no rendered content
+/// is silently dropped from the export.
+#[rstest]
+#[case::phase_element(
+    concat!(
+        "## 1. Phase\n\n",
+        "<div>content</div>\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task.\n",
+    ),
+    "line 3, column 1"
+)]
+#[case::task_body_element(
+    concat!(
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task.\n\n",
+        "  <div>content</div>\n",
+    ),
+    "line 7, column 3"
+)]
+#[case::bang_terminated_comment_hides_markup(
+    concat!(
+        "## 1. Phase\n\n",
+        "<!-- note --!><div>content</div><!-- tail -->\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task.\n",
+    ),
+    "line 3, column 1"
+)]
+fn visible_html_still_fails_with_a_source_location(
+    workspace: TestResult<Workspace>,
+    #[case] source: &str,
+    #[case] expected_location: &str,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(source)?;
+
+    let error = run_from_args(["mapsplice", "export", test_workspace.target.as_str()])
+        .expect_err("visible HTML should still fail the export");
+    let diagnostic = error.to_string();
+
+    require_contains(&diagnostic, "unsupported block")?;
+    require_contains(&diagnostic, expected_location)?;
+    Ok(())
+}
+
 #[rstest]
 #[case::unsupported_task_block(
     "## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task.\n\n  ```text\n  body\n  ```\n",

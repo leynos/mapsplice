@@ -3,6 +3,7 @@
 mod blocks;
 mod details;
 pub(crate) mod drift;
+mod invisible;
 mod requires;
 mod schema;
 mod tables;

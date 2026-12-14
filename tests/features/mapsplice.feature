@@ -107,6 +107,14 @@ Feature: Mapsplice roadmap editing
     And stdout contains the exported format version
     And the target file remains unchanged
 
+  Scenario: Export skips comment-only HTML without dropping surrounding content
+    Given a target roadmap with HTML comments
+    When I export the roadmap as JSON
+    Then the command succeeds
+    And stdout contains the phase introduction
+    And stdout does not contain the HTML comments
+    And the target file remains unchanged
+
   Scenario: Export check succeeds silently without modifying either file
     Given the target roadmap for export
     And a committed JSON export for the target
