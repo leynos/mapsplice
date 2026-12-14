@@ -11,6 +11,7 @@ use rstest::rstest;
 
 use super::{anchors, at, list_item, markdown_nodes, paragraph, task};
 use crate::roadmap::export::requires::{
+    ItemRequirements,
     RequiresParagraph,
     classify_paragraph,
     from_checkbox,
@@ -143,8 +144,11 @@ fn from_task_excludes_dependencies_owned_by_nested_sub_tasks() {
         from_task(&task(source), &anchors(source)).expect("task dependencies should scan");
 
     assert_eq!(
-        dependencies.requires,
-        vec!["1.1.2".to_owned()],
+        dependencies,
+        ItemRequirements {
+            requires: vec!["1.1.2".to_owned()],
+            external_requires: Vec::new(),
+        },
         "a task should exclude dependencies owned by its nested sub-tasks"
     );
 }
@@ -163,8 +167,11 @@ fn from_checkbox_deduplicates_repeated_dependencies() {
         from_checkbox(&item, None, &anchors).expect("checkbox dependencies should scan");
 
     assert_eq!(
-        dependencies.requires,
-        vec!["1.1.1".to_owned()],
+        dependencies,
+        ItemRequirements {
+            requires: vec!["1.1.1".to_owned()],
+            external_requires: Vec::new(),
+        },
         "a checkbox should deduplicate a repeated dependency"
     );
 }

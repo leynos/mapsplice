@@ -318,9 +318,9 @@ harness under `tests/golden` and `tests/fixtures`; `rstest-bdd` scenarios in
 `tests/features/mapsplice.feature` driven by `tests/behaviour_cli.rs`.
 
 The pinned toolchain is `nightly-2026-12-02`; the configured gates are
-`make check-fmt`, `make lint`, `make test`, `make markdownlint`, and
-`make spelling`. Formatting, lint, and tests must run sequentially per
-`AGENTS.md`.
+`make check-fmt`, `make lint`, `make typecheck`, `make test`,
+`make markdownlint`, and `make spelling`. Formatting, lint, and tests must run
+sequentially per `AGENTS.md`.
 
 ## Conformance basis
 
@@ -513,8 +513,9 @@ pull request.
 4. Add the schema field and version bump; regenerate fixtures.
 5. Add integration, golden, BDD, and property coverage.
 6. Update documentation and the ADR.
-7. Run `make check-fmt`, `make lint`, `make test`, `make markdownlint`, and
-   `make spelling` sequentially, then `coderabbit review --agent`.
+7. Run `make check-fmt`, `make lint`, `make typecheck`, `make test`,
+   `make markdownlint`, and `make spelling` sequentially, then
+   `coderabbit review --agent`.
 
 ## Validation and acceptance
 
@@ -526,8 +527,9 @@ pull request.
 - `H4-H5` fails export with a clear located message.
 - `docs/roadmap-export-format.md` documents the grammar, normalization, and
   version 3.
-- `make check-fmt`, `make lint`, `make test`, `make markdownlint`, and
-  `make spelling` pass, and CodeRabbit reports no unresolved concerns.
+- `make check-fmt`, `make lint`, `make typecheck`, `make test`,
+  `make markdownlint`, and `make spelling` pass, and CodeRabbit reports no
+  unresolved concerns.
 
 ## Idempotence and recovery
 

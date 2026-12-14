@@ -78,7 +78,9 @@ not move, and the export is where an ambiguous shape is interpreted.
 - A roadmap may name an RFC or an ADR in a `Requires` clause and still export
   and edit cleanly, which unblocks the roadmaps that motivated the change.
 - Consumers of the JSON contract must read `format_version` 3 and the new
-  array; a committed export declaring version 2 is reported as unsupported.
+  array. A committed export still declaring version 2 is reported as drift
+  naming the version change when its fields decode against the current schema,
+  and otherwise as an invalid committed export naming the unsupported version.
 - The clause scanner is now the single owner of what a clause contains, so the
   rewriter and the export cannot disagree about an external reference.
 - The verified anchor and source-span kernels are untouched, because the change

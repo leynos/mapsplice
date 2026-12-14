@@ -50,6 +50,17 @@ fn set_format_version(root: &mut Value, _pointer: &str, _replacement: &str) -> b
     })
 }
 
+/// Give an item an external requirement, inserting the key when it is absent.
+///
+/// The exported array is always present, but the parent object may not yet hold
+/// a non-empty value; inserting keeps the mutation applicable at every level.
+fn set_external_requires(root: &mut Value, pointer: &str, _replacement: &str) -> bool {
+    root.pointer_mut(pointer).is_some_and(|slot| {
+        *slot = json!([{ "document": "RFC-0002", "refs": ["G1"] }]);
+        true
+    })
+}
+
 /// Mutations covering every nesting level of the exported document.
 const DRIFT_CASES: &[DriftCase] = &[
     DriftCase {
@@ -69,6 +80,12 @@ const DRIFT_CASES: &[DriftCase] = &[
         pointer: "/phases/0/requires",
         expected: "~ phase 1 requires",
         apply: set_requires,
+    },
+    DriftCase {
+        description: "phase external requires",
+        pointer: "/phases/0/external_requires",
+        expected: "~ phase 1 external_requires",
+        apply: set_external_requires,
     },
     DriftCase {
         description: "phase entry",
@@ -93,6 +110,12 @@ const DRIFT_CASES: &[DriftCase] = &[
         pointer: "/phases/0/steps/0/requires",
         expected: "~ step 1.1 requires",
         apply: set_requires,
+    },
+    DriftCase {
+        description: "step external requires",
+        pointer: "/phases/0/steps/0/external_requires",
+        expected: "~ step 1.1 external_requires",
+        apply: set_external_requires,
     },
     DriftCase {
         description: "step entry",
@@ -147,6 +170,12 @@ const DRIFT_CASES: &[DriftCase] = &[
         pointer: "/phases/0/steps/0/tasks/0/details/0/requires",
         expected: "~ sub-task 1.1.1.1 requires",
         apply: set_requires,
+    },
+    DriftCase {
+        description: "sub-task external requires",
+        pointer: "/phases/0/steps/0/tasks/0/details/0/external_requires",
+        expected: "~ sub-task 1.1.1.1 external_requires",
+        apply: set_external_requires,
     },
     DriftCase {
         description: "sub-task entry",

@@ -21,8 +21,12 @@ Version 1 escaped them, so a value such as `Cost (estimate)` arrived as
 Version 3 adds the `external_requires` array to phase, step, task, and detail
 objects, recording dependencies on external design documents such as RFCs and
 ADRs. The array is always present and is empty when no external reference
-appears. `format_version` rises to `3`, and a committed export that still
-declares `2` is reported as unsupported.
+appears. `format_version` rises to `3`. A committed export that still declares
+`2` is reported as drift naming the version change when its fields still decode
+against the current schema; when decoding fails, the command instead reports an
+invalid committed export that names the unsupported version. A version-2 export
+that contains items lacks the new array and so takes the invalid-export path,
+while a document with no items still decodes and takes the drift path.
 
 ## Root and item fields
 
