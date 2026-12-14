@@ -18,20 +18,26 @@ fn target_with_unnumbered_details(cli_state: &mut CliFixture) -> TestResult {
     state_mut(cli_state)?.write_target(TARGET_WITH_DETAILS)
 }
 
-#[when("I complete detail 1 of task 1.1.1 in place with the done marker")]
-fn complete_first_detail_in_place(cli_state: &mut CliFixture) -> TestResult {
+/// Run `complete --in-place --suffix "— done"` on `anchor`, optionally
+/// addressing a detail of that task.
+fn complete_in_place_with_done(
+    cli_state: &mut CliFixture,
+    anchor: &str,
+    detail: Option<&str>,
+) -> TestResult {
     let state = state_mut(cli_state)?;
     let target = state.target_path().clone();
-    state.run([
-        "--in-place",
-        "complete",
-        "--suffix",
-        "— done",
-        "--detail",
-        "1",
-        target.as_str(),
-        "1.1.1",
-    ])
+    let mut arguments = vec!["--in-place", "complete", "--suffix", "— done"];
+    if let Some(ordinal) = detail {
+        arguments.extend(["--detail", ordinal]);
+    }
+    arguments.extend([target.as_str(), anchor]);
+    state.run(arguments)
+}
+
+#[when("I complete detail 1 of task 1.1.1 in place with the done marker")]
+fn complete_first_detail_in_place(cli_state: &mut CliFixture) -> TestResult {
+    complete_in_place_with_done(cli_state, "1.1.1", Some("1"))
 }
 
 #[when("I try to complete detail 3 of task 1.1.1")]
@@ -74,16 +80,7 @@ fn complete_task_preview(cli_state: &mut CliFixture) -> TestResult {
 
 #[when("I complete task 1.1.1 in place with the done marker")]
 fn complete_task_in_place_with_suffix(cli_state: &mut CliFixture) -> TestResult {
-    let state = state_mut(cli_state)?;
-    let target = state.target_path().clone();
-    state.run([
-        "--in-place",
-        "complete",
-        "--suffix",
-        "— done",
-        target.as_str(),
-        "1.1.1",
-    ])
+    complete_in_place_with_done(cli_state, "1.1.1", None)
 }
 
 #[when("I try to complete step 1.1")]

@@ -250,6 +250,31 @@ fn an_unaddressable_detail_reports_the_count_and_location(
     );
 }
 
+/// Assert that selecting `detail` in `source` under `1.1.1` reports
+/// `expected_available` and no other outcome.
+fn assert_unaddressable_detail(
+    source: &str,
+    detail: usize,
+    expected_available: usize,
+    reason: &str,
+) {
+    let roadmap = parse_roadmap(source).expect("fixture roadmap should parse");
+    let anchor = parse_anchor("1.1.1").expect("fixture anchor should parse");
+    let selector = CompletionSelector {
+        anchor,
+        detail: Some(detail),
+    };
+    let error = complete_item(&roadmap, source, selector, None).expect_err(reason);
+
+    match error {
+        MapspliceError::DetailOutOfRange { available, .. } => assert_eq!(
+            available, expected_available,
+            "the reported unnumbered detail count should match the fixture"
+        ),
+        other => panic!("expected a detail out-of-range error, got {other:?}"),
+    }
+}
+
 #[test]
 fn a_task_with_only_numbered_details_reports_none_are_unnumbered() {
     let source = concat!(
@@ -258,23 +283,12 @@ fn a_task_with_only_numbered_details_reports_none_are_unnumbered() {
         "  - [ ] 1.1.1.1. Only addendum.\n",
         "  - [ ] 1.1.1.2. Another addendum.\n",
     );
-    let roadmap = parse_roadmap(source).expect("fixture roadmap should parse");
-    let anchor = parse_anchor("1.1.1").expect("fixture anchor should parse");
-
-    let selector = CompletionSelector {
-        anchor,
-        detail: Some(1),
-    };
-    let error = complete_item(&roadmap, source, selector, None)
-        .expect_err("a task without unnumbered details should reject the selector");
-
-    match error {
-        MapspliceError::DetailOutOfRange { available, .. } => assert_eq!(
-            available, 0,
-            "numbered addenda must not count as unnumbered details"
-        ),
-        other => panic!("expected a detail out-of-range error, got {other:?}"),
-    }
+    assert_unaddressable_detail(
+        source,
+        1,
+        0,
+        "numbered addenda must not count as unnumbered details",
+    );
 }
 
 #[test]
@@ -285,22 +299,7 @@ fn a_nested_checkbox_belongs_to_its_detail_not_the_task() {
         "  - [ ] First obligation.\n",
         "    - [ ] Nested obligation of the first detail.\n",
     );
-    let roadmap = parse_roadmap(source).expect("fixture roadmap should parse");
-    let anchor = parse_anchor("1.1.1").expect("fixture anchor should parse");
-
-    let selector = CompletionSelector {
-        anchor,
-        detail: Some(2),
-    };
-    let error = complete_item(&roadmap, source, selector, None)
-        .expect_err("a nested checkbox is not a direct detail of the task");
-
-    match error {
-        MapspliceError::DetailOutOfRange { available, .. } => {
-            assert_eq!(available, 1, "only the direct detail should be counted");
-        }
-        other => panic!("expected a detail out-of-range error, got {other:?}"),
-    }
+    assert_unaddressable_detail(source, 2, 1, "only the direct detail should be counted");
 }
 
 #[rstest]

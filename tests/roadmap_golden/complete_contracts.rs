@@ -19,6 +19,17 @@ fn workspace() -> TestResult<GoldenWorkspace> {
     Ok(workspace)
 }
 
+/// How a completion scenario should present its result.
+#[derive(Clone, Copy)]
+enum CompleteOutput {
+    /// Print the completed document and leave the target unchanged.
+    Preview,
+    /// Rewrite the target in place.
+    InPlace,
+    /// Rewrite in place on the first run and confirm the second is a no-op.
+    Idempotent,
+}
+
 /// One completion golden scenario.
 struct CompleteCase {
     /// Fixture directory holding `target.md` and `expected.md`.
@@ -27,68 +38,115 @@ struct CompleteCase {
     anchor: &'static str,
     /// Configured suffix.
     suffix: Option<&'static str>,
-    /// Rewrite the target instead of printing the preview.
-    in_place: bool,
+    /// Unnumbered checkbox detail ordinal, when the scenario addresses one.
+    detail: Option<usize>,
+    /// Output mode under test.
+    output: CompleteOutput,
+}
+
+impl CompleteCase {
+    /// Build a preview case that prints the completed document.
+    const fn preview(
+        fixture: &'static str,
+        anchor: &'static str,
+        suffix: Option<&'static str>,
+    ) -> Self {
+        Self {
+            fixture,
+            anchor,
+            suffix,
+            detail: None,
+            output: CompleteOutput::Preview,
+        }
+    }
 }
 
 #[rstest]
-#[case::task_preview(CompleteCase {
-    fixture: "complete_task_preview",
-    anchor: "1.1.1",
-    suffix: None,
-    in_place: false,
-})]
+#[case::task_preview(CompleteCase::preview("complete_task_preview", "1.1.1", None))]
 #[case::task_in_place(CompleteCase {
     fixture: "complete_task_preview",
     anchor: "1.1.1",
     suffix: None,
-    in_place: true,
+    detail: None,
+    output: CompleteOutput::InPlace,
 })]
-#[case::dependency_preview(CompleteCase {
-    fixture: "complete_dependency_preview",
-    anchor: "1.1.1",
-    suffix: None,
-    in_place: false,
-})]
+#[case::dependency_preview(CompleteCase::preview("complete_dependency_preview", "1.1.1", None))]
 #[case::dependency_in_place(CompleteCase {
     fixture: "complete_dependency_preview",
     anchor: "1.1.1",
     suffix: None,
-    in_place: true,
+    detail: None,
+    output: CompleteOutput::InPlace,
 })]
-#[case::sub_task_preview(CompleteCase {
-    fixture: "complete_sub_task_preview",
-    anchor: "1.1.1.1",
-    suffix: None,
-    in_place: false,
-})]
+#[case::sub_task_preview(CompleteCase::preview("complete_sub_task_preview", "1.1.1.1", None))]
 #[case::sub_task_in_place(CompleteCase {
     fixture: "complete_sub_task_preview",
     anchor: "1.1.1.1",
     suffix: None,
-    in_place: true,
+    detail: None,
+    output: CompleteOutput::InPlace,
 })]
-#[case::wrapped_title_preview(CompleteCase {
-    fixture: "complete_wrapped_title_suffix",
-    anchor: "1.1.1",
-    suffix: Some("— done"),
-    in_place: false,
-})]
+#[case::wrapped_title_preview(CompleteCase::preview(
+    "complete_wrapped_title_suffix",
+    "1.1.1",
+    Some("— done")
+))]
 #[case::wrapped_title_in_place(CompleteCase {
     fixture: "complete_wrapped_title_suffix",
     anchor: "1.1.1",
     suffix: Some("— done"),
-    in_place: true,
+    detail: None,
+    output: CompleteOutput::InPlace,
+})]
+#[case::preview_completed(CompleteCase::preview(
+    "complete_preview_completed",
+    "1.1.1",
+    Some("— done")
+))]
+#[case::in_place(CompleteCase {
+    fixture: "complete_in_place",
+    anchor: "1.1.2",
+    suffix: None,
+    detail: None,
+    output: CompleteOutput::InPlace,
+})]
+#[case::untouched_idempotent(CompleteCase {
+    fixture: "complete_idempotent",
+    anchor: "1.1.1",
+    suffix: Some("— done"),
+    detail: None,
+    output: CompleteOutput::Idempotent,
+})]
+#[case::detail_preview(CompleteCase {
+    fixture: "complete_unnumbered_detail",
+    anchor: "1.1.1",
+    suffix: None,
+    detail: Some(1),
+    output: CompleteOutput::Preview,
+})]
+#[case::detail_in_place(CompleteCase {
+    fixture: "complete_unnumbered_detail",
+    anchor: "1.1.1",
+    suffix: None,
+    detail: Some(1),
+    output: CompleteOutput::InPlace,
+})]
+#[case::detail_suffix_idempotent(CompleteCase {
+    fixture: "complete_unnumbered_detail_suffix",
+    anchor: "1.1.1",
+    suffix: Some("— done"),
+    detail: Some(1),
+    output: CompleteOutput::Idempotent,
 })]
 fn complete_golden_cases(
     workspace: TestResult<GoldenWorkspace>,
     #[case] case: CompleteCase,
 ) -> TestResult {
     let expected = golden_fixture(case.fixture, "expected.md");
-    let output = if case.in_place {
-        SuccessOutput::InPlaceSuccess { expected }
-    } else {
-        SuccessOutput::StdoutTargetUnchanged { expected }
+    let output = match case.output {
+        CompleteOutput::Preview => SuccessOutput::StdoutTargetUnchanged { expected },
+        CompleteOutput::InPlace => SuccessOutput::InPlaceSuccess { expected },
+        CompleteOutput::Idempotent => SuccessOutput::InPlaceIdempotent { expected },
     };
     assert_golden_case(
         &workspace?,
@@ -97,118 +155,10 @@ fn complete_golden_cases(
             GoldenCommand::Complete {
                 anchor: case.anchor,
                 suffix: case.suffix,
-                detail: None,
+                detail: case.detail,
             },
             false,
             output,
-        ),
-    )
-}
-
-#[rstest]
-fn complete_preview_of_a_completed_item_prints_the_original(
-    workspace: TestResult<GoldenWorkspace>,
-) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        golden_success_output_case(
-            "complete_preview_completed",
-            GoldenCommand::Complete {
-                anchor: "1.1.1",
-                suffix: Some("— done"),
-                detail: None,
-            },
-            false,
-            SuccessOutput::StdoutTargetUnchanged {
-                expected: golden_fixture("complete_preview_completed", "expected.md"),
-            },
-        ),
-    )
-}
-
-#[rstest]
-fn complete_in_place(workspace: TestResult<GoldenWorkspace>) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        golden_success_output_case(
-            "complete_in_place",
-            GoldenCommand::Complete {
-                anchor: "1.1.2",
-                suffix: None,
-                detail: None,
-            },
-            false,
-            SuccessOutput::InPlaceSuccess {
-                expected: golden_fixture("complete_in_place", "expected.md"),
-            },
-        ),
-    )
-}
-
-#[rstest]
-#[case::preview(false)]
-#[case::in_place(true)]
-fn complete_unnumbered_detail(
-    workspace: TestResult<GoldenWorkspace>,
-    #[case] in_place: bool,
-) -> TestResult {
-    let expected = golden_fixture("complete_unnumbered_detail", "expected.md");
-    let output = if in_place {
-        SuccessOutput::InPlaceSuccess { expected }
-    } else {
-        SuccessOutput::StdoutTargetUnchanged { expected }
-    };
-    assert_golden_case(
-        &workspace?,
-        golden_success_output_case(
-            "complete_unnumbered_detail",
-            GoldenCommand::Complete {
-                anchor: "1.1.1",
-                suffix: None,
-                detail: Some(1),
-            },
-            false,
-            output,
-        ),
-    )
-}
-
-#[rstest]
-fn complete_unnumbered_detail_with_suffix_is_idempotent(
-    workspace: TestResult<GoldenWorkspace>,
-) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        golden_success_output_case(
-            "complete_unnumbered_detail_suffix",
-            GoldenCommand::Complete {
-                anchor: "1.1.1",
-                suffix: Some("— done"),
-                detail: Some(1),
-            },
-            false,
-            SuccessOutput::InPlaceIdempotent {
-                expected: golden_fixture("complete_unnumbered_detail_suffix", "expected.md"),
-            },
-        ),
-    )
-}
-
-#[rstest]
-fn complete_idempotent(workspace: TestResult<GoldenWorkspace>) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        golden_success_output_case(
-            "complete_idempotent",
-            GoldenCommand::Complete {
-                anchor: "1.1.1",
-                suffix: Some("— done"),
-                detail: None,
-            },
-            false,
-            SuccessOutput::InPlaceIdempotent {
-                expected: golden_fixture("complete_idempotent", "expected.md"),
-            },
         ),
     )
 }
