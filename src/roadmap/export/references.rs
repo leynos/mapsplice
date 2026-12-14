@@ -56,7 +56,7 @@ impl Definitions {
 
     /// Collect definitions from a node slice and everything beneath it.
     ///
-    /// This lets the adapter's tests build a table from hand-written syntax
+    /// This lets the adapter's tests build a table from handwritten syntax
     /// nodes without going through a parsed roadmap.
     pub(super) fn collect_from(&mut self, nodes: &[Node]) {
         for node in nodes {

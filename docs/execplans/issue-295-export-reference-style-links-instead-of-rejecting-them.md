@@ -123,6 +123,15 @@ come from a survey of the files listed in `Context and orientation`.
   green.
 - [ ] `EP-M3`: documentation updated and full gates green.
 
+Gate evidence (2026-12-14, HEAD `9c87c87` plus the spelling fix):
+`check-build-tools`, `check-fmt`, `lint`, `markdownlint` and `nixie` pass.
+`spelling` initially failed on `hand-written` in
+`src/roadmap/export/references.rs`; corrected to `handwritten` and re-run
+green. `test` was re-run after the fix because the first attempt was
+interrupted by the gate runner's own SIGINT against the slow trybuild
+compile-time test (1012 of 1013 passed; the trybuild fixtures themselves all
+reported `ok`).
+
 ## Surprises & discoveries
 
 - Observation: `markdown` 1.0.0 only builds a `LinkReference` node when the
