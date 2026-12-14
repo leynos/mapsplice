@@ -261,6 +261,33 @@ fn a_quote_character_literal_does_not_hide_the_import_below_it() -> TestResult {
     )
 }
 
+/// A raw string ends only at a delimiter with the same hash count.
+///
+/// The boundary name occurs only inside the literal, so the file is valid: the
+/// inner quote must not close the string early and expose the text after it.
+#[test]
+fn a_raw_string_with_an_inner_quote_is_accepted() -> TestResult {
+    assert_accepted(
+        "error.rs",
+        concat!(
+            "const TEXT: &str = r#\"before \" use crate::error::Result; after\"#;\n",
+            "use std::fmt;\n",
+        ),
+    )
+}
+
+/// An import after a raw string is still rejected.
+#[test]
+fn an_import_after_a_raw_string_is_rejected() -> TestResult {
+    assert_rejected(
+        "error.rs",
+        concat!(
+            "const TEXT: &str = r#\"before \" after\"#;\n",
+            "use crate::error::Result;\n",
+        ),
+    )
+}
+
 /// The counterpart: the same name outside a comment is still rejected.
 #[test]
 fn the_same_name_outside_a_comment_is_rejected() -> TestResult {
