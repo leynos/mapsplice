@@ -74,19 +74,26 @@ fn assert_citations_preserved(output: &str, citations: &[&str]) {
     }
 }
 
+/// One rewriting command and the words that appear between it and the target.
+struct Rewrite<'a> {
+    /// Command name, such as `insert`.
+    command: &'a str,
+    /// Extra command words, such as an anchor or `--after`.
+    options: &'a [&'a str],
+    /// Citation fixture to write as the fragment, when the command takes one.
+    fragment: Option<&'a str>,
+}
+
 /// Run one rewriting command over the citation fixture and return its stdout.
-fn rewrite(
-    test_workspace: &Workspace,
-    fragment: Option<&str>,
-    arguments: &[&str],
-) -> TestResult<String> {
+///
+/// The fragment path always follows the target, matching the command line the
+/// binary documents; a command that takes no fragment omits it.
+fn rewrite(test_workspace: &Workspace, request: &Rewrite<'_>) -> TestResult<String> {
     test_workspace.write_target(FOOTNOTE_TARGET)?;
-    if let Some(source) = fragment {
+    let mut argv = vec!["mapsplice", request.command, test_workspace.target.as_str()];
+    argv.extend(request.options);
+    if let Some(source) = request.fragment {
         test_workspace.write_fragment(source)?;
-    }
-    let mut argv = vec!["mapsplice", arguments[0], test_workspace.target.as_str()];
-    argv.extend(&arguments[1..]);
-    if fragment.is_some() {
         argv.push(test_workspace.fragment.as_str());
     }
     Ok(run_from_args(argv)?.stdout.unwrap_or_default())
@@ -105,7 +112,14 @@ fn assert_exact(output: &str, expected: &str, command: &str) -> TestResult {
 fn append_preserves_references_and_definitions(workspace: TestResult<Workspace>) -> TestResult {
     let test_workspace = workspace?;
 
-    let output = rewrite(&test_workspace, Some(PHASE_FRAGMENT), &["append"])?;
+    let output = rewrite(
+        &test_workspace,
+        &Rewrite {
+            command: "append",
+            options: &[],
+            fragment: Some(PHASE_FRAGMENT),
+        },
+    )?;
 
     assert_citations_preserved(&output, SURVIVING_CITATIONS);
     assert_citations_preserved(&output, ADDRESSED_TASK_CITATIONS);
@@ -118,8 +132,11 @@ fn insert_preserves_references_and_definitions(workspace: TestResult<Workspace>)
 
     let output = rewrite(
         &test_workspace,
-        Some(INSERT_FRAGMENT),
-        &["insert", "1.1.1", "--after"],
+        &Rewrite {
+            command: "insert",
+            options: &["1.1.1", "--after"],
+            fragment: Some(INSERT_FRAGMENT),
+        },
     )?;
 
     assert_citations_preserved(&output, SURVIVING_CITATIONS);
@@ -135,8 +152,11 @@ fn replace_preserves_surviving_references_and_definitions(
 
     let output = rewrite(
         &test_workspace,
-        Some(REPLACE_FRAGMENT),
-        &["replace", "1.1.1"],
+        &Rewrite {
+            command: "replace",
+            options: &["1.1.1"],
+            fragment: Some(REPLACE_FRAGMENT),
+        },
     )?;
 
     assert_citations_preserved(&output, SURVIVING_CITATIONS);
@@ -154,7 +174,14 @@ fn delete_preserves_surviving_references_and_definitions(
 ) -> TestResult {
     let test_workspace = workspace?;
 
-    let output = rewrite(&test_workspace, None, &["delete", "1.1.1"])?;
+    let output = rewrite(
+        &test_workspace,
+        &Rewrite {
+            command: "delete",
+            options: &["1.1.1"],
+            fragment: None,
+        },
+    )?;
 
     assert_citations_preserved(&output, SURVIVING_CITATIONS);
     assert_exact(&output, DELETE_EXPECTED, "delete")
