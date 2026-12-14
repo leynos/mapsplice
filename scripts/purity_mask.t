@@ -115,4 +115,22 @@ is(scalar(() = $out =~ /\n/g), 4, "masking preserves every newline");
 my @lines = split /\n/, $out, -1;
 is($lines[3], "use crate::error;", "the import keeps its line");
 
+# A crate-root `use` tree is judged by depth: a root member is a violation, a
+# nested `roadmap::error` is a domain path.
+for my $case (
+    [q{use crate::error::Result;}, 1],
+    [q{use crate::{error};}, 1],
+    [q{use crate::{roadmap::Document, error as b};}, 1],
+    [q{use crate::*;}, 1],
+    [q{use crate as boundary;}, 1],
+    [q{use crate::Result;}, 1],
+    [q{use crate::{roadmap::{Document, error::RoadmapError}};}, 0],
+    [q{use crate::{roadmap::error::RoadmapError};}, 0],
+    [q{use crate::roadmap::Document;}, 0],
+) {
+    my ($text, $expected) = @$case;
+    my @lines = PurityMask::boundary_use_lines($text);
+    is(scalar(@lines), $expected, "boundary use verdict for $text");
+}
+
 done_testing();

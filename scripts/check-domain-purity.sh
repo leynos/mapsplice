@@ -53,29 +53,26 @@
 # `RoadmapError`; the crate-wide command error and the export-contract error
 # belong to the boundaries that convert them. A domain module that names
 # `MapspliceError` or `ExportError` has reached outward for an adapter-facing
-# type, and `crate::error` reaches the module that defines both of them. The
-# identifiers are guarded on both sides so a longer name such as
-# `RoadmapError`, `MapspliceErrorKind`, or `ExportErrors` is not a match. A
-# `use crate::{ error::..., ... }` reaches the same module, so two more
-# alternatives match `error` as a first-level member of the group (with or
-# without a preceding member), including a bare or renamed import such as
-# `use crate::{error};` or `use crate::{error as boundary};`. The first-member
-# alternative stops at a brace, so the common
-# `use crate::{ roadmap::{ error::... } }` grouping is not caught. The
-# later-member alternative scans the whole open statement, so it also catches
-# `use crate::{ roadmap::{ RoadmapResult }, error as boundary }`; the
-# conservative cost is that a nested `roadmap::error` following another nested
-# member can match too. Aliasing the crate root is also rejected, in the plain
-# form (`use crate as boundary;`) and in the grouped form wherever `self` sits
-# (`use crate::{self as boundary};` or
-# `use crate::{roadmap::RoadmapDocument, self as boundary};`), because the
-# alias can reach `crate::error` without naming it. Rust accepts whitespace,
-# including a newline, around a path separator and around a `use` path's
-# braces, so every boundary shape writes its separators as "any whitespace
-# around `::`". A spaced `use crate :: error as boundary;`,
-# `use crate::{error :: Result};`, a separator broken across lines, and
-# `use crate :: { self as root };` are therefore all rejected without a spaced
-# variant of each shape.
+# type; those two identifiers are guarded on both sides, so `RoadmapError` and
+# `ExportErrors` do not match. A written `crate::error` or `crate::Result` path
+# is the same reach, because the crate root re-exports both error types and the
+# `Result` alias.
+#
+# Crate-root `use` trees are classified by depth in `scripts/purity_mask.pm`
+# rather than by a regex. A brace group may nest, and a pattern cannot tell a
+# root-level `error` member from a nested `roadmap::error` one: an earlier
+# revision tried, and either missed
+# `use crate::{roadmap::Document, error as boundary}` or wrongly rejected the
+# valid `use crate::{roadmap::{Document, error::RoadmapError}}`. The scanner
+# splits each root group on commas at depth zero and rejects any root member
+# whose head is `error`, `self`, `Result`, `MapspliceError`, or `ExportError`.
+# It also rejects a crate-root alias (`use crate as boundary;`) and a
+# crate-root glob (`use crate::*;`), which would expose the same names without
+# spelling them. A nested domain path such as `use crate::roadmap::error::…` is
+# accepted. Rust accepts whitespace, including a newline, around a path
+# separator and around a `use` path's braces, so the scanner normalizes
+# whitespace before classifying.
+#
 # That is the same name-based breadth the infrastructure shapes already accept:
 # an aliased `use boundary::fs;` is caught by the import shape. Matching is
 # textual rather than resolved: a path built from separate runtime pieces,
@@ -134,28 +131,15 @@ import="^[[:space:]]*${visibility}use([^;]*[^[:alnum:]_])?(${infrastructure})([[
 qualified="(^|[^[:alnum:]_])(std::|crate::|self::|super::)?(${infrastructure})::"
 build_time='include_str!|include_bytes!|option_env!|(^|[^[:alnum:]_])env!'
 process_calls='(^|[^[:alnum:]_])(current_dir|current_exe|std::env::args)[[:space:]]*\('
-# Comments and string literals are masked first (see the scan below), and only
-# horizontal whitespace is collapsed afterwards, so a newline survives and a
-# path may be split across lines. `w` is therefore "any whitespace"; every
-# boundary shape writes its separators as `w::w` and its keyword gaps as `w+`.
-# That keeps line numbers exact while accepting `use crate :: error`,
-# `error\n :: Result`, and `crate :: { self as root }` alike.
+# The boundary shapes that are not `use` trees stay as patterns: a written
+# `MapspliceError`, `ExportError`, `crate::error`, or `crate::Result` anywhere
+# in code. `use` trees are classified by depth in `scripts/purity_mask.pm`
+# (`boundary_use_lines`), because a group may nest and a regex cannot tell a
+# root-level `error` member from a nested `roadmap::error` one.
 w='[[:space:]]'
-# The group is the import's own braces, so the scan runs from `crate` to the
-# first closing brace of that group; `[^}]*` spans newlines and stops at the
-# group end, where `[^;]*` wrongly stopped at a preceding statement's semicolon.
-group_open="use${w}+crate${w}*::${w}*\\{"
-first_error_member="${group_open}${w}*error(${w}*::|${w}+as${w}+[[:alnum:]_]+|${w}*[,}])"
-later_error_member="${group_open}[^;]*,${w}*error(${w}*::|${w}+as${w}+[[:alnum:]_]+|${w}*[,}])"
-first_self_member="${group_open}${w}*self(${w}+as${w}+[[:alnum:]_]+)?${w}*[,}]"
-later_self_member="${group_open}[^;]*,${w}*self(${w}+as${w}+[[:alnum:]_]+)?${w}*[,}]"
-# The crate root re-exports the boundary `Result` alias and both boundary error
-# types, so `use crate::Result;`, a grouped `Result` member, and a written
-# `crate::Result<T>` reach the same types as `crate::error`. They are matched as
-# whole identifiers, so the domain's own `RoadmapResult` is untouched.
-first_result_member="${group_open}${w}*Result([[:space:]]+as[[:space:]]+[[:alnum:]_]+)?${w}*[,}]"
-later_result_member="${group_open}[^;]*,${w}*Result([[:space:]]+as[[:space:]]+[[:alnum:]_]+)?${w}*[,}]"
-boundary_errors="(^|[^[:alnum:]_])(MapspliceError|ExportError)([^[:alnum:]_]|$)|(^|[^[:alnum:]_])crate${w}*::${w}*(error|Result)([^[:alnum:]_]|$)|use${w}+crate${w}+as${w}+[[:alnum:]_]+|${first_error_member}|${later_error_member}|${first_self_member}|${later_self_member}|${first_result_member}|${later_result_member}"
+boundary_names="(^|[^[:alnum:]_])(MapspliceError|ExportError)([^[:alnum:]_]|$)"
+boundary_paths="(^|[^[:alnum:]_])crate${w}*::${w}*(error|Result)([^[:alnum:]_]|$)"
+boundary_errors="${boundary_names}|${boundary_paths}"
 
 pattern="${import}|${qualified}|${build_time}|${process_calls}|${boundary_errors}"
 
@@ -184,7 +168,7 @@ read -r -a perl_cmd <<<"${PERL:-perl}"
 # test failure there rather than a review finding here.
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 mask_module="${script_dir}/purity_mask.pm"
-mask_command="require q{${mask_module}}; local $/; open my \$fh, q{<:raw}, \$ARGV[0] or die qq{cannot read \$ARGV[0]: \$!}; print PurityMask::mask_text(<\$fh>)"
+mask_command="require q{${mask_module}}; local $/; open my \$fh, q{<:raw}, \$ARGV[0] or die qq{cannot read \$ARGV[0]: \$!}; my \$text = <\$fh>; my \$masked = PurityMask::mask_text(\$text); print \$masked; print qq{\nBOUNDARY_USE_MARKER }, join(q{,}, PurityMask::boundary_use_lines(\$masked)), qq{\n}"
 # The masked copy is written to a real file, not a process-substitution pipe:
 # scan an fd path and ripgrep reports `/dev/fd/63` as the file, losing the source
 # name on Linux runners. A per-file temp file keeps the source path in the
@@ -196,7 +180,9 @@ index=0
 while IFS= read -r source; do
     index=$((index + 1))
     masked="${scan_scratch}/masked-${index}.rs"
-    "${perl_cmd[@]}" -e "${mask_command}" "${source}" > "${masked}"
+    masked_output="$("${perl_cmd[@]}" -e "${mask_command}" "${source}")"
+    use_lines="${masked_output##*$'\n'BOUNDARY_USE_MARKER }"; use_lines="${use_lines%%$'\n'*}"
+    printf '%s' "${masked_output%%$'\n'BOUNDARY_USE_MARKER *}" > "${masked}"
     hits="$("${rg_cmd[@]}" -U --multiline --line-number --no-heading --with-filename \
         --color never -e "${pattern}" "${masked}")" || hit_status=$?
     case "${hit_status:-0}" in
@@ -205,6 +191,11 @@ while IFS= read -r source; do
         *) status="${hit_status}" ;;
     esac
     unset hit_status
+    if [[ -n "${use_lines}" ]]; then
+        for line in ${use_lines//,/ }; do
+            matched+="${source}:${line}:crate-root boundary use"$'\n'
+        done
+    fi
 done < <("${rg_cmd[@]}" --files --glob '*.rs' --glob '!*_tests.rs' "${domain_dir}")
 
 case "${status}" in

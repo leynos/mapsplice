@@ -68,6 +68,12 @@ use super::{TestResult, assert_accepted, assert_rejected};
 #[case::grouped_crate_root_result("use crate::{Result, RoadmapDocument};\n", false)]
 #[case::written_crate_root_result("fn f() -> crate::Result<()> { todo!() }\n", false)]
 #[case::crate_root_result_alias("use crate::{Result as Outcome};\n", false)]
+#[case::crate_root_glob("use crate::*;\n", false)]
+#[case::glob_then_error_alias("use crate::*;\nuse error::Result as BoundaryResult;\n", false)]
+#[case::nested_roadmap_error_group(
+    "use crate::{roadmap::{RoadmapDocument, error::RoadmapError}};\n",
+    true
+)]
 #[case::domain_error_path("use crate::roadmap::error::{RoadmapError, RoadmapResult};\n", true)]
 #[case::nested_domain_error_path(
     "use crate::{roadmap::error::RoadmapError, roadmap::RoadmapDocument};\n",

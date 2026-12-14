@@ -121,4 +121,64 @@ sub mask_text {
     return $out;
 }
 
+# Split a brace-group body on commas that sit at depth zero, so a nested group
+# stays one member.
+sub split_top_level {
+    my ($body) = @_;
+    my @members;
+    my $depth = 0;
+    my $current = '';
+    for my $ch (split //, $body) {
+        if ($ch eq '{') { $depth++; $current .= $ch }
+        elsif ($ch eq '}') { $depth--; $current .= $ch }
+        elsif ($ch eq ',' && $depth == 0) { push @members, $current; $current = '' }
+        else { $current .= $ch }
+    }
+    push @members, $current;
+    return @members;
+}
+
+# The boundary names a crate-root `use` must not bind: the error module, the
+# `Result` alias, the two error types, and `self` (the crate root itself).
+my %BOUNDARY_MEMBER = map { $_ => 1 } qw(error self Result MapspliceError ExportError);
+
+# Return the line numbers of crate-root `use` statements that reach the command
+# boundary. Depth-aware, because a brace group may nest: a root-level member is
+# rejected wherever it sits in the list, while a nested `roadmap::error` is a
+# domain path and is allowed. Expects masked text, so comments and strings are
+# already gone.
+sub boundary_use_lines {
+    my ($text) = @_;
+    my @lines;
+    while ($text =~ /\buse\b/g) {
+        my $start = $-[0];
+        my $semi = index($text, ';', $start);
+        last if $semi < 0;
+        my $stmt = substr($text, $start + 3, $semi - $start - 3);
+        $stmt =~ s/\s*::\s*/::/g;
+        $stmt =~ s/^\s+|\s+$//g;
+        $stmt =~ s/\s+/ /g;
+        if ($stmt =~ /^crate\b/) {
+            my $bad = 0;
+            if ($stmt =~ /^crate as [A-Za-z_]\w*$/) { $bad = 1 }
+            elsif ($stmt =~ /^crate::\*/) { $bad = 1 }
+            elsif ($stmt =~ /^crate::(?:error|Result|MapspliceError|ExportError)(?:::| as |$)/) { $bad = 1 }
+            elsif ($stmt =~ /^crate::\{(.*)\}$/s) {
+                for my $member (split_top_level($1)) {
+                    $member =~ s/^\s+|\s+$//g;
+                    next unless length $member;
+                    my ($head) = $member =~ /^([A-Za-z_]\w*)(?:::| as |$)/;
+                    if (defined $head && $BOUNDARY_MEMBER{$head}) { $bad = 1; last }
+                }
+            }
+            if ($bad) {
+                my $line = 1 + (() = substr($text, 0, $start) =~ /\n/g);
+                push @lines, $line;
+            }
+        }
+        pos($text) = $semi + 1;
+    }
+    return @lines;
+}
+
 1;
