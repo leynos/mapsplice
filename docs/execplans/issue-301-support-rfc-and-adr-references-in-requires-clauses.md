@@ -166,7 +166,8 @@ comparable prior issue ExecPlan needed a budget increase after approval;
 - [x] (2026-12-14) Resolved two clippy rounds and one Whitaker-only failure
   (`Option::map_or_default` is unstable on Whitaker's nightly-2026-05-28);
   replaced with `map_or_else(Default::default, ..)` at `d11148f`.
-- [ ] `make lint` green at `d11148f` (Whitaker, yamllint, actionlint re-run).
+- [x] (2026-12-14) `make lint` green at `d11148f` (doc, clippy, Whitaker,
+  yamllint, actionlint all ran; exit 0).
 - [ ] CodeRabbit review clear, then draft pull request merged through
   equilibrium.
 
