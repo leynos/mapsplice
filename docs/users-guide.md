@@ -160,6 +160,14 @@ the rendered header and rows. A table inside a task body is unsupported: the
 export fails with a located diagnostic and suggests expressing the rows as a
 list.
 
+HTML comments have no rendered content and are almost always tooling
+directives, such as `<!-- markdownlint-disable-next-line MD013 -->` before a
+link that cannot be wrapped, or a `<!-- roadmap:end -->` section marker. A
+block that consists only of comments is skipped, exactly as a thematic break
+is, and contributes no JSON value. Other HTML keeps failing with a source
+location, so no rendered content is dropped silently and the rewriting commands
+still preserve every comment byte for byte.
+
 `--format json` is the default. `--check <export>` compares the committed JSON
 with a fresh export. An exact match exits 0 without output. A mismatch exits 1
 and writes an item-oriented diff and regeneration command to standard error;

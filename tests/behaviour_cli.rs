@@ -152,6 +152,15 @@ fn export_writes_versioned_json(cli_state: CliFixture) -> Result<(), Box<dyn std
 
 #[scenario(
     path = "tests/features/mapsplice.feature",
+    name = "Export skips comment-only HTML without dropping surrounding content"
+)]
+fn export_skips_comment_only_html(cli_state: CliFixture) -> Result<(), Box<dyn std::error::Error>> {
+    let _ = cli_state?;
+    Ok(())
+}
+
+#[scenario(
+    path = "tests/features/mapsplice.feature",
     name = "Export check succeeds silently without modifying either file"
 )]
 fn export_check_succeeds_silently(cli_state: CliFixture) -> Result<(), Box<dyn std::error::Error>> {

@@ -296,6 +296,20 @@ fn code_blocks_preserved(workspace: TestResult<GoldenWorkspace>) -> TestResult {
     )
 }
 
+/// HTML comments the renderer already preserves must stay byte for byte while
+/// a structural edit rewrites the surrounding roadmap.
+#[rstest]
+fn comment_blocks_preserved(workspace: TestResult<GoldenWorkspace>) -> TestResult {
+    assert_golden_case(
+        &workspace?,
+        golden_success_case(
+            "comment_blocks_preserved",
+            GoldenCommand::InsertAfter { anchor: "1.1.2" },
+            true,
+        ),
+    )
+}
+
 #[rstest]
 fn literal_backslash_escape(workspace: TestResult<GoldenWorkspace>) -> TestResult {
     assert_golden_case(

@@ -25,6 +25,23 @@ fn target_roadmap_for_export(cli_state: &mut CliFixture) -> TestResult {
     state_mut(cli_state)?.write_target(EXPORT_ROADMAP)
 }
 
+/// A roadmap carrying the comment directives that real roadmaps use: a
+/// `markdownlint` directive before a phase paragraph and a section marker
+/// after the task list.
+const COMMENT_ROADMAP: &str = concat!(
+    "## 1. Phase\n\n",
+    "<!-- markdownlint-disable-next-line MD013 -->\n",
+    "Phase introduction.\n\n",
+    "### 1.1. Step\n\n",
+    "- [ ] 1.1.1. First task.\n\n",
+    "<!-- roadmap:end -->\n",
+);
+
+#[given("a target roadmap with HTML comments")]
+fn target_roadmap_with_comments(cli_state: &mut CliFixture) -> TestResult {
+    state_mut(cli_state)?.write_target(COMMENT_ROADMAP)
+}
+
 #[given("a committed JSON export for the target")]
 fn committed_json_export(cli_state: &mut CliFixture) -> TestResult {
     let state = state_mut(cli_state)?;
@@ -96,6 +113,26 @@ fn stdout_contains_export_version(cli_state: &mut CliFixture) -> TestResult {
     assert!(
         stdout.contains("\"header\":") && stdout.contains("\"Ship\""),
         "expected the phase preamble table in exported stdout, got: {stdout}"
+    );
+    Ok(())
+}
+
+#[then("stdout contains the phase introduction")]
+fn stdout_contains_phase_introduction(cli_state: &mut CliFixture) -> TestResult {
+    let stdout = &state_mut(cli_state)?.stdout;
+    assert!(
+        stdout.contains("Phase introduction."),
+        "the phase paragraph beside a comment should still export, got: {stdout}"
+    );
+    Ok(())
+}
+
+#[then("stdout does not contain the HTML comments")]
+fn stdout_omits_html_comments(cli_state: &mut CliFixture) -> TestResult {
+    let stdout = &state_mut(cli_state)?.stdout;
+    assert!(
+        !stdout.contains("markdownlint") && !stdout.contains("roadmap:"),
+        "comment-only HTML should contribute no JSON value, got: {stdout}"
     );
     Ok(())
 }
