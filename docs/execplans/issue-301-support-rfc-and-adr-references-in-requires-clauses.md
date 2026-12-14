@@ -201,8 +201,14 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   Whitaker's 400-line limit, and added `external_requires` to the table-drift
   initializers. `cargo check --workspace --all-targets --all-features` passes;
   PR #309 is now MERGEABLE.
-- [ ] Seven gates green on `f24f11e`, then a CodeRabbit pass, then the pull
-  request merged through equilibrium.
+- [x] (2026-12-14) All seven gates green at `5d1a1a9` (the `f24f11e` merge plus
+  two docs-only ExecPlan commits): check-fmt, lint (433s), typecheck (184s),
+  test (1613s, nextest 1059/1059 plus doctests), markdownlint, nixie, spelling.
+- [x] (2026-12-14) `main` advanced again with #307 (ignore HTML comments),
+  touching `blocks.rs`, `details.rs`, `split` tests and docs. Merged cleanly at
+  `bd72f53` — the weave driver auto-resolved every file with no conflicts.
+- [ ] Seven gates green on the `bd72f53` merge, then a CodeRabbit pass, then the
+  pull request merged through equilibrium.
 
 ## Surprises & discoveries
 
