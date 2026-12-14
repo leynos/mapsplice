@@ -127,7 +127,7 @@ fn a_wrapped_suffix_pairs_a_literal_backslash(#[case] case: WrappedBackslashCase
         "the inserted break must not let a backslash escape the newline: {completed}"
     );
     assert!(
-        title_has_suffix(&first_task_summary(&completed), case.rendered_suffix),
+        title_has_suffix(first_task_summary(&completed).nodes(), case.rendered_suffix),
         "the parsed title must keep the literal backslash: {completed}"
     );
 }
@@ -154,7 +154,7 @@ fn a_trailing_suffix_backslash_is_paired_before_punctuation(
         "the backslash must stay literal before the punctuation it precedes"
     );
     assert!(
-        title_has_suffix(&first_task_summary(&completed), "done\\"),
+        title_has_suffix(first_task_summary(&completed).nodes(), "done\\"),
         "the completed title must already carry the configured suffix: {completed}"
     );
 }
@@ -172,7 +172,7 @@ fn a_trailing_suffix_backslash_at_the_end_of_the_document_stays_single() {
         "nothing follows the suffix at the end of the document, so no pairing is needed"
     );
     assert!(
-        title_has_suffix(&first_task_summary(&completed), "done\\"),
+        title_has_suffix(first_task_summary(&completed).nodes(), "done\\"),
         "the parsed title must keep the literal backslash: {completed}"
     );
 }

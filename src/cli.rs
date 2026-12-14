@@ -86,12 +86,14 @@ pub enum CommandKind {
         /// Fragment file.
         fragment: Utf8PathBuf,
     },
-    /// Mark one task or addendum sub-task as done in place.
+    /// Mark one task, addendum sub-task, or checkbox detail as done in place.
     Complete {
-        /// Task or addendum sub-task to complete.
+        /// Task or addendum sub-task to complete, or to own the detail.
         anchor: RoadmapAnchor,
         /// Optional text appended to the completed title.
         suffix: Option<String>,
+        /// One-based ordinal of an unnumbered checkbox detail to complete.
+        detail: Option<usize>,
     },
     /// Export the roadmap as a stable machine-readable document.
     Export {
@@ -144,7 +146,8 @@ impl CommandKind {
     /// assert_eq!(
     ///     CommandKind::Complete {
     ///         anchor: task_anchor,
-    ///         suffix: None
+    ///         suffix: None,
+    ///         detail: None
     ///     }
     ///     .fragment_path(),
     ///     None,

@@ -6,11 +6,63 @@
 use rstest_bdd_macros::{given, then, when};
 
 use super::cli_steps::{CliFixture, state_mut};
-use crate::support::{TARGET_COMPLETED_TASK, TestResult};
+use crate::support::{TARGET_COMPLETED_TASK, TARGET_WITH_DETAILS, TestResult};
 
 #[given("the target roadmap with a completed task")]
 fn target_completed_task(cli_state: &mut CliFixture) -> TestResult {
     state_mut(cli_state)?.write_target(TARGET_COMPLETED_TASK)
+}
+
+#[given("the target roadmap with unnumbered checkbox details")]
+fn target_with_unnumbered_details(cli_state: &mut CliFixture) -> TestResult {
+    state_mut(cli_state)?.write_target(TARGET_WITH_DETAILS)
+}
+
+#[when("I complete detail 1 of task 1.1.1 in place with the done marker")]
+fn complete_first_detail_in_place(cli_state: &mut CliFixture) -> TestResult {
+    let state = state_mut(cli_state)?;
+    let target = state.target_path().clone();
+    state.run([
+        "--in-place",
+        "complete",
+        "--suffix",
+        "— done",
+        "--detail",
+        "1",
+        target.as_str(),
+        "1.1.1",
+    ])
+}
+
+#[when("I try to complete detail 3 of task 1.1.1")]
+fn complete_out_of_range_detail(cli_state: &mut CliFixture) -> TestResult {
+    let state = state_mut(cli_state)?;
+    let target = state.target_path().clone();
+    state.run(["complete", "--detail", "3", target.as_str(), "1.1.1"])
+}
+
+#[then("the target file ticks detail 1 and leaves detail 2 open")]
+fn target_ticks_first_detail(cli_state: &mut CliFixture) -> TestResult {
+    let rewritten = state_mut(cli_state)?.read_target()?;
+    assert!(
+        rewritten.contains("  - [x] First obligation — done.\n"),
+        "expected the first detail ticked with the marker, got: {rewritten}"
+    );
+    assert!(
+        rewritten.contains("  - [ ] Second obligation.\n"),
+        "expected the second detail to stay open, got: {rewritten}"
+    );
+    Ok(())
+}
+
+#[then("stderr mentions that task 1.1.1 has two unnumbered details")]
+fn stderr_mentions_detail_count(cli_state: &mut CliFixture) -> TestResult {
+    let stderr = &state_mut(cli_state)?.stderr;
+    assert!(
+        stderr.contains("unnumbered checkbox detail count 2"),
+        "expected the detail-count diagnostic, got: {stderr}"
+    );
+    Ok(())
 }
 
 #[when("I complete task 1.1.1")]

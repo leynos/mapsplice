@@ -195,6 +195,42 @@ fn complete_suffix_empty_value_overrides_file(
     Ok(())
 }
 
+/// A roadmap whose first task directly owns two unnumbered details.
+const TARGET_WITH_DETAILS: &str = concat!(
+    "# Example\n\n",
+    "## 1. Phase one\n\n",
+    "### 1.1. Step one\n\n",
+    "- [ ] 1.1.1. First task.\n",
+    "  - [ ] First obligation.\n",
+    "  - [ ] Second obligation.\n",
+);
+
+#[rstest]
+#[case::environment(&[("MAPSPLICE_CMDS_COMPLETE_DETAIL", "1")], None)]
+#[case::config_file(&[], Some("[cmds.complete]\ndetail = 1\n"))]
+fn complete_detail_default_selects_the_ordinal(
+    #[case] env: &[(&'static str, &'static str)],
+    #[case] file: Option<&'static str>,
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(TARGET_WITH_DETAILS)?;
+    if let Some(contents) = file {
+        test_workspace.write_local_config(contents)?;
+    }
+    let mut invocation = test_workspace.invocation()?;
+    for (key, value) in env {
+        invocation.set_env(key, *value);
+    }
+    let arguments = vec!["complete", test_workspace.target.as_str(), "1.1.1"];
+
+    let stdout = invocation.run(&arguments)?.into_stdout()?;
+
+    assert_contains(&stdout, "  - [x] First obligation.");
+    assert_contains(&stdout, "  - [ ] Second obligation.");
+    Ok(())
+}
+
 /// One invalid completion configuration.
 struct InvalidConfigCase {
     /// XDG configuration file contents, when the case uses a file.

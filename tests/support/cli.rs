@@ -36,6 +36,16 @@ pub const TARGET_THREE_PHASES: &str = concat!(
     "- [ ] 3.1.1. Final task. Requires 3.1.1.\n",
 );
 
+pub const TARGET_WITH_DETAILS: &str = concat!(
+    "# Example\n\n",
+    "## 1. Phase one\n\n",
+    "### 1.1. Step one\n\n",
+    "- [ ] 1.1.1. Parent task.\n",
+    "  - [ ] First obligation.\n",
+    "  - [ ] Second obligation.\n",
+    "  - [ ] 1.1.1.1. Numbered addendum.\n",
+);
+
 pub const TARGET_COMPLETED_TASK: &str = concat!(
     "# Example\n\n",
     "## 1. Phase one\n\n",

@@ -97,6 +97,7 @@ fn complete_golden_cases(
             GoldenCommand::Complete {
                 anchor: case.anchor,
                 suffix: case.suffix,
+                detail: None,
             },
             false,
             output,
@@ -115,6 +116,7 @@ fn complete_preview_of_a_completed_item_prints_the_original(
             GoldenCommand::Complete {
                 anchor: "1.1.1",
                 suffix: Some("— done"),
+                detail: None,
             },
             false,
             SuccessOutput::StdoutTargetUnchanged {
@@ -133,10 +135,60 @@ fn complete_in_place(workspace: TestResult<GoldenWorkspace>) -> TestResult {
             GoldenCommand::Complete {
                 anchor: "1.1.2",
                 suffix: None,
+                detail: None,
             },
             false,
             SuccessOutput::InPlaceSuccess {
                 expected: golden_fixture("complete_in_place", "expected.md"),
+            },
+        ),
+    )
+}
+
+#[rstest]
+#[case::preview(false)]
+#[case::in_place(true)]
+fn complete_unnumbered_detail(
+    workspace: TestResult<GoldenWorkspace>,
+    #[case] in_place: bool,
+) -> TestResult {
+    let expected = golden_fixture("complete_unnumbered_detail", "expected.md");
+    let output = if in_place {
+        SuccessOutput::InPlaceSuccess { expected }
+    } else {
+        SuccessOutput::StdoutTargetUnchanged { expected }
+    };
+    assert_golden_case(
+        &workspace?,
+        golden_success_output_case(
+            "complete_unnumbered_detail",
+            GoldenCommand::Complete {
+                anchor: "1.1.1",
+                suffix: None,
+                detail: Some(1),
+            },
+            false,
+            output,
+        ),
+    )
+}
+
+#[rstest]
+fn complete_unnumbered_detail_with_suffix_is_idempotent(
+    workspace: TestResult<GoldenWorkspace>,
+) -> TestResult {
+    assert_golden_case(
+        &workspace?,
+        golden_success_output_case(
+            "complete_unnumbered_detail_suffix",
+            GoldenCommand::Complete {
+                anchor: "1.1.1",
+                suffix: Some("— done"),
+                detail: Some(1),
+            },
+            false,
+            SuccessOutput::InPlaceIdempotent {
+                expected: golden_fixture("complete_unnumbered_detail_suffix", "expected.md"),
             },
         ),
     )
@@ -151,6 +203,7 @@ fn complete_idempotent(workspace: TestResult<GoldenWorkspace>) -> TestResult {
             GoldenCommand::Complete {
                 anchor: "1.1.1",
                 suffix: Some("— done"),
+                detail: None,
             },
             false,
             SuccessOutput::InPlaceIdempotent {
