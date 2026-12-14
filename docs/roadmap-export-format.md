@@ -58,8 +58,9 @@ holds the rendered cells:
 
 - `header` lists the header cell values in column order.
 - `rows` lists body rows, each an array of cell values in column order. The
-  parser pads a short row with empty cells and drops cells beyond the header
-  width, so every row has one value per header column.
+  exporter normalizes every body row to the header width, so each row has one
+  value per header column: a short row is padded with empty strings and cells
+  beyond the header width are dropped.
 
 Cells are rendered by the same inline rules as paragraph text, so `**bold**` and
 `` `code` `` keep their Markdown delimiters and plain text stays literal.

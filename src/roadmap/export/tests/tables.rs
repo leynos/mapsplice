@@ -3,11 +3,12 @@
 use std::collections::HashSet;
 
 use proptest::prelude::*;
+use rstest::rstest;
 
 use super::{at, markdown_nodes, roadmap, task};
 use crate::roadmap::export::{
     blocks::{entries, step_content, task_content},
-    schema::ExportTable,
+    schema::{ExportEntry, ExportTable},
 };
 
 /// A phase preamble table followed by one step and one task.
@@ -31,29 +32,57 @@ const TRAILING_TABLE: &str = concat!(
     "| Zoom           | Real fixtures      |\n",
 );
 
-#[test]
-fn phase_preamble_table_exports_header_and_rows() {
-    let document = roadmap(PHASE_PREAMBLE_TABLE);
+/// A step whose body holds a table before the task list.
+const STEP_BODY_TABLE: &str = concat!(
+    "## 1. Phase\n\n",
+    "### 1.1. Step\n\n",
+    "| Goal | Evidence |\n",
+    "| ---- | -------- |\n",
+    "| Ship | Tests    |\n\n",
+    "- [ ] 1.1.1. Task.\n",
+);
+
+/// Assert the first entry's table has `header` and the single `row`.
+fn assert_first_table(exported: &[ExportEntry], header: &[&str], row: &[&str]) {
+    let table = at(exported, 0)
+        .table
+        .as_ref()
+        .expect("the table should export structured rows");
+    assert_eq!(table.header, header, "the header cells must match");
+    assert_eq!(
+        table.rows,
+        vec![
+            row.iter()
+                .map(|cell| (*cell).to_owned())
+                .collect::<Vec<_>>()
+        ],
+        "the body row must match"
+    );
+}
+
+#[rstest]
+#[case::phase_preamble(PHASE_PREAMBLE_TABLE, &["Item", "Note"], &["A", "B"])]
+#[case::step_body(STEP_BODY_TABLE, &["Goal", "Evidence"], &["Ship", "Tests"])]
+fn phase_and_step_tables_export_their_cells(
+    #[case] source: &str,
+    #[case] header: &[&str],
+    #[case] row: &[&str],
+) {
+    let document = roadmap(source);
     let phase = document
         .phases
         .first()
         .expect("fixture should have a phase");
-    let exported = entries(&phase.body).expect("a phase preamble table should export");
+    let exported = if source == PHASE_PREAMBLE_TABLE {
+        entries(&phase.body).expect("phase preamble table should export")
+    } else {
+        let step = phase.steps.first().expect("fixture should have a step");
+        let (question, exported) = step_content(&step.body).expect("step content should export");
+        assert_eq!(question, None, "a table is not a step question");
+        exported
+    };
 
-    let table = at(&exported, 0)
-        .table
-        .as_ref()
-        .expect("the preamble table should export structured rows");
-    assert_eq!(
-        table.header,
-        ["Item", "Note"],
-        "the header cells must match"
-    );
-    assert_eq!(
-        table.rows,
-        vec![vec!["A".to_owned(), "B".to_owned()]],
-        "the body row must match"
-    );
+    assert_first_table(&exported, header, row);
 }
 
 #[test]
@@ -88,32 +117,26 @@ fn trailing_table_after_the_last_task_exports_header_and_rows() {
 }
 
 #[test]
-fn step_content_table_exports_before_the_task_list() {
-    let document = roadmap(concat!(
-        "## 1. Phase\n\n",
-        "### 1.1. Step\n\n",
-        "| Goal | Evidence |\n",
-        "| ---- | -------- |\n",
-        "| Ship | Tests    |\n\n",
-        "- [ ] 1.1.1. Task.\n",
-    ));
-    let step = document
-        .phases
-        .first()
-        .and_then(|phase| phase.steps.first())
-        .expect("fixture should have a step");
-    let (question, exported) = step_content(&step.body).expect("step content should export");
-
-    assert_eq!(question, None, "a table is not a step question");
+fn ragged_body_rows_are_normalized_to_the_header_width() {
+    let exported = entries(&markdown_nodes(concat!(
+        "| A | B |\n",
+        "| - | - |\n",
+        "| X |\n",
+        "| Y | Z | W |\n",
+    )))
+    .expect("a ragged table should export");
     let table = at(&exported, 0)
         .table
         .as_ref()
-        .expect("the step table should export structured rows");
-    assert_eq!(table.header, ["Goal", "Evidence"], "the header must match");
+        .expect("the table should export structured rows");
+
     assert_eq!(
         table.rows,
-        vec![vec!["Ship".to_owned(), "Tests".to_owned()]],
-        "the body row must match"
+        vec![
+            vec!["X".to_owned(), String::new()],
+            vec!["Y".to_owned(), "Z".to_owned()],
+        ],
+        "short rows must be padded and excess cells dropped to the header width"
     );
 }
 

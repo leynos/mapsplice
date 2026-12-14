@@ -95,14 +95,11 @@ impl<'a> DriftReport<'a> {
                 continue;
             };
             if previous != row {
-                // The pipe form keeps cell boundaries visible and is easy to
-                // compare with the Markdown source a reviewer has in front of
-                // them.
-                self.lines.push(format!(
-                    "~ {name}: {:?} -> {:?}",
-                    previous.join(" | "),
-                    row.join(" | ")
-                ));
+                // Debug-format each row so cell boundaries stay visible even
+                // when a cell carries a literal `|`; joining with pipes could
+                // render two different rows identically.
+                self.lines
+                    .push(format!("~ {name}: {previous:?} -> {row:?}"));
             }
         }
         for index in new.len()..old.len() {

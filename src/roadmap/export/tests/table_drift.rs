@@ -1,5 +1,7 @@
 //! Unit tests for table-aware export drift reporting.
 
+use rstest::rstest;
+
 use crate::roadmap::export::{
     drift::differences,
     schema::{ExportDocument, ExportEntry, ExportPhase, ExportStep, ExportTable, FORMAT_VERSION},
@@ -54,98 +56,77 @@ fn document(entries: Vec<ExportEntry>) -> ExportDocument {
     }
 }
 
-#[test]
-fn a_new_table_is_reported_as_an_added_entry() {
-    let committed = document(vec![plain_entry("Prose.")]);
-    let fresh = document(vec![
-        plain_entry("Prose."),
-        table_entry(&["Item"], &[&["A"]]),
-    ]);
-
-    let reported = differences(&committed, &fresh);
-
-    assert!(
-        reported.contains(&"+ phase 1 entry 2 added".to_owned()),
-        "unexpected drift report: {reported:?}"
-    );
+/// One finite table-drift scenario and the complete report it must produce.
+enum Scenario {
+    /// A single body cell changes value.
+    CellChanged,
+    /// A body row is appended.
+    RowAdded,
+    /// A body row is dropped.
+    RowRemoved,
+    /// A header cell changes value.
+    HeaderChanged,
+    /// An entry gains a table payload.
+    TableAdded,
+    /// An entry loses its table payload.
+    TableRemoved,
 }
 
-#[test]
-fn a_changed_table_cell_is_reported_by_row() {
-    let committed = document(vec![table_entry(&["Item", "Note"], &[&["A", "B"]])]);
-    let fresh = document(vec![table_entry(&["Item", "Note"], &[&["A", "C"]])]);
-
-    let reported = differences(&committed, &fresh);
-
-    assert!(
-        reported.contains(&"~ phase 1 entry 1 table row 1: \"A | B\" -> \"A | C\"".to_owned()),
-        "unexpected drift report: {reported:?}"
-    );
-}
-
-#[test]
-fn an_added_table_row_is_reported() {
-    let committed = document(vec![table_entry(&["Item", "Note"], &[&["A", "B"]])]);
-    let fresh = document(vec![table_entry(
-        &["Item", "Note"],
-        &[&["A", "B"], &["C", "D"]],
-    )]);
-
-    let reported = differences(&committed, &fresh);
-
-    assert!(
-        reported.contains(&"+ phase 1 entry 1 table row 2 added".to_owned()),
-        "unexpected drift report: {reported:?}"
-    );
-}
-
-#[test]
-fn a_removed_table_row_is_reported() {
-    let committed = document(vec![table_entry(
-        &["Item", "Note"],
-        &[&["A", "B"], &["C", "D"]],
-    )]);
-    let fresh = document(vec![table_entry(&["Item", "Note"], &[&["A", "B"]])]);
-
-    let reported = differences(&committed, &fresh);
-
-    assert!(
-        reported.contains(&"- phase 1 entry 1 table row 2 removed".to_owned()),
-        "unexpected drift report: {reported:?}"
-    );
-}
-
-#[test]
-fn a_changed_table_header_is_reported() {
-    let committed = document(vec![table_entry(&["Item", "Note"], &[&["A", "B"]])]);
-    let fresh = document(vec![table_entry(&["Item", "Detail"], &[&["A", "B"]])]);
-
-    let reported = differences(&committed, &fresh);
-
-    assert!(
-        reported.contains(
-            &"~ phase 1 entry 1 table header: [\"Item\", \"Note\"] -> [\"Item\", \"Detail\"]"
-                .to_owned()
+/// Build the committed and fresh entries plus the expected complete report.
+fn scenario(scenario: Scenario) -> (Vec<ExportEntry>, Vec<ExportEntry>, Vec<String>) {
+    let table = || table_entry(&["Item", "Note"], &[&["A", "B"]]);
+    match scenario {
+        Scenario::CellChanged => (
+            vec![table()],
+            vec![table_entry(&["Item", "Note"], &[&["A", "C"]])],
+            vec![r#"~ phase 1 entry 1 table row 1: ["A", "B"] -> ["A", "C"]"#.to_owned()],
         ),
-        "unexpected drift report: {reported:?}"
-    );
+        Scenario::RowAdded => (
+            vec![table()],
+            vec![table_entry(&["Item", "Note"], &[&["A", "B"], &["C", "D"]])],
+            vec!["+ phase 1 entry 1 table row 2 added".to_owned()],
+        ),
+        Scenario::RowRemoved => (
+            vec![table_entry(&["Item", "Note"], &[&["A", "B"], &["C", "D"]])],
+            vec![table()],
+            vec!["- phase 1 entry 1 table row 2 removed".to_owned()],
+        ),
+        Scenario::HeaderChanged => (
+            vec![table()],
+            vec![table_entry(&["Item", "Detail"], &[&["A", "B"]])],
+            vec![
+                "~ phase 1 entry 1 table header: [\"Item\", \"Note\"] -> [\"Item\", \"Detail\"]"
+                    .to_owned(),
+            ],
+        ),
+        Scenario::TableAdded => (
+            vec![plain_entry("")],
+            vec![table_entry(&["Item"], &[&["A"]])],
+            vec!["+ phase 1 entry 1 table added".to_owned()],
+        ),
+        Scenario::TableRemoved => (
+            vec![table_entry(&["Item"], &[&["A"]])],
+            vec![plain_entry("")],
+            vec!["- phase 1 entry 1 table removed".to_owned()],
+        ),
+    }
 }
 
-#[test]
-fn a_table_appearing_or_disappearing_is_reported() {
-    let with_table = document(vec![table_entry(&["Item"], &[&["A"]])]);
-    let without_table = document(vec![plain_entry("")]);
+#[rstest]
+#[case::cell_changed(Scenario::CellChanged)]
+#[case::row_added(Scenario::RowAdded)]
+#[case::row_removed(Scenario::RowRemoved)]
+#[case::header_changed(Scenario::HeaderChanged)]
+#[case::table_added(Scenario::TableAdded)]
+#[case::table_removed(Scenario::TableRemoved)]
+fn table_drift_reports_the_complete_expected_change(#[case] chosen: Scenario) {
+    let (committed_entries, fresh_entries, expected) = scenario(chosen);
 
-    let added = differences(&without_table, &with_table);
-    let removed = differences(&with_table, &without_table);
+    let reported = differences(&document(committed_entries), &document(fresh_entries));
 
-    assert!(
-        added.contains(&"+ phase 1 entry 1 table added".to_owned()),
-        "unexpected drift report: {added:?}"
-    );
-    assert!(
-        removed.contains(&"- phase 1 entry 1 table removed".to_owned()),
-        "unexpected drift report: {removed:?}"
+    assert_eq!(
+        reported, expected,
+        "each case must produce exactly the expected drift report"
     );
 }
 

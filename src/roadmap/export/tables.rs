@@ -33,8 +33,10 @@ pub(super) fn reject_task_table(table: &Table) -> MapspliceError {
 /// Convert a GFM table into an export entry with structured rows.
 ///
 /// The first mdast table row is the header; every later row becomes one body
-/// row. Rows are emitted even when they contain no cells, so a malformed table
-/// is visible in the export rather than silently shortened.
+/// row. Body rows are normalized to the header width so a ragged source table
+/// still satisfies the documented one-value-per-column contract: short rows are
+/// padded with empty cells and cells beyond the header width are dropped, which
+/// matches GitHub-flavoured Markdown rendering.
 pub(super) fn table_entry(table: &Table) -> Result<ExportEntry> {
     let payload = export_table(table)?;
     Ok(ExportEntry {
@@ -59,10 +61,17 @@ fn export_table(table: &Table) -> Result<ExportTable> {
             "tables must contain a header row".to_owned(),
         ));
     };
+    let width = header.len();
     Ok(ExportTable {
         header,
-        rows: rows.collect(),
+        rows: rows.map(|row| normalize_row(row, width)).collect(),
     })
+}
+
+/// Resize one body row to exactly `width` cells, padding or truncating as needed.
+fn normalize_row(mut row: Vec<String>, width: usize) -> Vec<String> {
+    row.resize(width, String::new());
+    row
 }
 
 /// Render one mdast table row into its cell strings.
