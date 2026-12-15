@@ -86,12 +86,30 @@ impl ClauseRender {
 
 /// Count masked marker starts in `text`.
 ///
-/// A masked marker is the marker opener followed by [`LABEL_MASK`], a sequence
-/// ordinary prose cannot contain, so no parsing is needed to tell a marker from
-/// text that merely resembles one.
+/// A masked marker is `[^`, a label of mask or whitespace bytes, and `]`. No
+/// ordinary prose holds the control byte, so this cannot mistake text outside a
+/// marker for one. Allowing whitespace inside the label lets a label that
+/// genuinely contains a space stay byte-aligned with its real rendering.
 fn masked_marker_count(text: &str) -> usize {
-    let opener = format!("[^{}", char::from(LABEL_MASK));
-    text.matches(opener.as_str()).count()
+    let mask = LABEL_MASK as char;
+    let mut count = 0;
+    let mut remainder = text;
+    while let Some(start) = remainder.find("[^") {
+        let after_opener = remainder.get(start + 2..).unwrap_or_default();
+        let Some(end) = after_opener.find(']') else {
+            break;
+        };
+        let label = after_opener.get(..end).unwrap_or_default();
+        if !label.is_empty()
+            && label
+                .chars()
+                .all(|character| character == mask || character.is_whitespace())
+        {
+            count += 1;
+        }
+        remainder = after_opener.get(end..).unwrap_or_default();
+    }
+    count
 }
 
 /// Clone `nodes`, replacing every reference with an inert, same-length marker.
@@ -108,8 +126,25 @@ fn mask_references(nodes: &[Node]) -> Vec<Node> {
                     .label
                     .as_deref()
                     .unwrap_or(reference.identifier.as_str());
-                let masked_label = String::from_utf8(label.bytes().map(|_| LABEL_MASK).collect())
-                    .unwrap_or_default();
+                // Whitespace bytes must stay whitespace. Collapsing depends
+                // only on where the whitespace is, so keeping its positions
+                // identical makes the masked and real renderings collapse to
+                // the same length and the same offsets. Every other byte
+                // becomes the mask, so no masked label can look like an
+                // anchor.
+                let masked_label = String::from_utf8(
+                    label
+                        .bytes()
+                        .map(|byte| {
+                            if byte.is_ascii_whitespace() {
+                                byte
+                            } else {
+                                LABEL_MASK
+                            }
+                        })
+                        .collect(),
+                )
+                .unwrap_or_default();
                 Node::Text(markdown::mdast::Text {
                     value: format!("[^{masked_label}]"),
                     position: None,

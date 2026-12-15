@@ -8,9 +8,9 @@
 //!
 //! A definition written between two task lists is deliberately absent here.
 //! Every `target.md` in this tree must render byte-for-byte unchanged (see
-//! `render_tests`), but that shape is normalised by design: the two lists
+//! `render_tests`), but that shape is normalized by design: the two lists
 //! merge and the definition moves ahead of them. `tests/roadmap_footnotes.rs`
-//! pins that normalisation instead.
+//! pins that normalization instead.
 
 use rstest::rstest;
 
