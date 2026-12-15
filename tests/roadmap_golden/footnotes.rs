@@ -1,10 +1,16 @@
 //! Golden coverage for footnote robustness through rewriting commands.
 //!
-//! A footnote definition is citation source, not roadmap content. It must not
-//! block a later task list, it must outlive the step or phase it was written in,
-//! and an untouched definition must keep its exact bytes when a sibling block is
-//! rewritten. Each case pins the rendered result, so a regression changes a
-//! committed expectation rather than passing silently.
+//! A footnote definition is citation source, not roadmap content. It must
+//! outlive the step or phase it was written in, and an untouched definition
+//! must keep its exact bytes when a sibling block is rewritten. Each case pins
+//! the rendered result, so a regression changes a committed expectation rather
+//! than passing silently.
+//!
+//! A definition written between two task lists is deliberately absent here.
+//! Every `target.md` in this tree must render byte-for-byte unchanged (see
+//! `render_tests`), but that shape is normalised by design: the two lists
+//! merge and the definition moves ahead of them. `tests/roadmap_footnotes.rs`
+//! pins that normalisation instead.
 
 use rstest::rstest;
 
@@ -27,11 +33,6 @@ struct FootnoteCase {
 }
 
 #[rstest]
-#[case::definition_between_task_lists(FootnoteCase {
-    name: "footnote_definition_between_task_lists",
-    command: GoldenCommand::InsertBefore { anchor: "1.1.2" },
-    has_fragment: true,
-})]
 #[case::delete_step_rescues_definition(FootnoteCase {
     name: "footnote_delete_step_rescues_definition",
     command: GoldenCommand::Delete { anchor: "1.1" },

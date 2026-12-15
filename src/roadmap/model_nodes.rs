@@ -8,7 +8,6 @@
 use markdown::mdast::Node;
 
 use super::MarkdownNodes;
-use crate::roadmap::footnote::is_footnote_definition;
 
 impl MarkdownNodes {
     /// Take every node with its preserved source, leaving the collection empty.
@@ -30,15 +29,23 @@ impl MarkdownNodes {
         self.original_blocks.push(source);
     }
 
-    /// Clear preserved source except for footnote definitions.
+    /// Clear preserved source for blocks that differ from `before`.
     ///
-    /// A dependency rewrite never descends into a definition, so its bytes are
-    /// still valid and must survive a sibling rewrite. Clearing every block
-    /// would force the untouched definition through the canonical renderer,
-    /// which cannot express all valid definition content, such as an image.
-    pub(crate) fn clear_original_blocks_except_definitions(&mut self) {
-        for (node, source) in self.nodes.iter().zip(self.original_blocks.iter_mut()) {
-            if !is_footnote_definition(node) {
+    /// A dependency rewrite mutates only the text nodes carrying a changed
+    /// anchor, so every other block in the collection still matches its own
+    /// preserved bytes. A blanket invalidation forces those untouched blocks
+    /// through the canonical renderer, which re-spells a sibling paragraph that
+    /// cites an entity-bearing footnote label, and which cannot express a
+    /// sibling definition holding an inline image. Comparing each block with
+    /// its snapshot keeps exactly the changed blocks rendering canonically.
+    pub(crate) fn clear_changed_original_blocks(&mut self, before: &[Node]) {
+        for ((node, source), previous) in self
+            .nodes
+            .iter()
+            .zip(self.original_blocks.iter_mut())
+            .zip(before)
+        {
+            if node != previous {
                 *source = None;
             }
         }

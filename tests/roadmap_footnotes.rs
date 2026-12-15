@@ -182,3 +182,87 @@ fn rewriting_preserves_citations(
     }
     assert_exact(&output, case.expected, command)
 }
+
+/// A definition written between two task lists does not close the step.
+///
+/// The definition is citation source, so both lists stay in the same step and
+/// the definition renders ahead of the merged list rather than after it. This
+/// shape is normalised by design, which is why it is pinned here rather than as
+/// a golden `target.md` that must round-trip unchanged.
+#[rstest]
+fn definition_between_task_lists_keeps_both_lists(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task one.\n\n",
+        "[^1]: Source note.\n\n",
+        "- [ ] 1.1.2. Task two.[^1]\n",
+    ))?;
+    test_workspace.write_fragment("- [ ] 9.9.9. Inserted task.\n")?;
+
+    let output = run_from_args([
+        "mapsplice",
+        "insert",
+        test_workspace.target.as_str(),
+        "1.1.2",
+        test_workspace.fragment.as_str(),
+    ])?
+    .stdout
+    .unwrap_or_default();
+
+    assert_exact(
+        &output,
+        concat!(
+            "# Roadmap\n\n",
+            "## 1. Phase\n\n",
+            "### 1.1. Step\n\n",
+            "[^1]: Source note.\n\n",
+            "- [ ] 1.1.1. Task one.\n",
+            "- [ ] 1.1.2. Inserted task.\n",
+            "- [ ] 1.1.3. Task two.[^1]\n",
+        ),
+        "insert between task lists",
+    )
+}
+
+/// Replacing a phase must keep its standalone definitions.
+///
+/// A citation in a surviving phase may point at a definition the replaced
+/// phase happened to hold, so the replacement carries the definition into a
+/// surviving phase instead of orphaning the citation.
+#[rstest]
+fn replacing_a_phase_rescues_its_definitions(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Doomed phase\n\n",
+        "### 1.1. Doomed step\n\n",
+        "- [ ] 1.1.1. Task one.\n\n",
+        "[^1]: Background reference.\n\n",
+        "## 2. Survivor phase\n\n",
+        "### 2.1. Survivor step\n\n",
+        "- [ ] 2.1.1. Task two.[^1]\n",
+    ))?;
+    test_workspace.write_fragment(concat!(
+        "## 9.9. Replacement phase\n\n",
+        "### 9.9.1. Replacement step\n\n",
+        "- [ ] 9.9.1.1. Replacement task.\n",
+    ))?;
+
+    let output = run_from_args([
+        "mapsplice",
+        "replace",
+        test_workspace.target.as_str(),
+        "1",
+        test_workspace.fragment.as_str(),
+    ])?
+    .stdout
+    .unwrap_or_default();
+
+    assert_contains(&output, "- [ ] 1.1.1. Replacement task.");
+    assert_contains(&output, "- [ ] 2.1.1. Task two.[^1]");
+    assert_contains(&output, "[^1]: Background reference.");
+    Ok(())
+}

@@ -30,8 +30,8 @@ pub(super) enum RequiresParagraph {
 /// entry. Text between the keyword and the final anchor remains part of the
 /// clause, matching the shared rewriter's scanner.
 pub(super) fn classify_paragraph(nodes: &[Node]) -> RoadmapResult<RequiresParagraph> {
-    let rendered = render_text(nodes)?;
-    let trimmed = rendered.trim_start();
+    let scan = super::requires_scan::ClauseRender::new(nodes)?;
+    let trimmed = scan.rendered.trim_start();
     if opens_with_formatted_keyword(nodes)? {
         // `dependencies` rejects this form; classification only keeps the
         // paragraph from being exported as content on the way to that error.
@@ -40,7 +40,11 @@ pub(super) fn classify_paragraph(nodes: &[Node]) -> RoadmapResult<RequiresParagr
     if !opens_with_plain_keyword(nodes, "Requires") {
         return Ok(RequiresParagraph::Content);
     }
-    let clause_end = super::super::ops::dependency_candidates(trimmed)
+    // The masked rendering decides where the clause ends, so a marker's own
+    // label can never be read as an anchor. The masked copy is trimmed exactly
+    // as the rendered copy, so the boundary offsets both strings identically.
+    let trimmed_mask = scan.masked.trim_start();
+    let clause_end = super::super::ops::dependency_candidates(trimmed_mask)
         .last()
         .map_or("Requires".len(), |candidate| candidate.range.end);
     let prose = trimmed
@@ -51,9 +55,9 @@ pub(super) fn classify_paragraph(nodes: &[Node]) -> RoadmapResult<RequiresParagr
         });
     // A citation marker inside the clause is content, not metadata: the
     // dependency itself is consumed, but the reference must stay visible so a
-    // consumer can tell the requirement is sourced. Markers that already
-    // survive in the prose are not repeated.
-    let markers = clause_markers(nodes, prose);
+    // consumer can tell the requirement is sourced. Every occurrence counted
+    // before the boundary is kept, so a label repeated twice stays twice.
+    let markers = scan.markers_before(clause_end).join(" ");
     let content = match (markers.is_empty(), prose.is_empty()) {
         (true, true) => return Ok(RequiresParagraph::ClauseOnly),
         (true, false) => prose.to_owned(),
@@ -61,35 +65,6 @@ pub(super) fn classify_paragraph(nodes: &[Node]) -> RoadmapResult<RequiresParagr
         (false, false) => format!("{markers} {prose}"),
     };
     Ok(RequiresParagraph::ClauseWithProse(content))
-}
-
-/// Render the footnote reference markers the clause contributes.
-///
-/// A marker that also appears in `prose` is already visible there, so it is
-/// omitted here to avoid printing the same citation twice.
-fn clause_markers(nodes: &[Node], prose: &str) -> String {
-    let mut markers = Vec::new();
-    collect_markers(nodes, &mut markers);
-    markers
-        .into_iter()
-        .filter(|marker| !prose.contains(marker.as_str()))
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// Collect footnote reference markers from a node tree in source order.
-fn collect_markers(nodes: &[Node], markers: &mut Vec<String>) {
-    for node in nodes {
-        if let Node::FootnoteReference(reference) = node {
-            let label = reference
-                .label
-                .as_deref()
-                .unwrap_or(reference.identifier.as_str());
-            markers.push(format!("[^{label}]"));
-        } else if let Some(children) = node_children(node) {
-            collect_markers(children, markers);
-        }
-    }
 }
 
 /// Return the entry a paragraph contributes, or `None` for a dependency clause.
