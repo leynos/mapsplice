@@ -187,7 +187,7 @@ fn rewriting_preserves_citations(
 ///
 /// The definition is citation source, so both lists stay in the same step and
 /// the definition renders ahead of the merged list rather than after it. This
-/// shape is normalised by design, which is why it is pinned here rather than as
+/// shape is normalized by design, which is why it is pinned here rather than as
 /// a golden `target.md` that must round-trip unchanged.
 #[rstest]
 fn definition_between_task_lists_keeps_both_lists(workspace: TestResult<Workspace>) -> TestResult {
