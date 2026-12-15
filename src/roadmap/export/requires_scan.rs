@@ -143,14 +143,20 @@ impl ScanMask {
         offsets
     }
 
-    /// Return whether a keyword shares `index`'s scanned group.
+    /// Return whether a keyword precedes `index` within its scanned group.
+    ///
+    /// The keyword must come before the token, not merely share its group. A
+    /// group such as ` ADR-0003 Requires RFC-0004.` can hold a keyword that
+    /// opens a later clause; a token before that keyword belongs to an earlier
+    /// clause that the collector never enters, so counting it would export the
+    /// token as a dependency while its prose was discarded.
     fn shares_group_with_keyword(&self, text: &str, index: usize) -> bool {
         let Some(group) = self.group_bounds(index) else {
             return false;
         };
         self.clause_keyword_offsets(text)
             .into_iter()
-            .any(|keyword| group.contains(&keyword))
+            .any(|keyword| group.contains(&keyword) && keyword < index)
     }
 }
 

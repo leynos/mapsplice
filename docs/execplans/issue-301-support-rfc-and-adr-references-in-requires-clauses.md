@@ -302,6 +302,11 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   wrapper is gone, the `set_external_requires` doc comment matches its code,
   the range-token test is parameterized over spellings, and a brittle
   hard-coded column is dropped from a diagnostic assertion.
+- [x] (2026-12-15) Seven gates green at `5fe67d8`; CodeRabbit pass 12 found one
+  finding: a keyword filter accepted a token that *preceded* its keyword across
+  a formatting split, so the collector never recorded the token and its prose
+  was dropped. The predicate now requires the keyword to precede the token, so
+  the stranded token stays prose while a genuine later clause is still removed.
 - [ ] Run the seven gates on the fixed tree, then mark the pull request ready
   and merge it through equilibrium.
 

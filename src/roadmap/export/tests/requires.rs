@@ -150,6 +150,13 @@ fn first_inline(source: &str) -> Node {
     "Requires RFC-0002. Notes: done. Requires ADR-0003.",
     RequiresParagraph::ClauseWithProse("Notes: done.".to_owned())
 )]
+// A token before a keyword that opens a later clause, split off by formatted
+// text, is not a dependency. It stays in the prose, and the genuine later
+// clause after it is still removed.
+#[case::token_before_later_keyword_is_prose(
+    "Requires RFC-0002 **Note** ADR-0003 Requires RFC-0004.",
+    RequiresParagraph::ClauseWithProse("**Note** ADR-0003".to_owned())
+)]
 fn classify_paragraph_separates_clauses_from_content(
     #[case] source: &str,
     #[case] expected: RequiresParagraph,
