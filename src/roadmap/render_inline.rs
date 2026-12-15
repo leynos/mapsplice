@@ -1,6 +1,6 @@
 //! Inline Markdown rendering and mdast names for diagnostics.
 
-use markdown::mdast::{Link, Node};
+use markdown::mdast::{FootnoteReference, Link, Node};
 
 use super::text::escape_markdown;
 use crate::{
@@ -54,8 +54,77 @@ fn render_inline_node(node: &Node, mode: InlineMode) -> Result<String> {
         Node::Break(_) if mode == InlineMode::Export => Ok(" ".to_owned()),
         Node::Break(_) => Ok("\\\n".to_owned()),
         Node::Link(link) => render_link(link, mode),
+        Node::FootnoteReference(reference) => Ok(render_footnote_reference(reference, mode)),
         other => Err(unsupported_inline_node(other)),
     }
+}
+
+/// Render a GFM footnote reference as the visible `[^label]` marker it stands
+/// for.
+///
+/// A reference is citation text, not structure: the roadmap model neither
+/// renumbers it nor resolves it, so both modes keep the marker itself. The two
+/// modes differ in which spelling they keep.
+///
+/// Export emits the decoded `label`, because the exported value is data for a
+/// reader rather than source that must reparse. Canonical Markdown emits
+/// [`markdown_footnote_label`], emitted verbatim: the chosen spelling is
+/// already valid source and must not be escaped again.
+fn render_footnote_reference(reference: &FootnoteReference, mode: InlineMode) -> String {
+    match mode {
+        InlineMode::Markdown => format!(
+            "[^{}]",
+            markdown_footnote_label(reference.identifier.as_str(), reference.label.as_deref())
+        ),
+        InlineMode::Export => {
+            let label = reference
+                .label
+                .as_deref()
+                .unwrap_or(reference.identifier.as_str());
+            format!("[^{label}]")
+        }
+    }
+}
+
+/// Choose the footnote label spelling that survives a Markdown round trip.
+///
+/// The `markdown` crate keeps two spellings of a label. `identifier` is the raw
+/// source slice, normalized and case-folded: it retains character references
+/// (`a&amp;b`) and escapes (`a\]b`, `a\+b`), and it is exactly what footnote
+/// matching compares, so it already reparses to the same citation. `label` is
+/// the decoded value in the author's case: `a&amp;b` becomes `a&b`, which no
+/// longer matches the definition, but `Background` keeps its capitals.
+///
+/// The chosen spelling is therefore `label` only when decoding it changed
+/// nothing beyond case — the label, normalized the way the crate normalizes an
+/// identifier, equals the identifier — because then it is the same source
+/// characters with the author's spelling. Otherwise a character reference or
+/// escape decoded differently, and only the identifier still matches. Both
+/// results are valid source and are emitted verbatim; adding escapes would
+/// double the ones the identifier already carries.
+///
+/// The comparison repeats the crate's own `to_lowercase().to_uppercase()`
+/// normalization (followed by the lowercasing it applies when storing the
+/// identifier), so a label such as `ß`, whose identifier is `ss`, is recognized
+/// as the same citation and keeps its written form. It is not `const` because
+/// case mapping is not.
+pub(super) fn markdown_footnote_label<'label>(
+    identifier: &'label str,
+    label: Option<&'label str>,
+) -> &'label str {
+    match label {
+        Some(written) if normalize_identifier_case(written) == identifier => written,
+        _ => identifier,
+    }
+}
+
+/// Normalize a label exactly as the `markdown` crate normalizes an identifier.
+///
+/// The crate stores a reference identifier as `slice.to_lowercase()`
+/// `.to_uppercase().to_lowercase()`, so `ß` becomes `ss`; matching that here
+/// lets the selector tell a case-only difference from a decoded entity.
+fn normalize_identifier_case(label: &str) -> String {
+    label.to_lowercase().to_uppercase().to_lowercase()
 }
 
 /// Render children between matching delimiters, such as the `**` of strong emphasis.

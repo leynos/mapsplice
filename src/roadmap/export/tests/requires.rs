@@ -176,7 +176,10 @@ fn formatted_requires_keyword_is_rejected_where_the_scanner_cannot_reach_it() {
     );
 }
 
-/// Dependency scanning descends into every container node the parser produces.
+/// Dependency scanning descends into every roadmap container node.
+///
+/// A footnote definition is the one container-shaped block it treats as a leaf,
+/// because citation text is not roadmap content.
 #[test]
 fn node_children_covers_every_parsed_container() {
     let containers = [
@@ -188,7 +191,6 @@ fn node_children_covers_every_parsed_container() {
         first_inline("[link](https://example.com)"),
         first_inline("[reference][id]\n\n[id]: https://example.com\n"),
         first_child("| a |\n| --- |\n| b |\n"),
-        first_child("[^1]: note"),
         first_child("plain"),
     ];
 
@@ -209,6 +211,18 @@ fn node_children_covers_every_parsed_container() {
         panic!("table should contain a row");
     };
     assert!(node_children(at(&row.children, 0)).is_some());
+}
+
+/// A footnote definition is citation material, so its descendants are not
+/// searched for a formatted keyword.
+#[test]
+fn node_children_stops_at_a_footnote_definition() {
+    let definition = first_child("[^1]: note");
+
+    assert!(
+        node_children(&definition).is_none(),
+        "a footnote definition must be a leaf for keyword inspection"
+    );
 }
 
 #[test]

@@ -56,6 +56,16 @@ addendum sub-tasks, so a number beneath a checkbox detail has no valid anchor
 and the document is rejected at parse time. Keep addendum sub-tasks in the
 task's own list instead.
 
+GitHub-flavoured Markdown footnotes are supported. A reference such as `[^1]`
+is accepted wherever inline text is — phase and step titles, task titles and
+bodies, entries and checkbox details — and a definition such as
+`[^1]: Background reference.` is accepted wherever a body block is, including
+after the last phase. Definitions are citation material, not roadmap content:
+every rewriting command preserves them byte for byte, the JSON export keeps the
+visible `[^marker]` in the field that cites it but emits no value for the
+definition, and neither a reference nor a definition is scanned for `Requires`
+anchors.
+
 Anchors on the command line map directly to those levels:
 
 - `8` targets a phase
@@ -152,7 +162,8 @@ checkbox details, and structured GFM tables. Its complete version 3 contract is
 documented in the [roadmap export format](roadmap-export-format.md). The
 Markdown preamble is excluded. Plain text is exported literally, so characters
 such as `(` and `_` appear as written rather than backslash-escaped; formatting
-such as `**bold**` keeps its Markdown delimiters. Reference-style links — full
+such as `**bold**` keeps its Markdown delimiters, and a footnote reference
+keeps its `[^1]` marker in the text that cites it. Reference-style links — full
 `[text][label]`, collapsed `[text][]` and shortcut `[label]` — export as inline
 `[text](destination)` links resolved from the roadmap's link reference
 definitions, and the definitions themselves are excluded. A link therefore
@@ -753,6 +764,7 @@ for the upstream rules.
 - a `complete --detail` ordinal is zero or exceeds the item's unnumbered detail
   count
 - unsupported heading structure appears inside the roadmap body
+- an unsupported inline node, such as an image, appears in rendered roadmap text
 - a valid `Requires` dependency reference cannot be resolved to a roadmap item
   after a structural edit; `complete` does not validate dependencies
 

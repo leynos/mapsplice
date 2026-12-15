@@ -148,6 +148,34 @@ ordinary content and is exported as an entry. For example,
 the keyword and the final anchor remains part of the clause, matching the
 shared rewriter's scanner.
 
+## Footnotes
+
+A GitHub-flavoured Markdown footnote reference (`[^1]`) is citation text, not
+structure. The exporter keeps the marker visible in the field that carries it,
+so a consumer can tell that a citation exists and can match it against the
+source roadmap. For example, `- [ ] 1.1.1. Task.[^1]` exports
+`"title": "Task.[^1]"`, and a cited paragraph exports the marker inside its
+`value`. A reference is never renumbered or resolved, so it does not appear in
+`requires`.
+
+References are accepted wherever inline text is: phase and step titles and
+prose, task titles and bodies, entries, and checkbox details. A definition block
+(`[^1]: Background reference.`) is accepted wherever it appears, including
+after the last phase, and contributes no export value. Definitions are excluded
+from entry mapping, so one can never become an unlabelled step question, and
+from both export and rewrite dependency scanning, so citation prose cannot
+alter a `requires` array or raise a dangling-anchor error. Their Markdown stays
+in the roadmap document and is preserved byte for byte by every rewriting
+command; only the non-content classification differs.
+
+Definitions are not exported as a root-level `footnotes` map. Version 3 keeps
+the existing field set, so adding a definition catalogue would be an additive
+shape change requiring a `format_version` bump. A consumer that needs a
+definition's cited text must retain the roadmap source path itself, because the
+export omits both that path and the definition bodies. This is a recorded
+design choice rather than a limitation of the parser: the export renders from
+the same `FootnoteDefinition` nodes a future version would serialize.
+
 ## Strictness
 
 The exporter rejects unsupported or malformed structures instead of omitting
@@ -172,7 +200,8 @@ preamble.
 A bold `Requires` keyword is rejected with a source location because the shared
 scanner reads plain text and cannot reach a formatted keyword. A thematic break
 is accepted in phase and step content, task bodies, nested entries and checkbox
-details, but contributes no JSON value.
+details, but contributes no JSON value. A footnote definition is likewise
+accepted in every one of those positions and contributes no JSON value.
 
 An HTML block that consists only of comments is also accepted in those places
 and contributes no JSON value. Roadmaps use such comments for tooling

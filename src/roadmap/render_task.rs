@@ -79,10 +79,12 @@ fn markdown_requires_trailing_separator(markdown: &MarkdownNodes) -> bool {
         .filter(|node| matches!(node, Node::Paragraph(_)))
         .count();
     paragraph_count > 1
-        || markdown
-            .nodes()
-            .last()
-            .is_some_and(|node| matches!(node, Node::Code(_) | Node::List(_) | Node::Table(_)))
+        || markdown.nodes().last().is_some_and(|node| {
+            matches!(
+                node,
+                Node::Code(_) | Node::List(_) | Node::Table(_) | Node::FootnoteDefinition(_)
+            )
+        })
 }
 
 /// Render a task canonically, including body nodes and ordered sub-tasks.
