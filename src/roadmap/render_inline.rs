@@ -105,7 +105,7 @@ fn render_footnote_reference(reference: &FootnoteReference, mode: InlineMode) ->
 ///
 /// The comparison repeats the crate's own `to_lowercase().to_uppercase()`
 /// normalization (followed by the lowercasing it applies when storing the
-/// identifier), so a label such as `ß`, whose identifier is `ss`, is recognised
+/// identifier), so a label such as `ß`, whose identifier is `ss`, is recognized
 /// as the same citation and keeps its written form. It is not `const` because
 /// case mapping is not.
 pub(super) fn markdown_footnote_label<'label>(
