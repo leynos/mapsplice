@@ -73,6 +73,13 @@ use crate::roadmap::parse_roadmap;
     "- [ ] 1.1.1. Cites a source.[^É]\n\n",
     "[^É]: A Unicode-case reference.\n",
 ))]
+#[case::sharp_s_label(concat!(
+    "# Roadmap\n\n",
+    "## 1. Cited phase.[^ß]\n\n",
+    "### 1.1. Step one\n\n",
+    "- [ ] 1.1.1. Cites a source.[^ß]\n\n",
+    "[^ß]: A reference whose identifier normalizes to `ss`.\n",
+))]
 #[case::escaped_label(concat!(
     "# Roadmap\n\n",
     "## 1. Phase one\n\n",
@@ -230,5 +237,52 @@ fn canonical_definition_reparses_into_two_paragraphs() {
     assert_eq!(
         paragraph_count, 2,
         "the blank separator must keep both paragraphs distinct"
+    );
+}
+
+/// A footnote definition that opens a list item keeps its continuation inside
+/// the item across a reparse.
+///
+/// The item's first block is rendered after the marker, so a multi-line block
+/// must indent its continuation lines by the marker width. Rendering, then
+/// reparsing, must see the definition still nested under the first item rather
+/// than escaped to the top level.
+#[test]
+fn definition_as_first_list_item_block_stays_nested() {
+    let source = concat!(
+        "Intro.\n\n",
+        "1. [^note]: Citation body.\n\n",
+        "3. Other item.\n",
+    );
+    let parsed =
+        markdown::to_mdast(source, &markdown::ParseOptions::gfm()).expect("fixture should parse");
+    let Node::Root(document) = parsed else {
+        panic!("a document parses into a root node");
+    };
+    let list = document
+        .children
+        .iter()
+        .find_map(|node| match node {
+            Node::List(list) => Some(list),
+            _ => None,
+        })
+        .expect("the fixture should contain a list");
+
+    let rendered = super::render_list(list, 0).expect("the list should render");
+    let reparsed = markdown::to_mdast(&format!("{rendered}\n"), &markdown::ParseOptions::gfm())
+        .expect("the rendered list should reparse");
+
+    let items = reparsed
+        .children()
+        .and_then(|children| children.first())
+        .and_then(Node::children)
+        .map_or(0, Vec::len);
+    assert_eq!(
+        items, 2,
+        "both list items must survive a definition opening the first one:\n{rendered}"
+    );
+    assert!(
+        rendered.contains("1. [^note]:\n       Citation body."),
+        "the definition continuation must stay indented under the item:\n{rendered}"
     );
 }

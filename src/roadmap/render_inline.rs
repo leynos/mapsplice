@@ -96,21 +96,35 @@ fn render_footnote_reference(reference: &FootnoteReference, mode: InlineMode) ->
 /// longer matches the definition, but `Background` keeps its capitals.
 ///
 /// The chosen spelling is therefore `label` only when decoding it changed
-/// nothing beyond case — the two are equal under Unicode case folding — because
-/// then it is the same source characters with the author's capitalization.
-/// Otherwise a character reference or escape decoded differently, and only the
-/// identifier still matches. Both results are valid source and are emitted
-/// verbatim; adding escapes would double the ones the identifier already
-/// carries. The comparison folds Unicode case, so `É` keeps its capital; it is
-/// not `const` because full case folding is not.
+/// nothing beyond case — the label, normalized the way the crate normalizes an
+/// identifier, equals the identifier — because then it is the same source
+/// characters with the author's spelling. Otherwise a character reference or
+/// escape decoded differently, and only the identifier still matches. Both
+/// results are valid source and are emitted verbatim; adding escapes would
+/// double the ones the identifier already carries.
+///
+/// The comparison repeats the crate's own `to_lowercase().to_uppercase()`
+/// normalization (followed by the lowercasing it applies when storing the
+/// identifier), so a label such as `ß`, whose identifier is `ss`, is recognised
+/// as the same citation and keeps its written form. It is not `const` because
+/// case mapping is not.
 pub(super) fn markdown_footnote_label<'label>(
     identifier: &'label str,
     label: Option<&'label str>,
 ) -> &'label str {
     match label {
-        Some(written) if written.to_lowercase() == identifier.to_lowercase() => written,
+        Some(written) if normalize_identifier_case(written) == identifier => written,
         _ => identifier,
     }
+}
+
+/// Normalize a label exactly as the `markdown` crate normalizes an identifier.
+///
+/// The crate stores a reference identifier as `slice.to_lowercase()`
+/// `.to_uppercase().to_lowercase()`, so `ß` becomes `ss`; matching that here
+/// lets the selector tell a case-only difference from a decoded entity.
+fn normalize_identifier_case(label: &str) -> String {
+    label.to_lowercase().to_uppercase().to_lowercase()
 }
 
 /// Render children between matching delimiters, such as the `**` of strong emphasis.
