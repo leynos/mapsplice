@@ -705,6 +705,13 @@ selector is validated when the command runs, so a configured zero or an ordinal
 past the item's unnumbered details fails with the same typed error as a
 command-line value.
 
+A configured `detail` cannot be cleared from the command line: `--detail` takes
+only a one-based ordinal, and `0` is rejected at run time. With
+`[cmds.complete] detail = 1` (or `MAPSPLICE_CMDS_COMPLETE_DETAIL=1`) in effect,
+`complete <target> <anchor>` addresses detail 1 rather than the anchored item.
+To complete the anchored item itself, remove or change the configured default
+for that run.
+
 The suffix is trimmed, and an empty suffix selects no marker. An explicitly
 empty environment value therefore suppresses a file default rather than falling
 back to it. A suffix containing a line break is rejected with a configuration
