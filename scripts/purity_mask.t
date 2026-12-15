@@ -128,6 +128,8 @@ for my $case (
     [q{use crate::{roadmap::error::RoadmapError};}, 0],
     [q{use crate::roadmap::Document;}, 0],
     [q{use super::roadmap::Document;}, 0],
+    ["\xE2\x80\x8Euse crate::{error};", 1],
+    ["\xE2\x80\x8Euse crate::roadmap::Document;", 0],
     [q{use super::Result;}, 1],
     [q{use super::*;}, 0],
     [q{use {crate::{error}};}, 1],

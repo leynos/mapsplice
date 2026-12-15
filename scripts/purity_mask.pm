@@ -184,6 +184,51 @@ sub path_reaches_boundary {
     return 0;
 }
 
+# Decode the character ending just before `$index`, returning its codepoint or
+# undef at the start of the text.
+sub preceding_character {
+    my ($text, $index) = @_;
+    return undef if $index <= 0;
+    my $i = $index - 1;
+    $i-- while $i > 0 && (ord(substr($text, $i, 1)) & 0xC0) == 0x80;
+    my $lead = ord(substr($text, $i, 1));
+    my $len = $lead < 0x80 ? 1 : $lead >= 0xF0 ? 4 : $lead >= 0xE0 ? 3 : 2;
+    return $lead if $len == 1;
+    return utf8_decode(substr($text, $i, $len));
+}
+
+# Decode raw UTF-8 bytes to a codepoint, or undef when malformed.
+sub utf8_decode {
+    my ($bytes) = @_;
+    my @b = map { ord } split //, $bytes;
+    my $lead = shift @b;
+    my $cp = $lead < 0x80 ? $lead
+           : $lead < 0xE0 ? ($lead & 0x1F)
+           : $lead < 0xF0 ? ($lead & 0x0F)
+           : ($lead & 0x07);
+    for my $cont (@b) {
+        return undef unless ($cont & 0xC0) == 0x80;
+        $cp = ($cp << 6) | ($cont & 0x3F);
+    }
+    return $cp;
+}
+
+# Whether the character before a `use` keyword makes it part of a longer
+# identifier. Rust accepts ASCII whitespace and the Unicode whitespace and
+# format characters its reference lists as separators, and every other
+# character (including `#` and non-ASCII letters) is identifier material.
+my %RUST_WHITESPACE = map { $_ => 1 } (
+    0x0009, 0x000A, 0x000B, 0x000C, 0x000D, 0x0020, 0x0085, 0x200E,
+    0x200F, 0x2028, 0x2029,
+);
+sub is_identifier_material {
+    my ($cp) = @_;
+    return 0 unless defined $cp;
+    return 0 if $RUST_WHITESPACE{$cp};
+    return 0 if $cp < 0x80 && chr($cp) =~ /\s/;
+    return 1;
+}
+
 sub boundary_use_lines {
     my ($text, $depth) = @_;
     $depth = 0 unless defined $depth;
@@ -192,10 +237,12 @@ sub boundary_use_lines {
     while (1) {
         my $start = index($text, 'use', $offset);
         last if $start < 0;
-        # Require `use` to be a whole word.
-        my $before = $start > 0 ? substr($text, $start - 1, 1) : '';
+        # Require `use` to be a whole word. A non-ASCII character may be
+        # identifier material (`éuse`) or Rust whitespace (U+200E), so decode
+        # the character before the keyword rather than testing one byte.
+        my $before = preceding_character($text, $start);
         my $after = substr($text, $start + 3, 1);
-        if ($before =~ /[^\x00-\x7f]|\w|#/ || $after =~ /[^\x00-\x7f]|\w/) {
+        if (is_identifier_material($before) || $after =~ /\w/ || $after eq '#') {
             $offset = $start + 3;
             next;
         }
