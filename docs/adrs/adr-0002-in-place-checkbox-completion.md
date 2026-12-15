@@ -6,6 +6,10 @@ Accepted on 20 November 2026. `mapsplice complete` checks one task or addendum
 sub-task off by patching the addressed item's source bytes instead of rendering
 the roadmap canonically.
 
+Amended by [ADR-0030](adr-0030-unnumbered-checkbox-detail-completion.md)
+(2026-12-08), which adds ordinal addressing for unnumbered checkbox details
+without changing the patch strategy recorded here.
+
 ## Date
 
 2026-11-20.
@@ -153,3 +157,16 @@ root in `src/lib.rs` chooses stdout versus `--in-place` and records the rewrite
 metric. This keeps domain policy separate from adapters, as the hexagonal
 boundary requires, and leaves the ordinary renderer and preservation machinery
 untouched for structural edits.
+
+## Amendments
+
+### Amendment 1: unnumbered checkbox detail completion (2026-12-08)
+
+[ADR-0030](adr-0030-unnumbered-checkbox-detail-completion.md) extends the
+addressing surface with `--detail N`, which selects the Nth unnumbered checkbox
+detail directly owned by the anchored task or addendum sub-task. The original
+decision is otherwise unchanged: completion still patches source bytes rather
+than rendering canonically, keeps the optional done marker, rejects phase and
+step anchors, and treats an already-checked item as a successful no-op. The
+detail selector reuses the same marker and suffix placement and re-parses the
+patched text before returning it.

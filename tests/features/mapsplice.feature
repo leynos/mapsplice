@@ -194,3 +194,16 @@ Feature: Mapsplice roadmap editing
     Then the command succeeds
     And stdout preserves the external reference and rewrites the roadmap anchor
     And the target file remains unchanged
+
+  Scenario: Complete ticks an unnumbered detail in place with the done marker
+    Given the target roadmap with unnumbered checkbox details
+    When I complete detail 1 of task 1.1.1 in place with the done marker
+    Then the command succeeds
+    And stdout is empty
+    And the target file ticks detail 1 and leaves detail 2 open
+
+  Scenario: Complete rejects an out-of-range unnumbered detail
+    Given the target roadmap with unnumbered checkbox details
+    When I try to complete detail 3 of task 1.1.1
+    Then the command fails
+    And stderr mentions that task 1.1.1 has two unnumbered details

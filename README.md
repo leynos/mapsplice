@@ -105,8 +105,9 @@ ______________________________________________________________________
 - Parse roadmap phases from level-2 headings, steps from level-3 headings, and
   tasks from numbered Markdown list items.
 - Support `append`, `insert`, `delete`, `replace`, and `complete` operations.
-- Complete one task or addendum sub-task in place, optionally adding a
-  configurable done marker, with no fragment file and no renumbering.
+- Complete one task, addendum sub-task, or unnumbered checkbox detail in
+  place, optionally adding a configurable done marker, with no fragment file
+  and no renumbering.
 - Enforce strict level matching so a task fragment cannot be inserted where a
   phase belongs.
 - Renumber downstream phases, steps, and tasks after every structural edit.

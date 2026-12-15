@@ -155,6 +155,7 @@ pub(crate) fn assert_expected_error(
         | (MapspliceError::LevelMismatch { .. }, ExpectedError::LevelMismatch)
         | (MapspliceError::AnchorNotFound { .. }, ExpectedError::MissingAnchor)
         | (MapspliceError::UnsupportedAnchorLevel { .. }, ExpectedError::UnsupportedAnchorLevel)
+        | (MapspliceError::DetailOutOfRange { .. }, ExpectedError::DetailOutOfRange)
         | (MapspliceError::UnsafeCompletionEdit { .. }, ExpectedError::UnsafeCompletionEdit) => {
             Ok(())
         }
@@ -195,8 +196,19 @@ mod tests {
             MapspliceError::UnsupportedAnchorLevel {
                 anchor,
                 level: RoadmapItemLevel::Phase,
+                location: None,
             },
             ExpectedError::UnsupportedAnchorLevel,
+        )?;
+        assert_expected_error(
+            "detail_out_of_range",
+            MapspliceError::DetailOutOfRange {
+                anchor,
+                requested: 1,
+                available: 0,
+                location: None,
+            },
+            ExpectedError::DetailOutOfRange,
         )?;
         assert_expected_error(
             "unsafe_completion_edit",

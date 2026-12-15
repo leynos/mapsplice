@@ -86,14 +86,34 @@ pub enum MapspliceError {
 
     /// The addressed anchor names a roadmap level without a checkbox.
     #[error(
-        "cannot complete {level} anchor `{anchor}`: only tasks and addendum sub-tasks have \
-         checkboxes"
+        "{prefix}cannot complete {level} anchor `{anchor}`: only tasks and addendum sub-tasks \
+         have checkboxes",
+        prefix = location.map_or_else(String::new, |source_location| format!("{source_location}: "))
     )]
     UnsupportedAnchorLevel {
         /// Anchor that was addressed.
         anchor: RoadmapAnchor,
         /// Level of that anchor.
         level: RoadmapItemLevel,
+        /// Source position of the rejected heading, when known.
+        location: Option<SourceLocation>,
+    },
+
+    /// The requested unnumbered checkbox detail is not present on the item.
+    #[error(
+        "{prefix}anchor `{anchor}` has unnumbered checkbox detail count {available}; detail \
+         {requested} cannot be addressed",
+        prefix = location.map_or_else(String::new, |source_location| format!("{source_location}: "))
+    )]
+    DetailOutOfRange {
+        /// Task or addendum sub-task that owns the details.
+        anchor: RoadmapAnchor,
+        /// One-based ordinal the caller requested.
+        requested: usize,
+        /// Number of unnumbered checkbox details the item directly owns.
+        available: usize,
+        /// Source position of the owning item, when known.
+        location: Option<SourceLocation>,
     },
 
     /// A completion edit could not be applied without risking source corruption.
@@ -162,6 +182,7 @@ impl MapspliceError {
             Self::UnexpectedFragment { .. } => "unexpected_fragment",
             Self::AnchorNotFound { .. } => "anchor_not_found",
             Self::UnsupportedAnchorLevel { .. } => "unsupported_anchor_level",
+            Self::DetailOutOfRange { .. } => "detail_out_of_range",
             Self::UnsafeCompletionEdit { .. } => "unsafe_completion_edit",
             Self::DanglingDependency { .. } => "dangling_dependency",
             Self::Export(error) => error.class(),

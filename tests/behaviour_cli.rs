@@ -254,6 +254,28 @@ fn complete_rejects_step_anchor(cli_state: CliFixture) -> Result<(), Box<dyn std
 
 #[scenario(
     path = "tests/features/mapsplice.feature",
+    name = "Complete ticks an unnumbered detail in place with the done marker"
+)]
+fn complete_ticks_unnumbered_detail(
+    cli_state: CliFixture,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let _ = cli_state?;
+    Ok(())
+}
+
+#[scenario(
+    path = "tests/features/mapsplice.feature",
+    name = "Complete rejects an out-of-range unnumbered detail"
+)]
+fn complete_rejects_out_of_range_detail(
+    cli_state: CliFixture,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let _ = cli_state?;
+    Ok(())
+}
+
+#[scenario(
+    path = "tests/features/mapsplice.feature",
     name = "Export records an external design-document requirement"
 )]
 fn export_records_external_requirement(

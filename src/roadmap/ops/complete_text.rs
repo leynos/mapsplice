@@ -12,8 +12,6 @@
 
 use markdown::mdast::{Html, Node};
 
-use super::super::model::MarkdownNodes;
-
 /// Punctuation that keeps a parsed suffix in paragraph context.
 ///
 /// A suffix is inline title content, but parsing it as a standalone document
@@ -53,12 +51,12 @@ impl RenderedText {
 /// boundary, where punctuation separates words as well as whitespace does;
 /// otherwise `done` would treat a title ending in `undone` as already
 /// complete.
-pub(super) fn title_has_suffix(title: &MarkdownNodes, suffix: &str) -> bool {
+pub(super) fn title_has_suffix(title: &[Node], suffix: &str) -> bool {
     let plain_suffix = plain_suffix_text(suffix);
     if plain_suffix.is_empty() {
         return false;
     }
-    suffix_matches(&plain_title_text(title.nodes()), &plain_suffix)
+    suffix_matches(&plain_title_text(title), &plain_suffix)
 }
 
 /// Reduce a configured suffix to the plain words a reader would see.

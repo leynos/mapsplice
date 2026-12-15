@@ -258,9 +258,16 @@ fn place_suffix<'source>(
     suffix: &str,
 ) -> Option<SuffixPlacement<'source>> {
     let raw = source.get(span.title_start..span.paragraph_end)?;
-    let number_end = raw
-        .find([' ', '\t'])
-        .map_or(span.paragraph_end, |index| span.title_start + index + 1);
+    // A numbered title may consist of its number alone, in which case the
+    // suffix belongs after the whole paragraph. An unnumbered checkbox detail
+    // has no prefix to protect: its first word separator is ordinary title
+    // text, so the floor stays at the paragraph start.
+    let number_end = if span.has_numbered_prefix {
+        raw.find([' ', '\t'])
+            .map_or(span.paragraph_end, |index| span.title_start + index + 1)
+    } else {
+        span.title_start
+    };
     let trimmed_end = span.title_start + raw.trim_end_matches([' ', '\t']).len();
     let content_end = span.title_content_end.min(trimmed_end);
     let punctuation_start = content_end - trailing_punctuation_len(source, content_end);

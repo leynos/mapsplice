@@ -52,6 +52,7 @@ fn main() {
     let _complete = CommandKind::Complete {
         anchor,
         suffix: Some("— done".to_owned()),
+        detail: Some(1),
     };
     let _export = CommandKind::Export {
         format: ExportFormat::Json,

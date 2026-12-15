@@ -2,6 +2,8 @@
 
 mod cli;
 
+mod complete_command;
+
 mod error;
 
 mod export_command;
@@ -19,9 +21,9 @@ pub use error::{ExportError, MapspliceError, Result, SourceLocation};
 use fs::{read_utf8, rewrite_utf8};
 use noop::replacement_is_noop;
 use roadmap::{
+    CompletionSelector,
     RoadmapOperation as RoadmapOperationInner,
     apply_command_with_report,
-    complete_item,
     parse_fragment as parse_fragment_inner,
     parse_roadmap as parse_roadmap_inner,
     render_roadmap_with_report,
@@ -168,10 +170,19 @@ pub fn run_request(request: CliRequest) -> Result<RunOutcome> {
     if let CommandKind::Export { format, check } = &request.command {
         return export_command::run_export(&request.target, *format, check.as_ref(), &read_utf8);
     }
-    if let CommandKind::Complete { anchor, suffix } = &request.command {
-        return run_complete(
+    if let CommandKind::Complete {
+        anchor,
+        suffix,
+        detail,
+    } = &request.command
+    {
+        let selector = CompletionSelector {
+            anchor: *anchor,
+            detail: *detail,
+        };
+        return complete_command::run(
             &request.target,
-            *anchor,
+            selector,
             suffix.as_deref(),
             request.global.in_place,
         );
@@ -219,43 +230,6 @@ pub fn run_request(request: CliRequest) -> Result<RunOutcome> {
     } else {
         Ok(RunOutcome::stdout(rendered))
     }
-}
-
-/// Complete one roadmap item by patching the target text directly.
-///
-/// The completion command keeps every byte outside the addressed checkbox and
-/// inserted suffix, so it cannot share the render-based edit pipeline. Preview
-/// mode always emits the resulting document, including the unchanged roadmap
-/// for an already checked item, so a preview redirected to another file is
-/// complete even when nothing changed. An in-place completion that changes
-/// nothing reports success without a file write, and an actual rewrite records
-/// the in-place rewrite metric.
-fn run_complete(
-    target: &Utf8PathBuf,
-    anchor: RoadmapAnchor,
-    suffix: Option<&str>,
-    in_place: bool,
-) -> Result<RunOutcome> {
-    let span = tracing::info_span!(
-        "run_complete",
-        operation = "complete",
-        anchor = %anchor,
-        target = %target,
-        in_place = in_place
-    );
-    let _span_guard = span.enter();
-    let target_text = read_utf8(target)?;
-    let roadmap = parse_roadmap_inner(&target_text)?;
-    let completed = complete_item(&roadmap, &target_text, anchor, suffix)?;
-    if !in_place {
-        return Ok(RunOutcome::stdout(completed));
-    }
-    if completed == target_text {
-        return Ok(RunOutcome::silent_success());
-    }
-    rewrite_utf8(target, &completed)?;
-    observability::record_in_place_rewrite();
-    Ok(RunOutcome::in_place(target.clone()))
 }
 
 /// Load a fragment only for commands that consume one.
@@ -329,7 +303,7 @@ pub struct RunOutcome {
 
 impl RunOutcome {
     /// Wrap rendered text for a command that writes to standard output.
-    const fn stdout(rendered: String) -> Self {
+    pub(crate) const fn stdout(rendered: String) -> Self {
         Self {
             stdout: Some(rendered),
             written_path: None,
@@ -337,7 +311,7 @@ impl RunOutcome {
     }
 
     /// Record the target path for a successful in-place rewrite.
-    const fn in_place(path: Utf8PathBuf) -> Self {
+    pub(crate) const fn in_place(path: Utf8PathBuf) -> Self {
         Self {
             stdout: None,
             written_path: Some(path),
@@ -345,7 +319,7 @@ impl RunOutcome {
     }
 
     /// Return a successful outcome with no stdout or file mutation.
-    const fn silent_success() -> Self {
+    pub(crate) const fn silent_success() -> Self {
         Self {
             stdout: None,
             written_path: None,

@@ -2,6 +2,10 @@
 
 mod complete;
 
+mod complete_detail;
+
+mod complete_selector;
+
 mod complete_suffix;
 
 mod complete_text;
@@ -31,6 +35,7 @@ mod rewrite;
 mod sub_task;
 
 pub(crate) use complete::complete_item;
+pub(crate) use complete_selector::CompletionSelector;
 use continuity::ContinuityPlan;
 pub(crate) use dependency_external::ExternalReference;
 pub(crate) use dependency_text::clause_tokens;
