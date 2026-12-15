@@ -41,38 +41,146 @@ pub(super) fn classify_paragraph(nodes: &[Node]) -> Result<RequiresParagraph> {
         return Ok(RequiresParagraph::Content);
     }
     let scanned = ScanMask::build(nodes, &rendered)?;
-    let last_token = super::super::ops::clause_tokens(trimmed)
-        .into_iter()
-        // Collection reads only text nodes, so a token whose rendered bytes
-        // fall inside a run the collector never scans (a code span, emphasis
-        // delimiters, or a link destination) is not a dependency. Matching on
-        // rendered positions, rather than substring membership, keeps
-        // classification in step with collection even when identical
-        // characters appear in scanned text elsewhere in the paragraph.
-        .rfind(|token| scanned.is_scanned(token.range.clone()));
-    let clause_end = last_token.map_or("Requires".len(), |token| {
-        // A token may begin inside emphasis or a link, such as `**1.1.1**`,
-        // where its opening delimiter sits unscanned just before it. Move the
-        // clause end back to that delimiter so the whole formatted phrase stays
-        // in the prose. The token itself is still collected — the scanner
-        // ignores delimiters — but exporting only its trailing marker would
-        // leave a dangling `**`. Without such a delimiter the clause simply
-        // ends after the token.
-        scanned
-            .retreat_before_opening_delimiter(token.range.start)
-            .unwrap_or(token.range.end)
-    });
-    let prose = trimmed
-        .get(clause_end..)
-        .unwrap_or_default()
-        .trim_start_matches(|character: char| {
-            character.is_whitespace() || matches!(character, '.' | ',' | ';' | ':')
+    // A paragraph may hold more than one `Requires` clause. Each is a
+    // dependency, but the text between them is ordinary content that must not
+    // be dropped, so multi-clause paragraphs take a region-based path. The
+    // far more common single-clause path keeps its existing byte-for-byte
+    // behaviour.
+    let keywords = clause_keyword_offsets(trimmed);
+    let prose = if keywords.len() <= 1 {
+        let last_token = super::super::ops::clause_tokens(trimmed)
+            .into_iter()
+            // Collection reads only text nodes, so a token whose rendered bytes
+            // fall inside a run the collector never scans (a code span,
+            // emphasis delimiters, or a link destination) is not a dependency.
+            // Matching on rendered positions, rather than substring membership,
+            // keeps classification in step with collection even when identical
+            // characters appear in scanned text elsewhere in the paragraph.
+            .rfind(|token| scanned.is_scanned(token.range.clone()));
+        let clause_end = last_token.map_or("Requires".len(), |token| {
+            // A token may begin inside emphasis or a link, such as `**1.1.1**`,
+            // where its opening delimiter sits unscanned just before it. Move
+            // the clause end back to that delimiter so the whole formatted
+            // phrase stays in the prose. The token itself is still collected —
+            // the scanner ignores delimiters — but exporting only its trailing
+            // marker would leave a dangling `**`. Without such a delimiter the
+            // clause simply ends after the token.
+            scanned
+                .retreat_before_opening_delimiter(token.range.start)
+                .unwrap_or(token.range.end)
         });
+        trimmed
+            .get(clause_end..)
+            .unwrap_or_default()
+            .trim_start_matches(starts_prose_after_clause)
+            .to_owned()
+    } else {
+        prose_between_clauses(trimmed, &scanned, &keywords)
+    };
     Ok(if prose.is_empty() {
         RequiresParagraph::ClauseOnly
     } else {
-        RequiresParagraph::ClauseWithProse(prose.to_owned())
+        RequiresParagraph::ClauseWithProse(prose)
     })
+}
+
+/// Return whether a leading character is dropped when starting recovered prose.
+///
+/// Whitespace and the punctuation that commonly terminates a dependency token
+/// belong to the clause, not to the prose that follows it.
+const fn starts_prose_after_clause(character: char) -> bool {
+    character.is_whitespace() || matches!(character, '.' | ',' | ';' | ':')
+}
+
+/// Return the byte offset of every whole-word `Requires` clause keyword.
+///
+/// A keyword only starts a clause at a word boundary, so `Requires` inside a
+/// longer word or a code span is ignored. Callers use the count to tell a
+/// single-clause paragraph from a multi-clause one.
+fn clause_keyword_offsets(text: &str) -> Vec<usize> {
+    const KEYWORD: &str = "Requires";
+    let mut offsets = Vec::new();
+    let mut search = 0;
+    while let Some(found) = text.get(search..).and_then(|rest| rest.find(KEYWORD)) {
+        let start = search + found;
+        let end = start + KEYWORD.len();
+        let precedes_word = text
+            .get(..start)
+            .and_then(|prefix| prefix.chars().next_back())
+            .is_some_and(|character| character.is_ascii_alphanumeric());
+        let follows_word = text
+            .get(end..)
+            .and_then(|suffix| suffix.chars().next())
+            .is_some_and(|character| character.is_ascii_alphanumeric());
+        if !precedes_word && !follows_word {
+            offsets.push(start);
+        }
+        search = end;
+    }
+    offsets
+}
+
+/// Recover the prose that sits between the clauses of a multi-clause paragraph.
+///
+/// For `Requires RFC-0002. Success: keep this. Requires ADR-0003.` the middle
+/// sentence is ordinary content; the clauses are collected as dependencies but
+/// the prose between them must be exported, not discarded. Each gap runs from
+/// one clause's end to the next clause's keyword, and a final gap covers text
+/// after the last clause. Every non-empty gap becomes a prose fragment, joined
+/// in order.
+fn prose_between_clauses(trimmed: &str, scanned: &ScanMask, keywords: &[usize]) -> String {
+    let token_ranges = super::super::ops::clause_tokens(trimmed)
+        .into_iter()
+        .filter(|token| scanned.is_scanned(token.range.clone()))
+        .map(|token| token.range)
+        .collect::<Vec<_>>();
+    let ends = clause_ends(keywords, &token_ranges);
+    let bounds = keyword_gap_bounds(trimmed, keywords);
+    let mut prose = String::new();
+    for (index, &next_bound) in bounds.iter().enumerate() {
+        let start = ends.get(index).copied().unwrap_or(next_bound);
+        let gap = trimmed.get(start..next_bound).unwrap_or_default();
+        // Trim the clause-terminating punctuation and whitespace from the
+        // fragment's start only; a sentence's own final period is content and
+        // must survive, matching the single-clause path.
+        let fragment = gap.trim_start_matches(starts_prose_after_clause).trim_end();
+        if !fragment.is_empty() {
+            if !prose.is_empty() {
+                prose.push(' ');
+            }
+            prose.push_str(fragment);
+        }
+    }
+    prose
+}
+
+/// Return the end offset of each clause, pairing each keyword with its tokens.
+///
+/// A clause always advances past its own `Requires` keyword, so the word is
+/// never mistaken for prose. A collected token then extends its owning clause to
+/// the token's end, retreating to any opening delimiter that keeps a formatted
+/// phrase whole.
+fn clause_ends(keywords: &[usize], token_ranges: &[std::ops::Range<usize>]) -> Vec<usize> {
+    let mut ends = keywords
+        .iter()
+        .map(|&keyword| keyword + "Requires".len())
+        .collect::<Vec<_>>();
+    for range in token_ranges {
+        let Some(index) = keywords.iter().rposition(|&keyword| keyword <= range.start) else {
+            continue;
+        };
+        if let Some(slot) = ends.get_mut(index) {
+            *slot = (*slot).max(range.end);
+        }
+    }
+    ends
+}
+
+/// Return the exclusive end bound for each gap: each later keyword, then the end.
+fn keyword_gap_bounds(trimmed: &str, keywords: &[usize]) -> Vec<usize> {
+    let mut bounds = keywords.iter().skip(1).copied().collect::<Vec<usize>>();
+    bounds.push(trimmed.len());
+    bounds
 }
 
 /// Return the entry a paragraph contributes, or `None` for a dependency clause.

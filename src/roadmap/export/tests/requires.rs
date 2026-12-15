@@ -109,6 +109,17 @@ fn first_inline(source: &str) -> Node {
     "Requires RFC-0002 and `notes`.",
     RequiresParagraph::ClauseWithProse("and `notes`.".to_owned())
 )]
+// Two clauses in one paragraph are both dependencies, but the sentence between
+// them is ordinary content. It must be exported, not discarded.
+#[case::two_clauses_keep_middle_prose(
+    "Requires RFC-0002. Success: keep this. Requires ADR-0003.",
+    RequiresParagraph::ClauseWithProse("Success: keep this.".to_owned())
+)]
+// The tail after the last clause is still recovered when clauses are split.
+#[case::two_clauses_keep_tail_prose(
+    "Requires RFC-0002. Requires ADR-0003. Done: all set.",
+    RequiresParagraph::ClauseWithProse("Done: all set.".to_owned())
+)]
 fn classify_paragraph_separates_clauses_from_content(
     #[case] source: &str,
     #[case] expected: RequiresParagraph,

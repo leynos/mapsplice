@@ -646,7 +646,23 @@ to its commit. No step deletes or rewrites user data outside the test workspace.
 
 ## Artefacts and notes
 
-Pending implementation.
+Delivered:
+
+- `src/roadmap/ops/dependency_text.rs`, `dependency_external.rs` and
+  `dependency_visitor.rs`: the shared scanner recognizes `RFC`/`ADR` external
+  references alongside anchors, with unit and property tests.
+- `src/roadmap/export/requires.rs` and `export/requires_clause.rs`: classify
+  and collect clauses, reject ranges, and separate external requirements from
+  anchors; `export/schema.rs` bumps `FORMAT_VERSION` to 4 with the
+  `external_requires` array.
+- `docs/roadmap-export-format.md`, `docs/users-guide.md`,
+  `docs/mapsplice-design.md`, `docs/migrations/0.2.0.md` and ADR 0006 document
+  the grammar, normalization, version bump and preservation guarantee.
+- Behavioural and end-to-end coverage in `tests/roadmap_export/`,
+  `tests/steps/` and `tests/features/mapsplice.feature`.
+
+Outstanding: the pull request is at equilibrium and awaits a final review and
+merge.
 
 ## Interfaces and dependencies
 
