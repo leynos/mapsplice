@@ -50,10 +50,11 @@ fn set_format_version(root: &mut Value, _pointer: &str, _replacement: &str) -> b
     })
 }
 
-/// Give an item an external requirement, inserting the key when it is absent.
+/// Give an item an external requirement, replacing the value when it is present.
 ///
-/// The exported array is always present, but the parent object may not yet hold
-/// a non-empty value; inserting keeps the mutation applicable at every level.
+/// The exported array is always present, so the pointer resolves for every
+/// item. When it does not, such as for a malformed pointer, the mutation
+/// reports that it did not apply by returning `false`; nothing is inserted.
 fn set_external_requires(root: &mut Value, pointer: &str, _replacement: &str) -> bool {
     root.pointer_mut(pointer).is_some_and(|slot| {
         *slot = json!([{ "document": "RFC-0002", "refs": ["G1"] }]);

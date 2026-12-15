@@ -14,6 +14,28 @@ use markdown::mdast::Node;
 use super::text::render_text_segments;
 use crate::error::Result;
 
+/// The dependency keyword that opens a `Requires` clause.
+///
+/// Classification and the scan mask share this spelling so a change to the
+/// keyword cannot leave them disagreeing about where a clause begins.
+pub(super) const REQUIRES_KEYWORD: &str = "Requires";
+
+/// Return whether `text[start..end]` is a whole-word occurrence of `keyword`.
+///
+/// A keyword only counts when it is not preceded or followed by an ASCII
+/// alphanumeric, so `Requires` inside `Required` or `XRequires` is not a clause.
+/// Both sides are checked, matching the collector's word-boundary rule.
+pub(super) fn is_whole_word(text: &str, start: usize, end: usize) -> bool {
+    !text
+        .get(..start)
+        .and_then(|prefix| prefix.chars().next_back())
+        .is_some_and(|character| character.is_ascii_alphanumeric())
+        && !text
+            .get(end..)
+            .and_then(|suffix| suffix.chars().next())
+            .is_some_and(|character| character.is_ascii_alphanumeric())
+}
+
 /// A per-byte "the collector scans this" mask over a paragraph's rendered text.
 ///
 /// Offsets match [`super::text::render_text`], which whitespace-collapses and
@@ -105,21 +127,15 @@ impl ScanMask {
     /// A keyword only counts at a word boundary and in a scanned group, so a
     /// `Requires` inside a code span is prose rather than a clause boundary.
     pub(super) fn clause_keyword_offsets(&self, text: &str) -> Vec<usize> {
-        const KEYWORD: &str = "Requires";
         let mut offsets = Vec::new();
         let mut search = 0;
-        while let Some(found) = text.get(search..).and_then(|rest| rest.find(KEYWORD)) {
+        while let Some(found) = text
+            .get(search..)
+            .and_then(|rest| rest.find(REQUIRES_KEYWORD))
+        {
             let start = search + found;
-            let end = start + KEYWORD.len();
-            let is_whole_word = !text
-                .get(..start)
-                .and_then(|prefix| prefix.chars().next_back())
-                .is_some_and(|character| character.is_ascii_alphanumeric())
-                && !text
-                    .get(end..)
-                    .and_then(|suffix| suffix.chars().next())
-                    .is_some_and(|character| character.is_ascii_alphanumeric());
-            if is_whole_word && self.is_scanned(start..end) {
+            let end = start + REQUIRES_KEYWORD.len();
+            if is_whole_word(text, start, end) && self.is_scanned(start..end) {
                 offsets.push(start);
             }
             search = end;

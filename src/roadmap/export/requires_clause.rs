@@ -9,7 +9,7 @@
 use markdown::mdast::{Node, Paragraph};
 
 use super::{
-    requires_scan::ScanMask,
+    requires_scan::{REQUIRES_KEYWORD, ScanMask, is_whole_word},
     text::{entry_from_rendered, paragraph_entry, render_text},
 };
 use crate::error::Result;
@@ -40,7 +40,7 @@ pub(super) fn classify_paragraph(nodes: &[Node]) -> Result<RequiresParagraph> {
         // paragraph from being exported as content on the way to that error.
         return Ok(RequiresParagraph::ClauseOnly);
     }
-    if !opens_with_plain_keyword(nodes, "Requires") {
+    if !opens_with_plain_keyword(nodes, REQUIRES_KEYWORD) {
         return Ok(RequiresParagraph::Content);
     }
     let scanned = ScanMask::build(nodes, &rendered)?;
@@ -63,7 +63,9 @@ pub(super) fn classify_paragraph(nodes: &[Node]) -> Result<RequiresParagraph> {
     // more common single-clause path keeps its existing byte-for-byte
     // behaviour.
     let prose = if boundaries.len() <= 1 {
-        let clause_end = tokens.last().map_or("Requires".len(), |token| token.end);
+        let clause_end = tokens
+            .last()
+            .map_or(REQUIRES_KEYWORD.len(), |token| token.end);
         trimmed
             .get(clause_end..)
             .unwrap_or_default()
@@ -167,7 +169,7 @@ fn prose_between_clauses(
 fn clause_ends(keywords: &[usize], tokens: &[std::ops::Range<usize>]) -> Vec<usize> {
     let mut ends = keywords
         .iter()
-        .map(|&keyword| keyword + "Requires".len())
+        .map(|&keyword| keyword + REQUIRES_KEYWORD.len())
         .collect::<Vec<_>>();
     for range in tokens {
         let Some(index) = keywords.iter().rposition(|&keyword| keyword <= range.start) else {
@@ -213,7 +215,7 @@ fn opens_with_formatted_keyword(nodes: &[Node]) -> Result<bool> {
     let Node::Strong(strong) = node else {
         return Ok(false);
     };
-    Ok(render_text(&strong.children)?.trim() == "Requires")
+    Ok(render_text(&strong.children)?.trim() == REQUIRES_KEYWORD)
 }
 
 /// Return whether a node adds no content before a formatted keyword.
@@ -264,11 +266,9 @@ fn append_plain_text(node: &Node, leading: &mut String) -> bool {
 }
 
 /// Return whether a rendered value starts with a whole keyword.
+///
+/// The value is already trimmed, so only the trailing boundary can fail; the
+/// shared [`is_whole_word`] predicate checks it at offset zero.
 fn begins_keyword(value: &str, keyword: &str) -> bool {
-    value.strip_prefix(keyword).is_some_and(|remainder| {
-        remainder
-            .chars()
-            .next()
-            .is_none_or(|character| !character.is_ascii_alphanumeric())
-    })
+    value.starts_with(keyword) && is_whole_word(value, 0, keyword.len())
 }

@@ -40,6 +40,10 @@ impl<'a> DriftReport<'a> {
     }
 
     /// Report a changed external-requirement list.
+    ///
+    /// Each requirement is rendered as `DOCUMENT [ref, ref]` rather than with
+    /// `Debug`, so the user-facing drift line stays stable if the internal type
+    /// or its field names change.
     pub(super) fn external(
         &mut self,
         field: &str,
@@ -47,7 +51,11 @@ impl<'a> DriftReport<'a> {
         new: &[ExportExternalRequirement],
     ) {
         if old != new {
-            self.lines.push(format!("~ {field}: {old:?} -> {new:?}"));
+            self.lines.push(format!(
+                "~ {field}: {} -> {}",
+                render_external(old),
+                render_external(new)
+            ));
         }
     }
 
@@ -103,4 +111,19 @@ impl<'a> DriftReport<'a> {
                 .push(format!("- {table_name} row {} removed", index + 1));
         }
     }
+}
+
+/// Render external requirements as a stable, type-independent list.
+///
+/// Each entry is `DOCUMENT [ref, ref]`, or `DOCUMENT []` when it has no
+/// references. Entries are joined with `, `. An empty list renders as `[]`.
+fn render_external(requirements: &[ExportExternalRequirement]) -> String {
+    if requirements.is_empty() {
+        return "[]".to_owned();
+    }
+    requirements
+        .iter()
+        .map(|requirement| format!("{} [{}]", requirement.document, requirement.refs.join(", ")))
+        .collect::<Vec<_>>()
+        .join(", ")
 }

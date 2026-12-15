@@ -292,6 +292,16 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   boundary and dropped. A later keyword is now a boundary only when it owns a
   dependency token; a token-free occurrence stays in the exported prose. A
   genuine second clause is still removed.
+- [x] (2026-12-15) Merged `main` again at `bac1bbd` (unnumbered detail
+  completion); the `mapsplice.feature` conflict kept both scenario sets, and
+  all seven gates were green at `bac1bbd`.
+- [x] (2026-12-15) CodeRabbit pass 11: seven trivial/minor findings. Fixed the
+  substantive ones — external requirements now render as `DOCUMENT [ref]` in
+  drift output instead of Rust `Debug`, classification and the scan mask share
+  one `REQUIRES_KEYWORD` constant and whole-word predicate, a redundant visitor
+  wrapper is gone, the `set_external_requires` doc comment matches its code,
+  the range-token test is parameterized over spellings, and a brittle
+  hard-coded column is dropped from a diagnostic assertion.
 - [ ] Run the seven gates on the fixed tree, then mark the pull request ready
   and merge it through equilibrium.
 

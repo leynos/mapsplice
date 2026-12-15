@@ -122,7 +122,7 @@ pub(crate) fn visit_dependency_nodes(nodes: &mut [Node], mode: &mut DependencyVi
                 visit_text_group(group, mode);
             }
         } else if let Some(node) = nodes.get_mut(index) {
-            visit_dependency_node(node, mode);
+            visit_container_node(node, mode);
             index += 1;
         }
     }
@@ -140,11 +140,6 @@ const fn should_skip_checkbox(node: Option<&Node>, mode: &DependencyVisitMode<'_
             }
         ) if item.checked.is_some()
     )
-}
-
-/// Visit one non-text Markdown node, descending into containers as needed.
-fn visit_dependency_node(node: &mut Node, mode: &mut DependencyVisitMode<'_>) {
-    visit_container_node(node, mode);
 }
 
 /// Visit children of a Markdown container while respecting excluded leaves.

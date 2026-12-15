@@ -169,26 +169,24 @@ fn dependency_reference_reports_unresolved_valid_reference() {
 mod unsupported_range_span {
     //! The unsupported-range token must cover the range text.
 
+    use rstest::rstest;
+
     use super::super::{ClauseTokenKind, clause_tokens};
 
-    #[test]
-    fn an_unsupported_range_token_spans_the_range_not_the_document() {
-        let value = "Requires RFC-0002 H4-H5";
+    #[rstest]
+    #[case::hyphenated("Requires RFC-0002 H4-H5")]
+    #[case::spaced("Requires RFC 0002 H4-H5")]
+    fn an_unsupported_range_token_spans_the_range_not_the_document(#[case] value: &str) {
         let tokens = clause_tokens(value);
 
         let unsupported = tokens
             .iter()
             .find(|token| matches!(token.kind, ClauseTokenKind::UnsupportedRange))
-            .expect("the range should yield an unsupported-range token");
-        assert_eq!(
-            unsupported.range,
-            18..23,
-            "the token should cover `H4-H5`, not the preceding document"
-        );
+            .unwrap_or_else(|| panic!("the range in {value:?} should yield a token"));
         assert_eq!(
             value.get(unsupported.range.clone()),
             Some("H4-H5"),
-            "the token span should select the range text"
+            "the token span should select the range text in {value:?}"
         );
     }
 }
