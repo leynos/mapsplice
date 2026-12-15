@@ -284,8 +284,8 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   finding made the external scanner accept Unicode whitespace (`RFC\u{00a0}2`)
   as the documented grammar requires.
 - [x] (2026-12-15) Seven gates green at `9dfb7a3` after the group-aware rewrite;
-  `make spelling` then caught `recognises`, fixed in `d1bfab2`, and all seven
-  gates were green again at `d1bfab2`.
+  `make spelling` then caught a `-ise` form in the new module comment, fixed in
+  `d1bfab2`, and all seven gates were green again at `d1bfab2`.
 - [x] (2026-12-15) CodeRabbit pass 10 found one finding, fixed in `d1bfab2`'s
   successor: a `Requires` word in ordinary prose
   (`Notes: the word Requires means a dependency.`) was treated as a clause
