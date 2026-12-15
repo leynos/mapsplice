@@ -66,26 +66,16 @@ fn render_inline_node(node: &Node, mode: InlineMode) -> Result<String> {
 /// renumbers it nor resolves it, so both modes keep the marker itself. The two
 /// modes differ in which spelling they keep.
 ///
-/// Export emits the decoded `label` unescaped, because the exported value is
-/// data for a reader, not source that must reparse.
-///
-/// Canonical Markdown needs a spelling that reparses as the same citation, and
-/// the two mdast fields each carry half of it. `label` keeps the author's case
-/// but decodes character references, while `identifier` keeps the raw reference
-/// spelling — which footnote matching compares — but is case-folded. The marker
-/// therefore uses `label` when it differs from the identifier only by case,
-/// and the identifier otherwise. That keeps `[^Background]` as written while
-/// ensuring an entity-bearing `[^a&amp;b]` still matches its definition instead
-/// of collapsing to the disconnected `[^a&b]`; only characters that would end
-/// or corrupt the marker are escaped.
+/// Export emits the decoded `label`, because the exported value is data for a
+/// reader rather than source that must reparse. Canonical Markdown emits
+/// [`markdown_footnote_label`], emitted verbatim: the chosen spelling is
+/// already valid source and must not be escaped again.
 fn render_footnote_reference(reference: &FootnoteReference, mode: InlineMode) -> String {
     match mode {
-        InlineMode::Markdown => {
-            format!(
-                "[^{}]",
-                escape_footnote_label(&markdown_marker_label(reference))
-            )
-        }
+        InlineMode::Markdown => format!(
+            "[^{}]",
+            markdown_footnote_label(reference.identifier.as_str(), reference.label.as_deref())
+        ),
         InlineMode::Export => {
             let label = reference
                 .label
@@ -96,36 +86,29 @@ fn render_footnote_reference(reference: &FootnoteReference, mode: InlineMode) ->
     }
 }
 
-/// Choose the label spelling that survives a Markdown round trip.
+/// Choose the footnote label spelling that survives a Markdown round trip.
 ///
-/// `label` keeps the author's case but decodes character references, and
-/// `identifier` keeps the reference spelling but is case-folded. When the two
-/// agree apart from case, the label is the more faithful spelling; otherwise a
-/// character reference decoded differently and only the identifier still
-/// matches the definition.
-fn markdown_marker_label(reference: &FootnoteReference) -> String {
-    match reference.label.as_deref() {
-        Some(label) if label.eq_ignore_ascii_case(reference.identifier.as_str()) => {
-            label.to_owned()
-        }
-        _ => reference.identifier.clone(),
-    }
-}
-
-/// Escape the label characters that would end or corrupt a footnote marker.
+/// The `markdown` crate keeps two spellings of a label. `identifier` is the raw
+/// source slice, normalized and case-folded: it retains character references
+/// (`a&amp;b`) and escapes (`a\]b`, `a\+b`), and it is exactly what footnote
+/// matching compares, so it already reparses to the same citation. `label` is
+/// the decoded value in the author's case: `a&amp;b` becomes `a&b`, which no
+/// longer matches the definition, but `Background` keeps its capitals.
 ///
-/// GFM ends a label at an unescaped `]` and rejects an unescaped `[` inside
-/// one, and a backslash is itself the escape character, so all three need the
-/// prefix. Numeric labels such as `1` are unaffected.
-pub(super) fn escape_footnote_label(label: &str) -> String {
-    let mut escaped = String::with_capacity(label.len());
-    for character in label.chars() {
-        if matches!(character, '\\' | '[' | ']') {
-            escaped.push('\\');
-        }
-        escaped.push(character);
+/// The chosen spelling is therefore `label` only when decoding it changed
+/// nothing beyond case — the two are equal ignoring case — because then it is
+/// the same source characters with the author's capitalisation. Otherwise a
+/// character reference or escape decoded differently, and only the identifier
+/// still matches. Both results are valid source and are emitted verbatim; adding
+/// escapes would double the ones the identifier already carries.
+pub(super) const fn markdown_footnote_label<'label>(
+    identifier: &'label str,
+    label: Option<&'label str>,
+) -> &'label str {
+    match label {
+        Some(written) if written.eq_ignore_ascii_case(identifier) => written,
+        _ => identifier,
     }
-    escaped
 }
 
 /// Render children between matching delimiters, such as the `**` of strong emphasis.

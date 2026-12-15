@@ -344,11 +344,10 @@ fn render_first_item_block(first: &Node, prefix: &str) -> Result<String> {
 /// Render a footnote definition canonically as the `[^label]:` opener and its
 /// indented child blocks.
 ///
-/// The opener uses the same label spelling as the reference renderer: `label`
-/// when it differs from `identifier` only by case, and the raw `identifier`
-/// otherwise. That keeps a mixed-case `[^Background]:` as written while an
-/// entity-bearing `[^a&amp;b]:` stays matched to its own reference; only
-/// marker-ending characters are escaped.
+/// The opener uses [`inline::markdown_footnote_label`], the same spelling the
+/// reference renderer chooses, emitted verbatim. That keeps a mixed-case
+/// `[^Background]:` and an entity-bearing `[^a&amp;b]:` matched to their own
+/// references without re-escaping source the identifier already escapes.
 ///
 /// The first block shares the opener's indentation while every later block is
 /// separated by a blank line. `CommonMark` reads an indented line directly after
@@ -365,11 +364,8 @@ fn render_footnote_definition(definition: &FootnoteDefinition, indent: usize) ->
         label,
         ..
     } = definition;
-    let name = match label.as_deref() {
-        Some(written) if written.eq_ignore_ascii_case(identifier.as_str()) => written,
-        _ => identifier.as_str(),
-    };
-    let mut rendered = format!("[^{}]:", inline::escape_footnote_label(name));
+    let name = inline::markdown_footnote_label(identifier.as_str(), label.as_deref());
+    let mut rendered = format!("[^{name}]:");
     for (index, block) in render_blocks(children, 0)?.into_iter().enumerate() {
         // The first block follows the opener on a continuation line; each
         // later block adds a separating blank line. Continuation content is

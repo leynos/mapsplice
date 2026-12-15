@@ -33,36 +33,93 @@ fn citations_are_accepted_in_every_text_position(workspace: TestResult<Workspace
     let test_workspace = workspace?;
     test_workspace.write_target(concat!(
         "# Roadmap\n\n",
-        "## 1. Cited phase.[^1]\n\n",
-        "Phase prose cites a source.[^2]\n\n",
-        "[^2]: Definition owned by the phase.\n\n",
-        "### 1.1. Cited step.[^1]\n\n",
-        "Step prose cites a source.[^2]\n\n",
-        "[^2]: Definition owned by the step.\n\n",
-        "- [ ] 1.1.1. Cited task.[^1]\n\n",
-        "  Task body cites a source.[^2]\n\n",
-        "  [^2]: Definition owned by the task.\n\n",
-        "  - [ ] 1.1.1.1. Cited sub-task.[^1]\n\n",
-        "    Sub-task body cites a source.[^2]\n\n",
-        "    [^2]: Definition owned by the sub-task.\n\n",
-        "[^1]: Definition after the last phase.\n",
+        "## 1. Cited phase.[^phase-title]\n\n",
+        "Phase prose cites a source.[^phase-prose]\n\n",
+        "[^phase-prose]: Definition owned by the phase.\n\n",
+        "### 1.1. Cited step.[^step-title]\n\n",
+        "Step prose cites a source.[^step-prose]\n\n",
+        "[^step-prose]: Definition owned by the step.\n\n",
+        "- [ ] 1.1.1. Cited task.[^task-title]\n\n",
+        "  Task body cites a source.[^task-body]\n\n",
+        "  [^task-body]: Definition owned by the task.\n\n",
+        "  - [ ] 1.1.1.1. Cited sub-task.[^sub-title]\n\n",
+        "    Sub-task body cites a source.[^sub-body]\n\n",
+        "    [^sub-body]: Definition owned by the sub-task.\n\n",
+        "[^phase-title]: Phase-title definition.\n\n",
+        "[^step-title]: Step-title definition.\n\n",
+        "[^task-title]: Task-title definition.\n\n",
+        "[^sub-title]: Sub-title definition.\n",
     ))?;
 
     let exported = export(&test_workspace)?;
+    let document: serde_json::Value = serde_json::from_str(&exported)
+        .map_err(|error| format!("the export should be valid JSON: {error}"))?;
 
-    require_contains(&exported, "\"title\": \"Cited phase.[^1]\"")?;
-    require_contains(&exported, "\"title\": \"Cited step.[^1]\"")?;
-    require_contains(&exported, "\"title\": \"Cited task.[^1]\"")?;
-    require_contains(&exported, "\"title\": \"Cited sub-task.[^1]\"")?;
-    require_contains(&exported, "\"value\": \"Phase prose cites a source.[^2]\"")?;
-    // The step's unlabelled paragraph is the question, and the skipped
-    // definitions must not have displaced it.
-    require_contains(
-        &exported,
-        "\"question\": \"Step prose cites a source.[^2]\"",
+    let phase = members(&document, "phases")
+        .first()
+        .ok_or("the export should contain the cited phase")?;
+    let step = members(phase, "steps")
+        .first()
+        .ok_or("the phase should contain the cited step")?;
+    let task = members(step, "tasks")
+        .first()
+        .ok_or("the step should contain the cited task")?;
+    let sub_task = members(task, "details")
+        .first()
+        .ok_or("the task should contain the cited sub-task")?;
+
+    // Titles and prose cite their own markers, and a skipped definition does
+    // not displace the step question.
+    require_equal(
+        &phase.get("title"),
+        &Some(&serde_json::json!("Cited phase.[^phase-title]")),
+        "phase title",
+    )?;
+    require_equal(
+        &members(phase, "entries")
+            .first()
+            .and_then(|e| e.get("value")),
+        &Some(&serde_json::json!(
+            "Phase prose cites a source.[^phase-prose]"
+        )),
+        "phase prose",
+    )?;
+    require_equal(
+        &step.get("question"),
+        &Some(&serde_json::json!(
+            "Step prose cites a source.[^step-prose]"
+        )),
+        "step question",
+    )?;
+    require_equal(
+        &task.get("title"),
+        &Some(&serde_json::json!("Cited task.[^task-title]")),
+        "task title",
+    )?;
+    require_equal(
+        &sub_task.get("title"),
+        &Some(&serde_json::json!("Cited sub-task.[^sub-title]")),
+        "sub-task title",
+    )?;
+    // The body citations are the entries an exporter could silently drop.
+    require_equal(
+        &members(task, "entries")
+            .first()
+            .and_then(|e| e.get("value")),
+        &Some(&serde_json::json!("Task body cites a source.[^task-body]")),
+        "task body",
+    )?;
+    require_equal(
+        &members(sub_task, "entries")
+            .first()
+            .and_then(|e| e.get("value")),
+        &Some(&serde_json::json!(
+            "Sub-task body cites a source.[^sub-body]"
+        )),
+        "sub-task body",
     )?;
     require(
-        !exported.contains("Definition owned by"),
+        !exported.contains("Definition owned by") && !exported.contains("-title definition."),
         "no footnote definition may appear in exported entries",
     )?;
     Ok(())

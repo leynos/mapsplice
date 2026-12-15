@@ -66,6 +66,13 @@ use crate::roadmap::parse_roadmap;
     "- [ ] 1.1.1. Cites a source.[^Background]\n\n",
     "[^Background]: A mixed-case reference.\n",
 ))]
+#[case::escaped_label(concat!(
+    "# Roadmap\n\n",
+    "## 1. Phase one\n\n",
+    "### 1.1. Step one\n\n",
+    "- [ ] 1.1.1. Cites a source.[^a\\+b]\n\n",
+    "[^a\\+b]: An escape-bearing reference.\n",
+))]
 fn footnote_citations_round_trip_byte_exact(#[case] source: &str) {
     let roadmap = parse_roadmap(source).expect("a cited roadmap should parse");
 
@@ -110,18 +117,17 @@ fn entity_bearing_reference_repares_into_the_same_citation() {
 /// When preserved source is unavailable, a definition is rendered canonically.
 ///
 /// Each of the definition's paragraphs stays separate across a reparse, and the
-/// opener carries the raw `identifier`, not the decoded `label`, because that
-/// is what footnote matching compares. The identifier's special characters are
-/// escaped so they cannot end or corrupt the marker. This exercises
-/// `render_footnote_definition` and `escape_footnote_label` directly, which the
-/// byte-exact cases do not reach because they reuse preserved source.
+/// opener carries the spelling a reparse will still match: the raw `identifier`
+/// for entity- or escape-bearing labels, and the written `label` when it differs
+/// only by case. This drives `render_footnote_definition` and
+/// `markdown_footnote_label` directly, which the byte-exact cases do not reach
+/// because they reuse preserved source.
 #[rstest]
-#[case::closing_bracket_and_backslash("a]b\\c", "a]b\\c", "[^a\\]b\\\\c]:")]
-#[case::opening_bracket("a[b", "a[b", "[^a\\[b]:")]
 #[case::numeric("1", "1", "[^1]:")]
 #[case::mixed_case_keeps_label("Background", "background", "[^Background]:")]
 #[case::entity_keeps_identifier("a&b", "a&amp;b", "[^a&amp;b]:")]
-fn canonical_definition_keeps_paragraphs_separate_and_escapes_the_label(
+#[case::escaped_bracket_keeps_identifier("a]b", "a\\]b", "[^a\\]b]:")]
+fn canonical_definition_keeps_paragraphs_separate_and_matches_its_reference(
     #[case] label: &str,
     #[case] identifier: &str,
     #[case] expected_opener: &str,
@@ -153,7 +159,7 @@ fn canonical_definition_keeps_paragraphs_separate_and_escapes_the_label(
     assert_eq!(
         rendered,
         format!("{expected_opener}\n    First paragraph.\n\n    Second paragraph."),
-        "the identifier {identifier:?} must be escaped and the paragraphs kept apart"
+        "the identifier {identifier:?} must stay matched and the paragraphs kept apart"
     );
 }
 
