@@ -97,7 +97,7 @@ fn render_footnote_reference(reference: &FootnoteReference, mode: InlineMode) ->
 ///
 /// The chosen spelling is therefore `label` only when decoding it changed
 /// nothing beyond case — the two are equal ignoring case — because then it is
-/// the same source characters with the author's capitalisation. Otherwise a
+/// the same source characters with the author's capitalization. Otherwise a
 /// character reference or escape decoded differently, and only the identifier
 /// still matches. Both results are valid source and are emitted verbatim; adding
 /// escapes would double the ones the identifier already carries.
