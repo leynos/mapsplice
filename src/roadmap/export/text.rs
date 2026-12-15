@@ -39,8 +39,14 @@ pub(super) fn paragraph_entry(paragraph: &Paragraph) -> Result<(Option<String>, 
 /// string rather than as inline nodes, such as prose recovered after a
 /// dependency clause. For example, `Success: keep this.` becomes
 /// `(Some("Success"), "keep this.")`.
-pub(super) fn entry_from_rendered(rendered: &str) -> (Option<String>, String) {
-    if let Some((label, remainder)) = split_strong_rendered_label(rendered) {
+///
+/// `strong_label` records whether the prose opens with a real `Strong` node
+/// (provenance the caller derives from the source mask). A leading
+/// `**LABEL:**` is only treated as a label when it is real; escaped source
+/// such as `\*\*Success:\*\*` renders identically but is literal text, so it
+/// stays unlabelled, matching the node-aware [`split_label`].
+pub(super) fn entry_from_rendered(rendered: &str, strong_label: bool) -> (Option<String>, String) {
+    if strong_label && let Some((label, remainder)) = split_strong_rendered_label(rendered) {
         return (Some(label), remainder);
     }
     let Some((label, remainder)) = rendered.split_once(':') else {
@@ -58,13 +64,10 @@ pub(super) fn entry_from_rendered(rendered: &str) -> (Option<String>, String) {
 
 /// Split a rendered strong label, such as `**Success:** keep this.`.
 ///
-/// A real `Strong` node renders as `**LABEL:**` with the colon inside the
-/// delimiters, matching the node-aware [`split_label`], which requires the
-/// strong node's own text to end with `:`. Escaped source such as
-/// `\*\*Success\*\*:` renders as `**Success**:` — the colon sits outside the
-/// delimiters — so it is deliberately not treated as a label, just as the
-/// node-aware path leaves it unlabelled. This keeps recovered prose and
-/// ordinary content exporting identically.
+/// Only called once the caller has confirmed, from the source mask, that the
+/// leading `**` is a real emphasis delimiter rather than escaped literal text.
+/// The colon must sit inside the delimiters, matching the node-aware
+/// [`split_label`], which requires the strong node's own text to end with `:`.
 fn split_strong_rendered_label(rendered: &str) -> Option<(String, String)> {
     let inner = rendered.strip_prefix("**")?;
     let close = inner.find("**")?;

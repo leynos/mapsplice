@@ -319,6 +319,13 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   (colon inside the delimiters) the same way the node-aware path does, while
   escaped `\*\*LABEL\*\*:` with its colon outside the delimiters stays
   unlabelled, matching ordinary content.
+- [x] (2026-12-15) Seven gates green at `ec14fec`; CodeRabbit pass 15 found that
+  the rendered-string heuristic could not tell real `**LABEL:**` from escaped
+  `\*\*Success:\*\*`, which renders identically, so the escaped form was
+  mislabelled after a clause while ordinary content left it unlabelled.
+  Recovered-label recognition now uses provenance from the scan mask: a leading
+  `**` is a label only when it is a real masked delimiter, not scanned literal
+  text. The escaped form again matches ordinary content exactly.
 - [ ] Run the seven gates on the fixed tree, then mark the pull request ready
   and merge it through equilibrium.
 

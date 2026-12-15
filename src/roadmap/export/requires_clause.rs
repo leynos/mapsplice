@@ -196,8 +196,31 @@ pub(super) fn paragraph_entry_or_clause(
     match classify_paragraph(&paragraph.children)? {
         RequiresParagraph::Content => paragraph_entry(paragraph).map(Some),
         RequiresParagraph::ClauseOnly => Ok(None),
-        RequiresParagraph::ClauseWithProse(prose) => Ok(Some(entry_from_rendered(&prose))),
+        RequiresParagraph::ClauseWithProse(prose) => {
+            let strong_label = recovered_strong_label(&paragraph.children, &prose)?;
+            Ok(Some(entry_from_rendered(&prose, strong_label)))
+        }
     }
+}
+
+/// Return whether recovered prose opens with a real `Strong` label.
+///
+/// Escaped source such as `\*\*Success:\*\*` renders identically to real bold
+/// emphasis, so the rendered prose alone cannot distinguish them. This locates
+/// the prose within the full rendered paragraph and asks the source mask
+/// whether its leading `**` is a real delimiter (masked) or literal text
+/// (scanned). Only a real delimiter can introduce a label.
+fn recovered_strong_label(nodes: &[Node], prose: &str) -> Result<bool> {
+    let rendered = render_text(nodes)?;
+    let trimmed = rendered.trim_start();
+    let Some(prose_start) = trimmed.rfind(prose) else {
+        return Ok(false);
+    };
+    if !prose.starts_with("**") {
+        return Ok(false);
+    }
+    let mask = ScanMask::build(nodes, &rendered)?;
+    Ok(mask.is_delimiter(prose_start..prose_start + 2))
 }
 
 /// Return whether the paragraph opens with a bold `Requires` keyword.

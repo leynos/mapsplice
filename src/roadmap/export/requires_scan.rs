@@ -88,6 +88,20 @@ impl ScanMask {
                 .is_some_and(|slice| slice.iter().all(|scanned| *scanned))
     }
 
+    /// Return whether every byte in `range` came from an unscanned delimiter.
+    ///
+    /// A real `Strong` node renders its `**` markers as masked delimiter runs,
+    /// while escaped source renders them as literal text inside a scanned run.
+    /// The two are visually identical after rendering, so this provenance is the
+    /// only way to tell a real bold label from literal asterisks.
+    pub(super) fn is_delimiter(&self, range: std::ops::Range<usize>) -> bool {
+        !range.is_empty()
+            && self
+                .scanned
+                .get(range)
+                .is_some_and(|slice| slice.iter().all(|scanned| !*scanned))
+    }
+
     /// Return the bounds of the scanned group that contains `index`.
     ///
     /// The collector visits each contiguous run of text and break nodes as one
