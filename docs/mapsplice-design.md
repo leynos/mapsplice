@@ -501,6 +501,19 @@ positions yield an `ItemSourceSpan` for the addressed item, the checkbox byte
 inside the marker becomes `x`, and an optional configured done marker is
 inserted at the end of the title paragraph before its terminal punctuation,
 keeping closing emphasis, strong, and strike markers after the inserted words.
+An optional `--detail N` selector addresses the Nth unnumbered checkbox detail
+directly owned by the anchored item instead of the item itself. Selection walks
+the same body blocks and unordered lists that the export adapter maps and
+counts only unnumbered checkbox items, so the ordinal matches the item's
+position among exported `details` entries with `number: null`; numbered
+addendum sub-tasks keep their anchor, and a checkbox nested beneath another
+detail belongs to that detail's own `details` array. The detail's parsed inline
+nodes drive suffix detection, while `ItemSourceSpan::has_numbered_prefix`
+records that its opening paragraph has no numbered prefix, so a single-word
+detail's separator is not mistaken for a number boundary. A zero or
+out-of-range ordinal fails with `MapspliceError::DetailOutOfRange`, whose
+message reports the number of unnumbered details and locates the owning item;
+phase and step anchors keep failing with a located `UnsupportedAnchorLevel`.
 The parser's inline node positions locate that point: an emphasis container
 ends before its closing markers, while inline code and links end after their
 closing delimiter, so the suffix follows those literal constructs instead of
@@ -545,10 +558,11 @@ paragraph that is already wider than 80 columns stays that wide, because
 completion never reflows existing title text.
 
 The patched text is re-parsed and compared with the original before it is
-returned or written: the anchor set must be unchanged, the addressed item must
-parse as checked, and a configured suffix must be present at the end of its
-title. A span that does not fit the source, a checkbox state that disagrees
-with the parsed model, or a failed post-condition fails closed with
+returned or written: the anchor set must be unchanged, the addressed item — or,
+for a detail edit, the same ordinal re-selected beneath the anchor — must parse
+as checked, and a configured suffix must be present at the end of its title. A
+span that does not fit the source, a checkbox state that disagrees with the
+parsed model, or a failed post-condition fails closed with
 `MapspliceError::UnsafeCompletionEdit`. Phase and step anchors fail with
 `MapspliceError::UnsupportedAnchorLevel`, because no checkbox exists at those
 levels. An already-checked item returns the original text, so C5 holds and a
@@ -564,4 +578,6 @@ appended to the title's final line, and only its own words wrap, at 80 columns,
 onto continuation lines indented to the title's content column. The decision to
 patch source spans instead of rendering canonically, and to keep the marker
 optional, is recorded in
-[ADR 0002](adrs/adr-0002-in-place-checkbox-completion.md).
+[ADR 0002](adrs/adr-0002-in-place-checkbox-completion.md); ordinal addressing
+for unnumbered details is recorded in
+[ADR 0030](adrs/adr-0030-unnumbered-checkbox-detail-completion.md).

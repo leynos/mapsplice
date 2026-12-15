@@ -45,6 +45,10 @@ struct CompleteConfig {
     #[arg(long, help = None)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     suffix: Option<String>,
+    /// One-based ordinal of an unnumbered checkbox detail to complete.
+    #[arg(long, help = None)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    detail: Option<usize>,
 }
 
 impl CompleteArgs {
@@ -57,6 +61,7 @@ impl CompleteArgs {
             command: CommandKind::Complete {
                 anchor: self.anchor,
                 suffix: validated_suffix(merged.suffix)?,
+                detail: merged.detail,
             },
         })
     }

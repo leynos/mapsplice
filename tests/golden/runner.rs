@@ -198,11 +198,19 @@ pub(crate) fn command_args(
             args.push(OsString::from(anchor));
             args.push(fragment_arg());
         }
-        GoldenCommand::Complete { anchor, suffix } => {
+        GoldenCommand::Complete {
+            anchor,
+            suffix,
+            detail,
+        } => {
             args.push(OsString::from("complete"));
             if let Some(configured) = suffix {
                 args.push(OsString::from("--suffix"));
                 args.push(OsString::from(configured));
+            }
+            if let Some(ordinal) = detail {
+                args.push(OsString::from("--detail"));
+                args.push(OsString::from(ordinal.to_string()));
             }
             args.push(target_arg);
             args.push(OsString::from(anchor));
