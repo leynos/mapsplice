@@ -333,10 +333,16 @@ fn list_item_prefix(item: &ListItem, ordered: bool, ordinal: u32) -> String {
 }
 
 /// Render a list item's first block after its marker, inlining a leading paragraph.
+///
+/// A leading paragraph becomes one line after the marker. Any other first block
+/// may render over several lines — a footnote definition is the current case —
+/// so its continuation lines are indented by the marker width to stay inside
+/// the list item rather than returning to column zero. The first line keeps the
+/// block's own indentation, because the marker already sits before it.
 fn render_first_item_block(first: &Node, prefix: &str) -> Result<String> {
     let body = match first {
         Node::Paragraph(paragraph) => render_inline(&paragraph.children)?,
-        other => render_block(other, 0)?,
+        other => render_item_summary(&render_block(other, 0)?, prefix.len()),
     };
     Ok(format!("{prefix}{body}"))
 }

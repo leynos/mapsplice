@@ -91,7 +91,7 @@ fn footnote_citations_round_trip_byte_exact(#[case] source: &str) {
 /// from its unchanged `[^a&amp;b]:` definition, so a reparse-and-render must
 /// still produce the original source after the document is rewritten.
 #[test]
-fn entity_bearing_reference_repares_into_the_same_citation() {
+fn entity_bearing_reference_reparses_into_the_same_citation() {
     let source = concat!(
         "## 1. Phase one [^a&amp;b]\n\n",
         "### 1.1. Step one\n\n",

@@ -67,10 +67,16 @@ const ADDRESSED_TASK_CITATIONS: &[&str] = &[
     "  [^task]: A definition owned by the task.",
 ];
 
-/// Assert a set of citations survives in the command's standard output.
-fn assert_citations_preserved(output: &str, citations: &[&str]) {
+/// Assert a set of citations survives in the named command's standard output.
+///
+/// The command name is part of the failure message, so a broken citation names
+/// which of `append`, `insert`, `replace` or `delete` dropped it.
+fn assert_citations_preserved(command: &str, output: &str, citations: &[&str]) {
     for citation in citations {
-        assert_contains(output, citation);
+        assert!(
+            output.contains(citation),
+            "{command} should preserve citation {citation:?}\noutput:\n{output}"
+        );
     }
 }
 
@@ -121,8 +127,8 @@ fn append_preserves_references_and_definitions(workspace: TestResult<Workspace>)
         },
     )?;
 
-    assert_citations_preserved(&output, SURVIVING_CITATIONS);
-    assert_citations_preserved(&output, ADDRESSED_TASK_CITATIONS);
+    assert_citations_preserved("append", &output, SURVIVING_CITATIONS);
+    assert_citations_preserved("append", &output, ADDRESSED_TASK_CITATIONS);
     assert_exact(&output, APPEND_EXPECTED, "append")
 }
 
@@ -139,8 +145,8 @@ fn insert_preserves_references_and_definitions(workspace: TestResult<Workspace>)
         },
     )?;
 
-    assert_citations_preserved(&output, SURVIVING_CITATIONS);
-    assert_citations_preserved(&output, ADDRESSED_TASK_CITATIONS);
+    assert_citations_preserved("insert", &output, SURVIVING_CITATIONS);
+    assert_citations_preserved("insert", &output, ADDRESSED_TASK_CITATIONS);
     assert_exact(&output, INSERT_EXPECTED, "insert")
 }
 
@@ -159,7 +165,7 @@ fn replace_preserves_surviving_references_and_definitions(
         },
     )?;
 
-    assert_citations_preserved(&output, SURVIVING_CITATIONS);
+    assert_citations_preserved("replace", &output, SURVIVING_CITATIONS);
     assert_contains(
         &output,
         "- [ ] 1.1.1. Inserted cited task.[^inserted] Requires 1.1.2.",
@@ -183,6 +189,6 @@ fn delete_preserves_surviving_references_and_definitions(
         },
     )?;
 
-    assert_citations_preserved(&output, SURVIVING_CITATIONS);
+    assert_citations_preserved("delete", &output, SURVIVING_CITATIONS);
     assert_exact(&output, DELETE_EXPECTED, "delete")
 }
