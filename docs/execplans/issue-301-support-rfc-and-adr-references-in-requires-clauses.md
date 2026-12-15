@@ -238,8 +238,31 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   `export/requires_clause.rs` (178 lines), leaving collection and validation in
   `requires.rs` (235 lines); both are well under 400 and the workspace compiles
   warning-free.
-- [ ] Re-run the seven gates on the fixed tree, then mark the pull request
-  ready and merge it through equilibrium.
+- [x] (2026-12-15) Merged `main` again at `36e8118` (two commits: verification
+  gates and reference-style links). One `docs/users-guide.md` conflict resolved
+  by combining the version-4 external-requirements sentence with main's new
+  reference-style-links sentence; ADR 0006 numbering intact. Seven gates green
+  at `36e8118`.
+- [x] (2026-12-15) CodeRabbit pass 6 at `36e8118`: 2 findings, both fixed in
+  `85bb8ac`.
+  - `Requires RFC-0002 and \`RFC-0002\`.` exported a lone backtick as prose: the
+    substring test accepted the code-span occurrence by matching the real
+    reference earlier in the paragraph. Classification now renders the
+    paragraph into tagged segments (scanned text vs. masked code spans,
+    delimiters and destinations), collapses whitespace over both, and accepts a
+    token only when its whole byte range is scanned.
+  - The ExecPlan's live preservation criteria still demanded byte-for-byte
+    preservation without the summary re-render exception; they now permit
+    whitespace normalization while still requiring exact characters, padding
+    and references.
+- [x] (2026-12-15) `make lint` rejected a slice index in `ScanMask::is_scanned`
+  under `-D clippy::indexing-slicing`; switched to a checked `.get()`, fixed in
+  `2ec7b20`.
+- [x] (2026-12-15) All seven gates green at `2ec7b20`: check-fmt (43s), lint
+  (270s, including clippy and Whitaker), typecheck (16s), test (1174s, nextest
+  1132/1132 plus doctests), markdownlint, nixie, spelling.
+- [ ] Final CodeRabbit pass at `2ec7b20`, then mark the pull request ready and
+  merge it through equilibrium.
 
 ## Surprises & discoveries
 
