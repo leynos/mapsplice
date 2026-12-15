@@ -49,11 +49,47 @@ pub(super) fn classify_paragraph(nodes: &[Node]) -> RoadmapResult<RequiresParagr
         .trim_start_matches(|character: char| {
             character.is_whitespace() || matches!(character, '.' | ',' | ';' | ':')
         });
-    Ok(if prose.is_empty() {
-        RequiresParagraph::ClauseOnly
-    } else {
-        RequiresParagraph::ClauseWithProse(prose.to_owned())
-    })
+    // A citation marker inside the clause is content, not metadata: the
+    // dependency itself is consumed, but the reference must stay visible so a
+    // consumer can tell the requirement is sourced. Markers that already
+    // survive in the prose are not repeated.
+    let markers = clause_markers(nodes, prose);
+    let content = match (markers.is_empty(), prose.is_empty()) {
+        (true, true) => return Ok(RequiresParagraph::ClauseOnly),
+        (true, false) => prose.to_owned(),
+        (false, true) => markers,
+        (false, false) => format!("{markers} {prose}"),
+    };
+    Ok(RequiresParagraph::ClauseWithProse(content))
+}
+
+/// Render the footnote reference markers the clause contributes.
+///
+/// A marker that also appears in `prose` is already visible there, so it is
+/// omitted here to avoid printing the same citation twice.
+fn clause_markers(nodes: &[Node], prose: &str) -> String {
+    let mut markers = Vec::new();
+    collect_markers(nodes, &mut markers);
+    markers
+        .into_iter()
+        .filter(|marker| !prose.contains(marker.as_str()))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Collect footnote reference markers from a node tree in source order.
+fn collect_markers(nodes: &[Node], markers: &mut Vec<String>) {
+    for node in nodes {
+        if let Node::FootnoteReference(reference) = node {
+            let label = reference
+                .label
+                .as_deref()
+                .unwrap_or(reference.identifier.as_str());
+            markers.push(format!("[^{label}]"));
+        } else if let Some(children) = node_children(node) {
+            collect_markers(children, markers);
+        }
+    }
 }
 
 /// Return the entry a paragraph contributes, or `None` for a dependency clause.
@@ -82,10 +118,7 @@ pub(super) fn from_markdown(
 }
 
 /// Collect dependencies owned by a task, excluding its nested checkbox items.
-pub(super) fn from_task(
-    task: &TaskEntry,
-    known_anchors: &HashSet<String>,
-) -> RoadmapResult<Vec<String>> {
+pub(super) fn from_task(task: &TaskEntry, known_anchors: &HashSet<String>) -> RoadmapResult<Vec<String>> {
     let mut nodes = task.summary.nodes().to_vec();
     let mut bodies = Vec::new();
     for child in task.children() {

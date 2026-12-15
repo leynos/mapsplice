@@ -187,7 +187,10 @@ so a consumer can tell that a citation exists and can match it against the
 source roadmap. For example, `- [ ] 1.1.1. Task.[^1]` exports
 `"title": "Task.[^1]"`, and a cited paragraph exports the marker inside its
 `value`. A reference is never renumbered or resolved, so it does not appear in
-`requires`.
+`requires`. A marker written inside a dependency clause stays visible in the
+entry that carries the clause's remaining prose:
+`Requires 1.1.1.[^note] See source.` yields the `1.1.1` dependency and the value
+`[^note] See source.`, so the citation is not consumed with the clause.
 
 References are accepted wherever inline text is: phase and step titles and
 prose, task titles and bodies, entries, and checkbox details. A definition block

@@ -1,6 +1,9 @@
 //! Behaviour for parsed roadmap step sections.
 
-use super::model::{StepSection, TaskEntry};
+use super::{
+    footnote::is_footnote_definition,
+    model::{StepSection, TaskEntry},
+};
 
 impl StepSection {
     /// Return the step's tasks in their current source order.
@@ -25,4 +28,23 @@ impl StepSection {
 
     /// Clear preserved task list source after semantic task changes.
     pub(crate) fn clear_task_list_source(&mut self) { self.task_list_source = None; }
+
+    /// Move trailing footnote definitions ahead of the task list.
+    ///
+    /// A definition written between two task lists is citation source, not
+    /// trailing content, and it belongs before the tasks when the step renders.
+    /// Moving it into the body keeps its source order and its bytes; only
+    /// definitions move, so real trailing content still blocks a later list.
+    pub(crate) fn move_definitions_to_body(&mut self) {
+        if !self.trailing.nodes().iter().any(is_footnote_definition) {
+            return;
+        }
+        for (node, source) in self.trailing.take_nodes_with_source() {
+            if is_footnote_definition(&node) {
+                self.body.push_node_with_source(node, source);
+            } else {
+                self.trailing.push_node_with_source(node, source);
+            }
+        }
+    }
 }

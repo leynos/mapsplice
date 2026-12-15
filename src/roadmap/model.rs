@@ -1,5 +1,8 @@
 //! In-memory representation of a supported roadmap document.
 
+#[path = "model_nodes.rs"]
+mod nodes;
+
 use std::{fmt, sync::Arc};
 
 use markdown::mdast::Node;
@@ -367,9 +370,6 @@ impl MarkdownNodes {
         self.nodes = nodes;
         self.original_blocks = blocks;
     }
-
-    /// Clear preserved source snippets after a semantic node rewrite.
-    pub(crate) fn clear_original_blocks(&mut self) { self.original_blocks.fill(None); }
 }
 
 /// Return the exact source span for a Markdown node when the parser recorded one.

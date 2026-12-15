@@ -232,3 +232,77 @@ fn definitions_are_not_scanned_for_dependencies(workspace: TestResult<Workspace>
     )?;
     Ok(())
 }
+
+/// A definition written between two task lists must not stop the second list.
+///
+/// The definition is citation source, so it neither closes the step nor blocks
+/// a later structural list; both lists' tasks belong to the same exported step.
+#[rstest]
+fn a_definition_between_task_lists_keeps_both_lists(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task one.\n\n",
+        "[^1]: Source note.\n\n",
+        "- [ ] 1.1.2. Task two.[^1]\n",
+    ))?;
+
+    let exported = export(&test_workspace)?;
+    let document = parse_export(&exported)?;
+
+    require_equal(
+        &task_value(&document, 1)?.get("title"),
+        &Some(&serde_json::json!("Task two.[^1]")),
+        "the second list's task",
+    )?;
+    require(
+        !exported.contains("Source note."),
+        "the definition must not become export content",
+    )?;
+    Ok(())
+}
+
+/// A citation marker inside a `Requires` clause stays visible while the clause
+/// still yields its dependency.
+///
+/// The clause consumes the anchor, but the reference is content a consumer can
+/// match against the source, so dropping it would lose part of the paragraph.
+#[rstest]
+fn a_citation_inside_a_requires_clause_stays_visible(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "Requires 1.1.1.[^note] See source.\n\n",
+        "[^note]: Source.\n\n",
+        "- [ ] 1.1.1. Task.\n",
+    ))?;
+
+    let exported = export(&test_workspace)?;
+    let document = parse_export(&exported)?;
+    let phase = members(&document, "phases")
+        .first()
+        .ok_or("the export should contain the phase")?;
+    let step = members(phase, "steps")
+        .first()
+        .ok_or("the phase should contain the step")?;
+
+    require_equal(
+        &step.get("requires"),
+        &Some(&serde_json::json!(["1.1.1"])),
+        "the clause's dependency",
+    )?;
+    require_equal(
+        &step.get("question"),
+        &Some(&serde_json::json!("[^note] See source.")),
+        "the citation marker must stay visible ahead of the prose",
+    )?;
+    Ok(())
+}
