@@ -335,6 +335,18 @@ fn addendum_body_surface(workspace: TestResult<GoldenWorkspace>) -> TestResult {
 }
 
 #[rstest]
+fn footnote_citations_preserved(workspace: TestResult<GoldenWorkspace>) -> TestResult {
+    assert_golden_case(
+        &workspace?,
+        golden_success_case(
+            "footnote_citations_preserved",
+            GoldenCommand::Delete { anchor: "1.1.2" },
+            false,
+        ),
+    )
+}
+
+#[rstest]
 fn section_reference(workspace: TestResult<GoldenWorkspace>) -> TestResult {
     assert_golden_case(&workspace?, reference_delete_case("section_reference", "1"))
 }

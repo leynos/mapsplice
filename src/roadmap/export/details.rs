@@ -241,6 +241,7 @@ fn detail_blocks(
             }
             Node::List(list) => append_task_list(list, &mut content)?,
             Node::Table(table) => return Err(tables::reject_task_table(table)),
+            Node::FootnoteDefinition(_) => {}
             other if is_invisible_block(other) => {}
             other => return Err(invalid_node(other, "unsupported block in checkbox detail")),
         }

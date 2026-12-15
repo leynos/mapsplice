@@ -9,12 +9,25 @@
 
 use std::ops::Range;
 
+use markdown::mdast::Node;
+
 use super::{
     super::{model::RenumberPlan, parse_anchor},
     dependency_bytes::{byte_at, consume_digits, is_word_start},
     dependency_external::{self, ExternalReference},
 };
 use crate::roadmap::{RoadmapAnchor, model::SourceId};
+
+/// Return whether a node belongs to a dependency-clause text run.
+///
+/// Text and hard breaks join directly. A footnote reference adds no text but is
+/// included so it does not split the clause; the flattener ignores its label.
+pub(super) const fn is_clause_text(node: Option<&Node>) -> bool {
+    matches!(
+        node,
+        Some(Node::Text(_) | Node::Break(_) | Node::FootnoteReference(_))
+    )
+}
 
 /// Classification for an anchor-shaped candidate in a text value.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

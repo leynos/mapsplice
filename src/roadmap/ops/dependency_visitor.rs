@@ -15,6 +15,7 @@ use super::{
     },
     dependency_external::ExternalReference,
     dependency_group::visit_text_group,
+    dependency_text::is_clause_text,
 };
 use crate::error::SourceLocation;
 
@@ -103,7 +104,9 @@ pub(super) const fn mode_source_text<'a>(mode: &DependencyVisitMode<'a>) -> Opti
 
 /// Visit each Markdown node in order and rewrite eligible text descendants.
 ///
-/// Errors report unresolved dependency anchors from the traversal.
+/// A footnote reference joins the surrounding text run, so `Requires
+/// 1.1.1[^note], 1.1.2.` keeps the anchor after the citation. Errors report
+/// unresolved dependency anchors from the traversal.
 pub(crate) fn visit_dependency_nodes(nodes: &mut [Node], mode: &mut DependencyVisitMode<'_>) {
     let mut index = 0;
     while index < nodes.len() {
@@ -111,11 +114,9 @@ pub(crate) fn visit_dependency_nodes(nodes: &mut [Node], mode: &mut DependencyVi
             index += 1;
             continue;
         }
-        if matches!(nodes.get(index), Some(Node::Text(_) | Node::Break(_))) {
+        if is_clause_text(nodes.get(index)) {
             let start = index;
-            while index < nodes.len()
-                && matches!(nodes.get(index), Some(Node::Text(_) | Node::Break(_)))
-            {
+            while index < nodes.len() && is_clause_text(nodes.get(index)) {
                 index += 1;
             }
             if let Some(group) = nodes.get_mut(start..index) {
@@ -141,10 +142,11 @@ const fn should_skip_checkbox(node: Option<&Node>, mode: &DependencyVisitMode<'_
         ) if item.checked.is_some()
     )
 }
-
 /// Visit children of a Markdown container while respecting excluded leaves.
 ///
-/// Inline code, HTML, and link destinations are leaves and are never visited.
+/// Inline code, HTML, and link destinations are leaves and are never visited. A
+/// footnote definition is citation material, not roadmap content, so its text is
+/// never scanned or rewritten as a dependency.
 fn visit_container_node(node: &mut Node, mode: &mut DependencyVisitMode<'_>) {
     match node {
         Node::Root(root) => visit_dependency_nodes(&mut root.children, mode),
@@ -156,10 +158,7 @@ fn visit_container_node(node: &mut Node, mode: &mut DependencyVisitMode<'_>) {
         Node::Table(table) => visit_dependency_nodes(&mut table.children, mode),
         Node::TableRow(row) => visit_dependency_nodes(&mut row.children, mode),
         Node::TableCell(cell) => visit_dependency_nodes(&mut cell.children, mode),
-        Node::FootnoteDefinition(definition) => {
-            visit_dependency_nodes(&mut definition.children, mode);
-        }
-        Node::Break(_) | Node::Text(_) => {}
+        Node::FootnoteDefinition(_) | Node::Break(_) | Node::Text(_) => {}
         _ => visit_inline_container_node(node, mode),
     }
 }

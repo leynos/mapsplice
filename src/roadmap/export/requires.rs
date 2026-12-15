@@ -211,6 +211,10 @@ enum FormattedRequires {
 }
 
 /// Return Markdown children for recursive formatted-keyword inspection.
+///
+/// A footnote definition is deliberately a leaf here. Its text is citation
+/// material, not roadmap content, so a bold `Requires` inside a citation must
+/// not be mistaken for a dependency clause the exporter failed to scan.
 pub(super) fn node_children(node: &Node) -> Option<&[Node]> {
     match node {
         Node::Root(value) => Some(&value.children),
@@ -227,7 +231,6 @@ pub(super) fn node_children(node: &Node) -> Option<&[Node]> {
         Node::Table(value) => Some(&value.children),
         Node::TableRow(value) => Some(&value.children),
         Node::TableCell(value) => Some(&value.children),
-        Node::FootnoteDefinition(value) => Some(&value.children),
         Node::MdxJsxFlowElement(value) => Some(&value.children),
         Node::MdxJsxTextElement(value) => Some(&value.children),
         _ => None,

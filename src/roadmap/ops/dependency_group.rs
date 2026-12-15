@@ -92,7 +92,10 @@ struct TextSegment {
     range: Range<usize>,
 }
 
-/// Join a group's text and hard breaks into one string, noting where each text node sits.
+/// Join a group's text into one string, noting where each text node sits.
+///
+/// A hard break or footnote reference becomes one space, so `1[^n]2026` does
+/// not fuse into a token that spans nodes and is dropped.
 fn flatten_text_group(nodes: &[Node]) -> (String, Vec<TextSegment>) {
     let mut flattened = String::new();
     let mut segments = Vec::new();
@@ -106,7 +109,7 @@ fn flatten_text_group(nodes: &[Node]) -> (String, Vec<TextSegment>) {
                     range: start..flattened.len(),
                 });
             }
-            Node::Break(_) => flattened.push(' '),
+            Node::Break(_) | Node::FootnoteReference(_) => flattened.push(' '),
             _ => {}
         }
     }

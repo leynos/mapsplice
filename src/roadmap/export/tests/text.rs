@@ -165,6 +165,22 @@ fn link_labels_keep_literal_metacharacters() {
     );
 }
 
+/// A footnote reference is visible citation text, so its marker survives into
+/// the exported value where a consumer can tell a citation exists.
+#[rstest]
+#[case::trailing("Task.[^1]", "Task.[^1]")]
+#[case::mid_sentence("See [^note] for detail.", "See [^note] for detail.")]
+fn footnote_reference_markers_survive_export(#[case] source: &str, #[case] expected: &str) {
+    let cited = paragraph(&format!("{source}\n\n[^1]: Note.\n[^note]: Other.\n"));
+    let (key, value) = paragraph_entry(&cited).expect("cited text should render");
+
+    assert_eq!(
+        key, None,
+        "a reference must not create a label in {source:?}"
+    );
+    assert_eq!(value, expected, "the reference marker must stay visible");
+}
+
 #[test]
 fn render_text_trims_and_collapses_explicit_whitespace() {
     let nodes = [Node::Text(Text {
