@@ -307,6 +307,11 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   a formatting split, so the collector never recorded the token and its prose
   was dropped. The predicate now requires the keyword to precede the token, so
   the stranded token stays prose while a genuine later clause is still removed.
+- [x] (2026-12-15) Seven gates green at `a1c82b8`; CodeRabbit pass 13 found one
+  test-coverage gap: every drift fixture left `external_requires` empty, so
+  `compare_detail`'s external comparison was never exercised. Added a
+  detail-level external-change case; mutation-checked that it fails without the
+  comparison call.
 - [ ] Run the seven gates on the fixed tree, then mark the pull request ready
   and merge it through equilibrium.
 

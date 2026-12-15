@@ -6,6 +6,7 @@ use crate::roadmap::export::{
         ExportDetail,
         ExportDocument,
         ExportEntry,
+        ExportExternalRequirement,
         ExportPhase,
         ExportState,
         ExportStep,
@@ -283,6 +284,31 @@ fn numbered_detail_changes_additions_and_removals_are_reported() {
     assert!(reported.contains(&"~ sub-task 1.1.1.1 requires: [] -> [\"1.1.2\"]".to_owned()));
     assert!(reported.contains(&"+ sub-task 1.1.1.3 added".to_owned()));
     assert!(reported.contains(&"- sub-task 1.1.1.2 removed".to_owned()));
+}
+
+#[test]
+fn a_detail_external_requirement_change_is_reported() {
+    let mut committed = document(vec![phase("1")]);
+    task_mut(&mut committed).details =
+        vec![detail(Some("1.1.1.1"), "Detail", Vec::new(), Vec::new())];
+    detail_mut(&mut committed).external_requires = vec![ExportExternalRequirement {
+        document: "RFC-0002".to_owned(),
+        refs: vec!["G1".to_owned()],
+    }];
+
+    let mut fresh = committed.clone();
+    if let Some(requirement) = detail_mut(&mut fresh).external_requires.first_mut() {
+        requirement.refs = vec!["G2".to_owned()];
+    }
+
+    let reported = differences(&committed, &fresh);
+
+    assert!(
+        reported.contains(
+            &"~ sub-task 1.1.1.1 external_requires: RFC-0002 [G1] -> RFC-0002 [G2]".to_owned()
+        ),
+        "a detail-level external requirement change should be reported: {reported:?}"
+    );
 }
 
 #[test]
