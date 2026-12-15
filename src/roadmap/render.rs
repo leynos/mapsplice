@@ -366,7 +366,7 @@ fn render_footnote_definition(definition: &FootnoteDefinition, indent: usize) ->
         ..
     } = definition;
     let name = match label.as_deref() {
-        Some(label) if label.eq_ignore_ascii_case(identifier.as_str()) => label,
+        Some(written) if written.eq_ignore_ascii_case(identifier.as_str()) => written,
         _ => identifier.as_str(),
     };
     let mut rendered = format!("[^{}]:", inline::escape_footnote_label(name));
