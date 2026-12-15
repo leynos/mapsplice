@@ -85,6 +85,11 @@ fn citations_are_accepted_in_every_text_position(workspace: TestResult<Workspace
         "phase prose",
     )?;
     require_equal(
+        &step.get("title"),
+        &Some(&serde_json::json!("Cited step.[^step-title]")),
+        "step title",
+    )?;
+    require_equal(
         &step.get("question"),
         &Some(&serde_json::json!(
             "Step prose cites a source.[^step-prose]"
