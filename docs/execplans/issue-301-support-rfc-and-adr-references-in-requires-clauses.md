@@ -261,7 +261,15 @@ comparable prior issue ExecPlan needed a budget increase after approval;
 - [x] (2026-12-15) All seven gates green at `2ec7b20`: check-fmt (43s), lint
   (270s, including clippy and Whitaker), typecheck (16s), test (1174s, nextest
   1132/1132 plus doctests), markdownlint, nixie, spelling.
-- [ ] Final CodeRabbit pass at `2ec7b20`, then mark the pull request ready and
+- [x] (2026-12-15) CodeRabbit pass 7 at `6520cb8`: 1 finding, fixed in
+  `6074c71`. A formatted reference after a clause leaked its closing delimiters
+  (`Requires RFC-0002 and **ADR-0003**.` exported a bare `**.`). Probing the
+  binary exposed a deeper truth: the collector never scans formatted inline
+  content, so a formatted reference is prose, not a dependency. The clause end
+  now retreats to the token's opening delimiter, keeping the whole formatted
+  phrase as prose — no dangling marker and nothing dropped, which also fixes a
+  latent bug where a formatted anchor vanished from the export.
+- [ ] Run the seven gates at `6074c71`, then mark the pull request ready and
   merge it through equilibrium.
 
 ## Surprises & discoveries
