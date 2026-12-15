@@ -288,17 +288,14 @@ fn canonical_definition_reparses_into_two_paragraphs() {
     );
 }
 
-/// A footnote definition that opens a list item keeps its continuation inside
-/// the item across a reparse.
+/// A one-paragraph definition that opens a list item stays compact across a
+/// reparse, and both items survive.
 ///
-/// A footnote definition that opens a list item stays that item's first block
-/// across a reparse, and the compact single-paragraph form is kept.
-///
-/// The item's first block is rendered after the marker. A one-paragraph
-/// definition keeps the `- [^note]: body` form on the marker line, so both the
+/// The item's first block is rendered after the marker; a one-paragraph
+/// definition keeps the `1. [^note]: body` form on the marker line, so both the
 /// first and the following item must still reparse as two items.
 #[test]
-fn definition_as_first_list_item_block_stays_nested() {
+fn definition_as_first_list_item_block_stays_compact() {
     let source = concat!(
         "Intro.\n\n",
         "1. [^note]: Citation body.\n\n",
@@ -334,5 +331,68 @@ fn definition_as_first_list_item_block_stays_nested() {
     assert!(
         rendered.contains("1. [^note]: Citation body."),
         "a one-paragraph definition must stay on the marker line:\n{rendered}"
+    );
+}
+
+/// A multi-paragraph definition opening a list item indents every continuation
+/// line by the marker width, so the item and its definition reparse intact.
+///
+/// The list is built directly, because a two-paragraph definition as an item's
+/// first block is awkward to spell as Markdown; this exercises the continuation
+/// path in `render_first_item_block` that the compact case does not reach.
+#[test]
+fn multi_block_definition_as_first_list_item_block_indents_continuations() {
+    let paragraph = |text: &str| {
+        Node::Paragraph(markdown::mdast::Paragraph {
+            children: vec![Node::Text(markdown::mdast::Text {
+                value: text.to_owned(),
+                position: None,
+            })],
+            position: None,
+        })
+    };
+    let definition = Node::FootnoteDefinition(markdown::mdast::FootnoteDefinition {
+        children: vec![paragraph("Citation body."), paragraph("Second paragraph.")],
+        identifier: "note".to_owned(),
+        label: Some("note".to_owned()),
+        position: None,
+    });
+    let item = Node::ListItem(markdown::mdast::ListItem {
+        children: vec![definition],
+        position: None,
+        spread: false,
+        checked: None,
+    });
+    let list = markdown::mdast::List {
+        children: vec![item],
+        position: None,
+        ordered: true,
+        start: Some(1),
+        spread: false,
+    };
+
+    let rendered = super::render_list(&list, 0).expect("the list should render");
+
+    assert!(
+        rendered.contains("1. [^note]:\n       Citation body.\n\n       Second paragraph."),
+        "every continuation line must be indented by the marker width:\n{rendered}"
+    );
+    let reparsed = markdown::to_mdast(&format!("{rendered}\n"), &markdown::ParseOptions::gfm())
+        .expect("the rendered list should reparse");
+    let definitions = reparsed
+        .children()
+        .and_then(|children| children.first())
+        .and_then(Node::children)
+        .and_then(|items| items.first())
+        .and_then(Node::children)
+        .map_or(0, |children| {
+            children
+                .iter()
+                .filter(|node| matches!(node, Node::FootnoteDefinition(_)))
+                .count()
+        });
+    assert_eq!(
+        definitions, 1,
+        "the definition must reparse nested under the first item:\n{rendered}"
     );
 }
