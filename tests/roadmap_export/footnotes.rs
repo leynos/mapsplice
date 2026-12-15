@@ -52,8 +52,7 @@ fn citations_are_accepted_in_every_text_position(workspace: TestResult<Workspace
     ))?;
 
     let exported = export(&test_workspace)?;
-    let document: serde_json::Value = serde_json::from_str(&exported)
-        .map_err(|error| format!("the export should be valid JSON: {error}"))?;
+    let document = parse_export(&exported)?;
 
     let phase = members(&document, "phases")
         .first()
@@ -152,8 +151,7 @@ fn a_reference_between_dependency_anchors_keeps_the_clause(
     ))?;
 
     let exported = export(&test_workspace)?;
-    let document: serde_json::Value = serde_json::from_str(&exported)
-        .map_err(|error| format!("the export should be valid JSON: {error}"))?;
+    let document = parse_export(&exported)?;
 
     require_equal(
         task_requires(&document, 0)?,
@@ -163,6 +161,35 @@ fn a_reference_between_dependency_anchors_keeps_the_clause(
     require(
         !exported.contains("7.7.7"),
         "the reference label and definition must not become a dependency",
+    )?;
+    Ok(())
+}
+
+/// A citation followed by prose keeps the anchor before it, and the prose is
+/// not read as a dependency.
+///
+/// The reference splits the inline sequence, so the anchor sits in the run
+/// before it. The anchor must still be captured, and a bare word after the
+/// citation must stay prose rather than becoming a clause anchor.
+#[rstest]
+fn a_reference_before_prose_keeps_the_leading_anchor(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task. Requires 1.1.2[^note] and then prose.\n",
+        "- [ ] 1.1.2. Second.\n\n",
+        "[^note]: A note.\n",
+    ))?;
+
+    let document = parse_export(&export(&test_workspace)?)?;
+
+    require_equal(
+        task_requires(&document, 0)?,
+        &serde_json::json!(["1.1.2"]),
+        "the anchor before a citation",
     )?;
     Ok(())
 }
@@ -185,8 +212,7 @@ fn definitions_are_not_scanned_for_dependencies(workspace: TestResult<Workspace>
     ))?;
 
     let exported = export(&test_workspace)?;
-    let document: serde_json::Value = serde_json::from_str(&exported)
-        .map_err(|error| format!("the export should be valid JSON: {error}"))?;
+    let document = parse_export(&exported)?;
 
     let consumer_requires = task_requires(&document, 1)?;
     require_equal(

@@ -154,7 +154,12 @@ fn visit_text_group(nodes: &mut [Node], mode: &mut DependencyVisitMode<'_>) {
     visitor.apply_replacements();
 }
 
-/// Join a group's text and hard breaks into one string, noting where each text node sits.
+/// Join a group's text into one string, noting where each text node sits.
+///
+/// A hard break and a footnote reference each become one space. The space keeps
+/// two tokens apart: `Requires 1.1.1[^note]2026` would otherwise flatten to the
+/// single anchor-shaped `1.1.12026`, which spans two text nodes and so is
+/// discarded, silently dropping the real dependency.
 fn flatten_text_group(nodes: &[Node]) -> (String, Vec<TextSegment>) {
     let mut flattened = String::new();
     let mut segments = Vec::new();
@@ -168,7 +173,7 @@ fn flatten_text_group(nodes: &[Node]) -> (String, Vec<TextSegment>) {
                     range: start..flattened.len(),
                 });
             }
-            Node::Break(_) => flattened.push(' '),
+            Node::Break(_) | Node::FootnoteReference(_) => flattened.push(' '),
             _ => {}
         }
     }

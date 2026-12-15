@@ -27,6 +27,12 @@ fn export(workspace: &Workspace) -> TestResult<String> {
         .ok_or_else(|| "export should write JSON to stdout".into())
 }
 
+/// Decode an exported JSON document, so tests can assert on its structure.
+fn parse_export(exported: &str) -> TestResult<serde_json::Value> {
+    serde_json::from_str(exported)
+        .map_err(|error| format!("the export should be valid JSON: {error}").into())
+}
+
 /// Write a committed export beside the workspace roadmap and return its path.
 fn write_committed_export(workspace: &Workspace, contents: &str) -> TestResult<Utf8PathBuf> {
     workspace.dir.write("roadmap.json", contents)?;

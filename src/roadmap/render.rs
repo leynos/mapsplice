@@ -355,11 +355,13 @@ fn render_first_item_block(first: &Node, prefix: &str) -> Result<String> {
 /// `[^Background]:` and an entity-bearing `[^a&amp;b]:` matched to their own
 /// references without re-escaping source the identifier already escapes.
 ///
-/// The first block shares the opener's indentation while every later block is
-/// separated by a blank line. `CommonMark` reads an indented line directly after
-/// a paragraph as a lazy continuation of it, so omitting the blank line would
-/// merge two paragraphs into one on reparse; an empty line ends the paragraph,
-/// so the following block stays a separate block. Nothing in the roadmap model
+/// A single inline paragraph follows the opener on the same line, so a
+/// one-paragraph definition keeps the compact `[^note]: Background.` form the
+/// author likely wrote and that stays formatter-stable. Every other shape puts
+/// each block on its own continuation line, indented four spaces, with a blank
+/// line between them: `CommonMark` reads an indented line directly after a
+/// paragraph as a lazy continuation of it, so omitting the blank line would
+/// merge two paragraphs into one on reparse. Nothing in the roadmap model
 /// renumbers or resolves footnote labels, so the label is copied, not derived: a
 /// definition is content, and renumbering it would rewrite a citation the
 /// author owns.
@@ -371,14 +373,21 @@ fn render_footnote_definition(definition: &FootnoteDefinition, indent: usize) ->
         ..
     } = definition;
     let name = inline::markdown_footnote_label(identifier.as_str(), label.as_deref());
-    let mut rendered = format!("[^{name}]:");
-    for (index, block) in render_blocks(children, 0)?.into_iter().enumerate() {
-        // The first block follows the opener on a continuation line; each
-        // later block adds a separating blank line. Continuation content is
-        // four spaces, the width the definition grammar requires.
-        rendered.push_str(if index == 0 { "\n" } else { "\n\n" });
-        rendered.push_str(&indent_block(&block, 4));
-    }
+    let blocks = render_blocks(children, 0)?;
+    let rendered = match blocks.as_slice() {
+        [] => format!("[^{name}]:"),
+        [only] if !only.contains('\n') => format!("[^{name}]: {only}"),
+        several => {
+            let mut rendered = format!("[^{name}]:");
+            for (index, block) in several.iter().enumerate() {
+                // The first block follows the opener on a continuation line;
+                // each later block adds a separating blank line.
+                rendered.push_str(if index == 0 { "\n" } else { "\n\n" });
+                rendered.push_str(&indent_block(block, 4));
+            }
+            rendered
+        }
+    };
     Ok(indent_block(&rendered, indent))
 }
 

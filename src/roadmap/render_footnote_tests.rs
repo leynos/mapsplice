@@ -209,6 +209,54 @@ fn canonical_definition_keeps_paragraphs_separate_and_matches_its_reference(
     );
 }
 
+/// A one-paragraph definition renders compactly on the opener's line.
+#[test]
+fn canonical_single_paragraph_definition_stays_on_one_line() {
+    let definition = Node::FootnoteDefinition(markdown::mdast::FootnoteDefinition {
+        children: vec![Node::Paragraph(markdown::mdast::Paragraph {
+            children: vec![Node::Text(markdown::mdast::Text {
+                value: "Background.".to_owned(),
+                position: None,
+            })],
+            position: None,
+        })],
+        identifier: "note".to_owned(),
+        label: Some("note".to_owned()),
+        position: None,
+    });
+
+    let rendered = super::render_block(&definition, 0).expect("a definition should render");
+
+    assert_eq!(
+        rendered, "[^note]: Background.",
+        "a one-paragraph definition must stay on the opener line"
+    );
+}
+
+/// Rendering a definition at an outer indent adds that indent to every line.
+#[test]
+fn canonical_definition_honours_outer_indent() {
+    let definition = Node::FootnoteDefinition(markdown::mdast::FootnoteDefinition {
+        children: vec![Node::Paragraph(markdown::mdast::Paragraph {
+            children: vec![Node::Text(markdown::mdast::Text {
+                value: "Background.".to_owned(),
+                position: None,
+            })],
+            position: None,
+        })],
+        identifier: "note".to_owned(),
+        label: Some("note".to_owned()),
+        position: None,
+    });
+
+    let rendered = super::render_block(&definition, 2).expect("a definition should render");
+
+    assert_eq!(
+        rendered, "  [^note]: Background.",
+        "an outer indent must prefix the whole definition"
+    );
+}
+
 /// A canonically rendered definition must reparse into the same two paragraphs,
 /// which a blank line between blocks is what guarantees.
 #[test]
@@ -243,10 +291,12 @@ fn canonical_definition_reparses_into_two_paragraphs() {
 /// A footnote definition that opens a list item keeps its continuation inside
 /// the item across a reparse.
 ///
-/// The item's first block is rendered after the marker, so a multi-line block
-/// must indent its continuation lines by the marker width. Rendering, then
-/// reparsing, must see the definition still nested under the first item rather
-/// than escaped to the top level.
+/// A footnote definition that opens a list item stays that item's first block
+/// across a reparse, and the compact single-paragraph form is kept.
+///
+/// The item's first block is rendered after the marker. A one-paragraph
+/// definition keeps the `- [^note]: body` form on the marker line, so both the
+/// first and the following item must still reparse as two items.
 #[test]
 fn definition_as_first_list_item_block_stays_nested() {
     let source = concat!(
@@ -282,7 +332,7 @@ fn definition_as_first_list_item_block_stays_nested() {
         "both list items must survive a definition opening the first one:\n{rendered}"
     );
     assert!(
-        rendered.contains("1. [^note]:\n       Citation body."),
-        "the definition continuation must stay indented under the item:\n{rendered}"
+        rendered.contains("1. [^note]: Citation body."),
+        "a one-paragraph definition must stay on the marker line:\n{rendered}"
     );
 }
