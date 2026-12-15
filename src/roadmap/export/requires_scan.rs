@@ -5,7 +5,7 @@
 //! hard-break nodes, and it visits each contiguous run as its own group. This
 //! module projects both facts onto the rendered string: which bytes came from
 //! scanned nodes, and where the scanned groups begin and end. Classification
-//! then recognises a token or keyword only when it lies in scanned text, and a
+//! then recognizes a token or keyword only when it lies in scanned text, and a
 //! dependency token only when a `Requires` keyword shares its group — exactly
 //! the collector's rule, so the two never disagree.
 
