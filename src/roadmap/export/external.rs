@@ -3,6 +3,24 @@
 use super::schema::{ExportEntry, ExternalRequirement};
 use crate::roadmap::parse_anchor;
 
+/// Check project aliases, for example `OrthoConfig-2` is valid and `2-ortho` is not.
+fn is_valid_project_alias(alias: &str) -> bool {
+    let mut characters = alias.chars();
+    let Some(first) = characters.next() else {
+        return false;
+    };
+    if !first.is_ascii_alphabetic() {
+        return false;
+    }
+    characters.all(is_valid_project_alias_character)
+}
+
+/// Accept only ASCII letters, digits, hyphens, and underscores after the first
+/// letter.
+const fn is_valid_project_alias_character(character: char) -> bool {
+    matches!(character, 'a'..='z' | 'A'..='Z' | '0'..='9' | '-' | '_')
+}
+
 /// Parse a complete list, keeping ranges intact until the target revision is known.
 ///
 /// For example, `Depends on Tools 2.1 through 2.3 and 4.1.` yields two
@@ -13,11 +31,7 @@ fn clause(value: &str) -> Option<Vec<ExternalRequirement>> {
         .strip_prefix("Depends on ")
         .or_else(|| text.strip_prefix("depends on "))?;
     let (project, selectors) = body.split_once(' ')?;
-    if !project.starts_with(|c: char| c.is_ascii_alphabetic())
-        || !project
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
-    {
+    if !is_valid_project_alias(project) {
         return None;
     }
     let normalized = selectors
