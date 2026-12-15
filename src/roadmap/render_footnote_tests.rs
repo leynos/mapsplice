@@ -114,6 +114,38 @@ fn entity_bearing_reference_reparses_into_the_same_citation() {
     );
 }
 
+/// A citation with an upper-case entity label stays matched after a canonical
+/// render even though the label case-folds.
+///
+/// Canonical inline rendering case-folds the reference's identifier, so
+/// `[^A&amp;B]` renders as its identifier `[^a&amp;b]` while the definition keeps
+/// `[^A&amp;B]:`. Matching is case-insensitive, so the reference still resolves
+/// to that definition: the render is not byte-exact, which is how plain title
+/// text already normalizes an entity, but it never disconnects the citation.
+#[test]
+fn upper_case_entity_reference_stays_matched_across_a_render() {
+    let source = concat!(
+        "## 1. Phase one [^A&amp;B]\n\n",
+        "### 1.1. Step one\n\n",
+        "- [ ] 1.1.1. Cites a source.[^A&amp;B]\n\n",
+        "[^A&amp;B]: An entity-bearing reference.\n",
+    );
+    let roadmap = parse_roadmap(source).expect("a cited roadmap should parse");
+
+    let rendered = render_roadmap(&roadmap).expect("a cited roadmap should render");
+    let reparsed = parse_roadmap(&rendered).expect("the rendered roadmap should reparse");
+    let rendered_again = render_roadmap(&reparsed).expect("the reparsed roadmap should render");
+
+    assert_eq!(
+        rendered_again, rendered,
+        "a later render must not drift the citation further"
+    );
+    assert!(
+        rendered.contains("[^a&amp;b]") && rendered.contains("[^A&amp;B]:"),
+        "the reference must keep matching its definition by identifier:\n{rendered}"
+    );
+}
+
 /// When preserved source is unavailable, a definition is rendered canonically.
 ///
 /// Each of the definition's paragraphs stays separate across a reparse, and the

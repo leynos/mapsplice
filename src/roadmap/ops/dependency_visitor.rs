@@ -92,11 +92,9 @@ pub(crate) fn visit_dependency_nodes(nodes: &mut [Node], mode: &mut DependencyVi
             index += 1;
             continue;
         }
-        if matches!(nodes.get(index), Some(Node::Text(_) | Node::Break(_))) {
+        if is_text_run_member(nodes.get(index)) {
             let start = index;
-            while index < nodes.len()
-                && matches!(nodes.get(index), Some(Node::Text(_) | Node::Break(_)))
-            {
+            while index < nodes.len() && is_text_run_member(nodes.get(index)) {
                 index += 1;
             }
             if let Some(group) = nodes.get_mut(start..index) {
@@ -107,6 +105,22 @@ pub(crate) fn visit_dependency_nodes(nodes: &mut [Node], mode: &mut DependencyVi
             index += 1;
         }
     }
+}
+
+/// Return whether a node participates in one dependency-clause text run.
+///
+/// Text and hard breaks form the run directly. A footnote reference is
+/// citation traffic that contributes no text, but the inline sequence splits a
+/// clause around it: `Requires 1.1.1[^note], 1.1.2.` becomes
+/// `["Requires 1.1.1", <ref>, ", 1.1.2."]`. Joining the reference into the run
+/// keeps the whole clause in one scan, so the anchor after a citation is not
+/// silently dropped; its label still contributes no text, because
+/// [`flatten_text_group`] adds nothing for it.
+const fn is_text_run_member(node: Option<&Node>) -> bool {
+    matches!(
+        node,
+        Some(Node::Text(_) | Node::Break(_) | Node::FootnoteReference(_))
+    )
 }
 
 /// Skip checked list items when collecting content for their parent item.

@@ -158,9 +158,21 @@ inline text is, and footnote definitions (`[^1]: Note.`) are accepted wherever
 a body block is, including after the last phase. A definition is citation
 material rather than roadmap content: it is preserved byte for byte by every
 rewriting command, but it contributes no export value, owns no dependency, and
-is never scanned for `Requires` anchors. Recognition is by mdast node kind, so
-no source spelling can promote citation text into roadmap structure.
+is never scanned for `Requires` anchors. A reference is transparent to the
+dependency scanner, so a citation between two anchors does not split the
+`Requires` clause around it. Recognition is by mdast node kind, so no source
+spelling can promote citation text into roadmap structure.
 `src/roadmap/footnote.rs` owns that classification for both adapters.
+
+A footnote marker inside a title or other canonically rendered inline text
+keeps the citation but not necessarily its byte spelling. Canonical inline
+rendering decodes character references and case-folds the label, exactly as it
+already does for plain text in a title, where `&#40;` renders as `\(`. The
+marker therefore emits the raw `identifier` — the spelling footnote matching
+compares — so an entity- or escape-bearing citation still re-parses to the same
+definition, and emits the written `label` when it differs from that identifier
+only by case, so a plain mixed-case label such as `[^Background]` is kept.
+Byte-exact preservation continues to apply to preserved task and body source.
 
 Recognition reads the original source bytes at the item's opening text span,
 not the decoded Markdown value. A backslash-escaped or entity-encoded prefix is

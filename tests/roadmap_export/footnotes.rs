@@ -130,6 +130,43 @@ fn citations_are_accepted_in_every_text_position(workspace: TestResult<Workspace
     Ok(())
 }
 
+/// A footnote reference between two dependency anchors must not split the
+/// clause.
+///
+/// The `markdown` inline sequence breaks a clause around a reference, but the
+/// shared scanner groups the reference with its surrounding text, so the
+/// anchor after the citation is still captured and neither the reference label
+/// nor the definition contributes a dependency.
+#[rstest]
+fn a_reference_between_dependency_anchors_keeps_the_clause(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task. Requires 1.1.2[^note], 1.1.3.\n",
+        "- [ ] 1.1.2. Second.\n",
+        "- [ ] 1.1.3. Third.\n\n",
+        "[^note]: A note that mentions 7.7.7 in prose.\n",
+    ))?;
+
+    let exported = export(&test_workspace)?;
+    let document: serde_json::Value = serde_json::from_str(&exported)
+        .map_err(|error| format!("the export should be valid JSON: {error}"))?;
+
+    require_equal(
+        task_requires(&document, 0)?,
+        &serde_json::json!(["1.1.2", "1.1.3"]),
+        "dependencies either side of a citation",
+    )?;
+    require(
+        !exported.contains("7.7.7"),
+        "the reference label and definition must not become a dependency",
+    )?;
+    Ok(())
+}
+
 /// A definition's own text must not be scanned for dependencies.
 ///
 /// The task's real clause still exports its dependency; the definition's
