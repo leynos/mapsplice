@@ -41,7 +41,7 @@ pub(super) fn classify_paragraph(nodes: &[Node]) -> Result<RequiresParagraph> {
         return Ok(RequiresParagraph::Content);
     }
     let scanned = ScanMask::build(nodes, &rendered)?;
-    let clause_end = super::super::ops::clause_tokens(trimmed)
+    let last_token = super::super::ops::clause_tokens(trimmed)
         .into_iter()
         // Collection reads only text nodes, so a token whose rendered bytes
         // fall inside a run the collector never scans (a code span, emphasis
@@ -49,8 +49,19 @@ pub(super) fn classify_paragraph(nodes: &[Node]) -> Result<RequiresParagraph> {
         // rendered positions, rather than substring membership, keeps
         // classification in step with collection even when identical
         // characters appear in scanned text elsewhere in the paragraph.
-        .rfind(|token| scanned.is_scanned(token.range.clone()))
-        .map_or("Requires".len(), |token| token.range.end);
+        .rfind(|token| scanned.is_scanned(token.range.clone()));
+    let clause_end = last_token.map_or("Requires".len(), |token| {
+        // A token may begin inside emphasis or a link, such as `**1.1.1**`,
+        // where its opening delimiter sits unscanned just before it. Move the
+        // clause end back to that delimiter so the whole formatted phrase stays
+        // in the prose. The token itself is still collected — the scanner
+        // ignores delimiters — but exporting only its trailing marker would
+        // leave a dangling `**`. Without such a delimiter the clause simply
+        // ends after the token.
+        scanned
+            .retreat_before_opening_delimiter(token.range.start)
+            .unwrap_or(token.range.end)
+    });
     let prose = trimmed
         .get(clause_end..)
         .unwrap_or_default()
@@ -190,6 +201,22 @@ impl ScanMask {
                 .scanned
                 .get(range)
                 .is_some_and(|slice| slice.iter().all(|scanned| *scanned))
+    }
+
+    /// Find the start of the unscanned opening delimiter that precedes `token_start`.
+    ///
+    /// A token such as `1.1.1` in `**1.1.1**` has its opening `**` just before
+    /// it, unscanned and part of the same formatted phrase. Ending the clause at
+    /// the token would leave the bare `**` as the first bytes of the prose, so
+    /// the caller moves the boundary back to keep the whole phrase together.
+    /// Returns `None` when no unscanned bytes precede the token, such as a plain
+    /// `1.1.1`, where the scan must simply stop at the token end.
+    fn retreat_before_opening_delimiter(&self, token_start: usize) -> Option<usize> {
+        let mut start = token_start;
+        while start > 0 && self.scanned.get(start - 1).is_some_and(|scanned| !*scanned) {
+            start -= 1;
+        }
+        (start < token_start).then_some(start)
     }
 }
 

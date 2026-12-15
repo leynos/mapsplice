@@ -81,6 +81,34 @@ fn first_inline(source: &str) -> Node {
     "Requires RFC-0002 and `RFC-0002`.",
     RequiresParagraph::ClauseWithProse("and `RFC-0002`.".to_owned())
 )]
+// A reference wrapped in emphasis or a link is not scanned by the collector:
+// the formatting node breaks the `Requires` context, so it is not a dependency.
+// It must not be dropped either, so the clause ends before its opening
+// delimiter and the whole formatted phrase is exported as prose. The connector
+// `and` ahead of it stays in the clause.
+#[case::strong_reference(
+    "Requires RFC-0002 and **ADR-0003**.",
+    RequiresParagraph::ClauseWithProse("**ADR-0003**.".to_owned())
+)]
+#[case::emphasis_reference(
+    "Requires RFC-0002 and *ADR-0003*.",
+    RequiresParagraph::ClauseWithProse("*ADR-0003*.".to_owned())
+)]
+#[case::link_reference(
+    "Requires RFC-0002 and [ADR-0003](https://example.test).",
+    RequiresParagraph::ClauseWithProse("[ADR-0003](https://example.test).".to_owned())
+)]
+// A formatted anchor is likewise not collected, so it stays whole as prose
+// rather than leaving a dangling `**`.
+#[case::strong_anchor(
+    "Requires **1.1.1**.",
+    RequiresParagraph::ClauseWithProse("**1.1.1**.".to_owned())
+)]
+// A code span after the clause is prose, not a delimiter to absorb.
+#[case::code_span_after_clause(
+    "Requires RFC-0002 and `notes`.",
+    RequiresParagraph::ClauseWithProse("and `notes`.".to_owned())
+)]
 fn classify_paragraph_separates_clauses_from_content(
     #[case] source: &str,
     #[case] expected: RequiresParagraph,
