@@ -32,18 +32,40 @@ use crate::roadmap::{
 pub(super) fn delete_phase(roadmap: &mut RoadmapDocument, target: PhaseNumber) -> RoadmapResult<()> {
     let index = find_phase_index(roadmap, target)?;
     let mut removed = roadmap.phases.remove(index);
-    let mut rescued = take_definitions_with_source(&mut removed.body);
-    rescued.extend(take_definitions_with_source(&mut removed.trailing));
-    for step in &mut removed.steps {
+    let rescued = take_phase_definitions(&mut removed);
+    place_phase_definitions(roadmap, index, rescued);
+    Ok(())
+}
+
+/// Remove and return every standalone definition a phase owns.
+///
+/// Both the phase's own body and trailing blocks and each step's body and
+/// trailing blocks are citation source at phase scope. A definition inside a
+/// task body belongs to that task and is not taken.
+fn take_phase_definitions(phase: &mut PhaseSection) -> Vec<(Node, Option<String>)> {
+    let mut rescued = take_definitions_with_source(&mut phase.body);
+    rescued.extend(take_definitions_with_source(&mut phase.trailing));
+    for step in &mut phase.steps {
         rescued.extend(take_definitions_with_source(&mut step.body));
         rescued.extend(take_definitions_with_source(&mut step.trailing));
     }
+    rescued
+}
+
+/// Move rescued phase definitions into a surviving phase, or the preamble.
+///
+/// Prefers the phase that followed the removed one, else the last surviving
+/// phase, else the preamble when no phase remains. Each definition carries its
+/// preserved source, so its bytes are unchanged by the move.
+fn place_phase_definitions(
+    roadmap: &mut RoadmapDocument,
+    removed_index: usize,
+    rescued: Vec<(Node, Option<String>)>,
+) {
     if rescued.is_empty() {
-        return Ok(());
+        return;
     }
-    // Prefer the phase that followed the removed one, else the last surviving
-    // phase, else the preamble when no phase remains.
-    let target_index = index.min(roadmap.phases.len().saturating_sub(1));
+    let target_index = removed_index.min(roadmap.phases.len().saturating_sub(1));
     let region = roadmap
         .phases
         .get_mut(target_index)
@@ -51,7 +73,6 @@ pub(super) fn delete_phase(roadmap: &mut RoadmapDocument, target: PhaseNumber) -
     for (node, source) in rescued {
         region.push_node_with_source(node, source);
     }
-    Ok(())
 }
 
 /// Remove one step by number.
@@ -135,18 +156,27 @@ fn splice_replacement<T>(
 }
 
 /// Replace one phase with the fragment's phases.
+///
+/// A definition held by the replaced phase is citation source at phase scope;
+/// keep it so a citation in a surviving phase is not orphaned by the
+/// replacement. It moves into the first replacement phase, or the following
+/// phase when the fragment supplies none.
 pub(super) fn replace_phase(
     roadmap: &mut RoadmapDocument,
     target: PhaseNumber,
     phases: Vec<PhaseSection>,
 ) -> RoadmapResult<Replacement> {
     let index = find_phase_index(roadmap, target)?;
-    Ok(splice_replacement(
+    let mut replaced = roadmap.phases.remove(index);
+    let rescued = take_phase_definitions(&mut replaced);
+    let replacement = splice_replacement(
         &mut roadmap.phases,
         index,
         phases,
         ItemPosition::Phase(index),
-    ))
+    );
+    place_phase_definitions(roadmap, index, rescued);
+    Ok(replacement)
 }
 
 /// Replace one step with the fragment's steps.

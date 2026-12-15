@@ -306,3 +306,76 @@ fn a_citation_inside_a_requires_clause_stays_visible(
     )?;
     Ok(())
 }
+
+/// A marker repeated inside and after the clause stays a citation twice.
+///
+/// The clause recovers its own marker, and the identical marker in the prose is
+/// a second citation rather than the same one already recovered, so neither may
+/// be dropped.
+#[rstest]
+fn a_repeated_clause_marker_stays_twice(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "Requires [^note] 1.1.1. See [^note].\n\n",
+        "[^note]: Source.\n\n",
+        "- [ ] 1.1.1. Task.\n",
+    ))?;
+
+    let exported = export(&test_workspace)?;
+    let document = parse_export(&exported)?;
+    let step = members(&document, "phases")
+        .first()
+        .and_then(|phase| members(phase, "steps").first())
+        .ok_or("the export should contain the step")?;
+
+    require_equal(
+        &step.get("requires"),
+        &Some(&serde_json::json!(["1.1.1"])),
+        "the clause's dependency",
+    )?;
+    require_equal(
+        &step.get("question"),
+        &Some(&serde_json::json!("[^note] See [^note].")),
+        "both citations must stay visible",
+    )?;
+    Ok(())
+}
+
+/// A numeric marker label is not anchor text.
+///
+/// `[^1.1.1]` renders as `[^1.1.1]`, whose label looks like an anchor. The
+/// clause boundary is decided on the masked rendering, so the marker can be
+/// neither read as a dependency nor split, leaving stray brackets behind.
+#[rstest]
+fn a_numeric_marker_label_is_not_anchor_text(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "Requires [^1.1.1] explanation.\n\n",
+        "[^1.1.1]: A numeric citation.\n",
+    ))?;
+
+    let exported = export(&test_workspace)?;
+    let document = parse_export(&exported)?;
+    let step = members(&document, "phases")
+        .first()
+        .and_then(|phase| members(phase, "steps").first())
+        .ok_or("the export should contain the step")?;
+
+    require_equal(
+        &step.get("question"),
+        &Some(&serde_json::json!("[^1.1.1] explanation.")),
+        "the numeric citation must stay whole and uncut",
+    )?;
+    require_equal(
+        &step.get("requires"),
+        &Some(&serde_json::json!([])),
+        "a marker label must not become a dependency",
+    )?;
+    Ok(())
+}
