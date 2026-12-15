@@ -5,7 +5,11 @@ use std::ops::Range;
 use markdown::mdast::Node;
 
 use super::super::{model::RenumberPlan, parse_anchor};
-use crate::roadmap::{RoadmapAnchor, model::SourceId};
+use crate::roadmap::{
+    RoadmapAnchor,
+    external_dependency::is_nonlocal_reference_context,
+    model::SourceId,
+};
 
 /// Return whether a node belongs to a dependency-clause text run.
 ///
@@ -194,26 +198,9 @@ fn has_dependency_clause_separator(value: &str, after_keyword: usize, anchor_sta
         .get(after_keyword..anchor_start)
         .is_some_and(|between| {
             !has_dependency_clause_terminator(between)
-                && !outside_local_roadmap(between)
+                && !is_nonlocal_reference_context(between)
                 && (between.contains(':') || between.chars().any(char::is_whitespace))
         })
-}
-
-/// Keep document citations, historical provenance and named projects out of
-/// local validation and renumbering, including wrapped lists of selectors.
-fn outside_local_roadmap(between: &str) -> bool {
-    let mut words = between.split_whitespace().rev();
-    if matches!(words.clone().next(), Some("RFC" | "ADR")) {
-        return true;
-    }
-    while let Some(word) = words.next() {
-        match word {
-            "work" if words.clone().next() == Some("archive") => return true,
-            "on" if matches!(words.clone().next(), Some("depends" | "Depends")) => return true,
-            _ => {}
-        }
-    }
-    false
 }
 
 /// Return whether text contains a dependency-clause terminator.

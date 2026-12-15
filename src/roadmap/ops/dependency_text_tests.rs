@@ -134,6 +134,18 @@ fn dependency_reference_classification_rejects_alphanumeric_boundaries(
     "Requires 1.1.1 and depends on Tools 2.1.1 through 2.1.2.",
     1
 )]
+#[case::capitalized_external_range(
+    "Requires 2.1.1 and Depends on Tools 2.1.1 through 2.1.2.",
+    "Requires 1.1.1 and Depends on Tools 2.1.1 through 2.1.2.",
+    1
+)]
+#[case::unqualified_depends_on_rewrites_both_local_anchors(
+    "Requires 2.1.1 and depends on 2.1.1.",
+    "Requires 1.1.1 and depends on 1.1.1.",
+    2
+)]
+#[case::rfc_citation("Requires 2.1.1 and RFC 2.1.1.", "Requires 1.1.1 and RFC 2.1.1.", 1)]
+#[case::adr_citation("Requires 2.1.1 and ADR 2.1.1.", "Requires 1.1.1 and ADR 2.1.1.", 1)]
 #[case::archive(
     "Requires 2.1.1 and reuses prototype archive work 2.1.1.",
     "Requires 1.1.1 and reuses prototype archive work 2.1.1.",

@@ -15,13 +15,14 @@ field order, and one final newline.
 
 Version 4 adds `external_requires` to each task. A direct task bullet such as
 `Depends on Tools 6.1, 7.1.1 through 7.2.2 and 8.1.` contributes three ordered
-selectors. Each contains the project alias in `project`, the first anchor in
-`start` and an inclusive `end` (null for a single anchor). A mixed clause such
-as `Requires 1.1.1 and depends on Tools 6.1.` keeps only `1.1.1` local. The
-exporter retains external prose. Consumers bind aliases to repositories and
-resolve ranges against the selected revision. Mapsplice performs no network
-reads. Local rewrites leave external numbers, archive work citations and RFC or
-ADR identifiers alone.
+selectors. `project` is an ASCII alias beginning with a letter and continuing
+with letters, digits, hyphens or underscores. Each selector also contains the
+first anchor in `start` and an inclusive `end` (null for a single anchor). A
+mixed clause such as `Requires 1.1.1 and depends on Tools 6.1.` keeps only
+`1.1.1` local. The exporter retains external prose. Consumers bind aliases to
+repositories and resolve ranges against the selected revision. Mapsplice
+performs no network reads. Local rewrites leave external numbers, archive work
+citations and RFC or ADR identifiers alone.
 
 A prose introduction ending in a colon immediately before a reference list can
 supply its label, including a multi-sentence introduction.
@@ -181,7 +182,7 @@ alter a `requires` array or raise a dangling-anchor error. Their Markdown stays
 in the roadmap document and is preserved byte for byte by every rewriting
 command; only the non-content classification differs.
 
-Definitions are not exported as a root-level `footnotes` map. Version 3 keeps
+Definitions are not exported as a root-level `footnotes` map. Version 3 kept
 the existing field set, so adding a definition catalogue would be an additive
 shape change requiring a `format_version` bump. A consumer that needs a
 definition's cited text must retain the roadmap source path itself, because the

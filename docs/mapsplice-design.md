@@ -487,6 +487,19 @@ source order. Unsupported content fails with a located `InvalidRoadmap`
 diagnostic rather than disappearing from the export. JSON schema and semantic
 changes require a `FORMAT_VERSION` increment.
 
+**Decision (2026-12-15).** Cross-project prerequisites remain unresolved in
+Mapsplice exports. Version 4 records project-qualified prerequisites as
+selectors on their owning tasks without changing local `requires` semantics.
+The shared roadmap domain model validates the project alias and anchors. The
+export adapter stores the alias and inclusive range endpoints in
+`external_requires`. Mapsplice performs no network lookup and does not bind
+aliases to repositories. Consumers select and fetch a repository revision and
+resolve each selector against that snapshot, keeping network access and release
+policy outside the parser and exporter. The dependency scanner uses the same
+domain classification so foreign project numbers and citations stay out of
+local rewrites. `--check` includes `external_requires` changes in its semantic
+drift report.
+
 GFM tables are roadmap content when they appear in a phase preamble, step
 content before the task list, or trailing phase or step content. The adapter
 maps each table to one entry whose `table` object carries the rendered header

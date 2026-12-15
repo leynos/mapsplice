@@ -10,6 +10,7 @@ use crate::roadmap::export::{
         ExportState,
         ExportStep,
         ExportTask,
+        ExternalRequirement,
         FORMAT_VERSION,
     },
 };
@@ -325,5 +326,30 @@ fn nested_detail_drift_names_its_preformatted_owner() {
         reported.contains(
             &"~ detail 1 of sub-task 1.1.1.1 title: \"Nested\" -> \"Changed\"".to_owned()
         )
+    );
+}
+
+#[test]
+fn external_requirement_changes_are_reported_only_when_they_differ() {
+    let mut committed = document(vec![phase("1")]);
+    task_mut(&mut committed).external_requires = vec![ExternalRequirement {
+        project: "Tools".to_owned(),
+        start: "6.1".to_owned(),
+        end: None,
+    }];
+
+    let mut fresh = committed.clone();
+    assert_eq!(differences(&committed, &fresh), Vec::<String>::new());
+    task_mut(&mut fresh)
+        .external_requires
+        .first_mut()
+        .expect("one selector")
+        .end = Some("6.2".to_owned());
+
+    let reported = differences(&committed, &fresh);
+
+    assert_eq!(
+        reported,
+        vec!["~ task 1.1.1 external_requires changed".to_owned()]
     );
 }

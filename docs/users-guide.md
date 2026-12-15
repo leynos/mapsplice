@@ -176,6 +176,18 @@ the rendered header and rows. A table inside a task body is unsupported: the
 export fails with a located diagnostic and suggests expressing the rows as a
 list.
 
+Version 4 exports project-qualified task prerequisites in each task's
+`external_requires` array. For example, `Depends on Tools 6.1 through 6.3.`
+exports a selector with project `Tools`, start `6.1` and inclusive end `6.3`.
+Mapsplice preserves these selectors without looking up another repository or
+expanding a range. The consumer binds each alias to a repository and revision.
+Local `Requires` rewrites and validation leave foreign-project numbers,
+archive-work citations, and RFC or ADR identifiers unchanged. A prose
+introduction ending in a colon immediately before a list can label its entries.
+`--check` reports changes to `external_requires` as drift. See the
+[roadmap export format](roadmap-export-format.md) for the complete field
+contract.
+
 HTML comments have no rendered content and are almost always tooling
 directives, such as `<!-- markdownlint-disable-next-line MD013 -->` before a
 link that cannot be wrapped, or a `<!-- roadmap:end -->` section marker. A
@@ -269,11 +281,13 @@ The result will:
 - renumber the original phase 2 to `3`
 - rewrite dependency prose such as `Requires 2.1.1.` to `Requires 3.1.1.`
 
-Only `Requires` dependency references are rewritten. A `Requires` clause is
-recognized in task or sub-task text, including hard-wrapped lines, and at the
-start of a nested task or sub-task body bullet item. Whitespace and Markdown
-hard breaks between the keyword and anchors, and between anchors in one clause,
-do not change the references that are found.
+Only local `Requires` dependency references are rewritten. Project-qualified
+prerequisites and RFC or ADR citations do not name local dependencies and are
+left unchanged. Archive-work citations are also preserved. A `Requires` clause
+is recognized in task or sub-task text, including hard-wrapped lines, and at
+the start of a nested task or sub-task body bullet item. Whitespace and
+Markdown hard breaks between the keyword and anchors, and between anchors in
+one clause, do not change the references that are found.
 
 A numeric range such as `Requires 1.1.1-1.1.3.` is not a supported clause form,
 but it is not ignored either. A hyphen is not an anchor character, so the
