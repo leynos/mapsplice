@@ -709,8 +709,9 @@ A configured `detail` cannot be cleared from the command line: `--detail` takes
 only a one-based ordinal, and `0` is rejected at run time. With
 `[cmds.complete] detail = 1` (or `MAPSPLICE_CMDS_COMPLETE_DETAIL=1`) in effect,
 `complete <target> <anchor>` addresses detail 1 rather than the anchored item.
-To complete the anchored item itself, remove or change the configured default
-for that run.
+To complete the anchored item itself, remove the `detail` selector from every
+effective configuration source for that run; changing it to another ordinal
+only selects a different detail.
 
 The suffix is trimmed, and an empty suffix selects no marker. An explicitly
 empty environment value therefore suppresses a file default rather than falling
