@@ -345,7 +345,7 @@ fn rewrite_markdown_nodes(
             location,
         }));
     if context.rewrite_count > before {
-        markdown.clear_original_blocks();
+        markdown.clear_original_blocks_except_definitions();
     }
     context.rewrite_count > before
 }

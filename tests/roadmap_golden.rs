@@ -12,6 +12,9 @@ mod fail_closed_contracts;
 #[path = "roadmap_golden/formatter_boundary.rs"]
 mod formatter_boundary;
 
+#[path = "roadmap_golden/footnotes.rs"]
+mod footnotes;
+
 mod golden;
 
 #[path = "roadmap_golden/nested_requires.rs"]

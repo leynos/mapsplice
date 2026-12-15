@@ -1,22 +1,112 @@
 //! Level-specific delete and replace edits applied by the anchor operations.
 
+use markdown::mdast::Node;
+
 use super::{
     continuity::{ContinuityPlan, ItemPosition, Replacement, RetiredSubtree, continuity_for},
-    lookup::{find_step, find_step_parent_mut, find_task, find_task_parent_mut},
+    lookup::{
+        find_phase,
+        find_phase_index,
+        find_step,
+        find_step_parent_mut,
+        find_task,
+        find_task_parent_mut,
+    },
 };
 use crate::roadmap::{
+    PhaseNumber,
     RoadmapDocument,
     StepNumber,
     TaskNumber,
     error::RoadmapResult,
-    model::{StepSection, TaskEntry},
+    footnote::is_footnote_definition,
+    model::{MarkdownNodes, PhaseSection, StepSection, TaskEntry},
 };
 
+/// Remove one phase by number.
+///
+/// Standalone footnote definitions in the removed phase survive, so a citation
+/// in a surviving phase keeps its source. A definition in a removed step's body
+/// or trailing blocks is section-level citation source, and it is rescued
+/// especially from the last phase, whose trailing blocks no longer render.
+pub(super) fn delete_phase(roadmap: &mut RoadmapDocument, target: PhaseNumber) -> RoadmapResult<()> {
+    let index = find_phase_index(roadmap, target)?;
+    let mut removed = roadmap.phases.remove(index);
+    let mut rescued = take_definitions_with_source(&mut removed.body);
+    rescued.extend(take_definitions_with_source(&mut removed.trailing));
+    for step in &mut removed.steps {
+        rescued.extend(take_definitions_with_source(&mut step.body));
+        rescued.extend(take_definitions_with_source(&mut step.trailing));
+    }
+    if rescued.is_empty() {
+        return Ok(());
+    }
+    // Prefer the phase that followed the removed one, else the last surviving
+    // phase, else the preamble when no phase remains.
+    let target_index = index.min(roadmap.phases.len().saturating_sub(1));
+    let region = roadmap
+        .phases
+        .get_mut(target_index)
+        .map_or(&mut roadmap.preamble, |phase| &mut phase.trailing);
+    for (node, source) in rescued {
+        region.push_node_with_source(node, source);
+    }
+    Ok(())
+}
+
 /// Remove one step by number.
+///
+/// Standalone footnote definitions in the removed step survive: another step
+/// may still cite them, and a definition is citation source that must outlive
+/// the section that happened to hold it. Both body and trailing definitions are
+/// rescued; a definition inside a task body belongs to that task and is removed
+/// with it.
 pub(super) fn delete_step(roadmap: &mut RoadmapDocument, target: StepNumber) -> RoadmapResult<()> {
     let (_, phase, step_index) = find_step_parent_mut(roadmap, target)?;
-    phase.steps.remove(step_index);
+    let mut removed = phase.steps.remove(step_index);
+    let mut rescued = take_definitions_with_source(&mut removed.body);
+    rescued.extend(take_definitions_with_source(&mut removed.trailing));
+    place_rescued_definitions(phase, step_index, rescued);
     Ok(())
+}
+
+/// Remove and return every footnote definition with its preserved source.
+///
+/// Used to rescue standalone definitions from a section being deleted, so a
+/// surviving citation does not lose its source.
+fn take_definitions_with_source(markdown: &mut MarkdownNodes) -> Vec<(Node, Option<String>)> {
+    let mut taken = Vec::new();
+    for (node, source) in markdown.take_nodes_with_source() {
+        if is_footnote_definition(&node) {
+            taken.push((node, source));
+        } else {
+            markdown.push_node_with_source(node, source);
+        }
+    }
+    taken
+}
+
+/// Move rescued definitions into the step now at the removed slot, else the
+/// phase trailing when the removed step was the last one.
+///
+/// The slot holds the following step for a deletion and the first replacement
+/// step for a replacement. Each definition carries its preserved source, so its
+/// bytes are unchanged by the move.
+fn place_rescued_definitions(
+    phase: &mut PhaseSection,
+    removed_index: usize,
+    rescued: Vec<(Node, Option<String>)>,
+) {
+    if rescued.is_empty() {
+        return;
+    }
+    let region = phase
+        .steps
+        .get_mut(removed_index)
+        .map_or(&mut phase.trailing, |step| &mut step.trailing);
+    for (node, source) in rescued {
+        region.push_node_with_source(node, source);
+    }
 }
 
 /// Remove one task by number and invalidate its parent's preserved list source.
@@ -33,7 +123,7 @@ pub(super) fn delete_task(roadmap: &mut RoadmapDocument, target: TaskNumber) -> 
 /// [`Replacement`] reports how many items now occupy it, which is what
 /// descendant pairing needs. The count is read before the splice consumes the
 /// vector.
-pub(super) fn splice_replacement<T>(
+fn splice_replacement<T>(
     collection: &mut Vec<T>,
     index: usize,
     replacements: Vec<T>,
@@ -44,6 +134,21 @@ pub(super) fn splice_replacement<T>(
     Replacement::new(position, count)
 }
 
+/// Replace one phase with the fragment's phases.
+pub(super) fn replace_phase(
+    roadmap: &mut RoadmapDocument,
+    target: PhaseNumber,
+    phases: Vec<PhaseSection>,
+) -> RoadmapResult<Replacement> {
+    let index = find_phase_index(roadmap, target)?;
+    Ok(splice_replacement(
+        &mut roadmap.phases,
+        index,
+        phases,
+        ItemPosition::Phase(index),
+    ))
+}
+
 /// Replace one step with the fragment's steps.
 pub(super) fn replace_step(
     roadmap: &mut RoadmapDocument,
@@ -51,7 +156,13 @@ pub(super) fn replace_step(
     steps: Vec<StepSection>,
 ) -> RoadmapResult<Replacement> {
     let (phase_index, phase, step_index) = find_step_parent_mut(roadmap, target)?;
-    Ok(splice_replacement(
+    // A definition held by the replaced step is citation source; keep it so a
+    // surviving citation is not orphaned by the replacement.
+    let mut replaced = phase.steps.remove(step_index);
+    let mut rescued = take_definitions_with_source(&mut replaced.body);
+    rescued.extend(take_definitions_with_source(&mut replaced.trailing));
+    phase.steps.insert(step_index, replaced);
+    let replacement = splice_replacement(
         &mut phase.steps,
         step_index,
         steps,
@@ -59,7 +170,9 @@ pub(super) fn replace_step(
             phase: phase_index,
             step: step_index,
         },
-    ))
+    );
+    place_rescued_definitions(phase, step_index, rescued);
+    Ok(replacement)
 }
 
 /// Replace one task with the fragment's tasks and invalidate its parent's list source.
@@ -80,6 +193,17 @@ pub(super) fn replace_task(
             task: task_index,
         },
     ))
+}
+
+/// Replace one phase and continue the identities that stay in place.
+pub(super) fn replace_phase_with_continuity(
+    roadmap: &mut RoadmapDocument,
+    target: PhaseNumber,
+    phases: Vec<PhaseSection>,
+) -> RoadmapResult<ContinuityPlan> {
+    let retired = RetiredSubtree::phase(find_phase(roadmap, target)?);
+    let replacement = replace_phase(roadmap, target, phases)?;
+    Ok(continuity_for(roadmap, &retired, replacement))
 }
 
 /// Replace one step and continue the identities that stay in place.

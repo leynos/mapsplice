@@ -6,6 +6,7 @@ use super::{SourceText, locate, parse_task_list, validate_tasks_belong_to_step};
 use crate::roadmap::{
     StepNumber,
     error::{RoadmapError, RoadmapResult},
+    footnote::is_footnote_definition,
     model::{ItemIdentity, MarkdownNodes, SourceId, StepSection},
     source_preservation::original_position_source,
 };
@@ -66,7 +67,7 @@ impl<'source> StepAccumulator<'source> {
                 list.position.as_ref(),
             )
         })?;
-        if !current.trailing.is_empty() {
+        if has_trailing_content(&current.trailing) {
             return Err(locate(
                 RoadmapError::InvalidRoadmap {
                     message: format!(
@@ -78,6 +79,11 @@ impl<'source> StepAccumulator<'source> {
                 list.position.as_ref(),
             ));
         }
+
+        // A footnote definition that preceded this list is citation source, not
+        // content: move it before the tasks so a definition written between two
+        // lists neither blocks the second list nor jumps after it on render.
+        current.move_definitions_to_body();
 
         let mut tasks = parse_task_list(list, self.source, self.source_text)?;
         validate_tasks_belong_to_step(current.number, &tasks, list)?;
@@ -119,4 +125,16 @@ impl<'source> StepAccumulator<'source> {
             completed.push(step);
         }
     }
+}
+
+/// Return whether trailing nodes hold content that must follow every task.
+///
+/// A footnote definition is citation source rather than roadmap content, so a
+/// definition after a task list must not stop a second task list from opening
+/// the same step. Only real trailing blocks block that.
+fn has_trailing_content(trailing: &MarkdownNodes) -> bool {
+    trailing
+        .nodes()
+        .iter()
+        .any(|node| !is_footnote_definition(node))
 }

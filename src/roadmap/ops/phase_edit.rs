@@ -4,42 +4,14 @@
 //! phase replacement validates the fragment before splicing. Step and task
 //! edits have no equivalent origin rule and live in `level_edit`.
 
-use super::{
-    continuity::{ContinuityPlan, ItemPosition, Replacement, RetiredSubtree, continuity_for},
-    level_edit::splice_replacement,
-    lookup::{find_phase, find_phase_index},
-};
+use super::{continuity::ContinuityPlan, level_edit};
+pub(super) use level_edit::delete_phase;
 use crate::roadmap::{
     PhaseNumber,
     RoadmapDocument,
     error::{RoadmapError, RoadmapResult},
     model::PhaseSection,
 };
-
-/// Remove one phase by number.
-pub(super) fn delete_phase(
-    roadmap: &mut RoadmapDocument,
-    target: PhaseNumber,
-) -> RoadmapResult<()> {
-    let index = find_phase_index(roadmap, target)?;
-    roadmap.phases.remove(index);
-    Ok(())
-}
-
-/// Replace one phase with the fragment's phases.
-fn replace_phase(
-    roadmap: &mut RoadmapDocument,
-    target: PhaseNumber,
-    phases: Vec<PhaseSection>,
-) -> RoadmapResult<Replacement> {
-    let index = find_phase_index(roadmap, target)?;
-    Ok(splice_replacement(
-        &mut roadmap.phases,
-        index,
-        phases,
-        ItemPosition::Phase(index),
-    ))
-}
 
 /// Validate that a phase replacement preserves the explicit zero origin.
 ///
@@ -71,7 +43,5 @@ pub(super) fn replace_phase_with_continuity(
     phases: Vec<PhaseSection>,
 ) -> RoadmapResult<ContinuityPlan> {
     validate_phase_replacement(target, &phases)?;
-    let retired = RetiredSubtree::phase(find_phase(roadmap, target)?);
-    let replacement = replace_phase(roadmap, target, phases)?;
-    Ok(continuity_for(roadmap, &retired, replacement))
+    level_edit::replace_phase_with_continuity(roadmap, target, phases)
 }

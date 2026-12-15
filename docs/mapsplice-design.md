@@ -181,6 +181,16 @@ dependency scanner, so a citation between two anchors does not split the
 spelling can promote citation text into roadmap structure.
 `src/roadmap/footnote.rs` owns that classification for both adapters.
 
+Because a definition is citation source rather than content, the parser and the
+rewriting commands treat it as non-blocking and portable. A definition between
+two task lists does not close the step; it moves ahead of the merged list so
+the rendered order keeps it before the tasks that cite it. Deleting or
+replacing a step or phase carries its standalone definitions — body and
+trailing alike — into a surviving section, because another item may still cite
+them. A dependency rewrite clears preserved source only for blocks it actually
+changed, so an untouched definition keeps its bytes and never reaches the
+canonical renderer, which cannot express every valid definition body.
+
 A footnote marker inside a title or other canonically rendered inline text
 keeps the citation but not necessarily its byte spelling. Canonical inline
 rendering decodes character references and case-folds the label, exactly as it
