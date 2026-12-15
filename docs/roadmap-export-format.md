@@ -7,11 +7,24 @@ checks that a committed view is current.
 
 ## Versioning
 
-The root `format_version` is `3`. Consumers should check this value before
+The root `format_version` is `4`. Consumers should check this value before
 reading other fields. Any change to the JSON shape or to the meaning of an
 existing field requires incrementing `FORMAT_VERSION` and updating this
 document. The exporter emits pretty JSON with two-space indentation, fixed
 field order, and one final newline.
+
+Version 4 adds `external_requires` to each task. A direct task bullet such as
+`Depends on Tools 6.1, 7.1.1 through 7.2.2 and 8.1.` contributes three ordered
+selectors. Each contains the project alias in `project`, the first anchor in
+`start` and an inclusive `end` (null for a single anchor). A mixed clause such
+as `Requires 1.1.1 and depends on Tools 6.1.` keeps only `1.1.1` local. The
+exporter retains external prose. Consumers bind aliases to repositories and
+resolve ranges against the selected revision. Mapsplice performs no network
+reads. Local rewrites leave external numbers, archive work citations and RFC or
+ADR identifiers alone.
+
+A prose introduction ending in a colon immediately before a reference list can
+supply its label, including a multi-sentence introduction.
 
 Version 3 adds the `table` field to every entry and exports GFM tables in phase
 and step content. A table is one entry whose `table` object carries `header` and
@@ -27,15 +40,15 @@ All arrays retain Markdown source order. Numbers are dotted strings. Checkbox
 states are `open` or `done`. Fields are always present, including fields whose
 value is `null` or an empty array.
 
-| Object | Fields                                                                    |
-| ------ | ------------------------------------------------------------------------- |
-| Root   | `format_version`, `phases`                                                |
-| Phase  | `number`, `title`, `entries`, `requires`, `steps`, `trailing`             |
-| Step   | `number`, `title`, `question`, `entries`, `requires`, `tasks`, `trailing` |
-| Task   | `number`, `title`, `state`, `requires`, `entries`, `details`              |
-| Detail | `number`, `title`, `state`, `requires`, `entries`, `details`              |
-| Entry  | `key`, `value`, `entries`, `table`                                        |
-| Table  | `header`, `rows`                                                          |
+| Object | Fields                                                                            |
+| ------ | --------------------------------------------------------------------------------- |
+| Root   | `format_version`, `phases`                                                        |
+| Phase  | `number`, `title`, `entries`, `requires`, `steps`, `trailing`                     |
+| Step   | `number`, `title`, `question`, `entries`, `requires`, `tasks`, `trailing`         |
+| Task   | `number`, `title`, `state`, `requires`, `external_requires`, `entries`, `details` |
+| Detail | `number`, `title`, `state`, `requires`, `entries`, `details`                      |
+| Entry  | `key`, `value`, `entries`, `table`                                                |
+| Table  | `header`, `rows`                                                                  |
 
 `question` is the first unlabelled step paragraph, or `null` when there is no
 such paragraph. A detail's `number` is its dotted structural sub-task number;
@@ -219,7 +232,7 @@ scanner and renderer are unchanged.
 
 ```json
 {
-  "format_version": 3,
+  "format_version": 4,
   "phases": [
     {
       "number": "1",
@@ -263,6 +276,7 @@ scanner and renderer are unchanged.
               "title": "Add deterministic JSON output",
               "state": "open",
               "requires": [],
+              "external_requires": [],
               "entries": [],
               "details": [
                 {

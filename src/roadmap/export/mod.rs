@@ -4,6 +4,7 @@ mod blocks;
 mod details;
 mod diagnostics;
 pub(crate) mod drift;
+mod external;
 mod invisible;
 mod references;
 mod requires;
@@ -115,6 +116,7 @@ fn export_task(task: &TaskEntry, known_anchors: &HashSet<String>) -> Result<Expo
         number: task.number().to_string(),
         title: text::render_text(task.summary.nodes())?,
         state,
+        external_requires: external::requirements(&entries),
         requires: requires::from_task(task, known_anchors)?,
         entries,
         details,

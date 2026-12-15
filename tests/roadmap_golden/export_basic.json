@@ -1,5 +1,5 @@
 {
-  "format_version": 3,
+  "format_version": 4,
   "phases": [
     {
       "number": "1",
@@ -58,6 +58,7 @@
               "requires": [
                 "1.1.2"
               ],
+              "external_requires": [],
               "entries": [],
               "details": [
                 {
@@ -82,6 +83,7 @@
               "title": "Verify the export drift.",
               "state": "done",
               "requires": [],
+              "external_requires": [],
               "entries": [],
               "details": []
             }

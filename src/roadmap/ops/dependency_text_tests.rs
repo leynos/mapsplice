@@ -129,6 +129,16 @@ fn dependency_reference_classification_rejects_alphanumeric_boundaries(
     "Count 27. Requires none.",
     0
 )]
+#[case::external_range(
+    "Requires 2.1.1 and depends on Tools 2.1.1 through 2.1.2.",
+    "Requires 1.1.1 and depends on Tools 2.1.1 through 2.1.2.",
+    1
+)]
+#[case::archive(
+    "Requires 2.1.1 and reuses prototype archive work 2.1.1.",
+    "Requires 1.1.1 and reuses prototype archive work 2.1.1.",
+    1
+)]
 #[case::dependency_reference_ignores_blocks_clause("Blocks 2.1.1.", "Blocks 2.1.1.", 0)]
 fn dependency_reference_text_rewrite_scopes_mapped_references(
     #[case] value: &str,

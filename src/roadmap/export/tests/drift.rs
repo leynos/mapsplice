@@ -46,6 +46,7 @@ fn task(number: &str) -> ExportTask {
     ExportTask {
         number: number.to_owned(),
         title: "Task title".to_owned(),
+        external_requires: Vec::new(),
         state: ExportState::Open,
         requires: Vec::new(),
         entries: vec![entry(None, "Task entry", Vec::new())],

@@ -107,8 +107,8 @@ fn change_checkbox_and_check_export(cli_state: &mut CliFixture) -> TestResult {
 fn stdout_contains_export_version(cli_state: &mut CliFixture) -> TestResult {
     let stdout = &state_mut(cli_state)?.stdout;
     assert!(
-        stdout.contains("\"format_version\": 3"),
-        "expected format_version 3 in exported stdout, got: {stdout}"
+        stdout.contains("\"format_version\": 4"),
+        "expected format_version 4 in exported stdout, got: {stdout}"
     );
     assert!(
         stdout.contains("\"header\":") && stdout.contains("\"Ship\""),
