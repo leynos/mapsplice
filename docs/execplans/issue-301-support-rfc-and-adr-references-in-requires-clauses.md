@@ -326,6 +326,10 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   Recovered-label recognition now uses provenance from the scan mask: a leading
   `**` is a label only when it is a real masked delimiter, not scanned literal
   text. The escaped form again matches ordinary content exactly.
+- [x] (2026-12-15) Seven gates green at `f40e079`; CodeRabbit pass 16 noted a
+  quadratic scan: the token filter recomputed keyword offsets and group bounds
+  per token. Keyword offsets are now computed once per paragraph and reused, so
+  a clause with many references stays linear.
 - [ ] Run the seven gates on the fixed tree, then mark the pull request ready
   and merge it through equilibrium.
 

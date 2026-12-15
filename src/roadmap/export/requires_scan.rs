@@ -128,11 +128,15 @@ impl ScanMask {
     /// records a token when a `Requires` keyword shares its text group. Filtering
     /// by group keeps classification and collection in agreement: a reference
     /// stranded after formatted text, or one inside a code span, is prose.
+    ///
+    /// Keyword offsets are computed once and reused, so a clause with many
+    /// references stays linear rather than rescanning the paragraph per token.
     pub(super) fn clause_token_ranges(&self, text: &str) -> Vec<std::ops::Range<usize>> {
+        let keywords = self.clause_keyword_offsets(text);
         super::super::ops::clause_tokens(text)
             .into_iter()
             .map(|token| token.range)
-            .filter(|range| self.shares_group_with_keyword(text, range.start))
+            .filter(|range| self.has_leading_keyword(&keywords, range.start))
             .collect()
     }
 
@@ -157,20 +161,20 @@ impl ScanMask {
         offsets
     }
 
-    /// Return whether a keyword precedes `index` within its scanned group.
+    /// Return whether one of `keywords` precedes `index` within its scanned group.
     ///
     /// The keyword must come before the token, not merely share its group. A
     /// group such as ` ADR-0003 Requires RFC-0004.` can hold a keyword that
     /// opens a later clause; a token before that keyword belongs to an earlier
     /// clause that the collector never enters, so counting it would export the
     /// token as a dependency while its prose was discarded.
-    fn shares_group_with_keyword(&self, text: &str, index: usize) -> bool {
+    fn has_leading_keyword(&self, keywords: &[usize], index: usize) -> bool {
         let Some(group) = self.group_bounds(index) else {
             return false;
         };
-        self.clause_keyword_offsets(text)
-            .into_iter()
-            .any(|keyword| group.contains(&keyword) && keyword < index)
+        keywords
+            .iter()
+            .any(|&keyword| group.contains(&keyword) && keyword < index)
     }
 }
 
