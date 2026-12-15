@@ -269,8 +269,22 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   now retreats to the token's opening delimiter, keeping the whole formatted
   phrase as prose — no dangling marker and nothing dropped, which also fixes a
   latent bug where a formatted anchor vanished from the export.
-- [ ] Run the seven gates at `6074c71`, then mark the pull request ready and
-  merge it through equilibrium.
+- [x] (2026-12-15) Seven gates green at `6074c71`; CodeRabbit pass 8 found two
+  findings fixed in `d69a9fc`: two `Requires` clauses in one paragraph dropped
+  the prose between them, and a stale ExecPlan placeholder. Seven gates green at
+  `d69a9fc`.
+- [x] (2026-12-15) CodeRabbit pass 9 found four findings, all in the new
+  multi-clause classifier. The root cause of three was that classification
+  rescanned the flattened paragraph while the collector scans each contiguous
+  text group independently. A new `export/requires_scan.rs` now projects the
+  collector's view onto the rendered string (which bytes are scanned, and where
+  the scanned groups sit), and classification recognizes a token or keyword
+  only inside scanned text and a dependency token only when a `Requires`
+  keyword shares its group — mirroring the collector exactly. The fourth
+  finding made the external scanner accept Unicode whitespace (`RFC\u{00a0}2`)
+  as the documented grammar requires.
+- [ ] Run the seven gates on the fixed tree, then mark the pull request ready
+  and merge it through equilibrium.
 
 ## Surprises & discoveries
 

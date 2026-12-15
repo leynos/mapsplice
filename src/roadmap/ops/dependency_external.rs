@@ -16,7 +16,7 @@
 
 use std::ops::Range;
 
-use super::dependency_bytes::{byte_at, consume_digits, is_word_start, skip_whitespace};
+use super::dependency_bytes::{byte_at, consume_digits, is_word_start};
 
 /// Document types accepted before a number.
 const DOCUMENT_TYPES: [&str; 2] = ["RFC", "ADR"];
@@ -110,18 +110,56 @@ fn document_kind_at(bytes: &[u8], start: usize) -> Option<&'static str> {
 }
 
 /// Return where the document number begins after the type and its separator.
+///
+/// The separator is a hyphen or any whitespace, matching the design grammar and
+/// the clause scanner, which treats `char::is_whitespace` as whitespace. A
+/// non-breaking space therefore still separates `RFC` from its number, so the
+/// digits are never mistaken for a roadmap anchor and rewritten.
 fn number_start_after_type(bytes: &[u8], after_type: usize) -> Option<usize> {
-    match byte_at(bytes, after_type)? {
-        b'-' => Some(after_type + 1),
-        byte if byte.is_ascii_whitespace() => {
-            let after_space = skip_whitespace(bytes, after_type);
-            match byte_at(bytes, after_space)? {
-                b'-' => Some(after_space + 1),
-                _ => Some(after_space),
-            }
-        }
-        _ => None,
+    if byte_at(bytes, after_type)? == b'-' {
+        return Some(after_type + 1);
     }
+    if !is_whitespace_start(bytes, after_type) {
+        return None;
+    }
+    let after_space = skip_whitespace_unicode(bytes, after_type);
+    match byte_at(bytes, after_space)? {
+        b'-' => Some(after_space + 1),
+        _ => Some(after_space),
+    }
+}
+
+/// Return whether a UTF-8 character at `index` is Unicode whitespace.
+///
+/// The scanner works over bytes, so a multi-byte whitespace character such as
+/// U+00A0 (non-breaking space, `C2 A0`) is decoded here before it is skipped.
+fn is_whitespace_start(bytes: &[u8], index: usize) -> bool {
+    decoded_char_at(bytes, index).is_some_and(char::is_whitespace)
+}
+
+/// Decode the UTF-8 character beginning at `index`.
+fn decoded_char_at(bytes: &[u8], index: usize) -> Option<char> {
+    let tail = bytes.get(index..)?;
+    let width = match tail.first()? {
+        0x00..=0x7f => 1,
+        0xc0..=0xdf => 2,
+        0xe0..=0xef => 3,
+        0xf0..=0xf7 => 4,
+        _ => return None,
+    };
+    std::str::from_utf8(tail.get(..width)?).ok()?.chars().next()
+}
+
+/// Advance past every Unicode whitespace character, returning the next offset.
+fn skip_whitespace_unicode(bytes: &[u8], index: usize) -> usize {
+    let mut end = index;
+    while let Some(character) = decoded_char_at(bytes, end) {
+        if !character.is_whitespace() {
+            break;
+        }
+        end += character.len_utf8();
+    }
+    end
 }
 
 /// One internal reference parsed after the document number.
@@ -138,10 +176,10 @@ struct ReferenceToken {
 /// separator and any prose after it remain untouched.
 fn next_reference(value: &str, end: usize) -> Result<Option<ReferenceToken>, ScanError> {
     let bytes = value.as_bytes();
-    let after_space = skip_whitespace(bytes, end);
+    let after_space = skip_whitespace_unicode(bytes, end);
     let mut separator_end = after_space;
     if byte_at(bytes, separator_end) == Some(b',') {
-        separator_end = skip_whitespace(bytes, separator_end + 1);
+        separator_end = skip_whitespace_unicode(bytes, separator_end + 1);
     } else if separator_end == end {
         return Ok(None);
     }

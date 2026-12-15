@@ -24,6 +24,10 @@ fn recognized(value: &str) -> (String, Vec<String>) {
 #[case::with_spaced_reference_list("RFC-0002 G1 G-2", "RFC-0002", &["G1", "G-2"])]
 #[case::trailing_prose("RFC-0002 G1 and 1.1.1", "RFC-0002", &["G1"])]
 #[case::terminated_by_period("RFC-0002.", "RFC-0002", &[])]
+// A non-breaking space is whitespace, so it separates the type from its number
+// just as a normal space does; otherwise the digits could be read as an anchor.
+#[case::non_breaking_space("RFC\u{00a0}0002", "RFC-0002", &[])]
+#[case::non_breaking_space_reference("RFC-0002\u{00a0}G1", "RFC-0002", &["G1"])]
 fn external_references_are_recognized(
     #[case] value: &str,
     #[case] expected_document: &str,

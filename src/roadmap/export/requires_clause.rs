@@ -8,7 +8,10 @@
 
 use markdown::mdast::{Node, Paragraph};
 
-use super::text::{entry_from_rendered, paragraph_entry, render_text, render_text_segments};
+use super::{
+    requires_scan::ScanMask,
+    text::{entry_from_rendered, paragraph_entry, render_text},
+};
 use crate::error::Result;
 
 /// How a paragraph relates to a `Requires` dependency clause.
@@ -41,41 +44,28 @@ pub(super) fn classify_paragraph(nodes: &[Node]) -> Result<RequiresParagraph> {
         return Ok(RequiresParagraph::Content);
     }
     let scanned = ScanMask::build(nodes, &rendered)?;
+    // The collector scans each contiguous run of text and break nodes as its
+    // own group, so a token is a dependency only when a `Requires` keyword sits
+    // in the same group. Detecting tokens and keywords the same way keeps
+    // classification and collection in agreement: a `Requires` inside a code
+    // span, or a reference stranded after formatted text, is prose, not a
+    // dependency.
+    let tokens = scanned.clause_token_ranges(trimmed);
+    let keywords = scanned.clause_keyword_offsets(trimmed);
     // A paragraph may hold more than one `Requires` clause. Each is a
     // dependency, but the text between them is ordinary content that must not
-    // be dropped, so multi-clause paragraphs take a region-based path. The
-    // far more common single-clause path keeps its existing byte-for-byte
+    // be dropped, so multi-clause paragraphs take a region-based path. The far
+    // more common single-clause path keeps its existing byte-for-byte
     // behaviour.
-    let keywords = clause_keyword_offsets(trimmed);
     let prose = if keywords.len() <= 1 {
-        let last_token = super::super::ops::clause_tokens(trimmed)
-            .into_iter()
-            // Collection reads only text nodes, so a token whose rendered bytes
-            // fall inside a run the collector never scans (a code span,
-            // emphasis delimiters, or a link destination) is not a dependency.
-            // Matching on rendered positions, rather than substring membership,
-            // keeps classification in step with collection even when identical
-            // characters appear in scanned text elsewhere in the paragraph.
-            .rfind(|token| scanned.is_scanned(token.range.clone()));
-        let clause_end = last_token.map_or("Requires".len(), |token| {
-            // A token may begin inside emphasis or a link, such as `**1.1.1**`,
-            // where its opening delimiter sits unscanned just before it. Move
-            // the clause end back to that delimiter so the whole formatted
-            // phrase stays in the prose. The token itself is still collected —
-            // the scanner ignores delimiters — but exporting only its trailing
-            // marker would leave a dangling `**`. Without such a delimiter the
-            // clause simply ends after the token.
-            scanned
-                .retreat_before_opening_delimiter(token.range.start)
-                .unwrap_or(token.range.end)
-        });
+        let clause_end = tokens.last().map_or("Requires".len(), |token| token.end);
         trimmed
             .get(clause_end..)
             .unwrap_or_default()
             .trim_start_matches(starts_prose_after_clause)
             .to_owned()
     } else {
-        prose_between_clauses(trimmed, &scanned, &keywords)
+        prose_between_clauses(trimmed, &keywords, &tokens)
     };
     Ok(if prose.is_empty() {
         RequiresParagraph::ClauseOnly
@@ -92,34 +82,6 @@ const fn starts_prose_after_clause(character: char) -> bool {
     character.is_whitespace() || matches!(character, '.' | ',' | ';' | ':')
 }
 
-/// Return the byte offset of every whole-word `Requires` clause keyword.
-///
-/// A keyword only starts a clause at a word boundary, so `Requires` inside a
-/// longer word or a code span is ignored. Callers use the count to tell a
-/// single-clause paragraph from a multi-clause one.
-fn clause_keyword_offsets(text: &str) -> Vec<usize> {
-    const KEYWORD: &str = "Requires";
-    let mut offsets = Vec::new();
-    let mut search = 0;
-    while let Some(found) = text.get(search..).and_then(|rest| rest.find(KEYWORD)) {
-        let start = search + found;
-        let end = start + KEYWORD.len();
-        let precedes_word = text
-            .get(..start)
-            .and_then(|prefix| prefix.chars().next_back())
-            .is_some_and(|character| character.is_ascii_alphanumeric());
-        let follows_word = text
-            .get(end..)
-            .and_then(|suffix| suffix.chars().next())
-            .is_some_and(|character| character.is_ascii_alphanumeric());
-        if !precedes_word && !follows_word {
-            offsets.push(start);
-        }
-        search = end;
-    }
-    offsets
-}
-
 /// Recover the prose that sits between the clauses of a multi-clause paragraph.
 ///
 /// For `Requires RFC-0002. Success: keep this. Requires ADR-0003.` the middle
@@ -128,13 +90,12 @@ fn clause_keyword_offsets(text: &str) -> Vec<usize> {
 /// one clause's end to the next clause's keyword, and a final gap covers text
 /// after the last clause. Every non-empty gap becomes a prose fragment, joined
 /// in order.
-fn prose_between_clauses(trimmed: &str, scanned: &ScanMask, keywords: &[usize]) -> String {
-    let token_ranges = super::super::ops::clause_tokens(trimmed)
-        .into_iter()
-        .filter(|token| scanned.is_scanned(token.range.clone()))
-        .map(|token| token.range)
-        .collect::<Vec<_>>();
-    let ends = clause_ends(keywords, &token_ranges);
+fn prose_between_clauses(
+    trimmed: &str,
+    keywords: &[usize],
+    tokens: &[std::ops::Range<usize>],
+) -> String {
+    let ends = clause_ends(keywords, tokens);
     let bounds = keyword_gap_bounds(trimmed, keywords);
     let mut prose = String::new();
     for (index, &next_bound) in bounds.iter().enumerate() {
@@ -158,14 +119,14 @@ fn prose_between_clauses(trimmed: &str, scanned: &ScanMask, keywords: &[usize]) 
 ///
 /// A clause always advances past its own `Requires` keyword, so the word is
 /// never mistaken for prose. A collected token then extends its owning clause to
-/// the token's end, retreating to any opening delimiter that keeps a formatted
-/// phrase whole.
-fn clause_ends(keywords: &[usize], token_ranges: &[std::ops::Range<usize>]) -> Vec<usize> {
+/// the token's end. The tokens are already group-filtered, so a formatted
+/// `Requires` or a stranded reference never reaches this point.
+fn clause_ends(keywords: &[usize], tokens: &[std::ops::Range<usize>]) -> Vec<usize> {
     let mut ends = keywords
         .iter()
         .map(|&keyword| keyword + "Requires".len())
         .collect::<Vec<_>>();
-    for range in token_ranges {
+    for range in tokens {
         let Some(index) = keywords.iter().rposition(|&keyword| keyword <= range.start) else {
             continue;
         };
@@ -257,105 +218,6 @@ fn append_plain_text(node: &Node, leading: &mut String) -> bool {
         _ => return false,
     }
     true
-}
-
-/// A per-byte "the collector scans this" mask over a paragraph's rendered text.
-///
-/// Offsets match [`super::text::render_text`], which whitespace-collapses and
-/// trims the same segments, so a byte range from [`classify_paragraph`]'s scan
-/// indexes this mask directly. A byte is scanned only when every rendered byte
-/// that produced it came from a text or hard-break node the collector visits.
-struct ScanMask {
-    /// `scanned[i]` is true when rendered byte `i` came from scanned nodes.
-    scanned: Vec<bool>,
-}
-
-impl ScanMask {
-    /// Build the mask for a paragraph whose rendered text is `rendered`.
-    ///
-    /// The returned mask indexes `rendered.trim_start()`, because that is the
-    /// string [`classify_paragraph`] hands to `clause_tokens`. Leading
-    /// whitespace the classifier discards is dropped from the mask too, so the
-    /// two stay in step.
-    fn build(nodes: &[Node], rendered: &str) -> Result<Self> {
-        let segments = render_text_segments(nodes)?;
-        let mut raw = String::new();
-        let mut raw_mask = Vec::new();
-        for segment in &segments {
-            raw.push_str(&segment.text);
-            raw_mask.extend(std::iter::repeat_n(segment.scanned, segment.text.len()));
-        }
-        let (text, scanned) = collapse_with_mask(&raw, &raw_mask);
-        // Mask and classifier text must be identical, or token ranges would
-        // point at the wrong bytes. Debug builds catch drift between the two
-        // whitespace-collapse implementations.
-        debug_assert_eq!(
-            text, rendered,
-            "segments must render exactly the text classification scans",
-        );
-        let trimmed_start = rendered.len() - rendered.trim_start().len();
-        Ok(Self {
-            scanned: scanned.get(trimmed_start..).unwrap_or_default().to_vec(),
-        })
-    }
-
-    /// Return whether every byte in `range` came from scanned nodes.
-    ///
-    /// A range that is empty or falls outside the mask is treated as unscanned,
-    /// so an out-of-bounds token can never be mistaken for a dependency.
-    fn is_scanned(&self, range: std::ops::Range<usize>) -> bool {
-        !range.is_empty()
-            && self
-                .scanned
-                .get(range)
-                .is_some_and(|slice| slice.iter().all(|scanned| *scanned))
-    }
-
-    /// Find the start of the unscanned opening delimiter that precedes `token_start`.
-    ///
-    /// A token such as `1.1.1` in `**1.1.1**` has its opening `**` just before
-    /// it, unscanned and part of the same formatted phrase. Ending the clause at
-    /// the token would leave the bare `**` as the first bytes of the prose, so
-    /// the caller moves the boundary back to keep the whole phrase together.
-    /// Returns `None` when no unscanned bytes precede the token, such as a plain
-    /// `1.1.1`, where the scan must simply stop at the token end.
-    fn retreat_before_opening_delimiter(&self, token_start: usize) -> Option<usize> {
-        let mut start = token_start;
-        while start > 0 && self.scanned.get(start - 1).is_some_and(|scanned| !*scanned) {
-            start -= 1;
-        }
-        (start < token_start).then_some(start)
-    }
-}
-
-/// Collapse whitespace exactly like [`super::text`] while carrying the mask.
-///
-/// Each whitespace run becomes one space, and leading and trailing whitespace
-/// is dropped. A resulting space counts as scanned only when every byte it
-/// replaced was scanned.
-fn collapse_with_mask(raw: &str, raw_mask: &[bool]) -> (String, Vec<bool>) {
-    let mut text = String::new();
-    let mut scanned = Vec::new();
-    let mut pending_space = None;
-    for (index, character) in raw.char_indices() {
-        let byte_scanned = raw_mask.get(index).copied().unwrap_or(false);
-        if character.is_whitespace() {
-            pending_space =
-                Some(pending_space.map_or(byte_scanned, |prior: bool| prior && byte_scanned));
-            continue;
-        }
-        if let Some(space_scanned) = pending_space.take()
-            && !text.is_empty()
-        {
-            text.push(' ');
-            scanned.push(space_scanned);
-        }
-        let mut encoded = [0_u8; 4];
-        let slice = character.encode_utf8(&mut encoded);
-        text.push_str(slice);
-        scanned.extend(std::iter::repeat_n(byte_scanned, slice.len()));
-    }
-    (text, scanned)
 }
 
 /// Return whether a rendered value starts with a whole keyword.

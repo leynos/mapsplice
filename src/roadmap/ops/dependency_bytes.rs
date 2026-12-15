@@ -23,15 +23,6 @@ pub(super) fn consume_digits(bytes: &[u8], index: usize) -> usize {
     end
 }
 
-/// Consume consecutive ASCII whitespace from `index`.
-pub(super) fn skip_whitespace(bytes: &[u8], index: usize) -> usize {
-    let mut end = index;
-    while bytes.get(end).is_some_and(u8::is_ascii_whitespace) {
-        end = end.saturating_add(1);
-    }
-    end
-}
-
 /// Return whether `index` starts a word rather than continuing one.
 pub(super) fn is_word_start(bytes: &[u8], index: usize) -> bool {
     !bytes

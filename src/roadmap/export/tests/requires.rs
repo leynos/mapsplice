@@ -83,20 +83,19 @@ fn first_inline(source: &str) -> Node {
 )]
 // A reference wrapped in emphasis or a link is not scanned by the collector:
 // the formatting node breaks the `Requires` context, so it is not a dependency.
-// It must not be dropped either, so the clause ends before its opening
-// delimiter and the whole formatted phrase is exported as prose. The connector
-// `and` ahead of it stays in the clause.
+// It must not be dropped either, so it stays whole as prose after the collected
+// token, connector and all.
 #[case::strong_reference(
     "Requires RFC-0002 and **ADR-0003**.",
-    RequiresParagraph::ClauseWithProse("**ADR-0003**.".to_owned())
+    RequiresParagraph::ClauseWithProse("and **ADR-0003**.".to_owned())
 )]
 #[case::emphasis_reference(
     "Requires RFC-0002 and *ADR-0003*.",
-    RequiresParagraph::ClauseWithProse("*ADR-0003*.".to_owned())
+    RequiresParagraph::ClauseWithProse("and *ADR-0003*.".to_owned())
 )]
 #[case::link_reference(
     "Requires RFC-0002 and [ADR-0003](https://example.test).",
-    RequiresParagraph::ClauseWithProse("[ADR-0003](https://example.test).".to_owned())
+    RequiresParagraph::ClauseWithProse("and [ADR-0003](https://example.test).".to_owned())
 )]
 // A formatted anchor is likewise not collected, so it stays whole as prose
 // rather than leaving a dangling `**`.
@@ -119,6 +118,24 @@ fn first_inline(source: &str) -> Node {
 #[case::two_clauses_keep_tail_prose(
     "Requires RFC-0002. Requires ADR-0003. Done: all set.",
     RequiresParagraph::ClauseWithProse("Done: all set.".to_owned())
+)]
+// A `Requires` inside a code span is prose, not a clause boundary. The second
+// word must survive in the exported entry with its backticks intact.
+#[case::code_span_keyword_is_prose(
+    "Requires RFC-0002. Notes: `Requires`.",
+    RequiresParagraph::ClauseWithProse("Notes: `Requires`.".to_owned())
+)]
+// A formatted anchor in a multi-clause paragraph keeps its closing `**` with
+// its opening one, rather than leaving a stray marker as prose.
+#[case::two_clauses_formatted_anchor(
+    "Requires **1.1.1**. Requires 1.1.2.",
+    RequiresParagraph::ClauseWithProse("**1.1.1**.".to_owned())
+)]
+// A reference stranded after formatted text is not collected, so the text
+// around it stays prose rather than being dropped.
+#[case::reference_after_formatted_text_is_prose(
+    "Requires RFC-0002 and **notes** ADR-0003.",
+    RequiresParagraph::ClauseWithProse("and **notes** ADR-0003.".to_owned())
 )]
 fn classify_paragraph_separates_clauses_from_content(
     #[case] source: &str,

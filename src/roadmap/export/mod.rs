@@ -8,6 +8,7 @@ mod invisible;
 mod references;
 mod requires;
 mod requires_clause;
+mod requires_scan;
 mod schema;
 mod tables;
 mod text;
