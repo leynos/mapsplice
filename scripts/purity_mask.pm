@@ -195,7 +195,7 @@ sub boundary_use_lines {
         # Require `use` to be a whole word.
         my $before = $start > 0 ? substr($text, $start - 1, 1) : '';
         my $after = substr($text, $start + 3, 1);
-        if ($before =~ /\w|#/ || $after =~ /\w/) {
+        if ($before =~ /[^\x00-\x7f]|\w|#/ || $after =~ /[^\x00-\x7f]|\w/) {
             $offset = $start + 3;
             next;
         }
@@ -206,9 +206,11 @@ sub boundary_use_lines {
         $stmt =~ s/\s+/ /g;
         $stmt =~ s/^\s+|\s+$//g;
         my $rooted = 0;
+        # `super` at the roadmap root is the crate root only for a top-level
+        # `use`. Inside a nested `mod tests`, `super` is the parent module, and
+        # the scanner has no module graph, so a glob is left unclassified; the
+        # written boundary names it would expose are still caught when spelled.
         if ($depth == 0 && $stmt =~ /^super(?:::|\s|$)/ && $stmt !~ /^super\s*::\s*\*/) {
-            # `super` at the roadmap root is the crate root; `super::*` is a
-            # glob of the parent module and is not classified here.
             $rooted = 1;
             $stmt =~ s/^super\s*::\s*//;
             $stmt = 'as' if $stmt eq 'super';

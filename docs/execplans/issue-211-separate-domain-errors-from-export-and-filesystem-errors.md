@@ -240,8 +240,8 @@ validation.
 
 ## Context and orientation
 
-The repository is a single unpublished Rust package, `mapsplice`, at
-`/home/leynos/.lody/repos/github---leynos---mapsplice/worktrees/60165783-8eda-454c-b573-5149e43522fd`,
+The repository is a single unpublished Rust package, `mapsplice`, in the Lody
+worktree for this session (the repository root; see *Artefacts and notes*),
 base revision `aebf1d7`. The library entry points are in `src/lib.rs`; the
 binary adapter is `src/main.rs`.
 
@@ -477,8 +477,8 @@ involved. The compile admission pool may queue builds; that is normal.
 ## Artefacts and notes
 
 - Base revision: `aebf1d7`.
-- Worktree:
-  `/home/leynos/.lody/repos/github---leynos---mapsplice/worktrees/60165783-8eda-454c-b573-5149e43522fd`.
+- Worktree: the Lody worktree for this session, addressed by the repository
+  root rather than a machine-specific absolute path.
 - Lody session: `60165783-8eda-454c-b573-5149e43522fd`.
 - Expected contract examples: an invalid anchor displays
   `invalid roadmap anchor ...` with class `invalid_anchor`; a located roadmap
