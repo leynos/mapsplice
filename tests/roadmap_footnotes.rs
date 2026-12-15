@@ -114,81 +114,71 @@ fn assert_exact(output: &str, expected: &str, command: &str) -> TestResult {
     }
 }
 
-#[rstest]
-fn append_preserves_references_and_definitions(workspace: TestResult<Workspace>) -> TestResult {
-    let test_workspace = workspace?;
-
-    let output = rewrite(
-        &test_workspace,
-        &Rewrite {
-            command: "append",
-            options: &[],
-            fragment: Some(PHASE_FRAGMENT),
-        },
-    )?;
-
-    assert_citations_preserved("append", &output, SURVIVING_CITATIONS);
-    assert_citations_preserved("append", &output, ADDRESSED_TASK_CITATIONS);
-    assert_exact(&output, APPEND_EXPECTED, "append")
+/// One rewriting command over the citation fixture, with its expected output.
+struct PreservationCase<'a> {
+    /// Command name and any options between it and the target.
+    rewrite: Rewrite<'a>,
+    /// Citations the command must keep in its output.
+    citations: &'a [&'a str],
+    /// Exact expected standard output.
+    expected: &'a str,
 }
 
 #[rstest]
-fn insert_preserves_references_and_definitions(workspace: TestResult<Workspace>) -> TestResult {
-    let test_workspace = workspace?;
-
-    let output = rewrite(
-        &test_workspace,
-        &Rewrite {
-            command: "insert",
-            options: &["1.1.1", "--after"],
-            fragment: Some(INSERT_FRAGMENT),
-        },
-    )?;
-
-    assert_citations_preserved("insert", &output, SURVIVING_CITATIONS);
-    assert_citations_preserved("insert", &output, ADDRESSED_TASK_CITATIONS);
-    assert_exact(&output, INSERT_EXPECTED, "insert")
-}
-
-#[rstest]
-fn replace_preserves_surviving_references_and_definitions(
+#[case::append(PreservationCase {
+    rewrite: Rewrite {
+        command: "append",
+        options: &[],
+        fragment: Some(PHASE_FRAGMENT),
+    },
+    citations: ADDRESSED_TASK_CITATIONS,
+    expected: APPEND_EXPECTED,
+})]
+#[case::insert(PreservationCase {
+    rewrite: Rewrite {
+        command: "insert",
+        options: &["1.1.1", "--after"],
+        fragment: Some(INSERT_FRAGMENT),
+    },
+    citations: ADDRESSED_TASK_CITATIONS,
+    expected: INSERT_EXPECTED,
+})]
+#[case::replace(PreservationCase {
+    rewrite: Rewrite {
+        command: "replace",
+        options: &["1.1.1"],
+        fragment: Some(REPLACE_FRAGMENT),
+    },
+    // Replacing the task drops its own body, which the next assertion covers.
+    citations: &[],
+    expected: REPLACE_EXPECTED,
+})]
+#[case::delete(PreservationCase {
+    rewrite: Rewrite {
+        command: "delete",
+        options: &["1.1.1"],
+        fragment: None,
+    },
+    citations: &[],
+    expected: DELETE_EXPECTED,
+})]
+fn rewriting_preserves_citations(
     workspace: TestResult<Workspace>,
+    #[case] case: PreservationCase<'_>,
 ) -> TestResult {
     let test_workspace = workspace?;
 
-    let output = rewrite(
-        &test_workspace,
-        &Rewrite {
-            command: "replace",
-            options: &["1.1.1"],
-            fragment: Some(REPLACE_FRAGMENT),
-        },
-    )?;
+    let output = rewrite(&test_workspace, &case.rewrite)?;
+    let command = case.rewrite.command;
 
-    assert_citations_preserved("replace", &output, SURVIVING_CITATIONS);
-    assert_contains(
-        &output,
-        "- [ ] 1.1.1. Inserted cited task.[^inserted] Requires 1.1.2.",
-    );
-    assert_contains(&output, "  [^inserted]: Inserted definition.");
-    assert_exact(&output, REPLACE_EXPECTED, "replace")
-}
-
-#[rstest]
-fn delete_preserves_surviving_references_and_definitions(
-    workspace: TestResult<Workspace>,
-) -> TestResult {
-    let test_workspace = workspace?;
-
-    let output = rewrite(
-        &test_workspace,
-        &Rewrite {
-            command: "delete",
-            options: &["1.1.1"],
-            fragment: None,
-        },
-    )?;
-
-    assert_citations_preserved("delete", &output, SURVIVING_CITATIONS);
-    assert_exact(&output, DELETE_EXPECTED, "delete")
+    assert_citations_preserved(command, &output, SURVIVING_CITATIONS);
+    assert_citations_preserved(command, &output, case.citations);
+    if command == "replace" {
+        assert_contains(
+            &output,
+            "- [ ] 1.1.1. Inserted cited task.[^inserted] Requires 1.1.2.",
+        );
+        assert_contains(&output, "  [^inserted]: Inserted definition.");
+    }
+    assert_exact(&output, case.expected, command)
 }

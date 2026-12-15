@@ -66,6 +66,13 @@ use crate::roadmap::parse_roadmap;
     "- [ ] 1.1.1. Cites a source.[^Background]\n\n",
     "[^Background]: A mixed-case reference.\n",
 ))]
+#[case::unicode_case_label(concat!(
+    "# Roadmap\n\n",
+    "## 1. Cited phase.[^É]\n\n",
+    "### 1.1. Step one\n\n",
+    "- [ ] 1.1.1. Cites a source.[^É]\n\n",
+    "[^É]: A Unicode-case reference.\n",
+))]
 #[case::escaped_label(concat!(
     "# Roadmap\n\n",
     "## 1. Phase one\n\n",

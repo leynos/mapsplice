@@ -96,17 +96,19 @@ fn render_footnote_reference(reference: &FootnoteReference, mode: InlineMode) ->
 /// longer matches the definition, but `Background` keeps its capitals.
 ///
 /// The chosen spelling is therefore `label` only when decoding it changed
-/// nothing beyond case — the two are equal ignoring case — because then it is
-/// the same source characters with the author's capitalization. Otherwise a
-/// character reference or escape decoded differently, and only the identifier
-/// still matches. Both results are valid source and are emitted verbatim; adding
-/// escapes would double the ones the identifier already carries.
-pub(super) const fn markdown_footnote_label<'label>(
+/// nothing beyond case — the two are equal under Unicode case folding — because
+/// then it is the same source characters with the author's capitalization.
+/// Otherwise a character reference or escape decoded differently, and only the
+/// identifier still matches. Both results are valid source and are emitted
+/// verbatim; adding escapes would double the ones the identifier already
+/// carries. The comparison folds Unicode case, so `É` keeps its capital; it is
+/// not `const` because full case folding is not.
+pub(super) fn markdown_footnote_label<'label>(
     identifier: &'label str,
     label: Option<&'label str>,
 ) -> &'label str {
     match label {
-        Some(written) if written.eq_ignore_ascii_case(identifier) => written,
+        Some(written) if written.to_lowercase() == identifier.to_lowercase() => written,
         _ => identifier,
     }
 }
