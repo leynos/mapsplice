@@ -224,9 +224,27 @@ my %RUST_WHITESPACE = map { $_ => 1 } (
 sub is_identifier_material {
     my ($cp) = @_;
     return 0 unless defined $cp;
+    # Rust whitespace and every ASCII non-identifier character ({, ;, (, etc.)
+    # separate tokens. A raw identifier marker also precedes a keyword's
+    # identifier form. Everything else, including non-ASCII letters, is
+    # identifier material.
     return 0 if $RUST_WHITESPACE{$cp};
-    return 0 if $cp < 0x80 && chr($cp) =~ /\s/;
+    if ($cp < 0x80) {
+        my $ch = chr($cp);
+        return 0 if $ch eq '#';
+        return 0 unless $ch =~ /[A-Za-z0-9_]/;
+    }
     return 1;
+}
+
+# Decode the character starting at `$index`, or undef at the end of the text.
+sub character_at {
+    my ($text, $index) = @_;
+    return undef if $index >= length $text;
+    my $lead = ord(substr($text, $index, 1));
+    my $len = $lead < 0x80 ? 1 : $lead >= 0xF0 ? 4 : $lead >= 0xE0 ? 3 : 2;
+    return $lead if $len == 1;
+    return utf8_decode(substr($text, $index, $len));
 }
 
 sub boundary_use_lines {
@@ -241,8 +259,15 @@ sub boundary_use_lines {
         # identifier material (`éuse`) or Rust whitespace (U+200E), so decode
         # the character before the keyword rather than testing one byte.
         my $before = preceding_character($text, $start);
-        my $after = substr($text, $start + 3, 1);
-        if (is_identifier_material($before) || $after =~ /\w/ || $after eq '#') {
+        my $before_before = preceding_character($text, $start - (defined $before && $before >= 0x80 ? 2 : 1));
+        # `r#use` is one raw identifier, so a `#` preceded by `r` is not a
+        # separator; any other `#` is.
+        my $raw_marker = defined $before && $before == 0x23
+            && defined $before_before && $before_before == ord('r');
+        my $after_cp = character_at($text, $start + 3);
+        my $after = defined $after_cp ? $after_cp : undef;
+        if (($raw_marker || is_identifier_material($before) && $before != 0x23)
+            || is_identifier_material($after)) {
             $offset = $start + 3;
             next;
         }

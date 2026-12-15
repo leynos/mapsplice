@@ -126,6 +126,17 @@ use super::{TestResult, assert_accepted, assert_rejected};
     "error.rs",
     true
 )]
+#[case::module_nested_boundary_import(
+    "mod inner {use crate::{error as boundary};}\n",
+    "error.rs",
+    false
+)]
+#[case::module_nested_domain_import(
+    "mod inner {use crate::roadmap::Document;}\n",
+    "error.rs",
+    true
+)]
+#[case::unicode_use_continuation("fn useé() {}\nuse crate::{error};\n", "error.rs", false)]
 #[case::raw_identifier_domain("use crate::roadmap::{r#error};\n", "error.rs", true)]
 #[case::prefix_free_group("use {crate::{error}};\n", "error.rs", false)]
 #[case::nested_prefix_free_group("use crate::{{error}};\n", "error.rs", false)]
