@@ -246,9 +246,9 @@ fn replacing_a_phase_rescues_its_definitions(workspace: TestResult<Workspace>) -
         "- [ ] 2.1.1. Task two.[^1]\n",
     ))?;
     test_workspace.write_fragment(concat!(
-        "## 9.9. Replacement phase\n\n",
-        "### 9.9.1. Replacement step\n\n",
-        "- [ ] 9.9.1.1. Replacement task.\n",
+        "## 9. Replacement phase\n\n",
+        "### 9.1. Replacement step\n\n",
+        "- [ ] 9.1.1. Replacement task.\n",
     ))?;
 
     let output = run_from_args([
