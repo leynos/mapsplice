@@ -66,23 +66,26 @@ fn render_inline_node(node: &Node, mode: InlineMode) -> Result<String> {
 /// renumbers it nor resolves it, so both modes keep the marker itself. The two
 /// modes differ in which spelling they keep.
 ///
-/// Canonical Markdown uses the raw `identifier`, because that is what footnote
-/// matching compares: `label` decodes character entities and escapes, so a
-/// reference written `[^a&amp;b]` has label `a&b` but identifier `a&amp;b`.
-/// Emitting the decoded label would disconnect the reference from its unchanged
-/// definition and stop the rewritten roadmap from reparsing as the same
-/// citation. The identifier is already the normalized source spelling, so it
-/// round-trips; only the characters that would end or corrupt the marker are
-/// escaped.
-///
 /// Export emits the decoded `label` unescaped, because the exported value is
 /// data for a reader, not source that must reparse.
+///
+/// Canonical Markdown needs a spelling that reparses as the same citation, and
+/// the two mdast fields each carry half of it. `label` keeps the author's case
+/// but decodes character references, while `identifier` keeps the raw reference
+/// spelling — which footnote matching compares — but is case-folded. The marker
+/// therefore uses `label` when it differs from the identifier only by case,
+/// and the identifier otherwise. That keeps `[^Background]` as written while
+/// ensuring an entity-bearing `[^a&amp;b]` still matches its definition instead
+/// of collapsing to the disconnected `[^a&b]`; only characters that would end
+/// or corrupt the marker are escaped.
 fn render_footnote_reference(reference: &FootnoteReference, mode: InlineMode) -> String {
     match mode {
-        InlineMode::Markdown => format!(
-            "[^{}]",
-            escape_footnote_label(reference.identifier.as_str())
-        ),
+        InlineMode::Markdown => {
+            format!(
+                "[^{}]",
+                escape_footnote_label(&markdown_marker_label(reference))
+            )
+        }
         InlineMode::Export => {
             let label = reference
                 .label
@@ -90,6 +93,22 @@ fn render_footnote_reference(reference: &FootnoteReference, mode: InlineMode) ->
                 .unwrap_or(reference.identifier.as_str());
             format!("[^{label}]")
         }
+    }
+}
+
+/// Choose the label spelling that survives a Markdown round trip.
+///
+/// `label` keeps the author's case but decodes character references, and
+/// `identifier` keeps the reference spelling but is case-folded. When the two
+/// agree apart from case, the label is the more faithful spelling; otherwise a
+/// character reference decoded differently and only the identifier still
+/// matches the definition.
+fn markdown_marker_label(reference: &FootnoteReference) -> String {
+    match reference.label.as_deref() {
+        Some(label) if label.eq_ignore_ascii_case(reference.identifier.as_str()) => {
+            label.to_owned()
+        }
+        _ => reference.identifier.clone(),
     }
 }
 

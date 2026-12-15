@@ -59,6 +59,13 @@ use crate::roadmap::parse_roadmap;
     "- [ ] 1.1.1. Cites a source.[^a&amp;b]\n\n",
     "[^a&amp;b]: An entity-bearing reference.\n",
 ))]
+#[case::mixed_case_label(concat!(
+    "# Roadmap\n\n",
+    "## 1. Cited phase.[^Background]\n\n",
+    "### 1.1. Step one\n\n",
+    "- [ ] 1.1.1. Cites a source.[^Background]\n\n",
+    "[^Background]: A mixed-case reference.\n",
+))]
 fn footnote_citations_round_trip_byte_exact(#[case] source: &str) {
     let roadmap = parse_roadmap(source).expect("a cited roadmap should parse");
 
@@ -112,6 +119,7 @@ fn entity_bearing_reference_repares_into_the_same_citation() {
 #[case::closing_bracket_and_backslash("a]b\\c", "a]b\\c", "[^a\\]b\\\\c]:")]
 #[case::opening_bracket("a[b", "a[b", "[^a\\[b]:")]
 #[case::numeric("1", "1", "[^1]:")]
+#[case::mixed_case_keeps_label("Background", "background", "[^Background]:")]
 #[case::entity_keeps_identifier("a&b", "a&amp;b", "[^a&amp;b]:")]
 fn canonical_definition_keeps_paragraphs_separate_and_escapes_the_label(
     #[case] label: &str,
