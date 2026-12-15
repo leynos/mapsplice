@@ -151,6 +151,16 @@ fn dependency_reference_classification_rejects_alphanumeric_boundaries(
     "Requires 1.1.1 and reuses prototype archive work 2.1.1.",
     1
 )]
+#[case::archive_followed_by_local_task(
+    "Requires 2.1.1 and reuses prototype archive work 2.1.1 and local task 2.1.1.",
+    "Requires 1.1.1 and reuses prototype archive work 2.1.1 and local task 1.1.1.",
+    2
+)]
+#[case::external_range_followed_by_local_task(
+    "Requires 2.1.1 and depends on Tools 2.1.1 through 2.1.2 and local task 2.1.1.",
+    "Requires 1.1.1 and depends on Tools 2.1.1 through 2.1.2 and local task 1.1.1.",
+    2
+)]
 #[case::dependency_reference_ignores_blocks_clause("Blocks 2.1.1.", "Blocks 2.1.1.", 0)]
 fn dependency_reference_text_rewrite_scopes_mapped_references(
     #[case] value: &str,
@@ -167,9 +177,19 @@ fn dependency_reference_text_rewrite_scopes_mapped_references(
 
     let report = rewrite_text_value(value, SourceId::Target, &plan);
 
-    assert_eq!(report.value, expected);
-    assert_eq!(report.rewrite_count, expected_count);
-    assert_eq!(report.unresolved, []);
+    assert_eq!(
+        report.value, expected,
+        "only local references should be rewritten"
+    );
+    assert_eq!(
+        report.rewrite_count, expected_count,
+        "each rewritten local reference should be counted"
+    );
+    assert_eq!(
+        report.unresolved,
+        [],
+        "mapped references should leave no unresolved anchors"
+    );
 }
 
 #[test]

@@ -71,7 +71,7 @@ boundary, and roadmap domain modules:
   [`tests/roadmap_sub_tasks.rs`](../tests/roadmap_sub_tasks.rs) and
   [`mixed_body.rs`](../tests/roadmap_sub_task_invariants/mixed_body.rs).
 - `src/roadmap/export` adapts the existing model to the pure, ordered JSON
-  schema. `src/roadmap/external_dependency.rs` owns `ProjectAlias` and
+  schema. `src/roadmap/external_dependency/mod.rs` owns `ProjectAlias` and
   `ExternalSelector`, the typed project alias and external selector grammar
   shared by the export adapter and dependency scanner.
   `src/roadmap/export/external.rs` implements `requirements`, which reads only
@@ -312,20 +312,24 @@ formatter-unstable items use canonical rendering with the two-space
 continuation convention.
 
 Dependency-reference rewrite coverage is layered around `ProjectAlias` and
-`ExternalSelector` in `src/roadmap/external_dependency.rs`. The scanner in
+`ExternalSelector` in `src/roadmap/external_dependency/mod.rs`. The scanner in
 `src/roadmap/ops/dependency_text.rs` uses the domain policy
 `is_nonlocal_reference_context` to distinguish qualified selectors from local
 anchors. It preserves foreign project numbers, RFC and ADR citations, and
 `archive work` references. The words `depends on` alone do not make a reference
 external. Without a valid project alias, a numeric reference stays eligible for
-local rewriting. Domain unit tests cover alias and selector validation and the
-citation policy. Dependency-text unit tests cover rewrite outcomes. The
-behavioural tests in `tests/roadmap_export/external.rs` cover the JSON export
-contract. Existing tests cover unresolved references, invalid version-like
-tokens, and mapped rewrites. Property tests cover generated invalid dependency
-tokens, incidental numeric text, scoped reference preservation beside mapped
-`Requires` references, and append preservation across generated task-list
-shapes.
+local rewriting. Non-local spans cover only the qualified selector list or
+archive-work citation, allowing scanning to resume and rewrite a following
+local reference in the same sentence. Export treats ordinary prose and
+unqualified numeric phrases as non-clauses, and reports malformed
+project-qualified aliases or selectors at the owning task. Domain unit tests
+cover alias and selector validation and the citation policy. Dependency-text
+unit tests cover rewrite outcomes. The behavioural tests in
+`tests/roadmap_export/external.rs` cover the JSON export contract. Existing
+tests cover unresolved references, invalid version-like tokens, and mapped
+rewrites. Property tests cover generated invalid dependency tokens, incidental
+numeric text, scoped reference preservation beside mapped `Requires`
+references, and append preservation across generated task-list shapes.
 
 Which answer a reference resolves through is a separate, proven boundary.
 `RenumberPlan::resolve_reference` in `src/roadmap/renumber_plan.rs` calls

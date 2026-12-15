@@ -38,17 +38,60 @@ fn qualified_dependencies_stay_outside_local_anchors(
 }
 
 #[rstest]
-fn invalid_aliases_and_selectors_are_not_exported(workspace: TestResult<Workspace>) -> TestResult {
+#[case::numeric_alias("Depends on 2-ortho 6.1.")]
+#[case::hyphenated_alias("Depends on -ortho 7.1.")]
+#[case::punctuated_alias("Depends on Ortho.Config 8.1.")]
+#[case::malformed_anchor("Depends on Tools 10.x.")]
+#[case::partial_range("Depends on Tools 11.1 through.")]
+fn malformed_external_clauses_fail_at_the_owning_task(
+    workspace: TestResult<Workspace>,
+    #[case] dependency: &str,
+) -> TestResult {
+    let fixture = workspace?;
+    let roadmap = format!(
+        concat!(
+            "## 1. Planning\n\n### 1.1. Export\n\n",
+            "- [ ] 1.1.1. Validate selectors.\n",
+            "  - {}\n",
+        ),
+        dependency,
+    );
+    fixture.write_target(&roadmap)?;
+
+    let error = export(&fixture).expect_err("malformed external clauses should fail export");
+    let diagnostic = error.to_string();
+
+    require_contains(&diagnostic, "invalid external dependency clause")?;
+    require_contains(&diagnostic, "line 5")?;
+    Ok(())
+}
+
+#[rstest]
+fn unqualified_numeric_depends_on_text_remains_non_clause(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let fixture = workspace?;
+    fixture.write_target(concat!(
+        "## 1. Planning\n\n### 1.1. Export\n\n",
+        "- [ ] 1.1.1. Preserve unqualified text.\n",
+        "  - Depends on  9.1.\n",
+    ))?;
+    let document = parse_export(&export(&fixture)?)?;
+    let task = task_value(&document, 0)?;
+
+    require_equal(
+        &task.get("external_requires"),
+        &Some(&serde_json::json!([])),
+        "unqualified numeric Depends on text should not become an external selector",
+    )
+}
+
+#[rstest]
+fn valid_project_aliases_export_external_selectors(workspace: TestResult<Workspace>) -> TestResult {
     let fixture = workspace?;
     fixture.write_target(concat!(
         "## 1. Planning\n\n### 1.1. Export\n\n",
         "- [ ] 1.1.1. Validate selectors.\n",
-        "  - Depends on 2-ortho 6.1.\n",
-        "  - Depends on -ortho 7.1.\n",
-        "  - Depends on Ortho.Config 8.1.\n",
-        "  - Depends on  9.1.\n",
-        "  - Depends on Tools 10.x.\n",
-        "  - Depends on Tools 11.1 through.\n",
         "  - Depends on OrthoConfig-2 3.1.\n",
         "  - Depends on Tools_1 4.1.\n",
     ))?;
@@ -61,7 +104,7 @@ fn invalid_aliases_and_selectors_are_not_exported(workspace: TestResult<Workspac
             {"project":"OrthoConfig-2","start":"3.1","end":null},
             {"project":"Tools_1","start":"4.1","end":null}
         ])),
-        "accepted selectors after rejecting malformed clauses",
+        "valid aliases should retain their external selectors",
     )
 }
 
@@ -162,8 +205,8 @@ fn multi_sentence_introductory_labels_own_the_following_reference_list(
         .ok_or("the introductory paragraph should end in a colon")?;
     fixture.write_target(concat!(
         "## 1. Planning\n\n### 1.1. Export\n\n",
-        "This migration reads two design records. Each reference captures a separate \
-         constraint:\n\n",
+        "This migration reads two design records. Each reference captures a separate ",
+        "constraint:\n\n",
         "- Architecture overview\n",
         "- Migration notes\n\n<!-- separate -->\n\n",
         "- [ ] 1.1.1. Emit JSON.\n",
@@ -204,8 +247,8 @@ fn an_introductory_paragraph_without_an_immediate_list_keeps_step_question_behav
         "This migration reads two design records. Each reference captures a separate constraint:";
     fixture.write_target(concat!(
         "## 1. Planning\n\n### 1.1. Export\n\n",
-        "This migration reads two design records. Each reference captures a separate \
-         constraint:\n\n",
+        "This migration reads two design records. Each reference captures a separate ",
+        "constraint:\n\n",
         "- [ ] 1.1.1. Emit JSON.\n",
     ))?;
     let document = parse_export(&export(&fixture)?)?;

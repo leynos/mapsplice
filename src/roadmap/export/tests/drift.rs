@@ -1,5 +1,7 @@
 //! Unit tests for semantic export drift reporting.
 
+use rstest::rstest;
+
 use crate::roadmap::export::{
     drift::differences,
     schema::{
@@ -86,7 +88,10 @@ fn document(phases: Vec<ExportPhase>) -> ExportDocument {
 /// Compare every reported line, preserving the order of the drift report.
 fn assert_report(actual: &[String], expected: &[&str]) {
     let lines: Vec<&str> = actual.iter().map(String::as_str).collect();
-    assert_eq!(lines, expected);
+    assert_eq!(
+        lines, expected,
+        "drift lines should match the expected ordered report"
+    );
 }
 
 /// Borrow the first phase of a fixture document.
@@ -349,7 +354,7 @@ fn nested_detail_drift_names_its_preformatted_owner() {
     );
 }
 
-#[test]
+#[rstest]
 fn external_requirement_changes_are_reported_only_when_they_differ() {
     let mut committed = document(vec![phase("1")]);
     task_mut(&mut committed).external_requires = vec![ExternalRequirement {
@@ -359,7 +364,11 @@ fn external_requirement_changes_are_reported_only_when_they_differ() {
     }];
 
     let mut fresh = committed.clone();
-    assert_eq!(differences(&committed, &fresh), Vec::<String>::new());
+    assert_eq!(
+        differences(&committed, &fresh),
+        Vec::<String>::new(),
+        "equal external selectors should produce no drift"
+    );
     task_mut(&mut fresh)
         .external_requires
         .first_mut()
@@ -370,6 +379,7 @@ fn external_requirement_changes_are_reported_only_when_they_differ() {
 
     assert_eq!(
         reported,
-        vec!["~ task 1.1.1 external_requires changed".to_owned()]
+        vec!["~ task 1.1.1 external_requires changed".to_owned()],
+        "changing a selector endpoint should produce exactly one drift line"
     );
 }

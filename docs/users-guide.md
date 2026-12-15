@@ -188,6 +188,13 @@ introduction ending in a colon immediately before a list can label its entries.
 [roadmap export format](roadmap-export-format.md) for the complete field
 contract.
 
+Only complete project-qualified clauses create selectors. Ordinary prose and
+unqualified numeric text such as `Depends on 9.1.` remain ordinary task text.
+Malformed aliases or selector lists in a project-qualified clause produce a
+diagnostic at the task that contains the clause. During renumbering, Mapsplice
+preserves the foreign selector list and archive-work citations while still
+rewriting later local references in the same sentence.
+
 HTML comments have no rendered content and are almost always tooling
 directives, such as `<!-- markdownlint-disable-next-line MD013 -->` before a
 link that cannot be wrapped, or a `<!-- roadmap:end -->` section marker. A

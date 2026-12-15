@@ -500,6 +500,13 @@ domain classification so foreign project numbers and citations stay out of
 local rewrites. `--check` includes `external_requires` changes in its semantic
 drift report.
 
+Classification is bounded to a complete project-qualified selector list or an
+archive-work citation. The scanner resumes after that span, so a local anchor
+that follows in the same sentence is still rewritten. Plain prose and
+unqualified numeric phrases are not external clauses. A malformed
+project-qualified clause fails export with a source location at its owning
+task, keeping invalid prerequisites visible to the operator.
+
 GFM tables are roadmap content when they appear in a phase preamble, step
 content before the task list, or trailing phase or step content. The adapter
 maps each table to one entry whose `table` object carries the rendered header

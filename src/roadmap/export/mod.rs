@@ -116,7 +116,12 @@ fn export_task(task: &TaskEntry, known_anchors: &HashSet<String>) -> Result<Expo
         number: task.number().to_string(),
         title: text::render_text(task.summary.nodes())?,
         state,
-        external_requires: external::requirements(&entries),
+        external_requires: external::requirements(&entries).map_err(|error| {
+            MapspliceError::InvalidRoadmap {
+                message: format!("invalid external dependency clause: {error}"),
+                location,
+            }
+        })?,
         requires: requires::from_task(task, known_anchors)?,
         entries,
         details,

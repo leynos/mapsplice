@@ -24,6 +24,18 @@ repositories and resolve ranges against the selected revision. Mapsplice
 performs no network reads. Local rewrites leave external numbers, archive work
 citations and RFC or ADR identifiers alone.
 
+Only a complete project-qualified clause is exported. After `Depends on`, a
+candidate project name followed by a digit-leading first selector starts that
+clause. Ordinary prose such as `Depends on the migration in phase 2.` and an
+unqualified numeric phrase such as `Depends on 9.1.` contribute no external
+selector. Once a clause starts, an invalid alias or selector fails export with
+a diagnostic at the owning task. For example, malformed aliases such as
+`2-ortho` and selectors such as `Tools 10.x` are errors rather than silently
+omitted prerequisites. During local renumbering, the recognized external
+selector list and archive-work citation are preserved as non-local spans.
+Scanning resumes after those spans, so a later local anchor in the same
+sentence remains eligible for rewriting.
+
 A prose introduction ending in a colon immediately before a reference list can
 supply its label, including a multi-sentence introduction.
 
