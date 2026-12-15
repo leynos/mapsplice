@@ -36,6 +36,23 @@ pub const TARGET_THREE_PHASES: &str = concat!(
     "- [ ] 3.1.1. Final task. Requires 3.1.1.\n",
 );
 
+/// A task whose body carries a numbered addendum before two unnumbered
+/// details.
+///
+/// Placing the numbered addendum first proves that detail selection skips it:
+/// ordinal 1 must resolve to `First obligation`, not the addendum, and the
+/// unnumbered count stays 2. A selector that indexed all checkbox children
+/// would fail these checks.
+pub const TARGET_WITH_DETAILS: &str = concat!(
+    "# Example\n\n",
+    "## 1. Phase one\n\n",
+    "### 1.1. Step one\n\n",
+    "- [ ] 1.1.1. Parent task.\n",
+    "  - [ ] 1.1.1.1. Numbered addendum.\n",
+    "  - [ ] First obligation.\n",
+    "  - [ ] Second obligation.\n",
+);
+
 pub const TARGET_COMPLETED_TASK: &str = concat!(
     "# Example\n\n",
     "## 1. Phase one\n\n",

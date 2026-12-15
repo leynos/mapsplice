@@ -67,6 +67,7 @@ const HELP_CASES: &[(&str, &str)] = &[
             "  <ANCHOR>  \n\n",
             "Options:\n",
             "      --suffix <SUFFIX>  \n",
+            "      --detail <DETAIL>  \n",
             "  -h, --help             Print help\n\n",
             "Global options:\n",
             "  -i, --in-place  Rewrite the target file instead of printing to stdout\n",

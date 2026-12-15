@@ -10,7 +10,7 @@ use super::{
         model::{RenumberPlan, SourceId},
         source_location::source_location_at,
     },
-    dependency_text::{dependency_candidates, rewrite_text_value},
+    dependency_text::{dependency_candidates, is_clause_text, rewrite_text_value},
 };
 use crate::roadmap::source_location::SourceLocation;
 
@@ -84,7 +84,9 @@ const fn mode_source_text<'a>(mode: &DependencyVisitMode<'a>) -> Option<&'a str>
 
 /// Visit each Markdown node in order and rewrite eligible text descendants.
 ///
-/// Errors report unresolved dependency anchors from the traversal.
+/// A footnote reference joins the surrounding text run, so `Requires
+/// 1.1.1[^note], 1.1.2.` keeps the anchor after the citation. Errors report
+/// unresolved dependency anchors from the traversal.
 pub(crate) fn visit_dependency_nodes(nodes: &mut [Node], mode: &mut DependencyVisitMode<'_>) {
     let mut index = 0;
     while index < nodes.len() {
@@ -92,11 +94,9 @@ pub(crate) fn visit_dependency_nodes(nodes: &mut [Node], mode: &mut DependencyVi
             index += 1;
             continue;
         }
-        if matches!(nodes.get(index), Some(Node::Text(_) | Node::Break(_))) {
+        if is_clause_text(nodes.get(index)) {
             let start = index;
-            while index < nodes.len()
-                && matches!(nodes.get(index), Some(Node::Text(_) | Node::Break(_)))
-            {
+            while index < nodes.len() && is_clause_text(nodes.get(index)) {
                 index += 1;
             }
             if let Some(group) = nodes.get_mut(start..index) {
@@ -152,7 +152,9 @@ fn visit_text_group(nodes: &mut [Node], mode: &mut DependencyVisitMode<'_>) {
     visitor.apply_replacements();
 }
 
-/// Join a group's text and hard breaks into one string, noting where each text node sits.
+/// Join a group's text into one string, noting where each text node sits.
+/// A break or footnote reference becomes one space, so `1[^n]2026` does not
+/// fuse into a token that spans nodes and is dropped.
 fn flatten_text_group(nodes: &[Node]) -> (String, Vec<TextSegment>) {
     let mut flattened = String::new();
     let mut segments = Vec::new();
@@ -166,7 +168,7 @@ fn flatten_text_group(nodes: &[Node]) -> (String, Vec<TextSegment>) {
                     range: start..flattened.len(),
                 });
             }
-            Node::Break(_) => flattened.push(' '),
+            Node::Break(_) | Node::FootnoteReference(_) => flattened.push(' '),
             _ => {}
         }
     }
@@ -353,7 +355,9 @@ fn visit_single_text(text: &mut Text, mode: &mut DependencyVisitMode<'_>) {
 
 /// Visit children of a Markdown container while respecting excluded leaves.
 ///
-/// Inline code, HTML, and link destinations are leaves and are never visited.
+/// Inline code, HTML, and link destinations are leaves and are never visited. A
+/// footnote definition is citation material, not roadmap content, so its text is
+/// never scanned or rewritten as a dependency.
 fn visit_container_node(node: &mut Node, mode: &mut DependencyVisitMode<'_>) {
     match node {
         Node::Root(root) => visit_dependency_nodes(&mut root.children, mode),
@@ -365,10 +369,7 @@ fn visit_container_node(node: &mut Node, mode: &mut DependencyVisitMode<'_>) {
         Node::Table(table) => visit_dependency_nodes(&mut table.children, mode),
         Node::TableRow(row) => visit_dependency_nodes(&mut row.children, mode),
         Node::TableCell(cell) => visit_dependency_nodes(&mut cell.children, mode),
-        Node::FootnoteDefinition(definition) => {
-            visit_dependency_nodes(&mut definition.children, mode);
-        }
-        Node::Break(_) | Node::Text(_) => {}
+        Node::FootnoteDefinition(_) | Node::Break(_) | Node::Text(_) => {}
         _ => visit_inline_container_node(node, mode),
     }
 }

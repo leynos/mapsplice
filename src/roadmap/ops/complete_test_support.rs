@@ -1,6 +1,6 @@
 //! Shared fixtures for the in-place completion unit tests.
 
-use super::complete_item;
+use super::{CompletionSelector, complete_item};
 use crate::roadmap::{error::RoadmapResult, parse_anchor, parse_roadmap};
 
 /// One table row asserting the completed text of a single item line.
@@ -47,9 +47,33 @@ pub(super) fn complete_ok(
     anchor: &str,
     suffix: Option<&str>,
 ) -> RoadmapResult<String> {
+    complete_with_detail(source, anchor, None, suffix)
+}
+
+/// Complete the `detail`th unnumbered checkbox detail of `anchor`.
+pub(super) fn complete_detail_ok(
+    source: &str,
+    anchor: &str,
+    detail: usize,
+    suffix: Option<&str>,
+) -> RoadmapResult<String> {
+    complete_with_detail(source, anchor, Some(detail), suffix)
+}
+
+/// Complete an anchor or one of its details in `source`.
+fn complete_with_detail(
+    source: &str,
+    anchor: &str,
+    detail: Option<usize>,
+    suffix: Option<&str>,
+) -> RoadmapResult<String> {
     let roadmap = parse_roadmap(source)?;
     let parsed_anchor = parse_anchor(anchor)?;
-    complete_item(&roadmap, source, parsed_anchor, suffix)
+    let selector = CompletionSelector {
+        anchor: parsed_anchor,
+        detail,
+    };
+    complete_item(&roadmap, source, selector, suffix)
 }
 
 /// Build a one-step roadmap around one task line.

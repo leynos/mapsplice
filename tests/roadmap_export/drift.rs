@@ -235,3 +235,66 @@ fn nested_requires_export_matches_the_rewriter_after_renumbering(
     )?;
     Ok(())
 }
+
+/// A roadmap whose parent task directly owns two unnumbered checkbox details.
+const DETAIL_ROADMAP: &str = concat!(
+    "## 1. Phase\n\n",
+    "### 1.1. Step\n\n",
+    "- [ ] 1.1.1. Parent task.\n",
+    "  - [ ] Delivered obligation.\n",
+    "  - [ ] Outstanding obligation.\n",
+);
+
+/// Complete one unnumbered detail and verify the export reports and names it.
+#[rstest]
+fn completing_a_detail_exports_done_and_names_it_on_drift(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(DETAIL_ROADMAP)?;
+    let committed = export(&test_workspace)?;
+    let export_path = write_committed_export(&test_workspace, &committed)?;
+
+    run_from_args([
+        "mapsplice",
+        "--in-place",
+        "complete",
+        "--detail",
+        "1",
+        test_workspace.target.as_str(),
+        "1.1.1",
+    ])?;
+
+    let refreshed = export(&test_workspace)?;
+    let document: serde_json::Value = serde_json::from_str(&refreshed)?;
+    let task = members(&document, "phases")
+        .first()
+        .and_then(|phase| members(phase, "steps").first())
+        .and_then(|step| members(step, "tasks").first())
+        .ok_or("the export should carry the parent task")?;
+    let detail = members(task, "details")
+        .first()
+        .ok_or("the export should carry the checkbox detail")?;
+    require_equal(
+        &detail.get("state"),
+        &Some(&serde_json::json!("done")),
+        "completed detail state",
+    )?;
+    require_equal(
+        &detail.get("number"),
+        &Some(&serde_json::Value::Null),
+        "unnumbered detail number",
+    )?;
+
+    let error = run_from_args([
+        "mapsplice",
+        "export",
+        "--check",
+        export_path.as_str(),
+        test_workspace.target.as_str(),
+    ])
+    .expect_err("the stale committed export should fail the check");
+
+    require_contains(&error.to_string(), "detail 1 of task 1.1.1 state")?;
+    Ok(())
+}

@@ -27,6 +27,7 @@ pub(crate) fn unsupported_anchor_level_contract() -> TestResult<Contract> {
             command: CommandKind::Complete {
                 anchor,
                 suffix: None,
+                detail: None,
             },
         }),
         "completing a phase anchor must fail",
@@ -34,8 +35,10 @@ pub(crate) fn unsupported_anchor_level_contract() -> TestResult<Contract> {
     Ok(Contract {
         name: "unsupported_anchor_level",
         error,
+        // Main's completion work now attaches the heading's location, so the
+        // diagnostic carries its `line N, column M:` prefix.
         display: concat!(
-            "cannot complete phase anchor `1`: ",
+            "line 1, column 4: cannot complete phase anchor `1`: ",
             "only tasks and addendum sub-tasks have checkboxes"
         )
         .to_owned(),
@@ -56,6 +59,7 @@ pub(crate) fn unsafe_completion_edit_contract() -> TestResult<Contract> {
             command: CommandKind::Complete {
                 anchor,
                 suffix: Some("[done.](https://example.org)".to_owned()),
+                detail: None,
             },
         }),
         "a suffix that cannot be placed must fail closed",

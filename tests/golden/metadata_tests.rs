@@ -100,6 +100,7 @@ fn assert_complete_command_args(workspace: &GoldenWorkspace) {
             GoldenCommand::Complete {
                 anchor: "2.1.3",
                 suffix: None,
+                detail: None,
             },
             false,
         ),
@@ -112,6 +113,7 @@ fn assert_complete_command_args(workspace: &GoldenWorkspace) {
             GoldenCommand::Complete {
                 anchor: "2.1.3.1",
                 suffix: Some("— done"),
+                detail: None,
             },
             true,
         ),
@@ -125,6 +127,28 @@ fn assert_complete_command_args(workspace: &GoldenWorkspace) {
             "2.1.3.1",
         ],
         "complete arguments should pass the configured suffix before the target"
+    );
+    assert_eq!(
+        command_arg_strings(
+            workspace,
+            GoldenCommand::Complete {
+                anchor: "2.1.3",
+                suffix: Some("— done"),
+                detail: Some(2),
+            },
+            false,
+        ),
+        vec![
+            "mapsplice",
+            "complete",
+            "--suffix",
+            "— done",
+            "--detail",
+            "2",
+            "/tmp/target.md",
+            "2.1.3",
+        ],
+        "complete arguments should pass the detail ordinal before the target"
     );
 }
 

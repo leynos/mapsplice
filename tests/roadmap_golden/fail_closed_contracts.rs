@@ -161,6 +161,7 @@ impl FailClosedCase {
     GoldenCommand::Complete {
         anchor: "1.1.9",
         suffix: None,
+        detail: None,
     },
     None,
     ExpectedError::MissingAnchor
@@ -170,6 +171,7 @@ impl FailClosedCase {
     GoldenCommand::Complete {
         anchor: "1.1.1",
         suffix: Some("— done"),
+        detail: None,
     },
     None,
     ExpectedError::InvalidRoadmap
@@ -179,6 +181,7 @@ impl FailClosedCase {
     GoldenCommand::Complete {
         anchor: "1.1.1.9",
         suffix: None,
+        detail: None,
     },
     None,
     ExpectedError::MissingAnchor
@@ -188,6 +191,7 @@ impl FailClosedCase {
     GoldenCommand::Complete {
         anchor: "1",
         suffix: None,
+        detail: None,
     },
     None,
     ExpectedError::UnsupportedAnchorLevel
@@ -197,9 +201,42 @@ impl FailClosedCase {
     GoldenCommand::Complete {
         anchor: "1.1",
         suffix: Some("— done"),
+        detail: None,
     },
     None,
     ExpectedError::UnsupportedAnchorLevel
+))]
+#[case::f7_complete_detail_zero_in_place(FailClosedCase::new(
+    "f7_complete_detail_zero_in_place",
+    GoldenCommand::Complete {
+        anchor: "1.1.1",
+        suffix: None,
+        detail: Some(0),
+    },
+    None,
+    ExpectedError::DetailOutOfRange
+))]
+#[case::f7_complete_detail_out_of_range_in_place(
+    FailClosedCase::new(
+        "f7_complete_detail_out_of_range_in_place",
+        GoldenCommand::Complete {
+            anchor: "1.1.1",
+            suffix: None,
+            detail: Some(7),
+        },
+        None,
+        ExpectedError::DetailOutOfRange,
+    )
+)]
+#[case::f7_complete_detail_absent_in_place(FailClosedCase::new(
+    "f7_complete_detail_absent_in_place",
+    GoldenCommand::Complete {
+        anchor: "1.1.1",
+        suffix: None,
+        detail: Some(1),
+    },
+    None,
+    ExpectedError::DetailOutOfRange
 ))]
 fn f5_in_place_boundary_matrix(
     workspace: TestResult<GoldenWorkspace>,

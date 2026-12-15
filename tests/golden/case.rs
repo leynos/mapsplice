@@ -34,10 +34,11 @@ pub(crate) enum GoldenCommand {
     Delete { anchor: &'static str },
     /// Replace the addressed roadmap item with the fragment.
     Replace { anchor: &'static str },
-    /// Mark the addressed item as done without a fragment.
+    /// Mark the addressed item or one of its details as done without a fragment.
     Complete {
         anchor: &'static str,
         suffix: Option<&'static str>,
+        detail: Option<usize>,
     },
 }
 
@@ -93,6 +94,8 @@ pub(crate) enum ExpectedError {
     MissingAnchor,
     /// Expect a completion rejection for an anchor without a checkbox.
     UnsupportedAnchorLevel,
+    /// Expect a completion rejection for an absent unnumbered detail.
+    DetailOutOfRange,
     /// Expect a fail-closed completion edit diagnostic.
     UnsafeCompletionEdit,
 }

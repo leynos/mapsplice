@@ -5,6 +5,9 @@ pub(super) mod inline;
 #[path = "render_preservation.rs"]
 mod preservation;
 #[cfg(test)]
+#[path = "render_footnote_tests.rs"]
+mod render_footnote_tests;
+#[cfg(test)]
 #[path = "render_mutation_tests.rs"]
 mod render_mutation_tests;
 #[cfg(test)]
@@ -17,10 +20,10 @@ mod task;
 #[path = "render_text.rs"]
 mod text;
 use inline::{node_name, render_inline};
-use markdown::mdast::{Code, Heading, List, ListItem, Node};
+use markdown::mdast::{Code, FootnoteDefinition, Heading, List, ListItem, Node};
 use preservation::render_preserved_or_canonical;
 use table::render_table;
-use text::{indent_block, render_code_block};
+use text::{indent_block, push_blank_separator, render_code_block, render_item_summary};
 
 use super::{
     RoadmapDocument,
@@ -163,7 +166,10 @@ fn render_nested_body(markdown: &MarkdownNodes, indent: usize) -> RoadmapResult<
         .count();
     let mut nested_blocks = Vec::new();
     for (node, rendered_block) in markdown.nodes().iter().zip(rendered_blocks) {
-        if matches!(node, Node::Code(_) | Node::List(_) | Node::Table(_)) {
+        if matches!(
+            node,
+            Node::Code(_) | Node::List(_) | Node::Table(_) | Node::FootnoteDefinition(_)
+        ) {
             push_blank_separator(&mut nested_blocks);
             nested_blocks.push(rendered_block);
             if !nested_blocks
@@ -184,23 +190,6 @@ fn render_nested_body(markdown: &MarkdownNodes, indent: usize) -> RoadmapResult<
 }
 
 /// Append one blank block unless the previous block is already blank.
-fn push_blank_separator(blocks: &mut Vec<String>) {
-    if !blocks.last().is_some_and(String::is_empty) {
-        blocks.push(String::new());
-    }
-}
-
-/// Indent continuation lines of a task or sub-task summary.
-fn render_item_summary(summary: &str, continuation_indent: usize) -> String {
-    let mut lines = summary.lines();
-    let Some(first) = lines.next() else {
-        return String::new();
-    };
-    let mut rendered = vec![first.to_owned()];
-    rendered.extend(lines.map(|line| indent_block(line, continuation_indent)));
-    rendered.join("\n")
-}
-
 /// Reuse preserved blocks where available and render the others canonically.
 fn render_markdown_nodes(markdown: &MarkdownNodes, indent: usize) -> RoadmapResult<Vec<String>> {
     markdown
@@ -254,6 +243,7 @@ fn render_block(node: &Node, indent: usize) -> RoadmapResult<String> {
         Node::Html(html) => Ok(indent_block(&html.value, indent)),
         Node::Table(table) => render_table(table, indent),
         Node::ThematicBreak(_) => Ok(indent_block("---", indent)),
+        Node::FootnoteDefinition(definition) => render_footnote_definition(definition, indent),
         other => Err(RoadmapError::InvalidRoadmap {
             message: format!(
                 "unsupported block node `{}` in rendered roadmap",
@@ -331,12 +321,65 @@ fn list_item_prefix(item: &ListItem, ordered: bool, ordinal: u32) -> String {
 }
 
 /// Render a list item's first block after its marker, inlining a leading paragraph.
+///
+/// A leading paragraph becomes one line after the marker. Any other first block
+/// may render over several lines — a footnote definition is the current case —
+/// so its continuation lines are indented by the marker width to stay inside
+/// the list item rather than returning to column zero. The first line keeps the
+/// block's own indentation, because the marker already sits before it.
 fn render_first_item_block(first: &Node, prefix: &str) -> RoadmapResult<String> {
     let body = match first {
         Node::Paragraph(paragraph) => render_inline(&paragraph.children)?,
-        other => render_block(other, 0)?,
+        other => render_item_summary(&render_block(other, 0)?, prefix.len()),
     };
     Ok(format!("{prefix}{body}"))
+}
+
+/// Render a footnote definition canonically as the `[^label]:` opener and its
+/// indented child blocks.
+///
+/// The opener uses [`inline::markdown_footnote_label`], the same spelling the
+/// reference renderer chooses, emitted verbatim. That keeps a mixed-case
+/// `[^Background]:` and an entity-bearing `[^a&amp;b]:` matched to their own
+/// references without re-escaping source the identifier already escapes.
+///
+/// A single inline paragraph follows the opener on the same line, so a
+/// one-paragraph definition keeps the compact `[^note]: Background.` form the
+/// author likely wrote and that stays formatter-stable. Every other shape puts
+/// each block on its own continuation line, indented four spaces, with a blank
+/// line between them: `CommonMark` reads an indented line directly after a
+/// paragraph as a lazy continuation of it, so omitting the blank line would
+/// merge two paragraphs into one on reparse. Nothing in the roadmap model
+/// renumbers or resolves footnote labels, so the label is copied, not derived: a
+/// definition is content, and renumbering it would rewrite a citation the
+/// author owns.
+fn render_footnote_definition(
+    definition: &FootnoteDefinition,
+    indent: usize,
+) -> RoadmapResult<String> {
+    let FootnoteDefinition {
+        children,
+        identifier,
+        label,
+        ..
+    } = definition;
+    let name = inline::markdown_footnote_label(identifier.as_str(), label.as_deref());
+    let blocks = render_blocks(children, 0)?;
+    let rendered = match blocks.as_slice() {
+        [] => format!("[^{name}]:"),
+        [only] if !only.contains('\n') => format!("[^{name}]: {only}"),
+        several => {
+            let mut rendered = format!("[^{name}]:");
+            for (index, block) in several.iter().enumerate() {
+                // The first block follows the opener on a continuation line;
+                // each later block adds a separating blank line.
+                rendered.push_str(if index == 0 { "\n" } else { "\n\n" });
+                rendered.push_str(&indent_block(block, 4));
+            }
+            rendered
+        }
+    };
+    Ok(indent_block(&rendered, indent))
 }
 
 /// Convert a zero-based list index into a renderable ordinal offset.

@@ -169,6 +169,27 @@ and remain non-structural body content. Anchors on the command line address
 these levels directly: `8` a phase, `8.2` a step, `8.2.3` a task, `8.2.3.1` an
 addendum sub-task.
 
+GitHub-flavoured Markdown footnote references (`[^1]`) are accepted wherever
+inline text is, and footnote definitions (`[^1]: Note.`) are accepted wherever
+a body block is, including after the last phase. A definition is citation
+material rather than roadmap content: it is preserved byte for byte by every
+rewriting command, but it contributes no export value, owns no dependency, and
+is never scanned for `Requires` anchors. A reference is transparent to the
+dependency scanner, so a citation between two anchors does not split the
+`Requires` clause around it. Recognition is by mdast node kind, so no source
+spelling can promote citation text into roadmap structure.
+`src/roadmap/footnote.rs` owns that classification for both adapters.
+
+A footnote marker inside a title or other canonically rendered inline text
+keeps the citation but not necessarily its byte spelling. Canonical inline
+rendering decodes character references and case-folds the label, exactly as it
+already does for plain text in a title, where `&#40;` renders as `\(`. The
+marker therefore emits the raw `identifier` — the spelling footnote matching
+compares — so an entity- or escape-bearing citation still re-parses to the same
+definition, and emits the written `label` when it differs from that identifier
+only by case, so a plain mixed-case label such as `[^Background]` is kept.
+Byte-exact preservation continues to apply to preserved task and body source.
+
 Recognition reads the original source bytes at the item's opening text span,
 not the decoded Markdown value. A backslash-escaped or entity-encoded prefix is
 therefore ordinary body text, not structure. Structural items require a
@@ -197,11 +218,12 @@ Untouched gate-clean content remains byte-exact.
 - **F1 — Content preservation.** Every node that the operation does not
   structurally target, and that is not renumbered or reference-rewritten as a
   documented consequence, is preserved exactly: text, formatting, list nesting,
-  tables, and code blocks are unchanged. Task lists keep a step-level
-  preserved-source span for the fast path and per-task source spans for dirty
-  lists, so an edit can regenerate only tasks whose content, child ordering,
-  numbering, or dependency text changed while leaving untouched tasks
-  byte-exact, including loose-list spacing.
+  tables, code blocks, footnote references and footnote definitions are
+  unchanged. Task lists keep a step-level preserved-source span for the fast
+  path and per-task source spans for dirty lists, so an edit can regenerate
+  only tasks whose content, child ordering, numbering, or dependency text
+  changed while leaving untouched tasks byte-exact, including loose-list
+  spacing.
 - **F2 — Minimal diff.** The only changes are the addressed item itself and the
   deterministic consequences of the edit — the renumbering of later items
   (section 6, C2) and the rewriting of dependency references to them (C3).
@@ -517,6 +539,19 @@ positions yield an `ItemSourceSpan` for the addressed item, the checkbox byte
 inside the marker becomes `x`, and an optional configured done marker is
 inserted at the end of the title paragraph before its terminal punctuation,
 keeping closing emphasis, strong, and strike markers after the inserted words.
+An optional `--detail N` selector addresses the Nth unnumbered checkbox detail
+directly owned by the anchored item instead of the item itself. Selection walks
+the same body blocks and unordered lists that the export adapter maps and
+counts only unnumbered checkbox items, so the ordinal matches the item's
+position among exported `details` entries with `number: null`; numbered
+addendum sub-tasks keep their anchor, and a checkbox nested beneath another
+detail belongs to that detail's own `details` array. The detail's parsed inline
+nodes drive suffix detection, while `ItemSourceSpan::has_numbered_prefix`
+records that its opening paragraph has no numbered prefix, so a single-word
+detail's separator is not mistaken for a number boundary. A zero or
+out-of-range ordinal fails with `MapspliceError::DetailOutOfRange`, whose
+message reports the number of unnumbered details and locates the owning item;
+phase and step anchors keep failing with a located `UnsupportedAnchorLevel`.
 The parser's inline node positions locate that point: an emphasis container
 ends before its closing markers, while inline code and links end after their
 closing delimiter, so the suffix follows those literal constructs instead of
@@ -561,10 +596,11 @@ paragraph that is already wider than 80 columns stays that wide, because
 completion never reflows existing title text.
 
 The patched text is re-parsed and compared with the original before it is
-returned or written: the anchor set must be unchanged, the addressed item must
-parse as checked, and a configured suffix must be present at the end of its
-title. A span that does not fit the source, a checkbox state that disagrees
-with the parsed model, or a failed post-condition fails closed with
+returned or written: the anchor set must be unchanged, the addressed item — or,
+for a detail edit, the same ordinal re-selected beneath the anchor — must parse
+as checked, and a configured suffix must be present at the end of its title. A
+span that does not fit the source, a checkbox state that disagrees with the
+parsed model, or a failed post-condition fails closed with
 `RoadmapError::UnsafeCompletionEdit`. Phase and step anchors fail with
 `RoadmapError::UnsupportedAnchorLevel`, because no checkbox exists at those
 levels. An already-checked item returns the original text, so C5 holds and a
@@ -580,4 +616,6 @@ appended to the title's final line, and only its own words wrap, at 80 columns,
 onto continuation lines indented to the title's content column. The decision to
 patch source spans instead of rendering canonically, and to keep the marker
 optional, is recorded in
-[ADR 0002](adrs/adr-0002-in-place-checkbox-completion.md).
+[ADR 0002](adrs/adr-0002-in-place-checkbox-completion.md); ordinal addressing
+for unnumbered details is recorded in
+[ADR 0030](adrs/adr-0030-unnumbered-checkbox-detail-completion.md).

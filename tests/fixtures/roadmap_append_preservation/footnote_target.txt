@@ -1,0 +1,23 @@
+# Roadmap
+
+## 1. Phase one
+
+### 1.1. Step one
+
+- [ ] 1.1.1. Cited task.[^1] Requires 1.1.2.
+
+  A cited body sentence.[^2] Another cited point.[^task]
+
+  [^task]: A definition owned by the task.
+
+- [ ] 1.1.2. Second task.[^1]
+
+  - [ ] 1.1.2.1. Cited sub-task.[^background]
+
+    Sub-task body cited too.[^2]
+
+[^1]: Background reference.
+
+[^2]: A shared body reference.
+
+[^background]: A second, worded reference.

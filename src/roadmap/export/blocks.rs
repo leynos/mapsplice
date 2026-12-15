@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use markdown::mdast::{List, ListItem, Node, Paragraph};
 
+pub(super) use super::diagnostics::{invalid_at, invalid_node};
 use super::{
     details::{self, NumberedDetails},
     invisible::{is_comment_only_html, is_invisible_block},
@@ -12,9 +13,8 @@ use super::{
     tables,
 };
 use crate::roadmap::{
-    error::{RoadmapError, RoadmapResult},
+    error::RoadmapResult,
     model::{MarkdownNodes, TaskChild, TaskEntry},
-    source_location::source_location,
 };
 
 /// Convert phase or trailing content into labelled entries.
@@ -149,6 +149,10 @@ impl RegionEntries<'_> {
 }
 
 /// Append phase or step prose, attaching lists to an immediately preceding empty label.
+///
+/// Footnote definitions are skipped: they are citation material with no export
+/// value, and treating one as an entry would also make it a candidate for the
+/// step question.
 fn append_region_entries(nodes: &[Node], region: &mut RegionEntries<'_>) -> RoadmapResult<()> {
     for node in nodes {
         match node {
@@ -159,6 +163,7 @@ fn append_region_entries(nodes: &[Node], region: &mut RegionEntries<'_>) -> Road
             }
             Node::List(list) => append_labelled_list(list, region.entries.as_mut_slice())?,
             Node::Table(table) => region.entries.push(tables::table_entry(table)?),
+            Node::FootnoteDefinition(_) => {}
             other if is_invisible_block(other) => {}
             other => {
                 return Err(invalid_node(
@@ -177,6 +182,9 @@ const fn is_question_candidate(allow_question: bool, has_question: bool, has_lab
 }
 
 /// Append task-body blocks, separating checkbox items into recursive details.
+///
+/// Footnote definitions contribute no entry, matching the phase and step
+/// regions and the checkbox-detail region.
 fn append_task_blocks(nodes: &[Node], content: &mut TaskContentBuilder<'_>) -> RoadmapResult<()> {
     for node in nodes {
         match node {
@@ -187,6 +195,7 @@ fn append_task_blocks(nodes: &[Node], content: &mut TaskContentBuilder<'_>) -> R
             }
             Node::List(list) => details::append_task_list(list, content)?,
             Node::Table(table) => return Err(tables::reject_task_table(table)),
+            Node::FootnoteDefinition(_) => {}
             other if is_invisible_block(other) => {}
             other => return Err(invalid_node(other, "unsupported block in task body")),
         }
@@ -326,6 +335,7 @@ fn append_entry_children(
                 entries.push(tables::table_entry(table)?);
             }
             Node::Table(table) => return Err(tables::reject_task_table(table)),
+            Node::FootnoteDefinition(_) => {}
             other if is_invisible_block(other) => {}
             other => return Err(invalid_node(other, "unsupported nested task entry block")),
         }
@@ -373,21 +383,5 @@ pub(super) const fn empty_entry(key: Option<String>, value: String) -> ExportEnt
         value,
         entries: Vec::new(),
         table: None,
-    }
-}
-
-/// Build a located diagnostic for an unsupported block.
-pub(super) fn invalid_node(node: &Node, message: &str) -> RoadmapError {
-    invalid_at(node.position(), message.to_owned())
-}
-
-/// Build a located invalid-roadmap diagnostic.
-pub(super) fn invalid_at(
-    position: Option<&markdown::unist::Position>,
-    message: String,
-) -> RoadmapError {
-    RoadmapError::InvalidRoadmap {
-        message,
-        location: position.map(source_location),
     }
 }

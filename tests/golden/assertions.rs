@@ -174,6 +174,10 @@ pub(crate) fn assert_expected_error(
             ExpectedError::UnsupportedAnchorLevel,
         )
         | (
+            MapspliceError::Roadmap(RoadmapError::DetailOutOfRange { .. }),
+            ExpectedError::DetailOutOfRange,
+        )
+        | (
             MapspliceError::Roadmap(RoadmapError::UnsafeCompletionEdit { .. }),
             ExpectedError::UnsafeCompletionEdit,
         ) => Ok(()),
@@ -201,7 +205,7 @@ pub(crate) fn assert_failure_output(
 mod tests {
     //! Verify completion diagnostics map to their expected golden classes.
 
-    use mapsplice::{RoadmapError, RoadmapItemLevel, parse_anchor};
+    use mapsplice::{MapspliceError, RoadmapError, RoadmapItemLevel, parse_anchor};
 
     use super::{ExpectedError, assert_expected_error};
     use crate::golden::TestResult;
@@ -211,20 +215,29 @@ mod tests {
         let anchor = parse_anchor("1.1.1")?;
         assert_expected_error(
             "unsupported_anchor_level",
-            RoadmapError::UnsupportedAnchorLevel {
+            MapspliceError::Roadmap(RoadmapError::UnsupportedAnchorLevel {
                 anchor,
                 level: RoadmapItemLevel::Phase,
-            }
-            .into(),
+                location: None,
+            }),
             ExpectedError::UnsupportedAnchorLevel,
         )?;
         assert_expected_error(
+            "detail_out_of_range",
+            MapspliceError::Roadmap(RoadmapError::DetailOutOfRange {
+                anchor,
+                requested: 1,
+                available: 0,
+                location: None,
+            }),
+            ExpectedError::DetailOutOfRange,
+        )?;
+        assert_expected_error(
             "unsafe_completion_edit",
-            RoadmapError::UnsafeCompletionEdit {
+            MapspliceError::Roadmap(RoadmapError::UnsafeCompletionEdit {
                 anchor,
                 reason: "test fixture".to_owned(),
-            }
-            .into(),
+            }),
             ExpectedError::UnsafeCompletionEdit,
         )
     }

@@ -1,0 +1,5 @@
+- [ ] 1.1.1. Inserted cited task.[^inserted] Requires 1.1.2.
+
+  Inserted body.
+
+  [^inserted]: Inserted definition.

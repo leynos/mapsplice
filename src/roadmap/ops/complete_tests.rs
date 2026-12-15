@@ -3,6 +3,7 @@
 use rstest::rstest;
 
 use super::{
+    CompletionSelector,
     complete_item,
     test_support::{complete_ok, completion_source},
 };
@@ -222,16 +223,25 @@ fn phase_and_step_anchors_have_no_checkbox_to_complete(
     let roadmap = parse_roadmap(ROADMAP).expect("fixture roadmap should parse");
     let parsed_anchor = parse_anchor(anchor).expect("fixture anchor should parse");
 
-    let error = complete_item(&roadmap, ROADMAP, parsed_anchor, None)
+    let selector = CompletionSelector {
+        anchor: parsed_anchor,
+        detail: None,
+    };
+    let error = complete_item(&roadmap, ROADMAP, selector, None)
         .expect_err("phase and step anchors should be rejected");
 
     match error {
         RoadmapError::UnsupportedAnchorLevel {
             anchor: reported_anchor,
             level,
+            location,
         } => {
             assert_eq!(level, expected_level, "unexpected anchor level");
             assert_eq!(reported_anchor, parsed_anchor, "unexpected rejected anchor");
+            assert!(
+                location.is_some(),
+                "the anchor heading should supply a source location"
+            );
         }
         other => panic!("expected an unsupported anchor level error, got {other:?}"),
     }
@@ -245,7 +255,11 @@ fn a_missing_anchor_reports_the_requested_anchor(#[case] anchor: &str) {
     let roadmap = parse_roadmap(ROADMAP).expect("fixture roadmap should parse");
     let requested = parse_anchor(anchor).expect("fixture anchor should parse");
 
-    let error = complete_item(&roadmap, ROADMAP, requested, None)
+    let selector = CompletionSelector {
+        anchor: requested,
+        detail: None,
+    };
+    let error = complete_item(&roadmap, ROADMAP, selector, None)
         .expect_err("an absent anchor should be rejected");
 
     match error {
