@@ -231,7 +231,10 @@ sub is_identifier_material {
     return 0 if $RUST_WHITESPACE{$cp};
     if ($cp < 0x80) {
         my $ch = chr($cp);
-        return 0 if $ch eq '#';
+        # `$` introduces a macro metavariable such as `$use`, and `#` is the
+        # raw-identifier marker; both bind to the name, so neither separates
+        # a keyword.
+        return 1 if $ch eq '#' || $ch eq '$';
         return 0 unless $ch =~ /[A-Za-z0-9_]/;
     }
     return 1;

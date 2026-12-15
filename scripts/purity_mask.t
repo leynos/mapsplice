@@ -130,6 +130,7 @@ for my $case (
     [q{use super::roadmap::Document;}, 0],
     ["\xE2\x80\x8Euse crate::{error};", 1],
     ["mod inner {use crate::{error as boundary};}", 1],
+    ["macro_rules! m { (\$use:ident) => {} }\nuse crate::{error};", 1],
     ["fn use\xC3\xA9() {}\nuse crate::{error};", 1],
     ["mod inner {use crate::roadmap::Document;}", 0],
     ["\xE2\x80\x8Euse crate::roadmap::Document;", 0],
