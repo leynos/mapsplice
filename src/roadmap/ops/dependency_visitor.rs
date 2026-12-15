@@ -84,11 +84,9 @@ const fn mode_source_text<'a>(mode: &DependencyVisitMode<'a>) -> Option<&'a str>
 
 /// Visit each Markdown node in order and rewrite eligible text descendants.
 ///
-/// A footnote reference joins the surrounding text run so that
-/// `Requires 1.1.1[^note], 1.1.2.` stays one clause instead of dropping the
-/// anchor after the citation.
-///
-/// Errors report unresolved dependency anchors from the traversal.
+/// A footnote reference joins the surrounding text run, so `Requires
+/// 1.1.1[^note], 1.1.2.` keeps the anchor after the citation. Errors report
+/// unresolved dependency anchors from the traversal.
 pub(crate) fn visit_dependency_nodes(nodes: &mut [Node], mode: &mut DependencyVisitMode<'_>) {
     let mut index = 0;
     while index < nodes.len() {
@@ -155,11 +153,8 @@ fn visit_text_group(nodes: &mut [Node], mode: &mut DependencyVisitMode<'_>) {
 }
 
 /// Join a group's text into one string, noting where each text node sits.
-///
-/// A hard break and a footnote reference each become one space. The space keeps
-/// two tokens apart: `Requires 1.1.1[^note]2026` would otherwise flatten to the
-/// single anchor-shaped `1.1.12026`, which spans two text nodes and so is
-/// discarded, silently dropping the real dependency.
+/// A break or footnote reference becomes one space, so `1[^n]2026` does not
+/// fuse into a token that spans nodes and is dropped.
 fn flatten_text_group(nodes: &[Node]) -> (String, Vec<TextSegment>) {
     let mut flattened = String::new();
     let mut segments = Vec::new();
