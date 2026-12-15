@@ -167,8 +167,14 @@ pub(super) fn replace_phase(
     phases: Vec<PhaseSection>,
 ) -> RoadmapResult<Replacement> {
     let index = find_phase_index(roadmap, target)?;
-    let mut replaced = roadmap.phases.remove(index);
-    let rescued = take_phase_definitions(&mut replaced);
+    // Take the phase's definitions first, in place. Removing the phase would
+    // shift the following one into its slot, and the splice below would then
+    // overwrite that surviving phase instead of the addressed one.
+    let rescued = roadmap
+        .phases
+        .get_mut(index)
+        .map(take_phase_definitions)
+        .unwrap_or_default();
     let replacement = splice_replacement(
         &mut roadmap.phases,
         index,
