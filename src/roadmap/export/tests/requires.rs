@@ -137,6 +137,19 @@ fn first_inline(source: &str) -> Node {
     "Requires RFC-0002 and **notes** ADR-0003.",
     RequiresParagraph::ClauseWithProse("and **notes** ADR-0003.".to_owned())
 )]
+// A `Requires` word inside ordinary prose owns no dependency token, so it must
+// survive in the exported entry rather than be treated as a clause boundary.
+#[case::prose_requires_word_is_kept(
+    "Requires RFC-0002. Notes: the word Requires means a dependency.",
+    RequiresParagraph::ClauseWithProse(
+        "Notes: the word Requires means a dependency.".to_owned()
+    )
+)]
+// A later `Requires` that does own a token is still a removable clause.
+#[case::genuine_second_clause_is_removed(
+    "Requires RFC-0002. Notes: done. Requires ADR-0003.",
+    RequiresParagraph::ClauseWithProse("Notes: done.".to_owned())
+)]
 fn classify_paragraph_separates_clauses_from_content(
     #[case] source: &str,
     #[case] expected: RequiresParagraph,

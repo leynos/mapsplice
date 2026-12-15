@@ -52,12 +52,17 @@ pub(super) fn classify_paragraph(nodes: &[Node]) -> Result<RequiresParagraph> {
     // dependency.
     let tokens = scanned.clause_token_ranges(trimmed);
     let keywords = scanned.clause_keyword_offsets(trimmed);
+    // Only a `Requires` that opens the paragraph or that owns a dependency
+    // token is a clause boundary. A later `Requires` with no token, such as the
+    // word in `Notes: the word Requires means a dependency.`, is ordinary prose
+    // and must survive in the export.
+    let boundaries = clause_boundary_keywords(&keywords, &tokens);
     // A paragraph may hold more than one `Requires` clause. Each is a
     // dependency, but the text between them is ordinary content that must not
     // be dropped, so multi-clause paragraphs take a region-based path. The far
     // more common single-clause path keeps its existing byte-for-byte
     // behaviour.
-    let prose = if keywords.len() <= 1 {
+    let prose = if boundaries.len() <= 1 {
         let clause_end = tokens.last().map_or("Requires".len(), |token| token.end);
         trimmed
             .get(clause_end..)
@@ -65,7 +70,7 @@ pub(super) fn classify_paragraph(nodes: &[Node]) -> Result<RequiresParagraph> {
             .trim_start_matches(starts_prose_after_clause)
             .to_owned()
     } else {
-        prose_between_clauses(trimmed, &keywords, &tokens)
+        prose_between_clauses(trimmed, &boundaries, &tokens)
     };
     Ok(if prose.is_empty() {
         RequiresParagraph::ClauseOnly
@@ -80,6 +85,44 @@ pub(super) fn classify_paragraph(nodes: &[Node]) -> Result<RequiresParagraph> {
 /// belong to the clause, not to the prose that follows it.
 const fn starts_prose_after_clause(character: char) -> bool {
     character.is_whitespace() || matches!(character, '.' | ',' | ';' | ':')
+}
+
+/// Keep the keyword offsets that genuinely begin a dependency clause.
+///
+/// The paragraph's own leading `Requires` always counts: it is the clause the
+/// export was asked to read. A later `Requires` counts only when it owns at least
+/// one dependency token before the next keyword; otherwise it is prose that
+/// happens to spell the keyword, such as `the word Requires means`, and must not
+/// be removed. When no later keyword owns a token, the first keyword is returned
+/// so the caller still takes the single-clause path.
+fn clause_boundary_keywords(keywords: &[usize], tokens: &[std::ops::Range<usize>]) -> Vec<usize> {
+    let mut boundaries = keywords.first().copied().into_iter().collect::<Vec<_>>();
+    for &keyword in keywords.iter().skip(1) {
+        if owns_dependency_token(keywords, tokens, keyword) {
+            boundaries.push(keyword);
+        }
+    }
+    boundaries
+}
+
+/// Return whether the clause at `keyword` owns a dependency token.
+///
+/// A token belongs to the keyword when it starts after this keyword and before
+/// the next one, so a token-free keyword between two clauses is not mistaken for
+/// a clause of its own.
+fn owns_dependency_token(
+    keywords: &[usize],
+    tokens: &[std::ops::Range<usize>],
+    keyword: usize,
+) -> bool {
+    let next_keyword = keywords
+        .iter()
+        .copied()
+        .find(|&candidate| candidate > keyword)
+        .unwrap_or(usize::MAX);
+    tokens
+        .iter()
+        .any(|token| keyword < token.start && token.start < next_keyword)
 }
 
 /// Recover the prose that sits between the clauses of a multi-clause paragraph.

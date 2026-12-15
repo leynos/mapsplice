@@ -283,6 +283,15 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   keyword shares its group — mirroring the collector exactly. The fourth
   finding made the external scanner accept Unicode whitespace (`RFC\u{00a0}2`)
   as the documented grammar requires.
+- [x] (2026-12-15) Seven gates green at `9dfb7a3` after the group-aware rewrite;
+  `make spelling` then caught `recognises`, fixed in `d1bfab2`, and all seven
+  gates were green again at `d1bfab2`.
+- [x] (2026-12-15) CodeRabbit pass 10 found one finding, fixed in `d1bfab2`'s
+  successor: a `Requires` word in ordinary prose
+  (`Notes: the word Requires means a dependency.`) was treated as a clause
+  boundary and dropped. A later keyword is now a boundary only when it owns a
+  dependency token; a token-free occurrence stays in the exported prose. A
+  genuine second clause is still removed.
 - [ ] Run the seven gates on the fixed tree, then mark the pull request ready
   and merge it through equilibrium.
 
