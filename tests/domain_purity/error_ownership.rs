@@ -119,6 +119,7 @@ use super::{TestResult, assert_accepted, assert_rejected};
 #[case::relative_super_domain("use super::roadmap::RoadmapDocument;\n", "mod.rs", true)]
 #[case::raw_error_alias("use crate::{r#error as boundary};\n", "error.rs", false)]
 #[case::raw_use_identifier("fn r#use() {}\nuse crate::{error};\n", "error.rs", false)]
+#[case::non_ascii_use_identifier("fn éuse() {}\nuse crate::{error};\n", "error.rs", false)]
 #[case::raw_identifier_domain("use crate::roadmap::{r#error};\n", "error.rs", true)]
 #[case::prefix_free_group("use {crate::{error}};\n", "error.rs", false)]
 #[case::nested_prefix_free_group("use crate::{{error}};\n", "error.rs", false)]
