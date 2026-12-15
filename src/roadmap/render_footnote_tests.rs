@@ -52,6 +52,13 @@ use crate::roadmap::parse_roadmap;
     "[^1]: First paragraph.\n\n",
     "    Second paragraph.\n",
 ))]
+#[case::entity_bearing_label(concat!(
+    "# Roadmap\n\n",
+    "## 1. Phase one\n\n",
+    "### 1.1. Step one\n\n",
+    "- [ ] 1.1.1. Cites a source.[^a&amp;b]\n\n",
+    "[^a&amp;b]: An entity-bearing reference.\n",
+))]
 fn footnote_citations_round_trip_byte_exact(#[case] source: &str) {
     let roadmap = parse_roadmap(source).expect("a cited roadmap should parse");
 
@@ -63,19 +70,52 @@ fn footnote_citations_round_trip_byte_exact(#[case] source: &str) {
     );
 }
 
+/// A reference and its definition stay connected after a canonical rewrite.
+///
+/// The `markdown` crate decodes `label` but matches footnotes on the raw
+/// `identifier`. Rendering the decoded `a&b` would disconnect the reference
+/// from its unchanged `[^a&amp;b]:` definition, so a reparse-and-render must
+/// still produce the original source after the document is rewritten.
+#[test]
+fn entity_bearing_reference_repares_into_the_same_citation() {
+    let source = concat!(
+        "## 1. Phase one [^a&amp;b]\n\n",
+        "### 1.1. Step one\n\n",
+        "- [ ] 1.1.1. Cites a source.[^a&amp;b]\n\n",
+        "[^a&amp;b]: An entity-bearing reference.\n",
+    );
+    let roadmap = parse_roadmap(source).expect("a cited roadmap should parse");
+
+    let rendered = render_roadmap(&roadmap).expect("a cited roadmap should render");
+    let reparsed = parse_roadmap(&rendered).expect("the rendered roadmap should reparse");
+    let rendered_again = render_roadmap(&reparsed).expect("the reparsed roadmap should render");
+
+    assert_eq!(
+        rendered, source,
+        "the raw identifier must survive rendering, not the decoded label"
+    );
+    assert_eq!(
+        rendered_again, rendered,
+        "a second render must not change the citation"
+    );
+}
+
 /// When preserved source is unavailable, a definition is rendered canonically.
 ///
-/// Each of the definition's paragraphs stays separate across a reparse, and a
-/// label carrying every character the grammar treats specially — `[`, `]` and
-/// `\` — is escaped so it cannot end or corrupt the marker. This exercises
+/// Each of the definition's paragraphs stays separate across a reparse, and the
+/// opener carries the raw `identifier`, not the decoded `label`, because that
+/// is what footnote matching compares. The identifier's special characters are
+/// escaped so they cannot end or corrupt the marker. This exercises
 /// `render_footnote_definition` and `escape_footnote_label` directly, which the
 /// byte-exact cases do not reach because they reuse preserved source.
 #[rstest]
-#[case::closing_bracket_and_backslash("a]b\\c", "[^a\\]b\\\\c]:")]
-#[case::opening_bracket("a[b", "[^a\\[b]:")]
-#[case::numeric("1", "[^1]:")]
+#[case::closing_bracket_and_backslash("a]b\\c", "a]b\\c", "[^a\\]b\\\\c]:")]
+#[case::opening_bracket("a[b", "a[b", "[^a\\[b]:")]
+#[case::numeric("1", "1", "[^1]:")]
+#[case::entity_keeps_identifier("a&b", "a&amp;b", "[^a&amp;b]:")]
 fn canonical_definition_keeps_paragraphs_separate_and_escapes_the_label(
     #[case] label: &str,
+    #[case] identifier: &str,
     #[case] expected_opener: &str,
 ) {
     let definition = Node::FootnoteDefinition(markdown::mdast::FootnoteDefinition {
@@ -95,7 +135,7 @@ fn canonical_definition_keeps_paragraphs_separate_and_escapes_the_label(
                 position: None,
             }),
         ],
-        identifier: label.to_owned(),
+        identifier: identifier.to_owned(),
         label: Some(label.to_owned()),
         position: None,
     });
@@ -105,7 +145,7 @@ fn canonical_definition_keeps_paragraphs_separate_and_escapes_the_label(
     assert_eq!(
         rendered,
         format!("{expected_opener}\n    First paragraph.\n\n    Second paragraph."),
-        "the label {label:?} must be escaped and the paragraphs kept apart"
+        "the identifier {identifier:?} must be escaped and the paragraphs kept apart"
     );
 }
 

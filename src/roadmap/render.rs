@@ -344,23 +344,27 @@ fn render_first_item_block(first: &Node, prefix: &str) -> Result<String> {
 /// Render a footnote definition canonically as the `[^label]:` opener and its
 /// indented child blocks.
 ///
-/// The label is escaped, and the first block shares the opener's indentation
-/// while every later block is separated by a blank line. `CommonMark` reads an
-/// indented line directly after a paragraph as a lazy continuation of it, so
-/// omitting the blank line would merge two paragraphs into one on reparse; an
-/// empty line ends the paragraph, so the following block stays a separate
-/// block. Nothing in the roadmap model renumbers or resolves footnote labels,
-/// so the label is copied, not derived: a definition is content, and
-/// renumbering it would rewrite a citation the author owns.
+/// The opener uses the raw `identifier`, matching the reference renderer: the
+/// decoded `label` is not what footnote matching compares, so emitting it would
+/// disconnect an entity-bearing definition such as `[^a&amp;b]:` from its own
+/// reference. The identifier is the normalized source spelling, so it
+/// round-trips; only marker-ending characters are escaped.
+///
+/// The first block shares the opener's indentation while every later block is
+/// separated by a blank line. `CommonMark` reads an indented line directly after
+/// a paragraph as a lazy continuation of it, so omitting the blank line would
+/// merge two paragraphs into one on reparse; an empty line ends the paragraph,
+/// so the following block stays a separate block. Nothing in the roadmap model
+/// renumbers or resolves footnote labels, so the identifier is copied, not
+/// derived: a definition is content, and renumbering it would rewrite a
+/// citation the author owns.
 fn render_footnote_definition(definition: &FootnoteDefinition, indent: usize) -> Result<String> {
     let FootnoteDefinition {
         children,
         identifier,
-        label,
         ..
     } = definition;
-    let name = label.as_deref().unwrap_or(identifier.as_str());
-    let mut rendered = format!("[^{}]:", inline::escape_footnote_label(name));
+    let mut rendered = format!("[^{}]:", inline::escape_footnote_label(identifier.as_str()));
     for (index, block) in render_blocks(children, 0)?.into_iter().enumerate() {
         // The first block follows the opener on a continuation line; each
         // later block adds a separating blank line. Continuation content is

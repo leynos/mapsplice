@@ -63,18 +63,33 @@ fn render_inline_node(node: &Node, mode: InlineMode) -> Result<String> {
 /// for.
 ///
 /// A reference is citation text, not structure: the roadmap model neither
-/// renumbers it nor resolves it, so both modes keep the marker itself. Export
-/// emits it unescaped because the exported value is data, while canonical
-/// Markdown escapes the two label characters that would otherwise end the label
-/// early and stop the rewritten roadmap from reparsing as a reference.
+/// renumbers it nor resolves it, so both modes keep the marker itself. The two
+/// modes differ in which spelling they keep.
+///
+/// Canonical Markdown uses the raw `identifier`, because that is what footnote
+/// matching compares: `label` decodes character entities and escapes, so a
+/// reference written `[^a&amp;b]` has label `a&b` but identifier `a&amp;b`.
+/// Emitting the decoded label would disconnect the reference from its unchanged
+/// definition and stop the rewritten roadmap from reparsing as the same
+/// citation. The identifier is already the normalized source spelling, so it
+/// round-trips; only the characters that would end or corrupt the marker are
+/// escaped.
+///
+/// Export emits the decoded `label` unescaped, because the exported value is
+/// data for a reader, not source that must reparse.
 fn render_footnote_reference(reference: &FootnoteReference, mode: InlineMode) -> String {
-    let label = reference
-        .label
-        .as_deref()
-        .unwrap_or(reference.identifier.as_str());
     match mode {
-        InlineMode::Markdown => format!("[^{}]", escape_footnote_label(label)),
-        InlineMode::Export => format!("[^{label}]"),
+        InlineMode::Markdown => format!(
+            "[^{}]",
+            escape_footnote_label(reference.identifier.as_str())
+        ),
+        InlineMode::Export => {
+            let label = reference
+                .label
+                .as_deref()
+                .unwrap_or(reference.identifier.as_str());
+            format!("[^{label}]")
+        }
     }
 }
 
