@@ -19,28 +19,27 @@ use crate::{
 
 /// Convert phase or trailing content into labelled entries.
 pub(super) fn entries(nodes: &MarkdownNodes) -> Result<Vec<ExportEntry>> {
-    let mut entries = Vec::new();
-    let mut question = None;
-    append_region_entries(
-        nodes.nodes(),
-        &mut RegionEntries {
-            entries: &mut entries,
-            allow_question: false,
-            question: &mut question,
-        },
-    )?;
+    let (_, entries) = region_content(nodes, false)?;
     Ok(entries)
 }
 
 /// Convert step body content into its first question and remaining entries.
 pub(super) fn step_content(nodes: &MarkdownNodes) -> Result<(Option<String>, Vec<ExportEntry>)> {
+    region_content(nodes, true)
+}
+
+/// Map a phase or step body while optionally capturing its first question.
+fn region_content(
+    nodes: &MarkdownNodes,
+    allow_question: bool,
+) -> Result<(Option<String>, Vec<ExportEntry>)> {
     let mut entries = Vec::new();
     let mut question = None;
     append_region_entries(
         nodes.nodes(),
         &mut RegionEntries {
             entries: &mut entries,
-            allow_question: true,
+            allow_question,
             question: &mut question,
         },
     )?;
@@ -101,13 +100,11 @@ impl<'a> TaskContentBuilder<'a> {
         known_anchors: &'a std::collections::HashSet<String>,
         source: Option<Arc<str>>,
     ) -> Self {
-        Self {
-            entries: Vec::new(),
-            details: Vec::new(),
+        Self::new(
             known_anchors,
-            numbering: NumberedDetails::for_task(task_number),
             source,
-        }
+            NumberedDetails::for_task(task_number),
+        )
     }
 
     /// Start a nested-detail builder that cannot accept numbered sub-tasks.
@@ -115,11 +112,20 @@ impl<'a> TaskContentBuilder<'a> {
         known_anchors: &'a std::collections::HashSet<String>,
         source: Option<Arc<str>>,
     ) -> Self {
+        Self::new(known_anchors, source, NumberedDetails::nested())
+    }
+
+    /// Share the builder's empty collections across the two numbering modes.
+    const fn new(
+        known_anchors: &'a std::collections::HashSet<String>,
+        source: Option<Arc<str>>,
+        numbering: NumberedDetails,
+    ) -> Self {
         Self {
             entries: Vec::new(),
             details: Vec::new(),
             known_anchors,
-            numbering: NumberedDetails::nested(),
+            numbering,
             source,
         }
     }

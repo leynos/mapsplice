@@ -80,34 +80,25 @@ fn export_ignores_in_place_even_for_a_direct_request(
 }
 
 #[rstest]
-fn dependency_bullet_exports_its_supported_children(
+#[case::dependency_bullet(concat!(
+    "## 1. Planning\n\n### 1.1. Export\n\n",
+    "- [ ] 1.1.1. Emit JSON.\n",
+    "  - Requires 1.1.2.\n\n",
+    "    Success: retain this criterion.\n",
+    "- [ ] 1.1.2. Check JSON.\n",
+))]
+#[case::prose_after_requires_clause(concat!(
+    "## 1. Planning\n\n### 1.1. Export\n\n",
+    "- [ ] 1.1.1. Emit JSON.\n",
+    "  - Requires 1.1.2. Success: retain this criterion.\n",
+    "- [ ] 1.1.2. Check JSON.\n",
+))]
+fn requires_clause_exports_its_success_criterion(
     workspace: TestResult<Workspace>,
+    #[case] source: &str,
 ) -> TestResult {
     let test_workspace = workspace?;
-    test_workspace.write_target(concat!(
-        "## 1. Planning\n\n### 1.1. Export\n\n",
-        "- [ ] 1.1.1. Emit JSON.\n",
-        "  - Requires 1.1.2.\n\n",
-        "    Success: retain this criterion.\n",
-        "- [ ] 1.1.2. Check JSON.\n",
-    ))?;
-
-    let exported = export(&test_workspace)?;
-
-    require_contains(&exported, "\"key\": \"Success\"")?;
-    require_contains(&exported, "\"value\": \"retain this criterion.\"")?;
-    Ok(())
-}
-
-#[rstest]
-fn prose_after_a_requires_clause_is_exported(workspace: TestResult<Workspace>) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(concat!(
-        "## 1. Planning\n\n### 1.1. Export\n\n",
-        "- [ ] 1.1.1. Emit JSON.\n",
-        "  - Requires 1.1.2. Success: retain this criterion.\n",
-        "- [ ] 1.1.2. Check JSON.\n",
-    ))?;
+    test_workspace.write_target(source)?;
 
     let exported = export(&test_workspace)?;
 
@@ -209,159 +200,152 @@ fn comment_only_html_blocks_export_without_a_value(
     Ok(())
 }
 
-/// Visible HTML keeps failing with its source location so no rendered content
-/// is silently dropped from the export.
+/// Visible HTML and malformed roadmap structures keep failing with their
+/// source locations so the export never silently drops meaningful content.
+#[derive(Clone, Copy)]
+struct InvalidExportCase {
+    source: &'static str,
+    expected_message: &'static str,
+    expected_location: &'static str,
+    failure_reason: &'static str,
+}
+
 #[rstest]
-#[case::phase_element(
-    concat!(
+#[case::phase_element(InvalidExportCase {
+    source: concat!(
         "## 1. Phase\n\n",
         "<div>content</div>\n\n",
         "### 1.1. Step\n\n",
         "- [ ] 1.1.1. Task.\n",
     ),
-    "line 3, column 1"
-)]
-#[case::task_body_element(
-    concat!(
+    expected_message: "unsupported block",
+    expected_location: "line 3, column 1",
+    failure_reason: "visible HTML should still fail the export",
+})]
+#[case::task_body_element(InvalidExportCase {
+    source: concat!(
         "## 1. Phase\n\n",
         "### 1.1. Step\n\n",
         "- [ ] 1.1.1. Task.\n\n",
         "  <div>content</div>\n",
     ),
-    "line 7, column 3"
-)]
-#[case::bang_terminated_comment_hides_markup(
-    concat!(
+    expected_message: "unsupported block",
+    expected_location: "line 7, column 3",
+    failure_reason: "visible HTML should still fail the export",
+})]
+#[case::bang_terminated_comment_hides_markup(InvalidExportCase {
+    source: concat!(
         "## 1. Phase\n\n",
         "<!-- note --!><div>content</div><!-- tail -->\n\n",
         "### 1.1. Step\n\n",
         "- [ ] 1.1.1. Task.\n",
     ),
-    "line 3, column 1"
-)]
-fn visible_html_still_fails_with_a_source_location(
-    workspace: TestResult<Workspace>,
-    #[case] source: &str,
-    #[case] expected_location: &str,
-) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(source)?;
-
-    let error = run_from_args(["mapsplice", "export", test_workspace.target.as_str()])
-        .expect_err("visible HTML should still fail the export");
-    let diagnostic = error.to_string();
-
-    require_contains(&diagnostic, "unsupported block")?;
-    require_contains(&diagnostic, expected_location)?;
-    Ok(())
-}
-
-#[rstest]
-#[case::unsupported_task_block(
-    "## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task.\n\n  ```text\n  body\n  ```\n",
-    "unsupported block in task body",
-    "line 7, column 3"
-)]
-#[case::malformed_requires_anchor(
-    "## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task. Requires 1.0.1.\n",
-    "invalid dependency anchor token",
-    "line 5, column 29"
-)]
-#[case::wrapped_requires_anchor(
-    concat!(
+    expected_message: "unsupported block",
+    expected_location: "line 3, column 1",
+    failure_reason: "visible HTML should still fail the export",
+})]
+#[case::unsupported_task_block(InvalidExportCase {
+    source: "## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task.\n\n  ```text\n  body\n  ```\n",
+    expected_message: "unsupported block in task body",
+    expected_location: "line 7, column 3",
+    failure_reason: "invalid export structure should fail",
+})]
+#[case::malformed_requires_anchor(InvalidExportCase {
+    source: "## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task. Requires 1.0.1.\n",
+    expected_message: "invalid dependency anchor token",
+    expected_location: "line 5, column 29",
+    failure_reason: "invalid export structure should fail",
+})]
+#[case::wrapped_requires_anchor(InvalidExportCase {
+    source: concat!(
         "## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task.\n\n",
         "  Requires 1.1.2\n  and 1.0.1.\n\n",
         "- [ ] 1.1.2. Other task.\n",
     ),
-    "invalid dependency anchor token",
-    "line 8, column 7"
-)]
-#[case::wrapped_malformed_checkbox_detail(
-    concat!(
+    expected_message: "invalid dependency anchor token",
+    expected_location: "line 8, column 7",
+    failure_reason: "invalid export structure should fail",
+})]
+#[case::wrapped_malformed_checkbox_detail(InvalidExportCase {
+    source: concat!(
         "## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task.\n",
         "  - [ ] Detail.\n\n",
         "    Requires 1.1.1\n    and 1.0.1.\n",
     ),
-    "invalid dependency anchor token",
-    "line 9, column 9"
-)]
-#[case::wrapped_malformed_checkbox_detail_crlf(
-    concat!(
+    expected_message: "invalid dependency anchor token",
+    expected_location: "line 9, column 9",
+    failure_reason: "invalid export structure should fail",
+})]
+#[case::wrapped_malformed_checkbox_detail_crlf(InvalidExportCase {
+    source: concat!(
         "## 1. Phase\r\n\r\n### 1.1. Step\r\n\r\n- [ ] 1.1.1. Task.\r\n",
         "  - [ ] Detail.\r\n\r\n",
         "      Requires 1.1.1\r\n      and 1.0.1.\r\n",
     ),
-    "invalid dependency anchor token",
-    "line 9, column 11"
-)]
-#[case::malformed_numbered_checkbox(
-    "## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task.\n  - [ ] 1.1.1.0. Malformed detail.\n",
-    "1.1.1.0. Malformed detail.",
-    "line 6, column 9"
-)]
-#[case::out_of_order_numbered_checkbox(
-    concat!(
+    expected_message: "invalid dependency anchor token",
+    expected_location: "line 9, column 11",
+    failure_reason: "invalid export structure should fail",
+})]
+#[case::malformed_numbered_checkbox(InvalidExportCase {
+    source: "## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task.\n  - [ ] 1.1.1.0. Malformed detail.\n",
+    expected_message: "1.1.1.0. Malformed detail.",
+    expected_location: "line 6, column 9",
+    failure_reason: "invalid export structure should fail",
+})]
+#[case::out_of_order_numbered_checkbox(InvalidExportCase {
+    source: concat!(
         "## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task.\n",
         "  - Context.\n",
         "  - [ ] 1.1.1.2. Skipped ordinal.\n",
     ),
-    "sub-task `1.1.1.2` is not in document order",
-    "line 7, column 3"
-)]
-#[case::formatted_requires_keyword(
-    "## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task. **Requires** 1.1.1.\n",
-    "formatted `Requires` keyword",
-    "line 5, column 20"
-)]
-#[case::task_list_without_step(
-    "## 1. Phase\n\n- [ ] 1.1.1. Task appears too early.\n",
-    "task list appeared without a current step",
-    "line 3, column 1"
-)]
-#[case::checkbox_beneath_dependency_bullet(
-    concat!(
+    expected_message: "sub-task `1.1.1.2` is not in document order",
+    expected_location: "line 7, column 3",
+    failure_reason: "invalid export structure should fail",
+})]
+#[case::formatted_requires_keyword(InvalidExportCase {
+    source: "## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task. **Requires** 1.1.1.\n",
+    expected_message: "formatted `Requires` keyword",
+    expected_location: "line 5, column 20",
+    failure_reason: "invalid export structure should fail",
+})]
+#[case::task_list_without_step(InvalidExportCase {
+    source: "## 1. Phase\n\n- [ ] 1.1.1. Task appears too early.\n",
+    expected_message: "task list appeared without a current step",
+    expected_location: "line 3, column 1",
+    failure_reason: "invalid export structure should fail",
+})]
+#[case::checkbox_beneath_dependency_bullet(InvalidExportCase {
+    source: concat!(
         "## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task.\n",
         "  - Requires 1.1.1.\n",
         "    - [ ] nested checkbox\n",
     ),
-    "checkbox detail cannot be nested beneath a non-checkbox entry",
-    "line 7, column 5"
-)]
-fn malformed_or_unsupported_exports_fail_with_source_locations(
-    workspace: TestResult<Workspace>,
-    #[case] source: &str,
-    #[case] expected_message: &str,
-    #[case] expected_location: &str,
-) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(source)?;
-
-    let error = run_from_args(["mapsplice", "export", test_workspace.target.as_str()])
-        .expect_err("invalid export structure should fail");
-    let diagnostic = error.to_string();
-
-    require_contains(&diagnostic, expected_message)?;
-    require_contains(&diagnostic, expected_location)?;
-    Ok(())
-}
-
-#[rstest]
-fn a_task_line_without_a_checkbox_fails_the_export(workspace: TestResult<Workspace>) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(concat!(
+    expected_message: "checkbox detail cannot be nested beneath a non-checkbox entry",
+    expected_location: "line 7, column 5",
+    failure_reason: "invalid export structure should fail",
+})]
+#[case::task_line_without_checkbox(InvalidExportCase {
+    source: concat!(
         "## 1. Phase\n\n",
         "### 1.1. Step\n\n",
         "- 1.1.1. Task without a checkbox.\n",
-    ))?;
+    ),
+    expected_message: "a phase or step list must follow an empty labelled paragraph",
+    expected_location: "line 5, column 1",
+    failure_reason: "a non-checkbox numbered step bullet must fail the export boundary",
+})]
+fn invalid_exports_fail_with_source_locations(
+    workspace: TestResult<Workspace>,
+    #[case] case: InvalidExportCase,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(case.source)?;
 
     let error = run_from_args(["mapsplice", "export", test_workspace.target.as_str()])
-        .expect_err("a non-checkbox numbered step bullet must fail the export boundary");
+        .expect_err(case.failure_reason);
     let diagnostic = error.to_string();
 
-    require_contains(
-        &diagnostic,
-        "a phase or step list must follow an empty labelled paragraph",
-    )?;
-    require_contains(&diagnostic, "line 5, column 1")?;
+    require_contains(&diagnostic, case.expected_message)?;
+    require_contains(&diagnostic, case.expected_location)?;
     Ok(())
 }

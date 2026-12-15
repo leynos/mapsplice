@@ -55,19 +55,6 @@ fn task(number: &str) -> ExportTask {
     }
 }
 
-/// Construct a step with one task.
-fn step(number: &str) -> ExportStep {
-    ExportStep {
-        number: number.to_owned(),
-        title: "Step title".to_owned(),
-        question: Some("Question?".to_owned()),
-        entries: Vec::new(),
-        requires: Vec::new(),
-        tasks: vec![task("1.1.1")],
-        trailing: Vec::new(),
-    }
-}
-
 /// Construct a phase with one step.
 fn phase(number: &str) -> ExportPhase {
     ExportPhase {
@@ -75,7 +62,15 @@ fn phase(number: &str) -> ExportPhase {
         title: "Phase title".to_owned(),
         entries: Vec::new(),
         requires: Vec::new(),
-        steps: vec![step("1.1")],
+        steps: vec![ExportStep {
+            number: "1.1".to_owned(),
+            title: "Step title".to_owned(),
+            question: Some("Question?".to_owned()),
+            entries: Vec::new(),
+            requires: Vec::new(),
+            tasks: vec![task("1.1.1")],
+            trailing: Vec::new(),
+        }],
         trailing: Vec::new(),
     }
 }
@@ -86,6 +81,12 @@ fn document(phases: Vec<ExportPhase>) -> ExportDocument {
         format_version: FORMAT_VERSION,
         phases,
     }
+}
+
+/// Compare every reported line, preserving the order of the drift report.
+fn assert_report(actual: &[String], expected: &[&str]) {
+    let lines: Vec<&str> = actual.iter().map(String::as_str).collect();
+    assert_eq!(lines, expected);
 }
 
 /// Borrow the first phase of a fixture document.
@@ -162,41 +163,51 @@ fn phase_additions_removals_and_order_changes_are_reported() {
 
     let reported = differences(&committed, &fresh);
 
-    assert!(
-        reported.contains(&"~ roadmap phases order: [\"1\", \"2\"] -> [\"2\", \"3\"]".to_owned())
+    assert_report(
+        &reported,
+        &[
+            "~ roadmap phases order: [\"1\", \"2\"] -> [\"2\", \"3\"]",
+            "~ phase 2 title: \"Phase title\" -> \"Renamed\"",
+            "+ phase 3 added",
+            "- phase 1 removed",
+        ],
     );
-    assert!(reported.contains(&"+ phase 3 added".to_owned()));
-    assert!(reported.contains(&"- phase 1 removed".to_owned()));
-    assert!(reported.contains(&"~ phase 2 title: \"Phase title\" -> \"Renamed\"".to_owned()));
 }
 
 #[test]
 fn step_additions_removals_and_field_changes_are_reported() {
     let mut committed = document(vec![phase("1")]);
-    phase_mut(&mut committed).steps = vec![step("1.1"), step("1.2")];
-    let mut fresh = document(vec![phase("1")]);
-    phase_mut(&mut fresh).steps = vec![step("1.1"), step("1.3")];
+    let mut extra_step = step_mut(&mut committed).clone();
+    extra_step.number = "1.2".to_owned();
+    phase_mut(&mut committed).steps.push(extra_step);
+    let mut fresh = committed.clone();
+    phase_mut(&mut fresh)
+        .steps
+        .last_mut()
+        .expect("second step")
+        .number = "1.3".to_owned();
     step_mut(&mut fresh).question = None;
     step_mut(&mut fresh).requires = vec!["1.1.1".to_owned()];
 
     let reported = differences(&committed, &fresh);
 
-    assert!(
-        reported.contains(
-            &"~ phase 1 steps order: [\"1.1\", \"1.2\"] -> [\"1.1\", \"1.3\"]".to_owned()
-        )
+    assert_report(
+        &reported,
+        &[
+            "~ phase 1 steps order: [\"1.1\", \"1.2\"] -> [\"1.1\", \"1.3\"]",
+            "~ step 1.1 question: Some(\"Question?\") -> None",
+            "~ step 1.1 requires: [] -> [\"1.1.1\"]",
+            "+ step 1.3 added",
+            "- step 1.2 removed",
+        ],
     );
-    assert!(reported.contains(&"+ step 1.3 added".to_owned()));
-    assert!(reported.contains(&"- step 1.2 removed".to_owned()));
-    assert!(reported.contains(&"~ step 1.1 question: Some(\"Question?\") -> None".to_owned()));
-    assert!(reported.contains(&"~ step 1.1 requires: [] -> [\"1.1.1\"]".to_owned()));
 }
 
 #[test]
 fn task_additions_removals_and_field_changes_are_reported() {
     let mut committed = document(vec![phase("1")]);
     step_mut(&mut committed).tasks = vec![task("1.1.1"), task("1.1.2")];
-    let mut fresh = document(vec![phase("1")]);
+    let mut fresh = committed.clone();
     step_mut(&mut fresh).tasks = vec![task("1.1.1"), task("1.1.3")];
     task_mut(&mut fresh).title = "Changed".to_owned();
     task_mut(&mut fresh).state = ExportState::Done;
@@ -204,14 +215,17 @@ fn task_additions_removals_and_field_changes_are_reported() {
 
     let reported = differences(&committed, &fresh);
 
-    assert!(reported.contains(
-        &"~ step 1.1 tasks order: [\"1.1.1\", \"1.1.2\"] -> [\"1.1.1\", \"1.1.3\"]".to_owned()
-    ));
-    assert!(reported.contains(&"+ task 1.1.3 added".to_owned()));
-    assert!(reported.contains(&"- task 1.1.2 removed".to_owned()));
-    assert!(reported.contains(&"~ task 1.1.1 title: \"Task title\" -> \"Changed\"".to_owned()));
-    assert!(reported.contains(&"~ task 1.1.1 state: \"open\" -> \"done\"".to_owned()));
-    assert!(reported.contains(&"~ task 1.1.1 requires: [] -> [\"1.1.2\"]".to_owned()));
+    assert_report(
+        &reported,
+        &[
+            "~ step 1.1 tasks order: [\"1.1.1\", \"1.1.2\"] -> [\"1.1.1\", \"1.1.3\"]",
+            "~ task 1.1.1 title: \"Task title\" -> \"Changed\"",
+            "~ task 1.1.1 state: \"open\" -> \"done\"",
+            "~ task 1.1.1 requires: [] -> [\"1.1.2\"]",
+            "+ task 1.1.3 added",
+            "- task 1.1.2 removed",
+        ],
+    );
 }
 
 #[test]
@@ -221,7 +235,7 @@ fn entry_changes_additions_and_removals_are_reported_at_every_level() {
         entry(Some("Key"), "value", Vec::new()),
         entry(None, "second", Vec::new()),
     ];
-    let mut fresh = document(vec![phase("1")]);
+    let mut fresh = committed.clone();
     task_mut(&mut fresh).entries = vec![
         entry(
             Some("Key"),
@@ -245,8 +259,8 @@ fn entry_removals_beyond_the_new_length_are_reported() {
         entry(None, "first", Vec::new()),
         entry(None, "second", Vec::new()),
     ];
-    let mut fresh = document(vec![phase("1")]);
-    phase_mut(&mut fresh).entries = vec![entry(None, "first", Vec::new())];
+    let mut fresh = committed.clone();
+    phase_mut(&mut fresh).entries.truncate(1);
 
     let reported = differences(&committed, &fresh);
 
@@ -260,7 +274,7 @@ fn numbered_detail_changes_additions_and_removals_are_reported() {
         detail(Some("1.1.1.1"), "First", Vec::new(), Vec::new()),
         detail(Some("1.1.1.2"), "Second", Vec::new(), Vec::new()),
     ];
-    let mut fresh = document(vec![phase("1")]);
+    let mut fresh = committed.clone();
     task_mut(&mut fresh).details = vec![
         detail(Some("1.1.1.1"), "Renamed", Vec::new(), Vec::new()),
         detail(Some("1.1.1.3"), "Third", Vec::new(), Vec::new()),
@@ -270,17 +284,17 @@ fn numbered_detail_changes_additions_and_removals_are_reported() {
 
     let reported = differences(&committed, &fresh);
 
-    assert!(
-        reported.contains(
-            &"~ task 1.1.1 details order: [\"1.1.1.1\", \"1.1.1.2\"] -> [\"1.1.1.1\", \"1.1.1.3\"]"
-                .to_owned()
-        )
+    assert_report(
+        &reported,
+        &[
+            "~ task 1.1.1 details order: [\"1.1.1.1\", \"1.1.1.2\"] -> [\"1.1.1.1\", \"1.1.1.3\"]",
+            "~ sub-task 1.1.1.1 title: \"First\" -> \"Renamed\"",
+            "~ sub-task 1.1.1.1 state: \"open\" -> \"done\"",
+            "~ sub-task 1.1.1.1 requires: [] -> [\"1.1.2\"]",
+            "+ sub-task 1.1.1.3 added",
+            "- sub-task 1.1.1.2 removed",
+        ],
     );
-    assert!(reported.contains(&"~ sub-task 1.1.1.1 title: \"First\" -> \"Renamed\"".to_owned()));
-    assert!(reported.contains(&"~ sub-task 1.1.1.1 state: \"open\" -> \"done\"".to_owned()));
-    assert!(reported.contains(&"~ sub-task 1.1.1.1 requires: [] -> [\"1.1.2\"]".to_owned()));
-    assert!(reported.contains(&"+ sub-task 1.1.1.3 added".to_owned()));
-    assert!(reported.contains(&"- sub-task 1.1.1.2 removed".to_owned()));
 }
 
 #[test]
@@ -290,19 +304,25 @@ fn unnumbered_details_match_by_source_ordinal() {
         detail(None, "First", Vec::new(), Vec::new()),
         detail(None, "Second", Vec::new(), Vec::new()),
     ];
-    let mut fresh = document(vec![phase("1")]);
-    task_mut(&mut fresh).details = vec![detail(None, "First", Vec::new(), Vec::new())];
+    let mut fresh = committed.clone();
+    task_mut(&mut fresh).details.truncate(1);
 
     let reported = differences(&committed, &fresh);
 
-    assert!(reported.contains(&"- detail 2 of task 1.1.1 removed".to_owned()));
+    assert_report(
+        &reported,
+        &[
+            r#"~ task 1.1.1 details order: ["detail 1", "detail 2"] -> ["detail 1"]"#,
+            "- detail 2 of task 1.1.1 removed",
+        ],
+    );
 }
 
 #[test]
 fn added_unnumbered_details_are_reported_by_ordinal() {
     let mut committed = document(vec![phase("1")]);
     task_mut(&mut committed).details = vec![detail(None, "First", Vec::new(), Vec::new())];
-    let mut fresh = document(vec![phase("1")]);
+    let mut fresh = committed.clone();
     task_mut(&mut fresh).details = vec![
         detail(None, "First", Vec::new(), Vec::new()),
         detail(None, "Second", Vec::new(), Vec::new()),
