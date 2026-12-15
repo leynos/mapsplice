@@ -1,5 +1,7 @@
 //! Unit tests for semantic export drift reporting.
 
+use rstest::rstest;
+
 use crate::roadmap::export::{
     drift::differences,
     schema::{
@@ -286,7 +288,7 @@ fn numbered_detail_changes_additions_and_removals_are_reported() {
     assert!(reported.contains(&"- sub-task 1.1.1.2 removed".to_owned()));
 }
 
-#[test]
+#[rstest]
 fn a_detail_external_requirement_change_is_reported() {
     let mut committed = document(vec![phase("1")]);
     task_mut(&mut committed).details =

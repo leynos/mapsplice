@@ -32,16 +32,33 @@ pub(super) enum RequiresParagraph {
 /// `Requires 1.1.1. Success: keep this.` would silently lose its `Success`
 /// entry. Text between the keyword and the final token remains part of the
 /// clause, matching the shared rewriter's scanner.
+///
+/// Production code reads the full [`classify_with_provenance`] result; this
+/// class-only view exists for the classification unit tests.
+#[cfg(test)]
 pub(super) fn classify_paragraph(nodes: &[Node]) -> Result<RequiresParagraph> {
+    classify_with_provenance(nodes).map(|(paragraph, _strong_label)| paragraph)
+}
+
+/// Classify a paragraph and report whether its recovered prose opens with a
+/// real `Strong` label.
+///
+/// The prose may join several fragments, such as
+/// `**Success:** keep this.` and `Tail.` from either side of a second clause, so
+/// the joined string need not occur contiguously in the source. Deciding label
+/// provenance here, from the first retained fragment's bytes against the source
+/// mask, avoids re-locating the joined text and keeps real bold labels distinct
+/// from escaped literal asterisks.
+fn classify_with_provenance(nodes: &[Node]) -> Result<(RequiresParagraph, bool)> {
     let rendered = render_text(nodes)?;
     let trimmed = rendered.trim_start();
     if opens_with_formatted_keyword(nodes)? {
         // `dependencies` rejects this form; classification only keeps the
         // paragraph from being exported as content on the way to that error.
-        return Ok(RequiresParagraph::ClauseOnly);
+        return Ok((RequiresParagraph::ClauseOnly, false));
     }
     if !opens_with_plain_keyword(nodes, REQUIRES_KEYWORD) {
-        return Ok(RequiresParagraph::Content);
+        return Ok((RequiresParagraph::Content, false));
     }
     let scanned = ScanMask::build(nodes, &rendered)?;
     // The collector scans each contiguous run of text and break nodes as its
@@ -62,23 +79,31 @@ pub(super) fn classify_paragraph(nodes: &[Node]) -> Result<RequiresParagraph> {
     // be dropped, so multi-clause paragraphs take a region-based path. The far
     // more common single-clause path keeps its existing byte-for-byte
     // behaviour.
-    let prose = if boundaries.len() <= 1 {
+    let (prose, strong_label) = if boundaries.len() <= 1 {
         let clause_end = tokens
             .last()
             .map_or(REQUIRES_KEYWORD.len(), |token| token.end);
-        trimmed
-            .get(clause_end..)
-            .unwrap_or_default()
-            .trim_start_matches(starts_prose_after_clause)
-            .to_owned()
+        let start = clause_end + count_leading_trim(trimmed, clause_end);
+        let prose = trimmed.get(start..).unwrap_or_default().to_owned();
+        let strong_label = scanned.is_delimiter(start..start.saturating_add(2));
+        (prose, strong_label)
     } else {
-        prose_between_clauses(trimmed, &boundaries, &tokens)
+        prose_between_clauses(trimmed, &scanned, &boundaries, &tokens)
     };
-    Ok(if prose.is_empty() {
-        RequiresParagraph::ClauseOnly
-    } else {
-        RequiresParagraph::ClauseWithProse(prose)
-    })
+    Ok((
+        if prose.is_empty() {
+            RequiresParagraph::ClauseOnly
+        } else {
+            RequiresParagraph::ClauseWithProse(prose)
+        },
+        strong_label,
+    ))
+}
+
+/// Count bytes trimmed by [`starts_prose_after_clause`] from `start`.
+fn count_leading_trim(text: &str, start: usize) -> usize {
+    let rest = text.get(start..).unwrap_or_default();
+    rest.len() - rest.trim_start_matches(starts_prose_after_clause).len()
 }
 
 /// Return whether a leading character is dropped when starting recovered prose.
@@ -137,12 +162,16 @@ fn owns_dependency_token(
 /// in order.
 fn prose_between_clauses(
     trimmed: &str,
+    scanned: &ScanMask,
     keywords: &[usize],
     tokens: &[std::ops::Range<usize>],
-) -> String {
+) -> (String, bool) {
     let ends = clause_ends(keywords, tokens);
     let bounds = keyword_gap_bounds(trimmed, keywords);
     let mut prose = String::new();
+    // The label can only come from the leading bytes of the assembled prose, so
+    // its provenance is taken from the first retained fragment.
+    let mut strong_label = false;
     for (index, &next_bound) in bounds.iter().enumerate() {
         let start = ends.get(index).copied().unwrap_or(next_bound);
         let gap = trimmed.get(start..next_bound).unwrap_or_default();
@@ -151,13 +180,17 @@ fn prose_between_clauses(
         // must survive, matching the single-clause path.
         let fragment = gap.trim_start_matches(starts_prose_after_clause).trim_end();
         if !fragment.is_empty() {
-            if !prose.is_empty() {
+            if prose.is_empty() {
+                let fragment_start = start + count_leading_trim(trimmed, start);
+                strong_label =
+                    scanned.is_delimiter(fragment_start..fragment_start.saturating_add(2));
+            } else {
                 prose.push(' ');
             }
             prose.push_str(fragment);
         }
     }
-    prose
+    (prose, strong_label)
 }
 
 /// Return the end offset of each clause, pairing each keyword with its tokens.
@@ -193,34 +226,13 @@ fn keyword_gap_bounds(trimmed: &str, keywords: &[usize]) -> Vec<usize> {
 pub(super) fn paragraph_entry_or_clause(
     paragraph: &Paragraph,
 ) -> Result<Option<(Option<String>, String)>> {
-    match classify_paragraph(&paragraph.children)? {
-        RequiresParagraph::Content => paragraph_entry(paragraph).map(Some),
-        RequiresParagraph::ClauseOnly => Ok(None),
-        RequiresParagraph::ClauseWithProse(prose) => {
-            let strong_label = recovered_strong_label(&paragraph.children, &prose)?;
+    match classify_with_provenance(&paragraph.children)? {
+        (RequiresParagraph::Content, _) => paragraph_entry(paragraph).map(Some),
+        (RequiresParagraph::ClauseOnly, _) => Ok(None),
+        (RequiresParagraph::ClauseWithProse(prose), strong_label) => {
             Ok(Some(entry_from_rendered(&prose, strong_label)))
         }
     }
-}
-
-/// Return whether recovered prose opens with a real `Strong` label.
-///
-/// Escaped source such as `\*\*Success:\*\*` renders identically to real bold
-/// emphasis, so the rendered prose alone cannot distinguish them. This locates
-/// the prose within the full rendered paragraph and asks the source mask
-/// whether its leading `**` is a real delimiter (masked) or literal text
-/// (scanned). Only a real delimiter can introduce a label.
-fn recovered_strong_label(nodes: &[Node], prose: &str) -> Result<bool> {
-    let rendered = render_text(nodes)?;
-    let trimmed = rendered.trim_start();
-    let Some(prose_start) = trimmed.rfind(prose) else {
-        return Ok(false);
-    };
-    if !prose.starts_with("**") {
-        return Ok(false);
-    }
-    let mask = ScanMask::build(nodes, &rendered)?;
-    Ok(mask.is_delimiter(prose_start..prose_start + 2))
 }
 
 /// Return whether the paragraph opens with a bold `Requires` keyword.

@@ -330,6 +330,14 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   quadratic scan: the token filter recomputed keyword offsets and group bounds
   per token. Keyword offsets are now computed once per paragraph and reused, so
   a clause with many references stays linear.
+- [x] (2026-12-15) Seven gates green at `e4d1f88`; CodeRabbit pass 17 found
+  that a bold label in the first of two prose fragments joined around a second
+  clause was not recognized — the joined string never appears contiguously in
+  the source, so the re-location lookup failed. Label provenance is now decided
+  while the fragments are assembled, from the first retained fragment's bytes
+  against the scan mask, so the multi-clause case keeps its `key: "Success"`
+  while escaped literals stay unlabelled. Also switched the new drift test to
+  `#[rstest]`.
 - [ ] Run the seven gates on the fixed tree, then mark the pull request ready
   and merge it through equilibrium.
 

@@ -163,6 +163,12 @@ fn first_inline(source: &str) -> Node {
     "Requires RFC-0002. **Success:** keep this.",
     RequiresParagraph::ClauseWithProse("**Success:** keep this.".to_owned())
 )]
+// A bold label in the first of two fragments joined around a second clause must
+// still be recognized; the joined string does not appear in the source.
+#[case::strong_label_before_second_clause(
+    "Requires RFC-0002. **Success:** keep this. Requires ADR-0003. Tail.",
+    RequiresParagraph::ClauseWithProse("**Success:** keep this. Tail.".to_owned())
+)]
 fn classify_paragraph_separates_clauses_from_content(
     #[case] source: &str,
     #[case] expected: RequiresParagraph,
@@ -206,6 +212,36 @@ fn formatted_prose_after_a_clause_keeps_its_label() {
         (Some("Success".to_owned()), "**keep this**.".to_owned()),
         "the Success entry should keep its label and formatted value"
     );
+}
+
+/// A bold label in the first fragment of prose joined around a second clause
+/// must still be exported as the entry key.
+#[rstest]
+#[case::strong_label_before_second_clause(
+    "Requires RFC-0002. **Success:** keep this. Requires ADR-0003. Tail."
+)]
+#[case::escaped_strong_before_second_clause(
+    "Requires RFC-0002. \\*\\*Success:\\*\\* keep this. Requires ADR-0003. Tail."
+)]
+fn a_multi_clause_bold_label_survives_joining(#[case] source: &str) {
+    let paragraph = paragraph(source);
+
+    let entry = paragraph_entry_or_clause(&paragraph)
+        .expect("text should classify")
+        .expect("prose after a clause is content");
+
+    if source.contains("\\*\\*") {
+        assert_eq!(
+            entry.0, None,
+            "escaped literal asterisks must stay unlabelled for {source:?}"
+        );
+    } else {
+        assert_eq!(
+            entry.0.as_deref(),
+            Some("Success"),
+            "a real bold label should survive fragment joining for {source:?}"
+        );
+    }
 }
 
 #[test]
