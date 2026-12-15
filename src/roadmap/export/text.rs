@@ -40,6 +40,9 @@ pub(super) fn paragraph_entry(paragraph: &Paragraph) -> Result<(Option<String>, 
 /// dependency clause. For example, `Success: keep this.` becomes
 /// `(Some("Success"), "keep this.")`.
 pub(super) fn entry_from_rendered(rendered: &str) -> (Option<String>, String) {
+    if let Some((label, remainder)) = split_strong_rendered_label(rendered) {
+        return (Some(label), remainder);
+    }
     let Some((label, remainder)) = rendered.split_once(':') else {
         return (None, rendered.to_owned());
     };
@@ -51,6 +54,28 @@ pub(super) fn entry_from_rendered(rendered: &str) -> (Option<String>, String) {
         Some(normalized.trim().to_owned()),
         collapse_whitespace(remainder),
     )
+}
+
+/// Split a rendered strong label, such as `**Success:** keep this.`.
+///
+/// A real `Strong` node renders as `**LABEL:**` with the colon inside the
+/// delimiters, matching the node-aware [`split_label`], which requires the
+/// strong node's own text to end with `:`. Escaped source such as
+/// `\*\*Success\*\*:` renders as `**Success**:` — the colon sits outside the
+/// delimiters — so it is deliberately not treated as a label, just as the
+/// node-aware path leaves it unlabelled. This keeps recovered prose and
+/// ordinary content exporting identically.
+fn split_strong_rendered_label(rendered: &str) -> Option<(String, String)> {
+    let inner = rendered.strip_prefix("**")?;
+    let close = inner.find("**")?;
+    let label_with_colon = inner.get(..close)?;
+    let label = label_with_colon.strip_suffix(':')?;
+    let normalized = collapse_whitespace(label);
+    if !is_label(&normalized) {
+        return None;
+    }
+    let remainder = inner.get(close + 2..)?;
+    Some((normalized.trim().to_owned(), collapse_whitespace(remainder)))
 }
 
 /// Split a leading plain or strong label from inline nodes.

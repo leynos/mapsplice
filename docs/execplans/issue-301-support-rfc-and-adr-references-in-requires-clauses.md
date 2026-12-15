@@ -312,6 +312,13 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   `compare_detail`'s external comparison was never exercised. Added a
   detail-level external-change case; mutation-checked that it fails without the
   comparison call.
+- [x] (2026-12-15) Seven gates green at `d8ba059`; CodeRabbit pass 14 found that
+  a bold label after a clause (`Requires RFC-0002. **Success:** keep this.`)
+  exported unlabelled, whereas the same bold label without a clause exported
+  `key: "Success"`. Recovered prose now recognizes a rendered `**LABEL:**`
+  (colon inside the delimiters) the same way the node-aware path does, while
+  escaped `\*\*LABEL\*\*:` with its colon outside the delimiters stays
+  unlabelled, matching ordinary content.
 - [ ] Run the seven gates on the fixed tree, then mark the pull request ready
   and merge it through equilibrium.
 

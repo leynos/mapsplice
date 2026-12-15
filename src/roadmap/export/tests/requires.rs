@@ -157,6 +157,12 @@ fn first_inline(source: &str) -> Node {
     "Requires RFC-0002 **Note** ADR-0003 Requires RFC-0004.",
     RequiresParagraph::ClauseWithProse("**Note** ADR-0003".to_owned())
 )]
+// Strong-emphasis prose after a clause is preserved verbatim; the entry parser
+// then recognizes a bold label the same way it does for ordinary content.
+#[case::strong_label_prose(
+    "Requires RFC-0002. **Success:** keep this.",
+    RequiresParagraph::ClauseWithProse("**Success:** keep this.".to_owned())
+)]
 fn classify_paragraph_separates_clauses_from_content(
     #[case] source: &str,
     #[case] expected: RequiresParagraph,
