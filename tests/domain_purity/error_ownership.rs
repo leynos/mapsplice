@@ -131,6 +131,11 @@ use super::{TestResult, assert_accepted, assert_rejected};
     "error.rs",
     false
 )]
+#[case::spaced_macro_metavariable(
+    "macro_rules! m { ($ use:ident) => {} }\nuse crate::{error};\n",
+    "error.rs",
+    false
+)]
 #[case::module_nested_boundary_import(
     "mod inner {use crate::{error as boundary};}\n",
     "error.rs",

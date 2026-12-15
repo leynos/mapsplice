@@ -241,6 +241,19 @@ sub is_identifier_material {
 }
 
 # Decode the character starting at `$index`, or undef at the end of the text.
+# Return the codepoint of the last non-whitespace character before `$index`.
+sub preceding_significant_character {
+    my ($text, $index) = @_;
+    my $i = $index;
+    while ($i > 0) {
+        my $cp = preceding_character($text, $i);
+        return undef unless defined $cp;
+        return $cp unless $RUST_WHITESPACE{$cp} || ($cp < 0x80 && chr($cp) =~ /\s/);
+        $i -= $cp < 0x80 ? 1 : ($cp >= 0x10000 ? 4 : $cp >= 0x800 ? 3 : 2);
+    }
+    return undef;
+}
+
 sub character_at {
     my ($text, $index) = @_;
     return undef if $index >= length $text;
@@ -263,13 +276,19 @@ sub boundary_use_lines {
         # the character before the keyword rather than testing one byte.
         my $before = preceding_character($text, $start);
         my $before_before = preceding_character($text, $start - (defined $before && $before >= 0x80 ? 2 : 1));
+        # Scan back to the preceding significant character. Whitespace
+        # separates tokens, but it may sit between a macro matcher's `$` and
+        # its metavariable name (`$ use`), so the `$` is still binding.
+        my $significance = preceding_significant_character($text, $start);
+        my $dollar_before = defined $significance && $significance == 0x24;
         # `r#use` is one raw identifier, so a `#` preceded by `r` is not a
         # separator; any other `#` is.
         my $raw_marker = defined $before && $before == 0x23
             && defined $before_before && $before_before == ord('r');
         my $after_cp = character_at($text, $start + 3);
         my $after = defined $after_cp ? $after_cp : undef;
-        if (($raw_marker || is_identifier_material($before) && $before != 0x23)
+        if ($dollar_before
+            || ($raw_marker || is_identifier_material($before) && $before != 0x23)
             || is_identifier_material($after)) {
             $offset = $start + 3;
             next;

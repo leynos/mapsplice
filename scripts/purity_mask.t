@@ -131,6 +131,8 @@ for my $case (
     ["\xE2\x80\x8Euse crate::{error};", 1],
     ["mod inner {use crate::{error as boundary};}", 1],
     ["macro_rules! m { (\$use:ident) => {} }\nuse crate::{error};", 1],
+    ["macro_rules! m { (\$ use:ident) => {} }\nuse crate::{error};", 1],
+    ["macro_rules! m { (\$ /* c */ use:ident) => {} }\nuse crate::{error};", 1],
     ["fn use\xC3\xA9() {}\nuse crate::{error};", 1],
     ["mod inner {use crate::roadmap::Document;}", 0],
     ["\xE2\x80\x8Euse crate::roadmap::Document;", 0],
@@ -141,7 +143,8 @@ for my $case (
     [q{use {crate::roadmap::{error}};}, 0],
 ) {
     my ($text, $expected) = @$case;
-    my @lines = PurityMask::boundary_use_lines($text);
+    # The classifier expects masked text, so mask it as the gate does.
+    my @lines = PurityMask::boundary_use_lines(masked($text));
     is(scalar(@lines), $expected, "boundary use verdict for $text");
 }
 
