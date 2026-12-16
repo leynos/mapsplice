@@ -324,16 +324,16 @@ contract behind C3.
   re-renders it, so whitespace inside a reference can normalize (a CRLF hard
   break becomes a single space) exactly as it does for any other text; the
   reference's characters, padding and internal references are never altered.
-  The JSON export records them separately in `external_requires`, normalizing
-  the document to the hyphenated form while keeping source padding and echoing
-  references as written. A range of internal references (`H4-H5`) is rejected
-  by export with a source location rather than guessed at. Anchor scanning and
-  validation are unchanged, so the clause scanner consumes a whole external
-  reference before considering anchors and a bare zero-padded number still
-  fails as a malformed anchor.
+  The JSON export records them separately in `design_document_requires`,
+  normalizing the document to the hyphenated form while keeping source padding
+  and echoing references as written. A range of internal references (`H4-H5`)
+  is rejected by export with a source location rather than guessed at. Anchor
+  scanning and validation are unchanged, so the clause scanner consumes a whole
+  external reference before considering anchors and a bare zero-padded number
+  still fails as a malformed anchor.
   [ADR 0006](adrs/adr-0006-external-design-document-requirements.md) records
   why external references are recognized in one interleaved scan and recorded
-  in a separate `external_requires` array.
+  in a separate `design_document_requires` array.
 - **Clause positions.** A `Requires` clause is recognized in three source
   positions, and all three carry the same rewrite and dangling-dependency
   guarantees:

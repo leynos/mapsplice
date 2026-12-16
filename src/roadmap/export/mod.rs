@@ -64,7 +64,7 @@ pub(crate) fn to_schema(roadmap: &RoadmapDocument) -> Result<ExportDocument> {
                 title: text::render_text(phase.title.nodes())?,
                 entries: blocks::entries(&phase.body)?,
                 requires: phase_requirements.requires,
-                external_requires: phase_requirements.external_requires,
+                design_document_requires: phase_requirements.design_document_requires,
                 steps: phase
                     .steps
                     .iter()
@@ -91,7 +91,7 @@ fn export_step(step: &StepSection, known_anchors: &HashSet<String>) -> Result<Ex
         question,
         entries,
         requires: step_requirements.requires,
-        external_requires: step_requirements.external_requires,
+        design_document_requires: step_requirements.design_document_requires,
         tasks: step
             .tasks()
             .iter()
@@ -125,7 +125,7 @@ fn export_task(task: &TaskEntry, known_anchors: &HashSet<String>) -> Result<Expo
         title: text::render_text(task.summary.nodes())?,
         state,
         requires: task_requirements.requires,
-        external_requires: task_requirements.external_requires,
+        design_document_requires: task_requirements.design_document_requires,
         entries,
         details,
     })

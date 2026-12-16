@@ -7,28 +7,31 @@ checks that a committed view is current.
 
 ## Versioning
 
-The root `format_version` is `4`. Consumers should check this value before
+The root `format_version` is `5`. Consumers should check this value before
 reading other fields. Any change to the JSON shape or to the meaning of an
 existing field requires incrementing `FORMAT_VERSION` and updating this
 document. The exporter emits pretty JSON with two-space indentation, fixed
 field order, and one final newline.
 
-Version 4 adds the `external_requires` array to phase, step, task, and detail
-objects, recording dependencies on external design documents such as RFCs and
-ADRs. The array is always present and is empty when no external reference
-appears. Version 3 added the `table` field to every entry and exported GFM
-tables in phase and step content: a table is one entry whose `table` object
-carries `header` and `rows`, and every other entry declares `table: null`.
-Version 2 exported plain text literally, so the backslash escapes that exist
-only to keep a rewritten roadmap reparsable no longer appeared in exported
-values; version 1 escaped them, so a value such as `Cost (estimate)` arrived as
-`Cost \(estimate\)`.
+Version 5 adds the `design_document_requires` array to phase, step, task, and
+detail objects, recording dependencies on external design documents such as
+RFCs and ADRs. The array is always present and is empty when no external
+reference appears. Version 4 added the `external_requires` array to task
+objects, recording project-qualified roadmap prerequisites such as
+`Depends on Tools 6.1 through 6.3`; that array is distinct from
+`design_document_requires` and records a different concept. Version 3 added the
+`table` field to every entry and exported GFM tables in phase and step content:
+a table is one entry whose `table` object carries `header` and `rows`, and
+every other entry declares `table: null`. Version 2 exported plain text
+literally, so the backslash escapes that exist only to keep a rewritten roadmap
+reparsable no longer appeared in exported values; version 1 escaped them, so a
+value such as `Cost (estimate)` arrived as `Cost \(estimate\)`.
 
 A build at the current version reports a committed export from an earlier
 version as drift naming the version change when its fields still decode against
 the current schema; when decoding fails, the command instead reports an invalid
-committed export that names the unsupported version. A version-3 export that
-contains items lacks the new `external_requires` array and so takes the
+committed export that names the unsupported version. A version-4 export that
+contains items lacks the new `design_document_requires` array and so takes the
 invalid-export path, while a document with no items still decodes and takes the
 drift path.
 
@@ -38,15 +41,15 @@ All arrays retain Markdown source order. Numbers are dotted strings. Checkbox
 states are `open` or `done`. Fields are always present, including fields whose
 value is `null` or an empty array.
 
-| Object | Fields                                                                                         |
-| ------ | ---------------------------------------------------------------------------------------------- |
-| Root   | `format_version`, `phases`                                                                     |
-| Phase  | `number`, `title`, `entries`, `requires`, `external_requires`, `steps`, `trailing`             |
-| Step   | `number`, `title`, `question`, `entries`, `requires`, `external_requires`, `tasks`, `trailing` |
-| Task   | `number`, `title`, `state`, `requires`, `external_requires`, `entries`, `details`              |
-| Detail | `number`, `title`, `state`, `requires`, `external_requires`, `entries`, `details`              |
-| Entry  | `key`, `value`, `entries`, `table`                                                             |
-| Table  | `header`, `rows`                                                                               |
+| Object | Fields                                                                                                |
+| ------ | ----------------------------------------------------------------------------------------------------- |
+| Root   | `format_version`, `phases`                                                                            |
+| Phase  | `number`, `title`, `entries`, `requires`, `design_document_requires`, `steps`, `trailing`             |
+| Step   | `number`, `title`, `question`, `entries`, `requires`, `design_document_requires`, `tasks`, `trailing` |
+| Task   | `number`, `title`, `state`, `requires`, `design_document_requires`, `entries`, `details`              |
+| Detail | `number`, `title`, `state`, `requires`, `design_document_requires`, `entries`, `details`              |
+| Entry  | `key`, `value`, `entries`, `table`                                                                    |
+| Table  | `header`, `rows`                                                                                      |
 
 `question` is the first unlabelled step paragraph, or `null` when there is no
 such paragraph. A detail's `number` is its dotted structural sub-task number;
@@ -180,16 +183,16 @@ after roadmap anchors, with prose around them.
 `Requires 14.1.3 and the scope/origin foundation from RFC 0002` records anchor
 `14.1.3` and the document `RFC-0002`. An external reference belongs to the same
 item as the clause that names it and is recorded in that item's
-`external_requires` array.
+`design_document_requires` array.
 
-Each element of `external_requires` is an object with a `document` string and a
-`refs` array of strings. The document is normalized to the hyphenated form
-while keeping the source's zero padding, so both `RFC 0002` and `RFC-0002`
-export as `RFC-0002`. Internal references are echoed exactly as written. When
-one document is named more than once in a clause, its references merge into a
-single entry, in first-occurrence order, and a repeated reference is recorded
-once. External references never resolve against the roadmap and are never
-renumbered.
+Each element of `design_document_requires` is an object with a `document`
+string and a `refs` array of strings. The document is normalized to the
+hyphenated form while keeping the source's zero padding, so both `RFC 0002` and
+`RFC-0002` export as `RFC-0002`. Internal references are echoed exactly as
+written. When one document is named more than once in a clause, its references
+merge into a single entry, in first-occurrence order, and a repeated reference
+is recorded once. External references never resolve against the roadmap and are
+never renumbered.
 
 A range of internal references such as `H4-H5` is not supported and is rejected
 with a source location, because guessing which references it means would be
@@ -266,7 +269,7 @@ scanner and renderer are unchanged.
 
 ```json
 {
-  "format_version": 4,
+  "format_version": 5,
   "phases": [
     {
       "number": "1",
@@ -297,7 +300,7 @@ scanner and renderer are unchanged.
         }
       ],
       "requires": [],
-      "external_requires": [],
+      "design_document_requires": [],
       "steps": [
         {
           "number": "1.1",
@@ -305,14 +308,14 @@ scanner and renderer are unchanged.
           "question": "Can downstream tools read the roadmap?",
           "entries": [],
           "requires": [],
-          "external_requires": [],
+          "design_document_requires": [],
           "tasks": [
             {
               "number": "1.1.1",
               "title": "Add deterministic JSON output",
               "state": "open",
               "requires": [],
-              "external_requires": [],
+              "design_document_requires": [],
               "entries": [],
               "details": [
                 {
@@ -320,7 +323,7 @@ scanner and renderer are unchanged.
                   "title": "Compare committed output",
                   "state": "open",
                   "requires": [],
-                  "external_requires": [],
+                  "design_document_requires": [],
                   "entries": [],
                   "details": []
                 }

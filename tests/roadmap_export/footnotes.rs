@@ -258,7 +258,7 @@ fn footnote_after_external_number_is_not_a_second_document(
         "a footnote must not leave stray prose after the external reference",
     )?;
     let external = task_value(&parse_export(&exported)?, 0)?
-        .get("external_requires")
+        .get("design_document_requires")
         .cloned()
         .unwrap_or(serde_json::Value::Null);
     require_equal(

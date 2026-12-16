@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Current roadmap export contract version.
-pub(crate) const FORMAT_VERSION: u32 = 4;
+pub(crate) const FORMAT_VERSION: u32 = 5;
 
 /// Supported task checkbox states in the versioned JSON contract.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -48,7 +48,7 @@ pub(crate) struct ExportPhase {
     /// Dependencies found in this phase's title and content.
     pub(crate) requires: Vec<String>,
     /// External design documents this phase requires.
-    pub(crate) external_requires: Vec<ExportExternalRequirement>,
+    pub(crate) design_document_requires: Vec<ExportExternalRequirement>,
     /// Ordered steps in this phase.
     pub(crate) steps: Vec<ExportStep>,
     /// Content after the final step.
@@ -70,7 +70,7 @@ pub(crate) struct ExportStep {
     /// Dependencies found in this step's title and content.
     pub(crate) requires: Vec<String>,
     /// External design documents this step requires.
-    pub(crate) external_requires: Vec<ExportExternalRequirement>,
+    pub(crate) design_document_requires: Vec<ExportExternalRequirement>,
     /// Ordered tasks in this step.
     pub(crate) tasks: Vec<ExportTask>,
     /// Content after the task list.
@@ -90,7 +90,7 @@ pub(crate) struct ExportTask {
     /// Ordered task-number dependencies.
     pub(crate) requires: Vec<String>,
     /// External design documents this task requires.
-    pub(crate) external_requires: Vec<ExportExternalRequirement>,
+    pub(crate) design_document_requires: Vec<ExportExternalRequirement>,
     /// Labelled and plain task-body entries.
     pub(crate) entries: Vec<ExportEntry>,
     /// Ordered structural and unnumbered checkbox details.
@@ -110,7 +110,7 @@ pub(crate) struct ExportDetail {
     /// Ordered task-number dependencies.
     pub(crate) requires: Vec<String>,
     /// External design documents this detail requires.
-    pub(crate) external_requires: Vec<ExportExternalRequirement>,
+    pub(crate) design_document_requires: Vec<ExportExternalRequirement>,
     /// Labelled and plain detail-body entries.
     pub(crate) entries: Vec<ExportEntry>,
     /// Nested checkbox details in source order.

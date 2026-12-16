@@ -37,9 +37,9 @@ fn compare_phases(old: &[ExportPhase], new: &[ExportPhase], report: &mut DriftRe
             &phase.requires,
         );
         report.external(
-            &format!("{item} external_requires"),
-            &previous.external_requires,
-            &phase.external_requires,
+            &format!("{item} design_document_requires"),
+            &previous.design_document_requires,
+            &phase.design_document_requires,
         );
         compare_entries(&item, &previous.entries, &phase.entries, report);
         compare_entries(
@@ -91,9 +91,9 @@ fn compare_steps(
             &step.requires,
         );
         report.external(
-            &format!("{item} external_requires"),
-            &previous.external_requires,
-            &step.external_requires,
+            &format!("{item} design_document_requires"),
+            &previous.design_document_requires,
+            &step.design_document_requires,
         );
         compare_entries(&item, &previous.entries, &step.entries, report);
         compare_entries(
@@ -139,9 +139,9 @@ fn compare_tasks(
             &task.requires,
         );
         report.external(
-            &format!("{item} external_requires"),
-            &previous.external_requires,
-            &task.external_requires,
+            &format!("{item} design_document_requires"),
+            &previous.design_document_requires,
+            &task.design_document_requires,
         );
         compare_entries(&item, &previous.entries, &task.entries, report);
         compare_details(&item, &previous.details, &task.details, report);
@@ -289,9 +289,9 @@ fn compare_detail(
     report.state(name, old.state, new.state);
     report.strings(&format!("{name} requires"), &old.requires, &new.requires);
     report.external(
-        &format!("{name} external_requires"),
-        &old.external_requires,
-        &new.external_requires,
+        &format!("{name} design_document_requires"),
+        &old.design_document_requires,
+        &new.design_document_requires,
     );
     compare_entries(name, &old.entries, &new.entries, report);
     compare_details(name, &old.details, &new.details, report);

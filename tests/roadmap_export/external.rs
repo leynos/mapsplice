@@ -3,7 +3,7 @@
 //! These cases are the reproductions from issue #301. Each one used to fail
 //! with `invalid dependency anchor token` because the document number was read
 //! as a roadmap anchor. After the change, the anchor list keeps only real
-//! anchors and the document moves into `external_requires`.
+//! anchors and the document moves into `design_document_requires`.
 
 use super::*;
 
@@ -20,7 +20,7 @@ fn task_external(
     task_index: usize,
 ) -> TestResult<&serde_json::Value> {
     task_value(document, task_index)?
-        .get("external_requires")
+        .get("design_document_requires")
         .ok_or_else(|| "the requested task should have external requirements".into())
 }
 
@@ -256,6 +256,6 @@ fn a_version_two_committed_export_reports_version_drift(
     ])
     .expect_err("version 2 is no longer current");
 
-    require_contains(&error.to_string(), "~ format_version: 2 -> 4")?;
+    require_contains(&error.to_string(), "~ format_version: 2 -> 5")?;
     Ok(())
 }

@@ -371,12 +371,12 @@ fn stdout_preserves_external_reference(cli_state: &mut CliFixture) -> TestResult
 fn stdout_records_external_requirement(cli_state: &mut CliFixture) -> TestResult {
     let state = state_mut(cli_state)?;
     // Parse the document and assert the consumer task's complete
-    // `external_requires`, so the requirement cannot be attached to the phase,
+    // `design_document_requires`, so the requirement cannot be attached to the phase,
     // step, or the other task and still pass a substring check.
     let document: serde_json::Value = serde_json::from_str(&state.stdout)?;
     let external = document
-        .pointer("/phases/1/steps/0/tasks/0/external_requires")
-        .ok_or("the consumer task should carry external_requires")?;
+        .pointer("/phases/1/steps/0/tasks/0/design_document_requires")
+        .ok_or("the consumer task should carry design_document_requires")?;
     assert_eq!(
         external,
         &serde_json::json!([{ "document": "RFC-0002", "refs": ["G1"] }]),

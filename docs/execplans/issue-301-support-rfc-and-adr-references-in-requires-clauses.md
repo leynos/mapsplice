@@ -39,9 +39,9 @@ exports and edits cleanly:
 ```
 
 `mapsplice export --format json` records `requires` as `["1.1.1"]` and
-`external_requires` as `[{"document": "RFC-0002", "refs": ["G1"]}]` for task
-`1.1.2`. `insert`, `delete`, and `replace` rewrite `1.1.1` when renumbering and
-leave `RFC-0002 G1` byte for byte unchanged.
+`design_document_requires` as `[{"document": "RFC-0002", "refs": ["G1"]}]` for
+task `1.1.2`. `insert`, `delete`, and `replace` rewrite `1.1.1` when
+renumbering and leave `RFC-0002 G1` byte for byte unchanged.
 
 Terms used in this plan:
 
@@ -69,9 +69,9 @@ only deliberately changed failure is that a range of internal references
 - External references never resolve against the roadmap, never take part in
   renumbering, and no rewrite edits their text; a re-rendered parent summary
   may normalize whitespace (a CRLF hard break becomes a space) as for any text.
-- `external_requires` is a new required array on phase, step, task, and detail
-  objects. `FORMAT_VERSION` becomes `4` (version 3 was taken by the merged
-  tables feature). No serde defaults are added.
+- `design_document_requires` is a new required array on phase, step, task, and
+  detail objects. `FORMAT_VERSION` becomes `4` (version 3 was taken by the
+  merged tables feature). No serde defaults are added.
 - The roadmap domain (`src/roadmap`) reaches no filesystem, process, network, or
   environment infrastructure (`scripts/check-domain-purity.sh`).
 - No new dependency is added. No `unwrap`, `expect`, `panic`, indexing, or
@@ -103,7 +103,7 @@ ExecPlan files are excluded from every count, including this file.
   ExecPlan, exceed 500 net lines. Documentation covers `docs/**` prose and
   `README.md`.
 - Interface: stop and escalate if a public library API beyond the new
-  `external_requires` export field is required.
+  `design_document_requires` export field is required.
 - Dependencies: stop and escalate if any dependency beyond those already in
   `Cargo.toml` is needed.
 - Architecture: stop and escalate if the change requires a new port/adapter
@@ -152,7 +152,8 @@ comparable prior issue ExecPlan needed a budget increase after approval;
 - [x] (2026-12-14) `EP-M1` implementation: external lexer, unified clause
   scanner, visitor split, rewrite preservation. Compilation verification pending
   (`EP-M1` acceptance).
-- [x] (2026-12-14) `EP-M2` implementation: schema version 3, `external_requires`
+- [x] (2026-12-14) `EP-M2` implementation: schema version 3,
+      `design_document_requires`
   wiring, drift comparison, golden JSON update. Compilation verification
   pending.
 - [x] (2026-12-14) `cargo check --lib --all-features` passes with no warnings
@@ -193,16 +194,17 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   minor, 1 trivial), all verified. Fixed in `aba3fca`: the version-2 outcome is
   documented as conditional in three files, `make typecheck` added to the
   verification lists, whole-`ItemRequirements` assertions in two unit tests,
-  and three `external_requires` drift cases. Focused unit (19/19) and drift
-  (3/3) suites pass.
+  and three `design_document_requires` drift cases. Focused unit (19/19) and
+  drift (3/3) suites pass.
 - [x] (2026-12-14) `main` advanced with #306 (tables outside tasks), which
   took ADR 0005 and also declared `format_version` 3. Merged `origin/main` into
   the branch at `f24f11e`: renumbered this ADR to 0006, bumped `FORMAT_VERSION`
   to 4, resolved three content conflicts (export-format table, users guide,
   export-step assertion), split the drift sink into `drift_report.rs` for
-  Whitaker's 400-line limit, and added `external_requires` to the table-drift
-  initializers. `cargo check --workspace --all-targets --all-features` passes;
-  PR #309 is now MERGEABLE.
+  Whitaker's 400-line limit, and added `design_document_requires` to the
+  table-drift initializers.
+  `cargo check --workspace --all-targets --all-features` passes; PR #309 is now
+  MERGEABLE.
 - [x] (2026-12-14) All seven gates green at `5d1a1a9` (the `f24f11e` merge plus
   two docs-only ExecPlan commits): check-fmt, lint (433s), typecheck (184s),
   test (1613s, nextest 1059/1059 plus doctests), markdownlint, nixie, spelling.
@@ -299,8 +301,8 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   substantive ones — external requirements now render as `DOCUMENT [ref]` in
   drift output instead of Rust `Debug`, classification and the scan mask share
   one `REQUIRES_KEYWORD` constant and whole-word predicate, a redundant visitor
-  wrapper is gone, the `set_external_requires` doc comment matches its code,
-  the range-token test is parameterized over spellings, and a brittle
+  wrapper is gone, the `set_design_document_requires` doc comment matches its
+  code, the range-token test is parameterized over spellings, and a brittle
   hard-coded column is dropped from a diagnostic assertion.
 - [x] (2026-12-15) Seven gates green at `5fe67d8`; CodeRabbit pass 12 found one
   finding: a keyword filter accepted a token that *preceded* its keyword across
@@ -308,8 +310,8 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   was dropped. The predicate now requires the keyword to precede the token, so
   the stranded token stays prose while a genuine later clause is still removed.
 - [x] (2026-12-15) Seven gates green at `a1c82b8`; CodeRabbit pass 13 found one
-  test-coverage gap: every drift fixture left `external_requires` empty, so
-  `compare_detail`'s external comparison was never exercised. Added a
+  test-coverage gap: every drift fixture left `design_document_requires` empty,
+  so `compare_detail`'s external comparison was never exercised. Added a
   detail-level external-change case; mutation-checked that it fails without the
   comparison call.
 - [x] (2026-12-15) Seven gates green at `d8ba059`; CodeRabbit pass 14 found that
@@ -445,7 +447,7 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   field. Two incompatible schemas both labelled 3 would make a tables-only
   version-3 export indistinguishable from one emitted here and would
   decode-fail against this build. Bumping to 4 keeps each version a single
-  shape and lets the unsupported-version message name `3 -> 4` honestly.
+  shape and lets the unsupported-version message name `4 -> 5` honestly.
   Date/Author: 2026-12-14, plan author.
 - D11. Decision: split the drift report sink out of `drift.rs` into
   `drift_report.rs`. Rationale: the merge with #306 added table-row comparison
@@ -527,7 +529,7 @@ repository documents. The upstream artefacts are:
 
 - `docs/mapsplice-design.md` section 7, "The dependency-reference model
   (normative)", which must gain the external-reference rule.
-- `docs/roadmap-export-format.md`, whose contract must become version 4 on the
+- `docs/roadmap-export-format.md`, whose contract must become version 5 on the
   merged baseline. It was version 2 when this plan was written and version 3 on
   `main` after an independent bump; merging `main` leaves this branch's
   contract one step above it.
@@ -540,8 +542,9 @@ Derived requirements and gaps:
 - `REQ-external-grammar`: clauses accept `RFC`/`ADR`, a number, and optional
   internal references.
 - `REQ-anchor-parity`: roadmap anchor scanning and validation are unchanged.
-- `REQ-export-separation`: `requires` holds anchors only; `external_requires`
-  holds normalized documents and references; `format_version` is 4.
+- `REQ-export-separation`: `requires` holds anchors only;
+  `design_document_requires` holds normalized documents and references;
+  `format_version` is 5.
 - `REQ-rewrite-preservation`: rewriting never alters an external reference's
   characters, zero padding, or internal references. Whitespace inside the
   reference may normalize only when an edit re-renders the parent summary (a
@@ -620,7 +623,7 @@ its successor is not alphanumeric and it lies inside a `Requires` clause.
   serialization, plus a byte-exact golden JSON fixture. Artefact:
   `src/roadmap/export/tests/requires.rs`, `src/roadmap/export/tests/schema.rs`,
   `tests/roadmap_golden/export_basic.json`. Evidence: `cargo test export`;
-  expected JSON contains `external_requires` in declaration order.
+  expected JSON contains `design_document_requires` in declaration order.
 - Obligation: `INV-preserve`.
   Method: golden rewrite fixtures for `delete`, `insert`, and `replace`, and a
   BDD scenario through the CLI. Artefact: `tests/fixtures/golden/*` and
@@ -671,16 +674,16 @@ visitor to collect external and range tokens for export while rewriting only
 anchors. Red tests first: `G1` boundaries, padded and unpadded numbers, prose
 before and after, clauses with no anchors, and `H4-H5` detection.
 
-### `EP-M2` Export schema version 4
+### `EP-M2` Export schema version 5
 
-Add `ExportExternalRequirement { document, refs }` and an `external_requires`
-field to phase, step, task, and detail. Raise `FORMAT_VERSION` to 4.
-`export/requires.rs` returns anchors and external requirements; it validates
-anchors, merges external requirements by document, and rejects ranges with a
-located `InvalidRoadmap`. Extend drift comparison at every level. Regenerate
-`tests/roadmap_golden/export_basic.json` from the built binary. Update the
-version assertions in `tests/roadmap_export.rs`, `tests/steps/export_steps.rs`,
-and `tests/roadmap_export/strict.rs`.
+Add `ExportExternalRequirement { document, refs }` and an
+`design_document_requires` field to phase, step, task, and detail. Raise
+`FORMAT_VERSION` to 4. `export/requires.rs` returns anchors and external
+requirements; it validates anchors, merges external requirements by document,
+and rejects ranges with a located `InvalidRoadmap`. Extend drift comparison at
+every level. Regenerate `tests/roadmap_golden/export_basic.json` from the built
+binary. Update the version assertions in `tests/roadmap_export.rs`,
+`tests/steps/export_steps.rs`, and `tests/roadmap_export/strict.rs`.
 
 ### `EP-M3` Behaviour, documentation, and delivery
 
@@ -702,7 +705,7 @@ pull request.
   Acceptance: unit and property tests pass. Conformance: no infrastructure in
   the domain; no new dependency; kernels untouched. Recovery: revert the
   commit; the scanner is additive. Remaining: export fields.
-- `EP-M2`: export emits format version 4 with `external_requires`.
+- `EP-M2`: export emits format version 5 with `design_document_requires`.
   Requirements: `REQ-export-separation`, `REQ-range-rejection`. Acceptance:
   export unit tests and the golden JSON pass. Conformance: schema change is
   versioned and documented. Recovery: revert the commit; format version returns
@@ -728,7 +731,7 @@ pull request.
 ## Validation and acceptance
 
 - All five issue reproductions export with exit 0; task `1.1.2` has
-  `requires == ["1.1.1"]` and the expected `external_requires`.
+  `requires == ["1.1.1"]` and the expected `design_document_requires`.
 - `insert`, `delete`, and `replace` keep external references' characters, zero
   padding, and internal references unchanged while renumbering anchors, proven
   by golden fixtures and BDD. A re-rendered parent summary may normalize the
@@ -737,7 +740,7 @@ pull request.
 - `1.02.3` and `007` still fail export with `line N, column M`.
 - `H4-H5` fails export with a clear located message.
 - `docs/roadmap-export-format.md` documents the grammar, normalization, and
-  version 4.
+  version 5.
 - `make check-fmt`, `make lint`, `make typecheck`, `make test`,
   `make markdownlint`, and `make spelling` pass, and CodeRabbit reports no
   unresolved concerns.
@@ -758,7 +761,7 @@ Delivered:
 - `src/roadmap/export/requires.rs` and `export/requires_clause.rs`: classify
   and collect clauses, reject ranges, and separate external requirements from
   anchors; `export/schema.rs` bumps `FORMAT_VERSION` to 4 with the
-  `external_requires` array.
+  `design_document_requires` array.
 - `docs/roadmap-export-format.md`, `docs/users-guide.md`,
   `docs/mapsplice-design.md`, `docs/migrations/0.2.0.md` and ADR 0006 document
   the grammar, normalization, version bump and preservation guarantee.
@@ -772,7 +775,7 @@ merge.
 
 - New internal types: `ClauseToken`, `ExternalReference` in the roadmap domain;
   `ExportExternalRequirement` in the export schema.
-- New export field: `external_requires` on phase, step, task, and detail.
+- New export field: `design_document_requires` on phase, step, task, and detail.
 - No new crate dependency. No public library function is added or removed; the
   JSON contract changes under a version bump.
 
@@ -793,3 +796,14 @@ merge.
   grouped rewrite paths. (d) — preserving the raw span of each external
   reference across canonical re-render, Coding Plan Task 2 — remains open and
   is the largest item. Date/Author: 2026-12-16, plan author.
+
+- D15. Name collision and resolution (2026-12-16): PR #314 merged into
+  `main` at v4 and owns the field name `design_document_requires` on
+  `ExportTask` for project-qualified prerequisites (`{project, start, end}`).
+  This feature also needs an RFC/ADR array on phase, step, task, and detail.
+  The owner decided to rename this feature's array to
+  `design_document_requires` and keep main's `design_document_requires`
+  untouched, bumping this branch to schema v5. Rationale: main's v4 contract is
+  already shipped, so renaming the unshipped feature is the least disruptive of
+  two breaking options. Date/Author: 2026-12-16, plan author with owner
+  decision.

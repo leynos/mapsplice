@@ -20,7 +20,7 @@ pub(super) struct ItemRequirements {
     /// Roadmap anchors, deduplicated in first-occurrence order.
     pub(super) requires: Vec<String>,
     /// External design-document requirements, merged by document.
-    pub(super) external_requires: Vec<ExportExternalRequirement>,
+    pub(super) design_document_requires: Vec<ExportExternalRequirement>,
 }
 
 pub(super) use super::requires_clause::paragraph_entry_or_clause;
@@ -110,7 +110,7 @@ fn requirements(
                 collect_anchor(&mut collected, anchor, location, known_anchors)?;
             }
             CollectedToken::External { external, .. } => {
-                merge_external(&mut collected.external_requires, &external);
+                merge_external(&mut collected.design_document_requires, &external);
             }
             CollectedToken::UnsupportedRange { location } => {
                 return Err(MapspliceError::InvalidRoadmap {

@@ -218,7 +218,7 @@ fn export_of_repository_roadmap_is_deterministic_and_well_formed(
                 "title",
                 "state",
                 "requires",
-                "external_requires",
+                "design_document_requires",
                 "entries",
                 "details",
             ],

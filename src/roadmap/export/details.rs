@@ -141,7 +141,7 @@ pub(super) fn structural_detail(
         title,
         state,
         requires: requirements.requires,
-        external_requires: requirements.external_requires,
+        design_document_requires: requirements.design_document_requires,
         entries,
         details,
     })
@@ -174,7 +174,7 @@ fn checkbox_detail(
         title,
         state,
         requires: requirements.requires,
-        external_requires: requirements.external_requires,
+        design_document_requires: requirements.design_document_requires,
         entries,
         details,
     })

@@ -4,7 +4,7 @@
 
 Accepted on 14 December 2026. A `Requires` clause may name an external design
 document such as an RFC or an ADR, and the JSON export records those documents
-in a separate `external_requires` array rather than in `requires`.
+in a separate `design_document_requires` array rather than in `requires`.
 
 ## Date
 
@@ -51,8 +51,8 @@ that they are not roadmap items and never resolve or renumber?
 - Mask external spans in the text before scanning for anchors. Masking loses the
   source ranges the diagnostics need. Rejected.
 - One interleaved, left-to-right clause scanner that recognizes external
-  references before anchors at each offset, plus a separate `external_requires`
-  array. Accepted.
+  references before anchors at each offset, plus a separate
+  `design_document_requires` array. Accepted.
 
 ## Decision outcome
 
@@ -63,18 +63,18 @@ each offset, so a recognized document number is consumed whole and never
 re-read as an anchor. Both shapes share the existing `Requires` clause-context
 rules, including the clause terminator and the `§` sigil exclusion.
 
-The JSON export adds an `external_requires` array to phase, step, task, and
-detail objects. Each element is `{ "document": "RFC-0002", "refs": ["G1"] }`.
-The document is normalized to the hyphenated form while keeping source padding,
-and internal references are echoed as written. Documents are merged by name in
-first-occurrence order, and references are deduplicated. Because a field is
-added, `FORMAT_VERSION` rises to `4`.
+The JSON export adds a `design_document_requires` array to phase, step, task,
+and detail objects. Each element is
+`{ "document": "RFC-0002", "refs": ["G1"] }`. The document is normalized to the
+hyphenated form while keeping source padding, and internal references are
+echoed as written. Mentions with distinct reference lists stay separate in
+first-occurrence order, and only identical document-and-references pairs are
+deduplicated. Because a field is added, `FORMAT_VERSION` rises to `5` (version
+4 was taken by the merged project-qualified-prerequisites feature).
 
-A range of internal references such as `H4-H5` is rejected by export with a
-source location rather than expanded, because guessing which references it
-means would be unsafe. Rewriting leaves the range bytes untouched, matching the
-existing treatment of a malformed anchor: the rewriter preserves what it does
-not move, and the export is where an ambiguous shape is interpreted.
+A range of internal references such as `H4-H5` is rejected by export and by
+rewriting, each with a source location, rather than expanded, because guessing
+which references it means would be unsafe.
 
 ## Consequences
 
@@ -89,3 +89,13 @@ not move, and the export is where an ambiguous shape is interpreted.
   rewriter and the export cannot disagree about an external reference.
 - The verified anchor and source-span kernels are untouched, because the change
   is lexical and sits above them.
+
+## Amendment
+
+- 16 December 2026: the export field is named `design_document_requires`, not
+  `external_requires`, and `FORMAT_VERSION` is `5`. After this decision was
+  accepted, a separate project-qualified-prerequisites feature merged into
+  `main` and took the `external_requires` field name and version 4. Because
+  both features cannot share one array of incompatible element types, the owner
+  chose to rename this unshipped feature's array and bump to version 5, leaving
+  the shipped project-prerequisite contract unchanged.

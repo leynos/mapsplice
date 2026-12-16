@@ -159,7 +159,7 @@ mapsplice export --check docs/roadmap.json docs/roadmap.md
 versioned JSON representation to standard output. The JSON contains phases,
 steps, tasks, checkbox states, dependency references, labelled content, nested
 checkbox details, external design-document requirements, and structured GFM
-tables. Its complete version 4 contract is documented in the
+tables. Its complete version 5 contract is documented in the
 [roadmap export format](roadmap-export-format.md). The Markdown preamble is
 excluded. Plain text is exported literally, so characters such as `(` and `_`
 appear as written rather than backslash-escaped; formatting such as `**bold**`

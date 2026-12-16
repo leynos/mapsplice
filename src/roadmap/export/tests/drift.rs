@@ -39,7 +39,7 @@ fn detail(
         title: title.to_owned(),
         state: ExportState::Open,
         requires: Vec::new(),
-        external_requires: Vec::new(),
+        design_document_requires: Vec::new(),
         entries,
         details: nested,
     }
@@ -52,7 +52,7 @@ fn task(number: &str) -> ExportTask {
         title: "Task title".to_owned(),
         state: ExportState::Open,
         requires: Vec::new(),
-        external_requires: Vec::new(),
+        design_document_requires: Vec::new(),
         entries: vec![entry(None, "Task entry", Vec::new())],
         details: vec![detail(Some("1.1.1.1"), "Detail", Vec::new(), Vec::new())],
     }
@@ -66,7 +66,7 @@ fn step(number: &str) -> ExportStep {
         question: Some("Question?".to_owned()),
         entries: Vec::new(),
         requires: Vec::new(),
-        external_requires: Vec::new(),
+        design_document_requires: Vec::new(),
         tasks: vec![task("1.1.1")],
         trailing: Vec::new(),
     }
@@ -79,7 +79,7 @@ fn phase(number: &str) -> ExportPhase {
         title: "Phase title".to_owned(),
         entries: Vec::new(),
         requires: Vec::new(),
-        external_requires: Vec::new(),
+        design_document_requires: Vec::new(),
         steps: vec![step("1.1")],
         trailing: Vec::new(),
     }
@@ -293,13 +293,13 @@ fn a_detail_external_requirement_change_is_reported() {
     let mut committed = document(vec![phase("1")]);
     task_mut(&mut committed).details =
         vec![detail(Some("1.1.1.1"), "Detail", Vec::new(), Vec::new())];
-    detail_mut(&mut committed).external_requires = vec![ExportExternalRequirement {
+    detail_mut(&mut committed).design_document_requires = vec![ExportExternalRequirement {
         document: "RFC-0002".to_owned(),
         refs: vec!["G1".to_owned()],
     }];
 
     let mut fresh = committed.clone();
-    if let Some(requirement) = detail_mut(&mut fresh).external_requires.first_mut() {
+    if let Some(requirement) = detail_mut(&mut fresh).design_document_requires.first_mut() {
         requirement.refs = vec!["G2".to_owned()];
     }
 
@@ -307,7 +307,8 @@ fn a_detail_external_requirement_change_is_reported() {
 
     assert!(
         reported.contains(
-            &"~ sub-task 1.1.1.1 external_requires: RFC-0002 [G1] -> RFC-0002 [G2]".to_owned()
+            &"~ sub-task 1.1.1.1 design_document_requires: RFC-0002 [G1] -> RFC-0002 [G2]"
+                .to_owned()
         ),
         "a detail-level external requirement change should be reported: {reported:?}"
     );
