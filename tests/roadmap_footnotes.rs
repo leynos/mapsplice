@@ -11,6 +11,8 @@
 
 #[path = "support/assertions.rs"]
 mod assertions;
+#[path = "roadmap_footnotes/rescue.rs"]
+mod rescue;
 #[path = "support/roadmap_workspace.rs"]
 mod workspace_support;
 
@@ -264,91 +266,5 @@ fn replacing_a_phase_rescues_its_definitions(workspace: TestResult<Workspace>) -
     assert_contains(&output, "- [ ] 1.1.1. Replacement task.");
     assert_contains(&output, "- [ ] 2.1.1. Task two.[^1]");
     assert_contains(&output, "[^1]: Background reference.");
-    Ok(())
-}
-
-/// Rescuing a definition must keep its precedence over a duplicate label.
-///
-/// GFM resolves a citation to the *first* definition with its label. The doomed
-/// step's definition came first, so after deletion it must still precede the
-/// survivor's same-label definition; otherwise the surviving citation would
-/// silently point at different content. Both survivor positions are checked,
-/// because a step renders its body before its trailing blocks: a survivor
-/// definition in the body would otherwise win.
-#[rstest]
-#[case::survivor_definition_trailing(concat!(
-    "### 1.2. Survivor step\n\n",
-    "- [ ] 1.2.1. Task two.[^1]\n\n",
-    "[^1]: The later definition.\n",
-))]
-#[case::survivor_definition_body(concat!(
-    "### 1.2. Survivor step\n\n",
-    "[^1]: The later definition.\n\n",
-    "- [ ] 1.2.1. Task two.[^1]\n",
-))]
-fn rescued_definition_keeps_its_precedence(
-    workspace: TestResult<Workspace>,
-    #[case] survivor: &str,
-) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(&format!(
-        concat!(
-            "# Roadmap\n\n",
-            "## 1. Phase\n\n",
-            "### 1.1. Doomed step\n\n",
-            "- [ ] 1.1.1. Task one.\n\n",
-            "[^1]: The earlier definition.\n\n",
-            "{}"
-        ),
-        survivor
-    ))?;
-
-    let output = run_from_args(["mapsplice", "delete", test_workspace.target.as_str(), "1.1"])?
-        .stdout
-        .unwrap_or_default();
-
-    let earlier = output
-        .find("[^1]: The earlier definition.")
-        .ok_or("the rescued definition must survive")?;
-    let later = output
-        .find("[^1]: The later definition.")
-        .ok_or("the survivor's own definition must survive")?;
-    if earlier >= later {
-        return Err(format!("the earlier definition must keep precedence, got:\n{output}").into());
-    }
-    Ok(())
-}
-
-/// A definition nested in a list survives a rewrite that changes that list.
-///
-/// The containing task-body list is re-rendered when a dependency anchor in it
-/// is renumbered, so the nested definition passes through the canonical
-/// renderer. Its bytes must still be unchanged: only the anchor moves.
-#[rstest]
-fn a_nested_definition_survives_a_changed_list(workspace: TestResult<Workspace>) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(concat!(
-        "# Roadmap\n\n",
-        "## 1. Phase\n\n",
-        "### 1.1. Step\n\n",
-        "- [ ] 1.1.1. Task one.\n\n",
-        "  - Body bullet. Requires 1.1.2.\n\n",
-        "    [^n]: Nested citation.\n\n",
-        "- [ ] 1.1.2. Task two.\n",
-    ))?;
-    test_workspace.write_fragment("- [ ] 9.9.9. Inserted task.\n")?;
-
-    let output = run_from_args([
-        "mapsplice",
-        "insert",
-        test_workspace.target.as_str(),
-        "1.1.1",
-        test_workspace.fragment.as_str(),
-    ])?
-    .stdout
-    .unwrap_or_default();
-
-    assert_contains(&output, "  - Body bullet. Requires 1.1.3.");
-    assert_contains(&output, "    [^n]: Nested citation.");
     Ok(())
 }

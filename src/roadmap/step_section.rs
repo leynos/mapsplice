@@ -1,5 +1,9 @@
 //! Behaviour for parsed roadmap step sections.
 
+use std::collections::BTreeSet;
+
+use markdown::mdast::Node;
+
 use super::{
     footnote::is_footnote_definition,
     model::{StepSection, TaskEntry},
@@ -35,16 +39,87 @@ impl StepSection {
     /// trailing content, and it belongs before the tasks when the step renders.
     /// Moving it into the body keeps its source order and its bytes; only
     /// definitions move, so real trailing content still blocks a later list.
+    ///
+    /// A body block renders before the task list, so a moved definition would
+    /// precede a definition of the same label nested inside an earlier task and
+    /// GFM's first-definition-wins rule would rebind that task's citation. A
+    /// label already defined by the step's own tasks is therefore left in
+    /// `trailing`, which renders after the tasks and cannot take the binding.
     pub(crate) fn move_definitions_to_body(&mut self) {
         if !self.trailing.nodes().iter().any(is_footnote_definition) {
             return;
         }
+        let task_labels = self.labels_defined_by_tasks();
         for (node, source) in self.trailing.take_nodes_with_source() {
-            if is_footnote_definition(&node) {
+            let is_movable = is_footnote_definition(&node)
+                && definition_label(&node).is_none_or(|label| !task_labels.contains(label));
+            if is_movable {
                 self.body.push_node_with_source(node, source);
             } else {
                 self.trailing.push_node_with_source(node, source);
             }
         }
+    }
+
+    /// Return every footnote label defined inside this step's own tasks.
+    fn labels_defined_by_tasks(&self) -> BTreeSet<String> {
+        let mut labels = BTreeSet::new();
+        for task in &self.tasks {
+            for body in task.body_children() {
+                collect_definition_labels(body.nodes(), &mut labels);
+            }
+        }
+        labels
+    }
+}
+
+/// Return the normalized label a definition node declares, if it declares one.
+///
+/// `identifier` is the case-folded, whitespace-collapsed form GFM uses to match
+/// a definition to its citations, so it is the right key for asking whether two
+/// definitions would compete for the same citation.
+pub(crate) const fn definition_label(node: &Node) -> Option<&str> {
+    match node {
+        Node::FootnoteDefinition(definition) => Some(definition.identifier.as_str()),
+        _ => None,
+    }
+}
+
+/// Collect every footnote label defined anywhere beneath `nodes`.
+pub(crate) fn collect_definition_labels(nodes: &[Node], labels: &mut BTreeSet<String>) {
+    for node in nodes {
+        if let Some(label) = definition_label(node) {
+            labels.insert(label.to_owned());
+        }
+        if let Some(children) = child_nodes(node) {
+            collect_definition_labels(children, labels);
+        }
+    }
+}
+
+/// Return a node's child nodes, for every container a definition can nest in.
+///
+/// This mirrors the export side's walk so a definition nested under any
+/// container is found; missing one would let the duplicate-label guard fail
+/// open and rebind a citation.
+fn child_nodes(node: &Node) -> Option<&[Node]> {
+    match node {
+        Node::Root(value) => Some(&value.children),
+        Node::Paragraph(value) => Some(&value.children),
+        Node::Heading(value) => Some(&value.children),
+        Node::Blockquote(value) => Some(&value.children),
+        Node::List(value) => Some(&value.children),
+        Node::ListItem(value) => Some(&value.children),
+        Node::Emphasis(value) => Some(&value.children),
+        Node::Strong(value) => Some(&value.children),
+        Node::Delete(value) => Some(&value.children),
+        Node::Link(value) => Some(&value.children),
+        Node::LinkReference(value) => Some(&value.children),
+        Node::Table(value) => Some(&value.children),
+        Node::TableRow(value) => Some(&value.children),
+        Node::TableCell(value) => Some(&value.children),
+        Node::MdxJsxFlowElement(value) => Some(&value.children),
+        Node::MdxJsxTextElement(value) => Some(&value.children),
+        _ => None,
     }
 }
