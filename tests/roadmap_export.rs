@@ -388,6 +388,8 @@ mod drift;
 mod external;
 #[path = "roadmap_export/footnotes.rs"]
 mod footnotes;
+#[path = "roadmap_export/project_prerequisites.rs"]
+mod project_prerequisites;
 #[path = "roadmap_export/references.rs"]
 mod references;
 #[path = "roadmap_export/strict.rs"]

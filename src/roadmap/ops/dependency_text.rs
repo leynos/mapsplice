@@ -16,7 +16,11 @@ use super::{
     dependency_bytes::{byte_at, consume_digits, is_word_start},
     dependency_external::{self, ExternalReference},
 };
-use crate::roadmap::{RoadmapAnchor, model::SourceId};
+use crate::roadmap::{
+    RoadmapAnchor,
+    external_dependency::is_nonlocal_reference_context,
+    model::SourceId,
+};
 
 /// Return whether a node belongs to a dependency-clause text run.
 ///
@@ -332,6 +336,7 @@ fn has_dependency_clause_separator(value: &str, after_keyword: usize, anchor_sta
         .get(after_keyword..anchor_start)
         .is_some_and(|between| {
             !has_dependency_clause_terminator(between)
+                && !is_nonlocal_reference_context(between)
                 && (between.contains(':') || between.chars().any(char::is_whitespace))
         })
 }

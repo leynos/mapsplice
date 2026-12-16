@@ -158,14 +158,14 @@ mapsplice export --check docs/roadmap.json docs/roadmap.md
 `export` reads the canonical Markdown roadmap and writes a deterministic,
 versioned JSON representation to standard output. The JSON contains phases,
 steps, tasks, checkbox states, dependency references, labelled content, nested
-checkbox details, external design-document requirements, and structured GFM
-tables. Its complete version 5 contract is documented in the
-[roadmap export format](roadmap-export-format.md). The Markdown preamble is
-excluded. Plain text is exported literally, so characters such as `(` and `_`
-appear as written rather than backslash-escaped; formatting such as `**bold**`
-keeps its Markdown delimiters, and a footnote reference keeps its `[^1]` marker
-in the text that cites it. Reference-style links — full `[text][label]`,
-collapsed `[text][]` and shortcut `[label]` — export as inline
+checkbox details, external design-document requirements, project-qualified
+prerequisites, and structured GFM tables. Its complete version 5 contract is
+documented in the [roadmap export format](roadmap-export-format.md). The
+Markdown preamble is excluded. Plain text is exported literally, so characters
+such as `(` and `_` appear as written rather than backslash-escaped; formatting
+such as `**bold**` keeps its Markdown delimiters, and a footnote reference
+keeps its `[^1]` marker in the text that cites it. Reference-style links — full
+`[text][label]`, collapsed `[text][]` and shortcut `[label]` — export as inline
 `[text](destination)` links resolved from the roadmap's link reference
 definitions, and the definitions themselves are excluded. A link therefore
 exports the same value however its source spells it, and `--check` reports no
@@ -176,6 +176,25 @@ trailing phase or step content exports as one entry whose `table` field holds
 the rendered header and rows. A table inside a task body is unsupported: the
 export fails with a located diagnostic and suggests expressing the rows as a
 list.
+
+Version 4 exports project-qualified task prerequisites in each task's
+`external_requires` array. For example, `Depends on Tools 6.1 through 6.3.`
+exports a selector with project `Tools`, start `6.1` and inclusive end `6.3`.
+Mapsplice preserves these selectors without looking up another repository or
+expanding a range. The consumer binds each alias to a repository and revision.
+Local `Requires` rewrites and validation leave foreign-project numbers,
+archive-work citations, and RFC or ADR identifiers unchanged. A prose
+introduction ending in a colon immediately before a list can label its entries.
+`--check` reports changes to `external_requires` as drift. See the
+[roadmap export format](roadmap-export-format.md) for the complete field
+contract.
+
+Only complete project-qualified clauses create selectors. Ordinary prose and
+unqualified numeric text such as `Depends on 9.1.` remain ordinary task text.
+Malformed aliases or selector lists in a project-qualified clause produce a
+diagnostic at the task that contains the clause. During renumbering, Mapsplice
+preserves the foreign selector list and archive-work citations while still
+rewriting later local references in the same sentence.
 
 HTML comments have no rendered content and are almost always tooling
 directives, such as `<!-- markdownlint-disable-next-line MD013 -->` before a
@@ -270,11 +289,13 @@ The result will:
 - renumber the original phase 2 to `3`
 - rewrite dependency prose such as `Requires 2.1.1.` to `Requires 3.1.1.`
 
-Only `Requires` dependency references are rewritten. A `Requires` clause is
-recognized in task or sub-task text, including hard-wrapped lines, and at the
-start of a nested task or sub-task body bullet item. Whitespace and Markdown
-hard breaks between the keyword and anchors, and between anchors in one clause,
-do not change the references that are found.
+Only local `Requires` dependency references are rewritten. Project-qualified
+prerequisites and RFC or ADR citations do not name local dependencies and are
+left unchanged. Archive-work citations are also preserved. A `Requires` clause
+is recognized in task or sub-task text, including hard-wrapped lines, and at
+the start of a nested task or sub-task body bullet item. Whitespace and
+Markdown hard breaks between the keyword and anchors, and between anchors in
+one clause, do not change the references that are found.
 
 A numeric range such as `Requires 1.1.1-1.1.3.` is not a supported clause form,
 but it is not ignored either. A hyphen is not an anchor character, so the

@@ -77,6 +77,18 @@ pub(crate) struct ExportStep {
     pub(crate) trailing: Vec<ExportEntry>,
 }
 
+/// A selector whose endpoints belong to another project's roadmap.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ExternalRequirement {
+    /// Project alias from the Markdown clause.
+    pub(crate) project: String,
+    /// Single anchor or inclusive first anchor.
+    pub(crate) start: String,
+    /// Inclusive last anchor for a range.
+    pub(crate) end: Option<String>,
+}
+
 /// Numbered task and its nested checkbox details.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -89,6 +101,8 @@ pub(crate) struct ExportTask {
     pub(crate) state: ExportState,
     /// Ordered task-number dependencies.
     pub(crate) requires: Vec<String>,
+    /// Ordered selectors resolved by the consumer against a chosen revision.
+    pub(crate) external_requires: Vec<ExternalRequirement>,
     /// External design documents this task requires.
     pub(crate) design_document_requires: Vec<ExportExternalRequirement>,
     /// Labelled and plain task-body entries.

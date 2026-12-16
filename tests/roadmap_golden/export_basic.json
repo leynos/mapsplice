@@ -60,6 +60,7 @@
               "requires": [
                 "1.1.2"
               ],
+              "external_requires": [],
               "design_document_requires": [],
               "entries": [],
               "details": [
@@ -86,6 +87,7 @@
               "title": "Verify the export drift.",
               "state": "done",
               "requires": [],
+              "external_requires": [],
               "design_document_requires": [],
               "entries": [],
               "details": []

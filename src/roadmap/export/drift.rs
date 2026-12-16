@@ -143,6 +143,11 @@ fn compare_tasks(
             &previous.design_document_requires,
             &task.design_document_requires,
         );
+        if previous.external_requires != task.external_requires {
+            report
+                .lines
+                .push(format!("~ {item} external_requires changed"));
+        }
         compare_entries(&item, &previous.entries, &task.entries, report);
         compare_details(&item, &previous.details, &task.details, report);
     }

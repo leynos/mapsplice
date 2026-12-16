@@ -17,15 +17,47 @@ Version 5 adds the `design_document_requires` array to phase, step, task, and
 detail objects, recording dependencies on external design documents such as
 RFCs and ADRs. The array is always present and is empty when no external
 reference appears. Version 4 added the `external_requires` array to task
-objects, recording project-qualified roadmap prerequisites such as
-`Depends on Tools 6.1 through 6.3`; that array is distinct from
-`design_document_requires` and records a different concept. Version 3 added the
-`table` field to every entry and exported GFM tables in phase and step content:
-a table is one entry whose `table` object carries `header` and `rows`, and
-every other entry declares `table: null`. Version 2 exported plain text
-literally, so the backslash escapes that exist only to keep a rewritten roadmap
-reparsable no longer appeared in exported values; version 1 escaped them, so a
-value such as `Cost (estimate)` arrived as `Cost \(estimate\)`.
+objects, recording project-qualified roadmap prerequisites; that array is
+distinct from `design_document_requires` and records a different concept.
+
+Version 4 adds `external_requires` to each task. A direct task bullet such as
+`Depends on Tools 6.1, 7.1.1 through 7.2.2 and 8.1.` contributes three ordered
+selectors. `project` is an ASCII alias beginning with a letter and continuing
+with letters, digits, hyphens or underscores. Each selector also contains the
+first anchor in `start` and an inclusive `end` (null for a single anchor). A
+mixed clause such as `Requires 1.1.1 and depends on Tools 6.1.` keeps only
+`1.1.1` local. The exporter retains external prose. Consumers bind aliases to
+repositories and resolve ranges against the selected revision. Mapsplice
+performs no network reads. Local rewrites leave external numbers, archive work
+citations and RFC or ADR identifiers alone.
+
+Only a complete project-qualified clause is exported. After `Depends on`, a
+candidate project name followed by a digit-leading first selector starts that
+clause. Ordinary prose such as `Depends on the migration in phase 2.` and an
+unqualified numeric phrase such as `Depends on 9.1.` contribute no external
+selector. Once a clause starts, an invalid alias or selector fails export with
+a diagnostic at the owning task. For example, malformed aliases such as
+`2-ortho` and selectors such as `Tools 10.x` are errors rather than silently
+omitted prerequisites. During local renumbering, the recognized external
+selector list and archive-work citation are preserved as non-local spans.
+Scanning resumes after those spans, so a later local anchor in the same
+sentence remains eligible for rewriting.
+
+A full stop followed by whitespace ends a complete external selector list. For
+example, `Depends on Tools 2.1. It must land first.` exports `Tools 2.1` and
+keeps both sentences in the task entry. An invalid first member such as
+`Tools 10.x.` and a missing range endpoint still fail export.
+
+A prose introduction ending in a colon immediately before a reference list can
+supply its label, including a multi-sentence introduction.
+
+Version 3 adds the `table` field to every entry and exports GFM tables in phase
+and step content. A table is one entry whose `table` object carries `header` and
+`rows`, and every other entry declares `table: null`. Version 2 exported plain
+text literally, so the backslash escapes that exist only to keep a rewritten
+roadmap reparsable no longer appeared in exported values. Version 1 escaped
+them, so a value such as `Cost (estimate)` arrived as `Cost \(estimate\)`. No
+field other than `table` was added, removed or renamed.
 
 A build at the current version reports a committed export from an earlier
 version as drift naming the version change when its fields still decode against
@@ -41,15 +73,15 @@ All arrays retain Markdown source order. Numbers are dotted strings. Checkbox
 states are `open` or `done`. Fields are always present, including fields whose
 value is `null` or an empty array.
 
-| Object | Fields                                                                                                |
-| ------ | ----------------------------------------------------------------------------------------------------- |
-| Root   | `format_version`, `phases`                                                                            |
-| Phase  | `number`, `title`, `entries`, `requires`, `design_document_requires`, `steps`, `trailing`             |
-| Step   | `number`, `title`, `question`, `entries`, `requires`, `design_document_requires`, `tasks`, `trailing` |
-| Task   | `number`, `title`, `state`, `requires`, `design_document_requires`, `entries`, `details`              |
-| Detail | `number`, `title`, `state`, `requires`, `design_document_requires`, `entries`, `details`              |
-| Entry  | `key`, `value`, `entries`, `table`                                                                    |
-| Table  | `header`, `rows`                                                                                      |
+| Object | Fields                                                                                                        |
+| ------ | ------------------------------------------------------------------------------------------------------------- |
+| Root   | `format_version`, `phases`                                                                                    |
+| Phase  | `number`, `title`, `entries`, `requires`, `design_document_requires`, `steps`, `trailing`                     |
+| Step   | `number`, `title`, `question`, `entries`, `requires`, `design_document_requires`, `tasks`, `trailing`         |
+| Task   | `number`, `title`, `state`, `requires`, `external_requires`, `design_document_requires`, `entries`, `details` |
+| Detail | `number`, `title`, `state`, `requires`, `design_document_requires`, `entries`, `details`                      |
+| Entry  | `key`, `value`, `entries`, `table`                                                                            |
+| Table  | `header`, `rows`                                                                                              |
 
 `question` is the first unlabelled step paragraph, or `null` when there is no
 such paragraph. A detail's `number` is its dotted structural sub-task number;
@@ -218,7 +250,7 @@ alter a `requires` array or raise a dangling-anchor error. Their Markdown stays
 in the roadmap document and is preserved byte for byte by every rewriting
 command; only the non-content classification differs.
 
-Definitions are not exported as a root-level `footnotes` map. Version 3 keeps
+Definitions are not exported as a root-level `footnotes` map. Version 3 kept
 the existing field set, so adding a definition catalogue would be an additive
 shape change requiring a `format_version` bump. A consumer that needs a
 definition's cited text must retain the roadmap source path itself, because the
@@ -315,6 +347,7 @@ scanner and renderer are unchanged.
               "title": "Add deterministic JSON output",
               "state": "open",
               "requires": [],
+              "external_requires": [],
               "design_document_requires": [],
               "entries": [],
               "details": [

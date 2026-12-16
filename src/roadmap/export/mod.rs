@@ -5,6 +5,7 @@ mod details;
 mod diagnostics;
 pub(crate) mod drift;
 mod drift_report;
+mod external;
 mod invisible;
 mod references;
 mod requires;
@@ -124,6 +125,12 @@ fn export_task(task: &TaskEntry, known_anchors: &HashSet<String>) -> Result<Expo
         number: task.number().to_string(),
         title: text::render_text(task.summary.nodes())?,
         state,
+        external_requires: external::requirements(&entries).map_err(|error| {
+            MapspliceError::InvalidRoadmap {
+                message: format!("invalid external dependency clause: {error}"),
+                location,
+            }
+        })?,
         requires: task_requirements.requires,
         design_document_requires: task_requirements.design_document_requires,
         entries,

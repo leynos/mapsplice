@@ -111,7 +111,7 @@ fn stdout_contains_export_version(cli_state: &mut CliFixture) -> TestResult {
     let document: serde_json::Value = serde_json::from_str(stdout)?;
     assert_eq!(
         document.get("format_version"),
-        Some(&serde_json::json!(4)),
+        Some(&serde_json::json!(5)),
         "expected integer format_version 5 in exported stdout, got: {stdout}"
     );
     assert!(
