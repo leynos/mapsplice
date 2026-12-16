@@ -173,8 +173,7 @@ pub(super) fn replace_phase(
     let rescued = roadmap
         .phases
         .get_mut(index)
-        .map(take_phase_definitions)
-        .unwrap_or_default();
+        .map_or_default(take_phase_definitions);
     let replacement = splice_replacement(
         &mut roadmap.phases,
         index,

@@ -91,7 +91,6 @@ impl ClauseRender {
 /// marker for one. Allowing whitespace inside the label lets a label that
 /// genuinely contains a space stay byte-aligned with its real rendering.
 fn masked_marker_count(text: &str) -> usize {
-    let mask = LABEL_MASK as char;
     let mut count = 0;
     let mut remainder = text;
     while let Some(start) = remainder.find("[^") {
@@ -99,17 +98,25 @@ fn masked_marker_count(text: &str) -> usize {
         let Some(end) = after_opener.find(']') else {
             break;
         };
-        let label = after_opener.get(..end).unwrap_or_default();
-        if !label.is_empty()
-            && label
-                .chars()
-                .all(|character| character == mask || character.is_whitespace())
-        {
+        if is_masked_label(after_opener.get(..end).unwrap_or_default()) {
             count += 1;
         }
         remainder = after_opener.get(end..).unwrap_or_default();
     }
     count
+}
+
+/// Return whether a marker label consists only of mask and whitespace bytes.
+///
+/// Such a label can only come from masking, because ordinary prose does not
+/// carry the control byte. Requiring a non-empty label also keeps a literal
+/// empty marker from being counted.
+fn is_masked_label(label: &str) -> bool {
+    let mask = LABEL_MASK as char;
+    !label.is_empty()
+        && label
+            .chars()
+            .all(|character| character == mask || character.is_whitespace())
 }
 
 /// Clone `nodes`, replacing every reference with an inert, same-length marker.
