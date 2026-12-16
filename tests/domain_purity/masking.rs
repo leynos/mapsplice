@@ -22,40 +22,41 @@ struct VerdictCase {
     should_accept: bool,
 }
 
-/// A finding reports the source line even after a comment or string is masked.
-///
-/// Masking replaces characters but never newlines, so a violation on the third
-/// line must still be reported on line three. A normalizer that joined lines to
-/// neutralize whitespace would shift it.
-#[test]
-fn a_finding_reports_the_true_source_line() -> TestResult {
-    let tree = tree_with(
-        "error.rs",
-        concat!(
-            "//! Prose naming `MapspliceError` on line one.\n",
-            "const URL: &str = \"https://example.org\";\n",
-            "use crate::{error\n    ::Result as Boundary};\n",
-        ),
-    )?;
-    assert_reports_line(&tree.root, 3)
+/// One reported-line scenario: a source and the line its finding must name.
+struct LineCase {
+    /// Scenario name used in assertion diagnostics.
+    name: &'static str,
+    /// The source written to `error.rs`.
+    source: &'static str,
+    /// The one-based line the finding must report.
+    line: usize,
 }
 
-/// A finding after a multi-line string still reports its true source line.
-///
-/// Masking a string keeps its newlines, so the import on line four must be
-/// reported as line four rather than collapsed upward.
-#[test]
-fn a_multi_line_string_does_not_shift_the_reported_line() -> TestResult {
-    let tree = tree_with(
-        "error.rs",
-        concat!(
-            "// comment\n",
-            "const MESSAGE: &str = \"first\n",
-            "second\";\n",
-            "use crate::error::Result;\n",
-        ),
-    )?;
-    assert_reports_line(&tree.root, 4)
+/// A finding reports its true source line after masking.
+#[rstest]
+#[case::after_comment_and_string(LineCase {
+    name: "after a comment and a URL string",
+    source: concat!(
+        "//! Prose naming `MapspliceError` on line one.\n",
+        "const URL: &str = \"https://example.org\";\n",
+        "use crate::{error\n    ::Result as Boundary};\n",
+    ),
+    line: 3,
+})]
+#[case::after_multi_line_string(LineCase {
+    name: "after a multi-line string",
+    source: concat!(
+        "// comment\n",
+        "const MESSAGE: &str = \"first\n",
+        "second\";\n",
+        "use crate::error::Result;\n",
+    ),
+    line: 4,
+})]
+fn a_finding_reports_its_true_source_line(#[case] case: LineCase) -> TestResult {
+    let tree = tree_with("error.rs", case.source)?;
+    assert_reports_line(&tree.root, case.line)
+        .map_err(|error| format!("{}: {error}", case.name).into())
 }
 
 /// Assert the checker rejects a tree and names `line` for `error.rs`.

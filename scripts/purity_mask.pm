@@ -263,9 +263,42 @@ sub character_at {
     return utf8_decode(substr($text, $index, $len));
 }
 
+# Map each byte offset to the number of enclosing inline `mod` blocks. A `mod`
+# appears as an identifier followed by an identifier and a brace; its body runs
+# to the matching close brace. This is textual, so it assumes balanced braces in
+# masked code, which the masker guarantees.
+sub inline_mod_depths {
+    my ($text) = @_;
+    my %depth_at;
+    my @opens;
+    my $level = 0;
+    my $i = 0;
+    my $n = length $text;
+    while ($i < $n) {
+        my $ch = substr($text, $i, 1);
+        if ($ch eq '{') {
+            # Is this brace opened by `mod <name>`? Look back for `mod name`.
+            my $before = substr($text, 0, $i);
+            my $is_mod = $before =~ /\bmod\s+[A-Za-z_]\w*\s*$/;
+            push @opens, $is_mod ? 1 : 0;
+            $level++ if $is_mod;
+        } elsif ($ch eq '}') {
+            my $was_mod = pop @opens;
+            $level-- if $was_mod;
+        }
+        $depth_at{$i} = $level;
+        $i++;
+    }
+    return \%depth_at;
+}
+
 sub boundary_use_lines {
     my ($text, $depth) = @_;
     $depth = 0 unless defined $depth;
+    # Inline `mod name { ... }` blocks add a nesting level, so a `super` inside
+    # one resolves to the enclosing module rather than the file's module. Track
+    # the extra depth by scanning `mod` braces before each candidate.
+    my $inline = inline_mod_depths($text);
     my @lines;
     my $offset = 0;
     while (1) {
@@ -323,11 +356,12 @@ sub boundary_use_lines {
         # unclassified, because it may be a parent-module glob inside an inline
         # `mod`; the written boundary names it would expose are still caught
         # when spelled.
+        my $effective_depth = $depth + ($inline->{$start} // 0);
         my $steps = 0;
         while ($stmt =~ s/^super\s*::\s*//) { $steps++ }
         if ($stmt eq 'super') { $steps++; $stmt = '' }
         elsif ($stmt =~ /^super\s+/) { $steps++; $stmt =~ s/^super\s+/as / }
-        my $rooted = (defined $depth && $steps >= $depth) ? 1 : 0;
+        my $rooted = ($steps >= $effective_depth) ? 1 : 0;
         $stmt =~ s/^\s+|\s+$//g;
         if (path_reaches_boundary($stmt, $rooted)) {
             my $line = 1 + (() = substr($text, 0, $start) =~ /\n/g);

@@ -142,6 +142,8 @@ for my $case (
     [q{use super::*;}, 1, 1],
     [q{use super::super::Result;}, 1, 2],
     [q{use super::error::RoadmapError;}, 0, 2],
+    [q{mod inner { use super::error::RoadmapError; }}, 0, 1],
+    [q{mod inner { use super::super::error::RoadmapError; }}, 1, 1],
     [q{use {crate::{error}};}, 1],
     [q{use crate::{{error}};}, 1],
     [q{use {crate::roadmap::{error}};}, 0],
