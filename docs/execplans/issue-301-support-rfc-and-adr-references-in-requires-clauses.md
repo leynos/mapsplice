@@ -338,8 +338,20 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   against the scan mask, so the multi-clause case keeps its `key: "Success"`
   while escaped literals stay unlabelled. Also switched the new drift test to
   `#[rstest]`.
-- [ ] Run the seven gates on the fixed tree, then mark the pull request ready
-  and merge it through equilibrium.
+- [x] (2026-12-16) CodeRabbit's original-issue and ExecPlan assessments
+  (verified against the binary) found real defects against the Coding Plan.
+  Fixed and verified on `2d94fe0`: `and` connector between internal references
+  (F2), rewrite-mode rejection of unsupported ranges (F3), and keeping distinct
+  reference lists separate (F4); footnote-marker masking landed on `d863f88`.
+- [ ] Remaining: preserve the raw bytes of a wrapped external reference across
+  an anchor-triggered canonical re-render (Coding Plan Task 2). `delete` on a
+  clause whose reference wraps with a two-space hard break still rewrites that
+  break to a backslash break. This is a multi-file feature (retain the source
+  span, apply anchor edits in place, restore after wrapping) and is the last
+  item blocking a clear assessment.
+- [ ] After that: re-run the seven gates and hosted CI, add the insert/replace
+  golden renumbering cases the re-assessment asked for, obtain clear ExecPlan,
+  original-issue, and proof assessments, then mark ready and merge.
 
 ## Surprises & discoveries
 
