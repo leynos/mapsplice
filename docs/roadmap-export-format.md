@@ -36,6 +36,11 @@ selector list and archive-work citation are preserved as non-local spans.
 Scanning resumes after those spans, so a later local anchor in the same
 sentence remains eligible for rewriting.
 
+A full stop followed by whitespace ends a complete external selector list. For
+example, `Depends on Tools 2.1. It must land first.` exports `Tools 2.1` and
+keeps both sentences in the task entry. An invalid first member such as
+`Tools 10.x.` and a missing range endpoint still fail export.
+
 A prose introduction ending in a colon immediately before a reference list can
 supply its label, including a multi-sentence introduction.
 

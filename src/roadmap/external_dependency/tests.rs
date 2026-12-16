@@ -73,10 +73,33 @@ fn complete_clauses_keep_order_and_range_endpoints() {
 }
 
 #[rstest]
+fn a_following_sentence_does_not_extend_the_selector_list() {
+    let parsed = ExternalSelector::parse_clause("Depends on Tools 2.1. It must land first.")
+        .expect("a complete list followed by prose should parse")
+        .expect("the first sentence should be a dependency clause");
+
+    assert_eq!(
+        parsed.len(),
+        1,
+        "only the first sentence should contribute a selector"
+    );
+    assert_eq!(
+        parsed
+            .first()
+            .expect("one selector should be present")
+            .start
+            .to_string(),
+        "2.1",
+        "the selector should retain its anchor"
+    );
+}
+
+#[rstest]
 #[case::letter_segment("depends on Tools 2.x.")]
 #[case::missing_range_end("Depends on Tools 2.1 through .")]
 #[case::mixed_list("Depends on Tools 2.1, and 3.x.")]
 #[case::missing_range_end_without_space("Depends on Tools 11.1 through.")]
+#[case::double_full_stop_before_prose("Depends on Tools 2.1.. It must land first.")]
 fn malformed_selectors_fail_explicitly(#[case] value: &str) {
     assert!(
         matches!(

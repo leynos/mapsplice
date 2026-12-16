@@ -97,9 +97,22 @@ impl ExternalSelector {
         }
         let project = ProjectAlias::parse(alias)
             .ok_or_else(|| ExternalClauseError::InvalidAlias(alias.to_owned()))?;
-        let normalized = selectors
+        // A full stop followed by whitespace starts another sentence. Keep
+        // its prose in the exported entry instead of parsing it as a member.
+        let selector_list = selectors
+            .match_indices('.')
+            .find_map(|(index, _)| {
+                let tail = selectors.get(index + 1..)?;
+                if tail.starts_with(char::is_whitespace) {
+                    selectors.get(..=index)
+                } else {
+                    None
+                }
+            })
+            .unwrap_or(selectors);
+        let normalized = selector_list
             .strip_suffix('.')
-            .unwrap_or(selectors)
+            .unwrap_or(selector_list)
             .replace(", and ", ", ")
             .replace(" and ", ", ");
         let parsed = normalized

@@ -1,5 +1,6 @@
 //! Unit coverage for dependency-reference classification branches.
 
+use proptest::prelude::*;
 use rstest::rstest;
 
 use super::{DependencyReferenceClassification, classify_dependency_reference, rewrite_text_value};
@@ -204,4 +205,95 @@ fn dependency_reference_reports_unresolved_valid_reference() {
         report.unresolved,
         [parse_anchor("99.1.1").expect("test anchor should parse")]
     );
+}
+
+fn generated_task_anchor() -> impl Strategy<Value = String> {
+    (1_u32..=999, 1_u32..=999, 1_u32..=999)
+        .prop_map(|(phase, step, task)| format!("{phase}.{step}.{task}"))
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        cases: 64,
+        .. ProptestConfig::default()
+    })]
+
+    #[test]
+    fn rewrite_preserves_foreign_and_citation_anchors(
+        local_components in (1_u32..=50, 1_u32..=999, 1_u32..=999),
+        project_alias in "[A-Za-z][A-Za-z0-9_-]{0,8}",
+        foreign_end in generated_task_anchor(),
+        citation_kind in prop_oneof![Just("RFC"), Just("ADR")],
+        citation_anchor in generated_task_anchor(),
+        archive_anchor in generated_task_anchor(),
+        local_before_foreign in any::<bool>(),
+    ) {
+        let (phase, step, task) = local_components;
+        let old_anchor = format!("{phase}.{step}.{task}");
+        let new_anchor = format!("{}.{step}.{task}", phase + 50);
+        let foreign_clause = format!(
+            "Depends on {project_alias} {old_anchor} through {foreign_end}"
+        );
+        let citation = format!("{citation_kind} {citation_anchor}");
+        let archive_citation = format!("archive work {archive_anchor}");
+        let (local_and_foreign, rewritten_local_and_foreign) = if local_before_foreign {
+            (
+                format!("{old_anchor} and {foreign_clause}"),
+                format!("{new_anchor} and {foreign_clause}"),
+            )
+        } else {
+            (
+                format!("{foreign_clause} and local prerequisite {old_anchor}"),
+                format!("{foreign_clause} and local prerequisite {new_anchor}"),
+            )
+        };
+        let source = format!(
+            "Requires {local_and_foreign} and {citation} and reuses prototype {archive_citation} and local task {old_anchor}."
+        );
+        let expected = format!(
+            "Requires {rewritten_local_and_foreign} and {citation} and reuses prototype {archive_citation} and local task {new_anchor}."
+        );
+        let old = parse_anchor(&old_anchor)
+            .map_err(|error| TestCaseError::fail(format!("generated local anchor should parse: {error}")))?;
+        let new = parse_anchor(&new_anchor)
+            .map_err(|error| TestCaseError::fail(format!("generated mapped anchor should parse: {error}")))?;
+        let mut plan = RenumberPlan::default();
+        plan.record_mapping(SourceId::Target, old, new)
+            .map_err(|error| TestCaseError::fail(format!("generated anchor mapping should be recorded: {error}")))?;
+
+        let report = rewrite_text_value(&source, SourceId::Target, &plan);
+
+        prop_assert_eq!(
+            &report.value,
+            &expected,
+            "only the two local anchors should change in generated clause {:?}",
+            source,
+        );
+        prop_assert!(
+            report.value.contains(&foreign_clause),
+            "foreign selector list should remain byte-identical in {:?}",
+            source,
+        );
+        prop_assert!(
+            report.value.contains(&citation),
+            "{citation_kind} citation should remain byte-identical in {:?}",
+            source,
+        );
+        prop_assert!(
+            report.value.contains(&archive_citation),
+            "archive-work citation should remain byte-identical in {:?}",
+            source,
+        );
+        prop_assert_eq!(
+            report.rewrite_count,
+            u64::from(old_anchor != new_anchor) * 2,
+            "rewrite count should equal the number of changed local anchors in {:?}",
+            source,
+        );
+        prop_assert!(
+            report.unresolved.is_empty(),
+            "mapped local anchors should leave no unresolved references in {:?}",
+            source,
+        );
+    }
 }

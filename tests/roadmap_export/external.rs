@@ -109,6 +109,35 @@ fn valid_project_aliases_export_external_selectors(workspace: TestResult<Workspa
 }
 
 #[rstest]
+fn a_sentence_after_an_external_selector_remains_task_prose(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let fixture = workspace?;
+    fixture.write_target(concat!(
+        "## 1. Planning\n\n### 1.1. Export\n\n",
+        "- [ ] 1.1.1. Validate selectors.\n",
+        "  - Depends on Tools 2.1. It must land first.\n",
+    ))?;
+    let document = parse_export(&export(&fixture)?)?;
+    let task = task_value(&document, 0)?;
+
+    require_equal(
+        &task.get("external_requires"),
+        &Some(&serde_json::json!([
+            {"project":"Tools","start":"2.1","end":null}
+        ])),
+        "the first sentence should export its external selector",
+    )?;
+    require_equal(
+        &task.pointer("/entries/0/value"),
+        &Some(&serde_json::json!(
+            "Depends on Tools 2.1. It must land first."
+        )),
+        "the following sentence should remain in the task entry",
+    )
+}
+
+#[rstest]
 fn foreign_selectors_do_not_fail_local_anchor_validation(
     workspace: TestResult<Workspace>,
 ) -> TestResult {
