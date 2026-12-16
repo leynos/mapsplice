@@ -170,6 +170,31 @@ struct ReferenceToken {
     token_end: usize,
 }
 
+/// Skip an `and` connector when a complete reference follows it.
+///
+/// The coding plan permits `and` between internal references, so
+/// `RFC-0002 G1 and G-2` must consume the `and`. Ordinary prose such as
+/// `G1 and the scope` must not be consumed: the connector is skipped only when
+/// a letters-then-digits reference begins after it. Returns the offset just
+/// past the connector, or `separator_end` unchanged when it is not skipped.
+fn skip_and_connector(value: &str, separator_end: usize) -> usize {
+    let bytes = value.as_bytes();
+    let Some(letters_end) = consume_letters(bytes, separator_end) else {
+        return separator_end;
+    };
+    let is_connector = value.get(separator_end..letters_end) == Some("and");
+    if !is_connector || consume_reference_tail(bytes, letters_end).is_some() {
+        return separator_end;
+    }
+    let after_and = skip_whitespace_unicode(bytes, letters_end);
+    // Skip only when whitespace separated the connector from the reference.
+    if after_and > letters_end {
+        after_and
+    } else {
+        separator_end
+    }
+}
+
 /// Parse one internal reference that follows a separator, rejecting a range.
 ///
 /// Returns `Ok(None)` when no reference begins after the separator, so the
@@ -186,15 +211,7 @@ fn next_reference(value: &str, end: usize) -> Result<Option<ReferenceToken>, Sca
     // The coding plan permits `and` between internal references, as in
     // `RFC-0002 G1 and G-2`. Skip the connector only when a complete reference
     // follows it, so ordinary prose such as `G1 and the scope` is not consumed.
-    if let Some(letters_end) = consume_letters(bytes, separator_end)
-        && value.get(separator_end..letters_end) == Some("and")
-        && consume_reference_tail(bytes, letters_end).is_none()
-    {
-        let after_and = skip_whitespace_unicode(bytes, letters_end);
-        if after_and != letters_end {
-            separator_end = after_and;
-        }
-    }
+    separator_end = skip_and_connector(value, separator_end);
     let Some(letters_end) = consume_letters(bytes, separator_end) else {
         return Ok(None);
     };
