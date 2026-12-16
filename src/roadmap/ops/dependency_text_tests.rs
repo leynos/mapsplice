@@ -164,6 +164,31 @@ fn dependency_reference_reports_unresolved_valid_reference() {
     );
 }
 
+/// A rewrite must reject an unsupported internal-reference range, matching
+/// export, by reporting its location rather than silently editing past it.
+#[test]
+fn rewrite_reports_an_unsupported_range() {
+    let plan = RenumberPlan::default();
+
+    let report = rewrite_text_value("Requires RFC-0002 H4-H5.", SourceId::Target, &plan);
+
+    assert_eq!(
+        report.unsupported_range,
+        Some(18..23),
+        "the range H4-H5 must be reported so the edit can be rejected"
+    );
+}
+
+/// A rewrite without a range leaves the range field empty.
+#[test]
+fn rewrite_without_a_range_reports_none() {
+    let plan = RenumberPlan::default();
+
+    let report = rewrite_text_value("Requires RFC-0002 G1.", SourceId::Target, &plan);
+
+    assert_eq!(report.unsupported_range, None);
+}
+
 // A range of internal references is reported at the range, not the document,
 // so the diagnostic underlines `H4-H5` rather than the `RFC-0002` before it.
 mod unsupported_range_span {

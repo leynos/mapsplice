@@ -59,6 +59,8 @@ pub(crate) enum DependencyVisitMode<'a> {
         unresolved: &'a mut Vec<RoadmapAnchor>,
         /// Location of the first unresolved reference.
         unresolved_location: &'a mut Option<SourceLocation>,
+        /// Location of the first unsupported internal-reference range.
+        unsupported_range_location: &'a mut Option<SourceLocation>,
     },
     /// Collect tokens and text-node source positions without mutation.
     Collect {

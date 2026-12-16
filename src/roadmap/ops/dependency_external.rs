@@ -183,6 +183,18 @@ fn next_reference(value: &str, end: usize) -> Result<Option<ReferenceToken>, Sca
     } else if separator_end == end {
         return Ok(None);
     }
+    // The coding plan permits `and` between internal references, as in
+    // `RFC-0002 G1 and G-2`. Skip the connector only when a complete reference
+    // follows it, so ordinary prose such as `G1 and the scope` is not consumed.
+    if let Some(letters_end) = consume_letters(bytes, separator_end)
+        && value.get(separator_end..letters_end) == Some("and")
+        && consume_reference_tail(bytes, letters_end).is_none()
+    {
+        let after_and = skip_whitespace_unicode(bytes, letters_end);
+        if after_and != letters_end {
+            separator_end = after_and;
+        }
+    }
     let Some(letters_end) = consume_letters(bytes, separator_end) else {
         return Ok(None);
     };

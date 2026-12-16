@@ -159,23 +159,19 @@ fn collect_anchor(
 /// document, so its references merge into the first entry. Reference order
 /// follows first occurrence, matching anchor deduplication.
 fn merge_external(requirements: &mut Vec<ExportExternalRequirement>, external: &ExternalReference) {
-    let index = requirements
-        .iter()
-        .position(|requirement| requirement.document == external.document)
-        .unwrap_or_else(|| {
-            requirements.push(ExportExternalRequirement {
-                document: external.document.clone(),
-                refs: Vec::new(),
-            });
-            requirements.len() - 1
+    // The approved coding plan keeps mentions with distinct reference lists
+    // separate, deduplicating only identical `document` and `refs` pairs. Two
+    // requirements such as `RFC-0002 G1` and `RFC-0002 G2` therefore remain two
+    // entries, preserving their grouping, rather than merging into one entry
+    // with both refs.
+    let duplicate = requirements.iter().any(|requirement| {
+        requirement.document == external.document && requirement.refs == external.refs
+    });
+    if !duplicate {
+        requirements.push(ExportExternalRequirement {
+            document: external.document.clone(),
+            refs: external.refs.clone(),
         });
-    let Some(requirement) = requirements.get_mut(index) else {
-        return;
-    };
-    for name in &external.refs {
-        if !requirement.refs.contains(name) {
-            requirement.refs.push(name.clone());
-        }
     }
 }
 

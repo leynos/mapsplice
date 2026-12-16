@@ -73,6 +73,11 @@ pub(super) struct DependencyRewriteReport {
     /// The rewritten value shifts every later offset, so reporters that map a
     /// diagnostic back to source coordinates need this original range.
     pub(super) first_unresolved_range: Option<Range<usize>>,
+    /// Byte range of the first unsupported internal-reference range, if any.
+    ///
+    /// Rewriting must reject a range such as `H4-H5` before publishing an edit,
+    /// matching export. Reporters use this range to build the located error.
+    pub(super) unsupported_range: Option<Range<usize>>,
 }
 
 /// One anchor-like token in a dependency clause.
@@ -209,7 +214,17 @@ pub(super) fn rewrite_text_value(
     let mut rewrite_count = 0;
     let mut unresolved = Vec::new();
     let mut first_unresolved_range = None;
+    let mut unsupported_range = None;
     let mut index = 0;
+
+    // Rewriting must reject an unsupported internal-reference range before
+    // publishing an edit, matching export. Record the first such range so the
+    // caller can fail the edit with a located diagnostic.
+    for token in clause_tokens(value) {
+        if matches!(token.kind, ClauseTokenKind::UnsupportedRange) {
+            unsupported_range.get_or_insert(token.range);
+        }
+    }
 
     for candidate in dependency_candidates(value) {
         let start = candidate.range.start;
@@ -237,6 +252,7 @@ pub(super) fn rewrite_text_value(
         rewrite_count,
         unresolved,
         first_unresolved_range,
+        unsupported_range,
     }
 }
 

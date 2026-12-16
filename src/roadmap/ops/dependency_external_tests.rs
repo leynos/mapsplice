@@ -22,6 +22,10 @@ fn recognized(value: &str) -> (String, Vec<String>) {
 #[case::with_plain_reference("RFC 0002 G1", "RFC-0002", &["G1"])]
 #[case::with_reference_list("RFC 0002 G1, G-2", "RFC-0002", &["G1", "G-2"])]
 #[case::with_spaced_reference_list("RFC-0002 G1 G-2", "RFC-0002", &["G1", "G-2"])]
+// `and` is a permitted connector between internal references, so `G-2` is a
+// reference and its `2` must never be read as a roadmap anchor.
+#[case::with_and_connector("RFC-0002 G1 and G-2", "RFC-0002", &["G1", "G-2"])]
+#[case::with_and_connector_spaced("RFC-0002 G1 and G2", "RFC-0002", &["G1", "G2"])]
 #[case::trailing_prose("RFC-0002 G1 and 1.1.1", "RFC-0002", &["G1"])]
 #[case::terminated_by_period("RFC-0002.", "RFC-0002", &[])]
 // A non-breaking space is whitespace, so it separates the type from its number

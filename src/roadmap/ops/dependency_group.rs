@@ -46,6 +46,7 @@ fn visit_single_text(text: &mut Text, mode: &mut DependencyVisitMode<'_>) {
             rewrite_count,
             unresolved,
             unresolved_location,
+            unsupported_range_location,
         } => {
             let report = rewrite_text_value(&text.value, *source, plan);
             // A recorded range exists exactly when the report found an
@@ -54,6 +55,11 @@ fn visit_single_text(text: &mut Text, mode: &mut DependencyVisitMode<'_>) {
                 && let Some(range) = report.first_unresolved_range.clone()
             {
                 **unresolved_location = source_location_at(text, *source_text, range);
+            }
+            if unsupported_range_location.is_none()
+                && let Some(range) = report.unsupported_range.clone()
+            {
+                **unsupported_range_location = source_location_at(text, *source_text, range);
             }
             unresolved.extend(report.unresolved);
             text.value = report.value;
@@ -198,7 +204,24 @@ impl TextGroupVisitor<'_, '_, '_> {
                     location,
                 );
             }
+            ClauseTokenKind::UnsupportedRange if !is_collect => {
+                self.record_unsupported_range(location);
+            }
             other => self.collect_token(other, location),
+        }
+    }
+
+    /// Record the first unsupported range location during rewriting.
+    fn record_unsupported_range(&mut self, location: Option<SourceLocation>) {
+        let DependencyVisitMode::Rewrite {
+            unsupported_range_location,
+            ..
+        } = self.mode
+        else {
+            return;
+        };
+        if unsupported_range_location.is_none() {
+            **unsupported_range_location = location;
         }
     }
 
@@ -210,9 +233,6 @@ impl TextGroupVisitor<'_, '_, '_> {
     /// wrapped external reference, or a wrapped range diagnostic, from being
     /// silently dropped.
     fn record_spanning_token(&mut self, token: &ClauseToken, segments: &[TextSegment]) {
-        if matches!(self.mode, DependencyVisitMode::Rewrite { .. }) {
-            return;
-        }
         let Some(segment) = segments
             .iter()
             .find(|segment| segment.range.contains(&token.range.start))
@@ -221,6 +241,20 @@ impl TextGroupVisitor<'_, '_, '_> {
         };
         let local_start = token.range.start - segment.range.start;
         let local_end = segment.range.end - segment.range.start;
+        // Rewriting edits one node's bytes and never spans a hard break, so an
+        // anchor that crosses nodes is not a rewrite target. An unsupported
+        // range that crosses a hard break must still be reported, so record its
+        // location even in rewrite mode.
+        if matches!(self.mode, DependencyVisitMode::Rewrite { .. }) {
+            if matches!(token.kind, ClauseTokenKind::UnsupportedRange)
+                && let Some(Node::Text(text)) = self.nodes.get(segment.index)
+            {
+                let location =
+                    source_location_at(text, mode_source_text(self.mode), local_start..local_end);
+                self.record_unsupported_range(location);
+            }
+            return;
+        }
         self.record_token(segment.index, local_start..local_end, token.kind.clone());
     }
 

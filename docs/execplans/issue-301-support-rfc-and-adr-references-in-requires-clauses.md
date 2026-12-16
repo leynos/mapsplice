@@ -763,3 +763,16 @@ merge.
 
 - 2026-12-14: Initial draft created from the supplied coding plan and
   reconnaissance at `3125795`.
+
+- D14. Observation: CodeRabbit's original-issue and ExecPlan assessments (16
+  December 2026), verified against the binary, found four real defects against
+  the incorporated Coding Plan: (a) distinct reference lists for one document
+  were merged instead of kept separate; (b) `and` between internal references
+  was not consumed, so `G-2` was read as containing the anchor `2`; (c)
+  rewriting did not reject an unsupported internal-reference range while export
+  did; (d) an anchor rewrite that cleared preserved source re-rendered a
+  wrapped external reference with a backslash hard break, changing its bytes.
+  (a) and (b) are fixed, and (c) is rejected in both the single-text and
+  grouped rewrite paths. (d) — preserving the raw span of each external
+  reference across canonical re-render, Coding Plan Task 2 — remains open and
+  is the largest item. Date/Author: 2026-12-16, plan author.
