@@ -111,9 +111,11 @@ fn render_inline_node(node: &Node, mode: InlineMode) -> Result<Vec<RenderSegment
         Node::Break(_) if mode == InlineMode::Export => Ok(vec![RenderSegment::scanned(" ")]),
         Node::Break(_) => Ok(vec![RenderSegment::masked("\\\n")]),
         Node::Link(link) => render_link(link, mode),
-        // A footnote reference renders as visible citation text, so the
-        // collector scans it as part of the surrounding clause run.
-        Node::FootnoteReference(reference) => Ok(vec![RenderSegment::scanned(
+        // The collector replaces a footnote reference with whitespace, so its
+        // rendered `[^label]` marker is citation text, not scannable dependency
+        // text. Mask it so classification never reads a document number out of
+        // a footnote label (`RFC-0002[^RFC-0003]`), matching the collector.
+        Node::FootnoteReference(reference) => Ok(vec![RenderSegment::masked(
             render_footnote_reference(reference, mode),
         )]),
         other => Err(unsupported_inline_node(other)),

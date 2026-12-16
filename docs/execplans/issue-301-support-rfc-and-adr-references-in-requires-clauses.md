@@ -436,6 +436,21 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   `module-max-lines` limit of 400. Moving the formatting helpers leaves the
   comparison walkers in `drift.rs` at 327 lines. Date/Author: 2026-12-14, plan
   author.
+- D12. Decision: accept the scope escalation recorded in the plan's tolerance
+  section rather than stop the delivery. Rationale: seventeen CodeRabbit review
+  rounds and three `main` merges grew the diff well past the plan's estimates
+  of 24 files and 900 net code lines. The extra work is in-scope correctness
+  and test hardening for the same RFC/ADR feature (multi-clause classification,
+  label provenance, footnote interaction, drift coverage), not unrelated
+  feature creep. The older `3125795` tolerance baseline also cannot separate
+  this work from later `main` changes, so its totals cannot be attributed
+  solely here. The escalation is recorded so the plan is conformant with its
+  own exception-trigger rule. Date/Author: 2026-12-15, plan author.
+- D13. Decision: keep `1.4.0` behaviour unchanged. Rationale: the scanner
+  preserves `1.4.0` as incidental prose during rewriting, but export already
+  rejects `Requires 1.4.0` as an invalid dependency token on `main`; that
+  pre-existing asymmetry is out of this plan's scope and is documented, not
+  altered. Date/Author: 2026-12-15, plan author.
 
 ## Outcomes & retrospective
 
@@ -580,6 +595,9 @@ its successor is not alphanumeric and it lies inside a `Requires` clause.
   dotted anchor outside the span still parses. Non-vacuity: the generator emits
   both padded and unpadded numbers, both types, with and without references; a
   seeded mutation that disables the external branch makes the property fail.
+  Recorded result 2026-12-16: with `advance_clause` reduced to `take_anchor`
+  only, `external_references_do_not_yield_anchor_tokens` fails with
+  `unexpected first token Anchor(…)`, so the property is non-vacuous.
 - Obligation: `INV-normalize`, `REQ-export-separation`.
   Method: `rstest` unit tests on `from_task`, `from_markdown`, and schema
   serialization, plus a byte-exact golden JSON fixture. Artefact:

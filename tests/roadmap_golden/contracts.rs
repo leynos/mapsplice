@@ -60,6 +60,54 @@ fn f3_c5_identity_replace(workspace: TestResult<GoldenWorkspace>) -> TestResult 
     )
 }
 
+/// Deleting a phase renumbers the consumer's anchor while the external
+/// reference beside it stays byte for byte unchanged (`INV-preserve`).
+#[rstest]
+fn external_requires_delete_preserves_the_reference(
+    workspace: TestResult<GoldenWorkspace>,
+) -> TestResult {
+    assert_golden_case(
+        &workspace?,
+        golden_success_case(
+            "external_requires_delete",
+            GoldenCommand::Delete { anchor: "1" },
+            false,
+        ),
+    )
+}
+
+/// Inserting a task renumbers anchors but leaves the external reference exactly
+/// as written (`INV-preserve`).
+#[rstest]
+fn external_requires_insert_preserves_the_reference(
+    workspace: TestResult<GoldenWorkspace>,
+) -> TestResult {
+    assert_golden_case(
+        &workspace?,
+        golden_success_case(
+            "external_requires_insert",
+            GoldenCommand::InsertBefore { anchor: "1.1.2" },
+            true,
+        ),
+    )
+}
+
+/// Replacing a task leaves a sibling's external reference unchanged
+/// (`INV-preserve`).
+#[rstest]
+fn external_requires_replace_preserves_the_reference(
+    workspace: TestResult<GoldenWorkspace>,
+) -> TestResult {
+    assert_golden_case(
+        &workspace?,
+        golden_success_case(
+            "external_requires_replace",
+            GoldenCommand::Replace { anchor: "1.1.1" },
+            true,
+        ),
+    )
+}
+
 #[rstest]
 fn f4_formatter_stability_smoke(workspace: TestResult<GoldenWorkspace>) -> TestResult {
     assert_golden_case(

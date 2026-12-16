@@ -232,3 +232,39 @@ fn definitions_are_not_scanned_for_dependencies(workspace: TestResult<Workspace>
     )?;
     Ok(())
 }
+
+/// A footnote reference immediately after an external document number must not
+/// be read as a second document. The collector treats a footnote as whitespace,
+/// so classification must agree: `RFC-0002[^RFC-0003]` records only `RFC-0002`
+/// and leaves no stray `].` prose.
+#[rstest]
+fn footnote_after_external_number_is_not_a_second_document(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task.\n",
+        "  - Requires RFC-0002[^note].\n\n",
+        "[^note]: A note mentioning RFC-0003.\n",
+    ))?;
+
+    let exported = export(&test_workspace)?;
+
+    require(
+        !exported.contains("\"] .\"") && !exported.contains("\"].\""),
+        "a footnote must not leave stray prose after the external reference",
+    )?;
+    let external = task_value(&parse_export(&exported)?, 0)?
+        .get("external_requires")
+        .cloned()
+        .unwrap_or(serde_json::Value::Null);
+    require_equal(
+        &external,
+        &serde_json::json!([{ "document": "RFC-0002", "refs": [] }]),
+        "only the real document should be recorded",
+    )?;
+    Ok(())
+}
