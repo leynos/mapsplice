@@ -4,13 +4,16 @@ use std::sync::Arc;
 
 use markdown::mdast::{List, ListItem, Node, Paragraph};
 
-pub(super) use super::diagnostics::{invalid_at, invalid_node};
 use super::{
     details::{self, NumberedDetails},
     invisible::{is_comment_only_html, is_invisible_block},
     requires::paragraph_entry_or_clause,
     schema::{ExportDetail, ExportEntry},
     tables,
+};
+pub(super) use super::{
+    diagnostics::{invalid_at, invalid_node},
+    schema::empty_entry,
 };
 use crate::roadmap::{
     error::RoadmapResult,
@@ -19,16 +22,7 @@ use crate::roadmap::{
 
 /// Convert phase or trailing content into labelled entries.
 pub(super) fn entries(nodes: &MarkdownNodes) -> RoadmapResult<Vec<ExportEntry>> {
-    let mut entries = Vec::new();
-    let mut question = None;
-    append_region_entries(
-        nodes.nodes(),
-        &mut RegionEntries {
-            entries: &mut entries,
-            allow_question: false,
-            question: &mut question,
-        },
-    )?;
+    let (_, entries) = region_content(nodes, false)?;
     Ok(entries)
 }
 
@@ -36,13 +30,21 @@ pub(super) fn entries(nodes: &MarkdownNodes) -> RoadmapResult<Vec<ExportEntry>> 
 pub(super) fn step_content(
     nodes: &MarkdownNodes,
 ) -> RoadmapResult<(Option<String>, Vec<ExportEntry>)> {
+    region_content(nodes, true)
+}
+
+/// Map a phase or step body while optionally capturing its first question.
+fn region_content(
+    nodes: &MarkdownNodes,
+    allow_question: bool,
+) -> RoadmapResult<(Option<String>, Vec<ExportEntry>)> {
     let mut entries = Vec::new();
     let mut question = None;
     append_region_entries(
         nodes.nodes(),
         &mut RegionEntries {
             entries: &mut entries,
-            allow_question: true,
+            allow_question,
             question: &mut question,
         },
     )?;
@@ -103,13 +105,11 @@ impl<'a> TaskContentBuilder<'a> {
         known_anchors: &'a std::collections::HashSet<String>,
         source: Option<Arc<str>>,
     ) -> Self {
-        Self {
-            entries: Vec::new(),
-            details: Vec::new(),
+        Self::new(
             known_anchors,
-            numbering: NumberedDetails::for_task(task_number),
             source,
-        }
+            NumberedDetails::for_task(task_number),
+        )
     }
 
     /// Start a nested-detail builder that cannot accept numbered sub-tasks.
@@ -117,11 +117,20 @@ impl<'a> TaskContentBuilder<'a> {
         known_anchors: &'a std::collections::HashSet<String>,
         source: Option<Arc<str>>,
     ) -> Self {
+        Self::new(known_anchors, source, NumberedDetails::nested())
+    }
+
+    /// Share the builder's empty collections across the two numbering modes.
+    const fn new(
+        known_anchors: &'a std::collections::HashSet<String>,
+        source: Option<Arc<str>>,
+        numbering: NumberedDetails,
+    ) -> Self {
         Self {
             entries: Vec::new(),
             details: Vec::new(),
             known_anchors,
-            numbering: NumberedDetails::nested(),
+            numbering,
             source,
         }
     }
@@ -139,7 +148,12 @@ struct RegionEntries<'a> {
 
 impl RegionEntries<'_> {
     /// Record a paragraph as the step question or an ordinary entry.
-    fn push(&mut self, key: Option<String>, value: String) {
+    fn push(&mut self, key: Option<String>, value: String, before_list: bool) {
+        if let (true, None, Some(label)) = (before_list, key.as_ref(), value.strip_suffix(':')) {
+            self.entries
+                .push(empty_entry(Some(label.to_owned()), String::new()));
+            return;
+        }
         if is_question_candidate(self.allow_question, self.question.is_some(), key.is_some()) {
             *self.question = Some(value);
         } else {
@@ -154,11 +168,15 @@ impl RegionEntries<'_> {
 /// value, and treating one as an entry would also make it a candidate for the
 /// step question.
 fn append_region_entries(nodes: &[Node], region: &mut RegionEntries<'_>) -> RoadmapResult<()> {
-    for node in nodes {
+    for (index, node) in nodes.iter().enumerate() {
         match node {
             Node::Paragraph(paragraph) => {
                 if let Some((key, value)) = paragraph_entry_or_clause(paragraph)? {
-                    region.push(key, value);
+                    region.push(
+                        key,
+                        value,
+                        matches!(nodes.get(index + 1), Some(Node::List(_))),
+                    );
                 }
             }
             Node::List(list) => append_labelled_list(list, region.entries.as_mut_slice())?,
@@ -374,14 +392,4 @@ pub(super) fn list_items(list: &List) -> RoadmapResult<Vec<&ListItem>> {
             other => Err(invalid_node(other, "list must contain only list items")),
         })
         .collect()
-}
-
-/// Construct a plain export entry.
-pub(super) const fn empty_entry(key: Option<String>, value: String) -> ExportEntry {
-    ExportEntry {
-        key,
-        value,
-        entries: Vec::new(),
-        table: None,
-    }
 }

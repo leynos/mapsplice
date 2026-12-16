@@ -4,6 +4,7 @@ mod anchor;
 mod anchor_kernel;
 pub(crate) mod error;
 pub(crate) mod export;
+mod external_dependency;
 pub(crate) mod footnote;
 mod model;
 mod model_fragment_validation;

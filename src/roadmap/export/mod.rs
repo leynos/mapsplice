@@ -4,6 +4,7 @@ mod blocks;
 mod details;
 mod diagnostics;
 pub(crate) mod drift;
+mod external;
 mod invisible;
 mod references;
 mod requires;
@@ -116,6 +117,12 @@ fn export_task(task: &TaskEntry, known_anchors: &HashSet<String>) -> RoadmapResu
         number: task.number().to_string(),
         title: text::render_text(task.summary.nodes())?,
         state,
+        external_requires: external::requirements(&entries).map_err(|error| {
+            RoadmapError::InvalidRoadmap {
+                message: format!("invalid external dependency clause: {error}"),
+                location,
+            }
+        })?,
         requires: requires::from_task(task, known_anchors)?,
         entries,
         details,
