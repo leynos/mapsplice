@@ -297,9 +297,8 @@ fn rescued_definition_keeps_its_precedence(workspace: TestResult<Workspace>) -> 
     let later = output
         .find("[^1]: The later definition.")
         .ok_or("the survivor's own definition must survive")?;
-    assert!(
-        earlier < later,
-        "the earlier definition must keep precedence, got:\n{output}"
-    );
+    if earlier >= later {
+        return Err(format!("the earlier definition must keep precedence, got:\n{output}").into());
+    }
     Ok(())
 }
