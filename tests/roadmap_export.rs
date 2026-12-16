@@ -378,6 +378,8 @@ mod diagnostics;
 mod drift;
 #[path = "roadmap_export/external.rs"]
 mod external;
+#[path = "roadmap_export/footnote_clauses.rs"]
+mod footnote_clauses;
 #[path = "roadmap_export/footnotes.rs"]
 mod footnotes;
 #[path = "roadmap_export/references.rs"]
