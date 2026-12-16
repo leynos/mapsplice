@@ -343,6 +343,11 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   Fixed and verified on `2d94fe0`: `and` connector between internal references
   (F2), rewrite-mode rejection of unsupported ranges (F3), and keeping distinct
   reference lists separate (F4); footnote-marker masking landed on `d863f88`.
+- [x] (2026-12-16) `make lint` green at `e0c2d57` after two Whitaker-only fixes:
+  `record_unsupported_range` made a `const fn` (`missing-const-for-fn`) and the
+  `and`-connector `if` extracted into `skip_and_connector`
+  (`bumpy-road-function`-class branching). Both pass Clippy silently and only
+  appear under Whitaker's older nightly.
 - [ ] Remaining: preserve the raw bytes of a wrapped external reference across
   an anchor-triggered canonical re-render (Coding Plan Task 2). `delete` on a
   clause whose reference wraps with a two-space hard break still rewrites that
