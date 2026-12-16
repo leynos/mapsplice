@@ -4,9 +4,9 @@
 
 ### 1.1. Replacement step
 
-- [ ] 1.1.1. Replacement task.
-
 [^1]: Background reference.
+
+- [ ] 1.1.1. Replacement task.
 
 ### 1.2. Survivor step
 
