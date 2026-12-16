@@ -95,13 +95,15 @@ fn masked_marker_count(text: &str) -> usize {
     let mut remainder = text;
     while let Some(start) = remainder.find("[^") {
         let after_opener = remainder.get(start + 2..).unwrap_or_default();
-        let Some(end) = after_opener.find(']') else {
-            break;
-        };
-        if is_masked_label(after_opener.get(..end).unwrap_or_default()) {
+        if let Some(end) = after_opener.find(']')
+            && is_masked_label(after_opener.get(..end).unwrap_or_default())
+        {
             count += 1;
         }
-        remainder = after_opener.get(end..).unwrap_or_default();
+        // Advance past only the opener, never to the matching bracket. A
+        // literal `[^` in prose (an escaped opener renders as those two bytes)
+        // must not consume a real masked marker that follows it.
+        remainder = after_opener;
     }
     count
 }
@@ -133,25 +135,24 @@ fn mask_references(nodes: &[Node]) -> Vec<Node> {
                     .label
                     .as_deref()
                     .unwrap_or(reference.identifier.as_str());
-                // Whitespace bytes must stay whitespace. Collapsing depends
-                // only on where the whitespace is, so keeping its positions
-                // identical makes the masked and real renderings collapse to
-                // the same length and the same offsets. Every other byte
-                // becomes the mask, so no masked label can look like an
-                // anchor.
-                let masked_label = String::from_utf8(
-                    label
-                        .bytes()
-                        .map(|byte| {
-                            if byte.is_ascii_whitespace() {
-                                byte
-                            } else {
-                                LABEL_MASK
-                            }
-                        })
-                        .collect(),
-                )
-                .unwrap_or_default();
+                // Whitespace must stay whitespace at the character level, not
+                // just ASCII: `collapse_whitespace` uses `char::is_whitespace`,
+                // so a non-breaking space (`U+00A0`) either side of a label
+                // must collapse identically in both renderings. Replacing the
+                // whole character with one mask character keeps the equality,
+                // because a masked marker has the same character count and the
+                // same whitespace positions. Every non-whitespace character
+                // becomes the mask, so no masked label can look like an anchor.
+                let masked_label: String = label
+                    .chars()
+                    .map(|character| {
+                        if character.is_whitespace() {
+                            character
+                        } else {
+                            char::from(LABEL_MASK)
+                        }
+                    })
+                    .collect();
                 Node::Text(markdown::mdast::Text {
                     value: format!("[^{masked_label}]"),
                     position: None,
