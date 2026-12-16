@@ -86,12 +86,20 @@ sub mask_text {
             if ($j < $n) {
                 my $d = substr($s, $j, 1);
                 if ($d eq q{\\}) {
-                    my $rest = substr($s, $j + 1, 32);
-                    my $width = 1;
-                    if ($rest =~ /^x([0-9a-fA-F]{2})/) { $width = 3 }
-                    elsif ($rest =~ /^u\{([^}]*)\}/) { $width = length($1) + 3 }
-                    elsif ($rest =~ /^[0-9a-fA-F]{2}/) { $width = 2 }
-                    $j += 1 + $width;
+                    # Locate the closing brace of a braced escape without a
+                    # fixed window: an escape's body may be arbitrarily long
+                    # (underscores between hex digits are permitted).
+                    my $rest = substr($s, $j + 1, 2);
+                    if ($rest =~ /^u\{/) {
+                        my $close = index($s, '}', $j + 3);
+                        $j = ($close < 0 ? $n : $close + 1);
+                    } else {
+                        my $rest = substr($s, $j + 1, 3);
+                        my $width = 1;
+                        if ($rest =~ /^x([0-9a-fA-F]{2})/) { $width = 3 }
+                        elsif ($rest =~ /^[0-9a-fA-F]{2}/) { $width = 2 }
+                        $j += 1 + $width;
+                    }
                 } elsif ($d ne "\n" && $d ne $quote) {
                     # Advance over the whole UTF-8 character, not one byte: the
                     # closing quote follows the character, so stopping inside a
@@ -167,11 +175,21 @@ sub path_reaches_boundary {
     return 0 unless length $path;
 
     # A group after a prefix, or a prefix-free group, is walked member by
-    # member under the prefix's root state.
+    # member under the prefix's root state. A member that starts with `super`
+    # is rooted here (the caller supplied the file's inline-module depth), so
+    # `use {super::error::RoadmapError}` matches its ungrouped form.
     if (substr($path, 0, 1) eq '{') {
         my $body = substr($path, 1, length($path) - 2);
         for my $member (split_top_level($body)) {
-            return 1 if path_reaches_boundary($member, $rooted);
+            (my $trimmed = $member) =~ s/^\s+|\s+$//g;
+            my $member_rooted = $rooted;
+            if ($trimmed =~ /^super\b/) {
+                # The caller passes depth via $rooted already; count one super
+                # as the file's relationship, then let this member's own
+                # prefixes be handled recursively.
+                $member_rooted = 1;
+            }
+            return 1 if path_reaches_boundary($member, $member_rooted);
         }
         return 0;
     }
@@ -179,8 +197,12 @@ sub path_reaches_boundary {
     return 0 unless $rooted;
     return 1 if $path =~ /^\*/;
     return 1 if $path =~ /^as\b/;
-    my ($head) = $path =~ /^(?:r#)?([A-Za-z_]\w*)/;
+    # The identifier must end at a separator (end of string, `::`, ` as `, or
+    # a group close/comma). A non-ASCII or word byte continues it, so `erroré`
+    # is a different name and is not the boundary member `error`.
+    my ($head) = $path =~ /^(?:r#)?([A-Za-z_][A-Za-z0-9_]*)(?=$|::|\s|[,}])/;
     return 1 if defined $head && $BOUNDARY_MEMBER{$head};
+    return 0;
     return 0;
 }
 
@@ -346,7 +368,14 @@ sub boundary_use_lines {
         # `crate`, `{`, or `*`. A macro matcher such as `(use)` leaves a
         # statement that begins with punctuation, so it is not a declaration:
         # resume after this token rather than consuming the next real import.
-        unless ($stmt =~ /^(?:[A-Za-z_\x80-\xFF]|\{|\*)/) {
+        # A declaration's path is an identifier or group followed by `::`, a
+        # terminator, or an alias; a macro matcher such as `(use token)`
+        # leaves `token) => {}` first, which has a stray `=>` and no `::`.
+        my $looks_declaration =
+            $stmt =~ /^(?:[A-Za-z_\x80-\xFF]|\{|\*)/
+            && $stmt !~ /=>/
+            && $stmt !~ /\)/;
+        unless ($looks_declaration) {
             $offset = $start + 3;
             next;
         }

@@ -147,6 +147,11 @@ for my $case (
     [q{use {crate::{error}};}, 1],
     [q{use crate::{{error}};}, 1],
     [q{use {crate::roadmap::{error}};}, 0],
+    [q{use crate::{erroré};}, 0],
+    [q{use crate::{errors};}, 0],
+    [q{use {super::error::RoadmapError};}, 1, 1],
+    ["macro_rules! m { (use token) => {} }\nuse crate::{error};", 1],
+    ["const PAIR: (char, char) = ('\\u{41_41_41_41_41_41_41_41_41_41_41_41_41_41_41_41}','\"');\nuse crate::error::Result;", 1],
 ) {
     my ($text, $expected, $depth) = @$case;
     # The classifier expects masked text, so mask it as the gate does.

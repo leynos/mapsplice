@@ -66,9 +66,24 @@ fn assert_reports_line(root: &camino::Utf8Path, line: usize) -> TestResult {
     if output.status.success() {
         return Err(format!("the import on line {line} must be rejected").into());
     }
-    let expected = format!("error.rs:{line}");
-    if !stderr.contains(&expected) {
-        return Err(format!("the finding must report {expected}; stderr was {stderr:?}").into());
+    // Match the complete record, so a formatter that appends a digit
+    // (`error.rs:30` for line 3) does not pass.
+    // The checker prints the source's full path, so the finding ends with
+    // `error.rs:<line>`. Match the whole `:<line>` suffix so a formatter that
+    // appends a digit (`error.rs:30` for line 3) does not pass.
+    let suffix = format!("error.rs:{line}");
+    let reports = stderr.lines().any(|record| {
+        let mut rest = record;
+        while let Some((_, after)) = rest.split_once(&suffix) {
+            if !after.starts_with(|c: char| c.is_ascii_digit()) {
+                return true;
+            }
+            rest = after;
+        }
+        false
+    });
+    if !reports {
+        return Err(format!("the finding must report {suffix}; stderr was {stderr:?}").into());
     }
     Ok(())
 }

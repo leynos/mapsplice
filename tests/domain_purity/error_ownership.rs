@@ -138,6 +138,14 @@ use super::{TestResult, assert_accepted, assert_rejected};
     "error.rs",
     true
 )]
+#[case::non_ascii_lookalike_member("use crate::{erroré};\n", "error.rs", true)]
+#[case::longer_member_name("use crate::{errors};\n", "error.rs", true)]
+#[case::grouped_super_boundary("use {super::error::RoadmapError};\n", "mod.rs", false)]
+#[case::macro_matcher_use_token(
+    "macro_rules! m { (use token) => {} }\nuse crate::{error};\n",
+    "error.rs",
+    false
+)]
 #[case::macro_metavariable_use(
     "macro_rules! m { ($use:ident) => {} }\nuse crate::{error};\n",
     "error.rs",

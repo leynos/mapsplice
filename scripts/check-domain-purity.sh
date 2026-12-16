@@ -143,13 +143,6 @@ boundary_errors="${boundary_names}|${boundary_paths}"
 
 pattern="${import}|${qualified}|${build_time}|${process_calls}|${boundary_errors}"
 
-production_scanned="$("${rg_cmd[@]}" --files \
-    --glob '*.rs' --glob '!*_tests.rs' "${domain_dir}" | wc -l | tr -d '[:space:]')"
-if [[ "${production_scanned}" -eq 0 ]]; then
-    echo "roadmap domain states no production sources to scan: ${domain_dir}" >&2
-    exit 1
-fi
-
 status=0
 # Rust accepts whitespace, including a newline, anywhere whitespace may appear
 # around `::` and around a `use` path's braces, so the shapes above accept any
@@ -175,14 +168,43 @@ mask_command="require q{${mask_module}}; local $/; open my \$fh, q{<:raw}, \$ARG
 # finding. The trap removes the directory on any exit, including a failure.
 scan_scratch="$(mktemp -d)"
 trap 'rm -rf "${scan_scratch}"' EXIT
+# The inventory is one checked write, used for both the non-empty guard and the
+# scan, so a failed walk cannot look like a clean tree.
+inventory="${scan_scratch}/inventory"
+walk_status=0
+"${rg_cmd[@]}" --files --glob '*.rs' --glob '!*_tests.rs' "${domain_dir}" \
+    > "${inventory}" || walk_status=$?
+if [[ "${walk_status}" -ne 0 ]]; then
+    echo "failed to list the roadmap domain (rg exit ${walk_status})" >&2
+    exit "${walk_status}"
+fi
+production_scanned="$(wc -l < "${inventory}" | tr -d '[:space:]')"
+if [[ "${production_scanned}" -eq 0 ]]; then
+    echo "roadmap domain states no production sources to scan: ${domain_dir}" >&2
+    exit 1
+fi
+
 matched=""
 index=0
 while IFS= read -r source; do
     index=$((index + 1))
     masked="${scan_scratch}/masked-${index}.rs"
-    masked_output="$("${perl_cmd[@]}" -e "${mask_command}" "${source}")"
-    use_lines="${masked_output##*$'\n'BOUNDARY_USE_MARKER }"; use_lines="${use_lines%%$'\n'*}"
-    printf '%s' "${masked_output%%$'\n'BOUNDARY_USE_MARKER *}" > "${masked}"
+    mask_status=0
+    masked_output="$("${perl_cmd[@]}" -e "${mask_command}" "${source}")" || mask_status=$?
+    if [[ "${mask_status}" -ne 0 ]]; then
+        # An unreadable or unparseable source is a scan failure, not a finding.
+        echo "failed to mask ${source} (perl exit ${mask_status})" >&2
+        exit "${mask_status}"
+    fi
+    # The footer is the last line; take only it, so a matcher or masked text
+    # that happens to contain the marker cannot split the file early.
+    last_line="${masked_output##*$'\n'}"
+    use_lines=""
+    if [[ "${last_line}" == BOUNDARY_USE_MARKER* ]]; then
+        use_lines="${last_line#BOUNDARY_USE_MARKER }"
+        masked_output="${masked_output%$'\n'*}"
+    fi
+    printf '%s' "${masked_output}" > "${masked}"
     hits="$("${rg_cmd[@]}" -U --multiline --line-number --no-heading --with-filename \
         --color never -e "${pattern}" "${masked}")" || hit_status=$?
     case "${hit_status:-0}" in
@@ -196,7 +218,7 @@ while IFS= read -r source; do
             matched+="${source}:${line}:crate-root boundary use"$'\n'
         done
     fi
-done < <("${rg_cmd[@]}" --files --glob '*.rs' --glob '!*_tests.rs' "${domain_dir}")
+done < "${inventory}"
 
 case "${status}" in
     0) ;;

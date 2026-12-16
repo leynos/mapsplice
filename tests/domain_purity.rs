@@ -97,6 +97,28 @@ fn run_purity_check(root: &Utf8Path) -> TestResult<std::process::Output> {
 
 /// Whether the checker accepts a scratch tree holding one named file.
 ///
+/// Whether stderr reports a finding for `file` as `file:<line>`.
+///
+/// The checker prints each finding as `<path>:<line>`. An open or read failure
+/// prints `cannot read <path>: <reason>`, which has no digit after the colon,
+/// so a bare file-name match would count a crashed scan as a rejection.
+fn names_finding(stderr: &str, file: &str) -> bool {
+    // The checker prints the source's full path, so the finding ends with
+    // `<file>:<line>`; matching the suffix accepts the absolute path while
+    // rejecting a bare `cannot read <path>: <reason>` line.
+    let suffix = format!("{file}:");
+    stderr.lines().any(|line| {
+        let mut rest = line;
+        while let Some((_, after)) = rest.split_once(&suffix) {
+            if after.starts_with(|c: char| c.is_ascii_digit()) {
+                return true;
+            }
+            rest = after;
+        }
+        false
+    })
+}
+
 /// The property module needs the verdict rather than an assertion, because its
 /// expected outcome is itself generated.
 fn purity_verdict(file: &str, source: &str) -> TestResult<bool> {
@@ -110,13 +132,13 @@ fn purity_verdict(file: &str, source: &str) -> TestResult<bool> {
     // exit non-zero, and counting those as rejections would let a property pass
     // against a checker that never actually inspected the source.
     let stderr = String::from_utf8_lossy(&output.stderr);
-    if stderr.contains(file) {
+    if names_finding(&stderr, file) {
         Ok(false)
     } else {
-        Err(
-            format!("the purity checker failed without naming {file}; stderr was {stderr:?}")
-                .into(),
+        Err(format!(
+            "the purity checker failed without a finding for {file}; stderr was {stderr:?}"
         )
+        .into())
     }
 }
 
@@ -132,9 +154,9 @@ fn assert_rejected(file: &str, source: &str) -> TestResult {
         )
         .into());
     }
-    if !stderr.contains(file) {
+    if !names_finding(&stderr, file) {
         return Err(format!(
-            "rejection must name the offending file {file}; stderr was {stderr:?}"
+            "rejection must report a finding for {file} as `{file}:<line>`; stderr was {stderr:?}"
         )
         .into());
     }
