@@ -167,13 +167,13 @@ pub(super) fn replace_phase(
     phases: Vec<PhaseSection>,
 ) -> RoadmapResult<Replacement> {
     let index = find_phase_index(roadmap, target)?;
-    // Take the phase's definitions first, in place. Removing the phase would
-    // shift the following one into its slot, and the splice below would then
-    // overwrite that surviving phase instead of the addressed one.
+    // `find_phase_index` proved the phase exists, so the lookup is total here.
+    // `map_or_else` rather than `map_or_default` because the latter is still
+    // unstable on the pinned lint toolchain.
     let rescued = roadmap
         .phases
         .get_mut(index)
-        .map_or_default(take_phase_definitions);
+        .map_or_else(Vec::new, take_phase_definitions);
     let replacement = splice_replacement(
         &mut roadmap.phases,
         index,
