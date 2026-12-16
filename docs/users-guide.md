@@ -468,7 +468,7 @@ Only the selected detail's marker changes; the parent's checkbox, numbering,
 wrapping, `Requires` references, and any nested bullets or paragraphs stay
 byte-for-byte. The done marker follows the same placement rules as a task
 title. Completing an already ticked detail is a no-op. A zero or out-of-range
-ordinal fails with `MapspliceError::DetailOutOfRange`, whose message states how
+ordinal fails with `RoadmapError::DetailOutOfRange`, whose message states how
 many unnumbered details the item directly owns and locates the item in the
 source. An item with no unnumbered details therefore reports a count of zero.
 
@@ -546,8 +546,8 @@ successful completion returns the patched document on `RunOutcome::stdout`, or
 returns the unchanged document on `RunOutcome::stdout`; only an in-place no-op
 returns a silent success. A phase or step anchor fails with
 `RoadmapError::UnsupportedAnchorLevel`, an absent detail ordinal fails with
-`MapspliceError::DetailOutOfRange`, and an edit that cannot be proven safe
-fails with `RoadmapError::UnsafeCompletionEdit`.
+`RoadmapError::DetailOutOfRange`, and an edit that cannot be proven safe fails
+with `RoadmapError::UnsafeCompletionEdit`.
 
 ## Output modes
 

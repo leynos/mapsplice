@@ -296,20 +296,39 @@ sub boundary_use_lines {
         my $semi = index($text, ';', $start);
         last if $semi < 0;
         my $stmt = substr($text, $start + 3, $semi - $start - 3);
+        # The scan is byte-oriented, so replace each Rust whitespace code
+        # point's UTF-8 byte sequence with a space. A member such as
+        # `{<U+200E>error}` is then read as `{ error}`.
+        for my $bytes (
+            "\x09", "\x0A", "\x0B", "\x0C", "\x0D", "\x20",
+            "\xC2\x85", "\xE2\x80\x8E", "\xE2\x80\x8F",
+            "\xE2\x80\xA8", "\xE2\x80\xA9",
+        ) {
+            $stmt =~ s/\Q$bytes\E/ /g;
+        }
         $stmt =~ s/\s*::\s*/::/g;
         $stmt =~ s/\s+/ /g;
         $stmt =~ s/^\s+|\s+$//g;
-        my $rooted = 0;
-        # `super` at the roadmap root is the crate root only for a top-level
-        # `use`. Inside a nested `mod tests`, `super` is the parent module, and
-        # the scanner has no module graph, so a glob is left unclassified; the
-        # written boundary names it would expose are still caught when spelled.
-        if ($depth == 0 && $stmt =~ /^super(?:::|\s|$)/ && $stmt !~ /^super\s*::\s*\*/) {
-            $rooted = 1;
-            $stmt =~ s/^super\s*::\s*//;
-            $stmt = 'as' if $stmt eq 'super';
-            $stmt =~ s/^super\s+/as /;
+        # A real declaration's path begins with an identifier, `self`, `super`,
+        # `crate`, `{`, or `*`. A macro matcher such as `(use)` leaves a
+        # statement that begins with punctuation, so it is not a declaration:
+        # resume after this token rather than consuming the next real import.
+        unless ($stmt =~ /^(?:[A-Za-z_\x80-\xFF]|\{|\*)/) {
+            $offset = $start + 3;
+            next;
         }
+        # `$depth` is the number of `super` steps from this file's module to
+        # the crate root. Count the leading `super` segments; the path is
+        # rooted only when the chain reaches the root. A glob is left
+        # unclassified, because it may be a parent-module glob inside an inline
+        # `mod`; the written boundary names it would expose are still caught
+        # when spelled.
+        my $steps = 0;
+        while ($stmt =~ s/^super\s*::\s*//) { $steps++ }
+        if ($stmt eq 'super') { $steps++; $stmt = '' }
+        elsif ($stmt =~ /^super\s+/) { $steps++; $stmt =~ s/^super\s+/as / }
+        my $rooted = (defined $depth && $steps >= $depth) ? 1 : 0;
+        $stmt =~ s/^\s+|\s+$//g;
         if (path_reaches_boundary($stmt, $rooted)) {
             my $line = 1 + (() = substr($text, 0, $start) =~ /\n/g);
             push @lines, $line;

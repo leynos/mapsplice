@@ -549,17 +549,17 @@ detail belongs to that detail's own `details` array. The detail's parsed inline
 nodes drive suffix detection, while `ItemSourceSpan::has_numbered_prefix`
 records that its opening paragraph has no numbered prefix, so a single-word
 detail's separator is not mistaken for a number boundary. A zero or
-out-of-range ordinal fails with `MapspliceError::DetailOutOfRange`, whose
-message reports the number of unnumbered details and locates the owning item;
-phase and step anchors keep failing with a located `UnsupportedAnchorLevel`.
-The parser's inline node positions locate that point: an emphasis container
-ends before its closing markers, while inline code and links end after their
-closing delimiter, so the suffix follows those literal constructs instead of
-joining them. A suffix that itself ends with an inline marker is placed after
-the title's closing markers, because joining two marker runs would produce one
-ambiguous delimiter sequence; a title without a closing run keeps the usual
-placement before its terminal punctuation. Existing-suffix detection compares
-the rendered plain text of the title's parsed inline nodes, so literal trailing
+out-of-range ordinal fails with `RoadmapError::DetailOutOfRange`, whose message
+reports the number of unnumbered details and locates the owning item; phase and
+step anchors keep failing with a located `UnsupportedAnchorLevel`. The parser's
+inline node positions locate that point: an emphasis container ends before its
+closing markers, while inline code and links end after their closing delimiter,
+so the suffix follows those literal constructs instead of joining them. A
+suffix that itself ends with an inline marker is placed after the title's
+closing markers, because joining two marker runs would produce one ambiguous
+delimiter sequence; a title without a closing run keeps the usual placement
+before its terminal punctuation. Existing-suffix detection compares the
+rendered plain text of the title's parsed inline nodes, so literal trailing
 markers such as the `*` in `build*` are never mistaken for closing markup. The
 configured suffix is rendered as inline paragraph content, so a leading `#` or
 list marker stays literal text instead of being read as block syntax, a suffix

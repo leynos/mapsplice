@@ -168,7 +168,7 @@ read -r -a perl_cmd <<<"${PERL:-perl}"
 # test failure there rather than a review finding here.
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 mask_module="${script_dir}/purity_mask.pm"
-mask_command="require q{${mask_module}}; local $/; open my \$fh, q{<:raw}, \$ARGV[0] or die qq{cannot read \$ARGV[0]: \$!}; my \$text = <\$fh>; my \$masked = PurityMask::mask_text(\$text); print \$masked; my \$depth = (\$ARGV[0] =~ m{src/roadmap/[^/]+\z}) ? 0 : 1; print qq{\nBOUNDARY_USE_MARKER }, join(q{,}, PurityMask::boundary_use_lines(\$masked, \$depth)), qq{\n}"
+mask_command="require q{${mask_module}}; local $/; open my \$fh, q{<:raw}, \$ARGV[0] or die qq{cannot read \$ARGV[0]: \$!}; my \$text = <\$fh>; my \$masked = PurityMask::mask_text(\$text); print \$masked; my \$depth; if (\$ARGV[0] =~ m{src/roadmap/mod\.rs\z}) { \$depth = 1 } elsif (\$ARGV[0] =~ m{src/roadmap/(?:[^/]+/)*([^/]+)\z}) { my \$rel = substr(\$ARGV[0], index(\$ARGV[0], q{src/roadmap/}) + 12); my \$dirs = () = \$rel =~ m{/}g; \$depth = \$dirs + 2 } else { \$depth = 0 } print qq{\nBOUNDARY_USE_MARKER }, join(q{,}, PurityMask::boundary_use_lines(\$masked, \$depth)), qq{\n}"
 # The masked copy is written to a real file, not a process-substitution pipe:
 # scan an fd path and ripgrep reports `/dev/fd/63` as the file, losing the source
 # name on Linux runners. A per-file temp file keeps the source path in the

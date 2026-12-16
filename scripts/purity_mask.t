@@ -136,15 +136,19 @@ for my $case (
     ["fn use\xC3\xA9() {}\nuse crate::{error};", 1],
     ["mod inner {use crate::roadmap::Document;}", 0],
     ["\xE2\x80\x8Euse crate::roadmap::Document;", 0],
-    [q{use super::Result;}, 1],
-    [q{use super::*;}, 0],
+    # `super` is the crate root only after `$depth` steps; these cases run at
+    # depth 1, as `src/roadmap/mod.rs` does.
+    [q{use super::Result;}, 1, 1],
+    [q{use super::*;}, 1, 1],
+    [q{use super::super::Result;}, 1, 2],
+    [q{use super::error::RoadmapError;}, 0, 2],
     [q{use {crate::{error}};}, 1],
     [q{use crate::{{error}};}, 1],
     [q{use {crate::roadmap::{error}};}, 0],
 ) {
-    my ($text, $expected) = @$case;
+    my ($text, $expected, $depth) = @$case;
     # The classifier expects masked text, so mask it as the gate does.
-    my @lines = PurityMask::boundary_use_lines(masked($text));
+    my @lines = PurityMask::boundary_use_lines(masked($text), $depth // 0);
     is(scalar(@lines), $expected, "boundary use verdict for $text");
 }
 

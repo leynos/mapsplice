@@ -93,7 +93,7 @@ suffix at the end of its paragraph. The patched text is re-parsed, and the same
 ordinal is re-selected beneath the anchor; the edit fails closed unless that
 detail parses as checked and carries the configured suffix.
 
-A zero or out-of-range ordinal fails with `MapspliceError::DetailOutOfRange`,
+A zero or out-of-range ordinal fails with `RoadmapError::DetailOutOfRange`,
 reporting the requested ordinal, the number of unnumbered details directly
 owned by the anchored item, and the item's source location. Phase and step
 anchors fail with a located `RoadmapError::UnsupportedAnchorLevel`.

@@ -115,6 +115,18 @@ use super::{TestResult, assert_accepted, assert_rejected};
     true
 )]
 #[case::relative_super_result("use super::Result;\n", "mod.rs", false)]
+#[case::relative_super_domain_child("use super::error::RoadmapError;\n", "error.rs", true)]
+#[case::relative_super_super_boundary(
+    "use super::super::error::RoadmapError;\n",
+    "error.rs",
+    false
+)]
+#[case::grouped_unicode_whitespace("use crate::{\u{200e}error};\n", "error.rs", false)]
+#[case::macro_matcher_use(
+    "macro_rules! m { (use) => {} }\nuse crate::{error};\n",
+    "error.rs",
+    false
+)]
 #[case::relative_super_error("use super::error::Result;\n", "mod.rs", false)]
 #[case::relative_super_domain("use super::roadmap::RoadmapDocument;\n", "mod.rs", true)]
 #[case::raw_error_alias("use crate::{r#error as boundary};\n", "error.rs", false)]
