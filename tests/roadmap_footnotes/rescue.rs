@@ -1,0 +1,188 @@
+//! Definition-rescue precedence when sections are deleted or replaced.
+//!
+//! GFM binds a citation to the *first* definition carrying its label, so a
+//! rescued definition must keep its original position relative to the surviving
+//! section's own definitions. These tests pin that ordering for step deletion,
+//! phase deletion, and for a definition moved between two merged task lists.
+
+use super::*;
+
+/// Rescuing a definition must keep its precedence over a duplicate label.
+///
+/// GFM resolves a citation to the *first* definition with its label. The doomed
+/// step's definition came first, so after deletion it must still precede the
+/// survivor's same-label definition; otherwise the surviving citation would
+/// silently point at different content. Both survivor positions are checked,
+/// because a step renders its body before its trailing blocks: a survivor
+/// definition in the body would otherwise win.
+#[rstest]
+#[case::survivor_definition_trailing(concat!(
+    "### 1.2. Survivor step\n\n",
+    "- [ ] 1.2.1. Task two.[^1]\n\n",
+    "[^1]: The later definition.\n",
+))]
+#[case::survivor_definition_body(concat!(
+    "### 1.2. Survivor step\n\n",
+    "[^1]: The later definition.\n\n",
+    "- [ ] 1.2.1. Task two.[^1]\n",
+))]
+fn rescued_definition_keeps_its_precedence(
+    workspace: TestResult<Workspace>,
+    #[case] survivor: &str,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(&format!(
+        concat!(
+            "# Roadmap\n\n",
+            "## 1. Phase\n\n",
+            "### 1.1. Doomed step\n\n",
+            "- [ ] 1.1.1. Task one.\n\n",
+            "[^1]: The earlier definition.\n\n",
+            "{}"
+        ),
+        survivor
+    ))?;
+
+    let output = run_from_args(["mapsplice", "delete", test_workspace.target.as_str(), "1.1"])?
+        .stdout
+        .unwrap_or_default();
+
+    let earlier = output
+        .find("[^1]: The earlier definition.")
+        .ok_or("the rescued definition must survive")?;
+    let later = output
+        .find("[^1]: The later definition.")
+        .ok_or("the survivor's own definition must survive")?;
+    if earlier >= later {
+        return Err(format!("the earlier definition must keep precedence, got:\n{output}").into());
+    }
+    Ok(())
+}
+
+/// A definition nested in a list survives a rewrite that changes that list.
+///
+/// The containing task-body list is re-rendered when a dependency anchor in it
+/// is renumbered, so the nested definition passes through the canonical
+/// renderer. Its bytes must still be unchanged: only the anchor moves.
+#[rstest]
+fn a_nested_definition_survives_a_changed_list(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task one.\n\n",
+        "  - Body bullet. Requires 1.1.2.\n\n",
+        "    [^n]: Nested citation.\n\n",
+        "- [ ] 1.1.2. Task two.\n",
+    ))?;
+    test_workspace.write_fragment("- [ ] 9.9.9. Inserted task.\n")?;
+
+    let output = run_from_args([
+        "mapsplice",
+        "insert",
+        test_workspace.target.as_str(),
+        "1.1.1",
+        test_workspace.fragment.as_str(),
+    ])?
+    .stdout
+    .unwrap_or_default();
+
+    assert_exact(
+        &output,
+        concat!(
+            "# Roadmap\n\n",
+            "## 1. Phase\n\n",
+            "### 1.1. Step\n\n",
+            "- [ ] 1.1.1. Inserted task.\n",
+            "- [ ] 1.1.2. Task one.\n\n",
+            "  - Body bullet. Requires 1.1.3.\n\n",
+            "    [^n]: Nested citation.\n",
+            "- [ ] 1.1.3. Task two.\n",
+        ),
+        "insert",
+    )
+}
+
+/// A phase's rescued definition must keep precedence over a later duplicate.
+///
+/// A phase renders its body and steps before its trailing blocks, so a rescued
+/// definition parked in `trailing` would sit *after* a same-label definition in
+/// the surviving phase, and the citation would silently rebind. The rescued
+/// text must come first.
+#[rstest]
+fn a_rescued_phase_definition_keeps_its_precedence(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Doomed phase\n\n",
+        "### 1.1. Doomed step\n\n",
+        "- [ ] 1.1.1. Task one.[^1]\n\n",
+        "[^1]: The earlier definition.\n\n",
+        "## 2. Survivor phase\n\n",
+        "[^1]: The later definition.\n\n",
+        "### 2.1. Survivor step\n\n",
+        "- [ ] 2.1.1. Task two.[^1]\n",
+    ))?;
+
+    let output = run_from_args(["mapsplice", "delete", test_workspace.target.as_str(), "1"])?
+        .stdout
+        .unwrap_or_default();
+
+    let earlier = output
+        .find("[^1]: The earlier definition.")
+        .ok_or("the rescued definition must survive")?;
+    let later = output
+        .find("[^1]: The later definition.")
+        .ok_or("the survivor's own definition must survive")?;
+    if earlier >= later {
+        return Err(format!("the earlier definition must keep precedence, got:\n{output}").into());
+    }
+    Ok(())
+}
+
+/// A moved definition must not steal a citation bound to an earlier one.
+///
+/// The standalone definition sits between two task lists. Moving it into the
+/// step body would place it *before* the earlier task's nested definition of the
+/// same label, and GFM's first-definition-wins rule would rebind the citation.
+/// The earlier nested definition must stay the binding.
+#[rstest]
+fn a_moved_definition_does_not_rebind_a_later_citation(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task one.\n\n",
+        "  [^n]: Earlier.\n\n",
+        "[^n]: Later.\n\n",
+        "- [ ] 1.1.2. Task two.[^n]\n",
+    ))?;
+
+    test_workspace.write_fragment("- [ ] 9.9.9. Inserted task.\n")?;
+    let output = run_from_args([
+        "mapsplice",
+        "insert",
+        test_workspace.target.as_str(),
+        "1.1.1",
+        test_workspace.fragment.as_str(),
+    ])?
+    .stdout
+    .unwrap_or_default();
+
+    let earlier = output
+        .find("[^n]: Earlier.")
+        .ok_or("the nested definition must survive")?;
+    let later = output
+        .find("[^n]: Later.")
+        .ok_or("the standalone definition must survive")?;
+    if earlier >= later {
+        return Err(
+            format!("the nested definition must stay the first binding, got:\n{output}").into(),
+        );
+    }
+    Ok(())
+}

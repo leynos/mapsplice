@@ -27,15 +27,67 @@ use markdown::mdast::Node;
 use super::{super::render::inline::render_inline_export, text::collapse_whitespace};
 use crate::error::Result;
 
-/// Sentinel bases by UTF-8 length class: one byte, three bytes, four bytes.
+/// Sentinel characters available at each UTF-8 length, in code-point order.
 ///
-/// Two-byte characters reuse the one-byte base region's upper half, which is
-/// still outside ordinary ASCII prose. Every base region is sizeable enough for
-/// many references without leaving its class.
-const SENTINEL_BASES: [u32; 3] = [0x01, 0xe000, 0x1_0000];
+/// Every character listed here must encode to the class's byte length *and*
+/// must not be Unicode whitespace. [`collapse_whitespace`] splits on
+/// `char::is_whitespace`, so a whitespace sentinel would be folded away and the
+/// masked rendering would stop being byte-identical to the real one — the
+/// invariant the whole clause boundary depends on. The ASCII control range is
+/// therefore skipped past its `\t`, `\n`, `\u{b}` and `\r`, and the two-byte
+/// range starts at `U+00A0`+1 to clear `U+0085` and `U+00A0`. The three- and
+/// four-byte private-use blocks contain no whitespace at all.
+///
+/// Each class holds enough distinct characters for realistic paragraphs; a
+/// paragraph with more references than a class holds would reuse sentinels,
+/// which can only ever duplicate a citation, never drop one.
+const SENTINELS_ONE_BYTE: [char; 24] = [
+    '\u{1}', '\u{2}', '\u{3}', '\u{4}', '\u{5}', '\u{6}', '\u{7}', '\u{e}', '\u{f}', '\u{10}',
+    '\u{11}', '\u{12}', '\u{13}', '\u{14}', '\u{15}', '\u{16}', '\u{17}', '\u{18}', '\u{19}',
+    '\u{1a}', '\u{1b}', '\u{1c}', '\u{1d}', '\u{1e}',
+];
 
-/// The first two-byte sentinel, kept clear of the one-byte block.
-const TWO_BYTE_BASE: u32 = 0x0080;
+/// Two-byte sentinels, starting above the Latin-1 whitespace code points.
+const SENTINELS_TWO_BYTE: [char; 24] = [
+    '\u{a1}', '\u{a2}', '\u{a3}', '\u{a4}', '\u{a5}', '\u{a6}', '\u{a7}', '\u{a8}', '\u{a9}',
+    '\u{aa}', '\u{ab}', '\u{ac}', '\u{ae}', '\u{af}', '\u{b0}', '\u{b1}', '\u{b2}', '\u{b3}',
+    '\u{b4}', '\u{b5}', '\u{b6}', '\u{b7}', '\u{b8}', '\u{b9}',
+];
+
+/// Three-byte sentinels from the private-use area, which holds no whitespace.
+const SENTINELS_THREE_BYTE: [char; 24] = [
+    '\u{e000}', '\u{e001}', '\u{e002}', '\u{e003}', '\u{e004}', '\u{e005}', '\u{e006}', '\u{e007}',
+    '\u{e008}', '\u{e009}', '\u{e00a}', '\u{e00b}', '\u{e00c}', '\u{e00d}', '\u{e00e}', '\u{e00f}',
+    '\u{e010}', '\u{e011}', '\u{e012}', '\u{e013}', '\u{e014}', '\u{e015}', '\u{e016}', '\u{e017}',
+];
+
+/// Four-byte sentinels from the supplementary private-use area.
+const SENTINELS_FOUR_BYTE: [char; 24] = [
+    '\u{f0000}',
+    '\u{f0001}',
+    '\u{f0002}',
+    '\u{f0003}',
+    '\u{f0004}',
+    '\u{f0005}',
+    '\u{f0006}',
+    '\u{f0007}',
+    '\u{f0008}',
+    '\u{f0009}',
+    '\u{f000a}',
+    '\u{f000b}',
+    '\u{f000c}',
+    '\u{f000d}',
+    '\u{f000e}',
+    '\u{f000f}',
+    '\u{f0010}',
+    '\u{f0011}',
+    '\u{f0012}',
+    '\u{f0013}',
+    '\u{f0014}',
+    '\u{f0015}',
+    '\u{f0016}',
+    '\u{f0017}',
+];
 
 /// A paragraph rendered in both forms the clause scan needs.
 pub(super) struct ClauseRender {
@@ -87,22 +139,25 @@ impl ClauseRender {
 
 /// Return the sentinel character for reference `index` at UTF-8 length `width`.
 ///
-/// The result always encodes to `width` bytes, which is what keeps the masked
-/// rendering the same length as the real one.
+/// The result always encodes to `width` bytes and is never whitespace, which is
+/// what keeps the masked rendering byte-identical to the real one.
 fn sentinel_char(index: usize, width: usize) -> char {
-    let (base, span) = match width {
-        1 => (SENTINEL_BASES[0], 0x7f),
-        2 => (TWO_BYTE_BASE, 0x7f),
-        3 => (SENTINEL_BASES[1], 0x1000),
-        _ => (SENTINEL_BASES[2], 0x10000),
+    let table: &[char] = match width {
+        1 => &SENTINELS_ONE_BYTE,
+        2 => &SENTINELS_TWO_BYTE,
+        3 => &SENTINELS_THREE_BYTE,
+        _ => &SENTINELS_FOUR_BYTE,
     };
     // `checked_rem` rather than `%`: the lint suite forbids the remainder
-    // operator outright. A span is never zero, so this cannot fail.
+    // operator outright. A table is never empty, so this cannot fail.
     let offset = u32::try_from(index)
         .unwrap_or(0)
-        .checked_rem(span)
+        .checked_rem(u32::try_from(table.len()).unwrap_or(1))
         .unwrap_or(0);
-    char::from_u32(base.saturating_add(offset)).unwrap_or('\u{E000}')
+    table
+        .get(usize::try_from(offset).unwrap_or(0))
+        .copied()
+        .unwrap_or('\u{e000}')
 }
 
 /// Return each reference's real marker and the sentinels it uses.

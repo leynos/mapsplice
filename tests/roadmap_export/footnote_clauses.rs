@@ -232,3 +232,83 @@ fn a_multibyte_label_keeps_the_prose_intact(workspace: TestResult<Workspace>) ->
     )?;
     Ok(())
 }
+
+/// Nine single-byte labels must not lose the ninth citation.
+///
+/// Sentinels are drawn per reference, so the ninth one used to land on `\t`.
+/// `collapse_whitespace` folds a tab away, shortening the masked rendering and
+/// shifting every later marker; the ninth citation then vanished. This pins
+/// that all nine survive and the clause prose keeps its exact bytes.
+#[rstest]
+fn nine_citations_keep_every_marker(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "Requires [^a] [^b] [^c] [^d] [^e] [^f] [^g] [^h] [^i] 1.1.1.",
+        " See source.\n\n",
+        "[^a]: A.\n[^b]: B.\n[^c]: C.\n[^d]: D.\n[^e]: E.\n",
+        "[^f]: F.\n[^g]: G.\n[^h]: H.\n[^i]: I.\n\n",
+        "- [ ] 1.1.1. Task.\n",
+    ))?;
+
+    let exported = export(&test_workspace)?;
+    let document = parse_export(&exported)?;
+    let phase = members(&document, "phases")
+        .first()
+        .ok_or("the export should contain the phase")?;
+    let step = members(phase, "steps")
+        .first()
+        .ok_or("the phase should contain the step")?;
+    let question = step
+        .get("question")
+        .and_then(serde_json::Value::as_str)
+        .ok_or("the step should have a question")?;
+
+    require_equal(
+        &question,
+        &"[^a] [^b] [^c] [^d] [^e] [^f] [^g] [^h] [^i] See source.",
+        "every citation and the exact prose must survive",
+    )?;
+    Ok(())
+}
+
+/// Six two-byte labels must not lose the sixth citation.
+///
+/// The sixth two-byte sentinel used to be `U+0085`, which is Unicode
+/// whitespace. It collapsed, shortening the masked rendering and dropping a
+/// marker. This pins the two-byte range as well as the one-byte range.
+#[rstest]
+fn six_multibyte_citations_keep_every_marker(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "Requires [^é] [^è] [^ê] [^ë] [^ç] [^à] 1.1.1.",
+        " See source.\n\n",
+        "[^é]: A.\n[^è]: B.\n[^ê]: C.\n[^ë]: D.\n[^ç]: E.\n[^à]: F.\n\n",
+        "- [ ] 1.1.1. Task.\n",
+    ))?;
+
+    let exported = export(&test_workspace)?;
+    let document = parse_export(&exported)?;
+    let phase = members(&document, "phases")
+        .first()
+        .ok_or("the export should contain the phase")?;
+    let step = members(phase, "steps")
+        .first()
+        .ok_or("the phase should contain the step")?;
+    let question = step
+        .get("question")
+        .and_then(serde_json::Value::as_str)
+        .ok_or("the step should have a question")?;
+
+    require_equal(
+        &question,
+        &"[^é] [^è] [^ê] [^ë] [^ç] [^à] See source.",
+        "every multi-byte citation and the exact prose must survive",
+    )?;
+    Ok(())
+}

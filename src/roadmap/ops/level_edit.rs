@@ -68,11 +68,16 @@ fn place_phase_definitions(
         return;
     }
     let target_index = removed_index.min(roadmap.phases.len().saturating_sub(1));
-    let region = roadmap
-        .phases
-        .get_mut(target_index)
-        .map_or(&mut roadmap.preamble, |phase| &mut phase.trailing);
-    region.prepend_nodes_with_source(rescued);
+    if let Some(phase) = roadmap.phases.get_mut(target_index) {
+        // A phase renders its body and steps before its trailing blocks, so
+        // placing the rescued definitions in `trailing` would put them *after*
+        // a same-label definition in the surviving phase. Prepending them to
+        // the body keeps them first, which is what GFM's
+        // first-definition-wins rule needs to preserve each surviving citation.
+        phase.body.prepend_nodes_with_source(rescued);
+    } else {
+        roadmap.preamble.prepend_nodes_with_source(rescued);
+    }
 }
 
 /// Remove one step by number.
