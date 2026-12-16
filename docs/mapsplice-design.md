@@ -164,6 +164,17 @@ dependency scanner, so a citation between two anchors does not split the
 spelling can promote citation text into roadmap structure.
 `src/roadmap/footnote.rs` owns that classification for both adapters.
 
+Export classification honours both halves of that contract through the per-byte
+`ScanMask`. Its `RenderSegment` records two independent facts: `scanned`,
+whether a clause token may be recognized in a run, and `grouped`, whether the
+run continues the collector's current text group. A footnote marker is
+`scanned: false, grouped: true`: no document number is read from its label, yet
+the group spans it, so an anchor after the citation still belongs to the
+clause. A code span, emphasis delimiter, or link destination is
+`scanned: false, grouped: false`, because the collector really does end its
+group there. A clause token must satisfy both: its whole range must be
+`scanned`, and a `Requires` keyword must share its `grouped` run.
+
 A footnote marker inside a title or other canonically rendered inline text
 keeps the citation but not necessarily its byte spelling. Canonical inline
 rendering decodes character references and case-folds the label, exactly as it

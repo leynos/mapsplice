@@ -66,6 +66,12 @@ visible `[^marker]` in the field that cites it but emits no value for the
 definition, and neither a reference nor a definition is scanned for `Requires`
 anchors.
 
+A reference sitting inside a `Requires` clause does not end the clause. The
+export treats the citation as whitespace, so `- Requires 1.1.2[^note], 1.1.3.`
+still requires both `1.1.2` and `1.1.3`; the citation's label is never read as
+an anchor or as an RFC/ADR document, so `Requires RFC-0002[^RFC-0003].` records
+only `RFC-0002` and keeps the `[^RFC-0003]` marker in the exported prose.
+
 Anchors on the command line map directly to those levels:
 
 - `8` targets a phase

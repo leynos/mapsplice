@@ -69,15 +69,17 @@ fn design_document_requires_delete_preserves_the_reference(
     assert_golden_case(
         &workspace?,
         golden_success_case(
-            "design_document_requires_delete",
+            "external_requires_delete",
             GoldenCommand::Delete { anchor: "1" },
             false,
         ),
     )
 }
 
-/// Inserting a task renumbers anchors but leaves the external reference exactly
-/// as written (`INV-preserve`).
+/// Inserting a task before the prerequisite renumbers the consumer's anchor and
+/// brings a fragment carrying its own external reference, while both the
+/// fragment's `RFC-0002 G1` and the consumer's `ADR-007` stay exactly as written
+/// (`INV-preserve`).
 #[rstest]
 fn design_document_requires_insert_preserves_the_reference(
     workspace: TestResult<GoldenWorkspace>,
@@ -85,15 +87,16 @@ fn design_document_requires_insert_preserves_the_reference(
     assert_golden_case(
         &workspace?,
         golden_success_case(
-            "design_document_requires_insert",
-            GoldenCommand::InsertBefore { anchor: "1.1.2" },
+            "external_requires_insert",
+            GoldenCommand::InsertBefore { anchor: "1.1.1" },
             true,
         ),
     )
 }
 
-/// Replacing a task leaves a sibling's external reference unchanged
-/// (`INV-preserve`).
+/// Replacing one task with two shifts the later prerequisite and the consumer's
+/// anchor, while the replacement fragment's `ADR-007` and the consumer's
+/// `RFC-0002 G1` stay unchanged (`INV-preserve`).
 #[rstest]
 fn design_document_requires_replace_preserves_the_reference(
     workspace: TestResult<GoldenWorkspace>,
@@ -101,7 +104,7 @@ fn design_document_requires_replace_preserves_the_reference(
     assert_golden_case(
         &workspace?,
         golden_success_case(
-            "design_document_requires_replace",
+            "external_requires_replace",
             GoldenCommand::Replace { anchor: "1.1.1" },
             true,
         ),

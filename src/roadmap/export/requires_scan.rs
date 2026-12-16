@@ -42,9 +42,17 @@ pub(super) fn is_whole_word(text: &str, start: usize, end: usize) -> bool {
 /// trims the same segments, so a byte range from the classifier's scan indexes
 /// this mask directly. A byte is scanned only when every rendered byte that produced it
 /// came from a text or hard-break node the collector visits.
+///
+/// The mask records two facts per byte. `scanned` says whether a clause token
+/// may be recognized there. `grouped` says whether the byte stays inside the
+/// collector's current text run. The two agree for text and for delimiters but
+/// diverge for a footnote reference, which the collector folds into its run as
+/// whitespace yet which is citation text no token may be read from.
 pub(super) struct ScanMask {
     /// `scanned[i]` is true when rendered byte `i` came from scanned nodes.
     scanned: Vec<bool>,
+    /// `grouped[i]` is true when rendered byte `i` continues the collector run.
+    grouped: Vec<bool>,
 }
 
 impl ScanMask {
@@ -57,12 +65,15 @@ impl ScanMask {
     pub(super) fn build(nodes: &[Node], rendered: &str) -> Result<Self> {
         let segments = render_text_segments(nodes)?;
         let mut raw = String::new();
-        let mut raw_mask = Vec::new();
+        let mut raw_scanned = Vec::new();
+        let mut raw_grouped = Vec::new();
         for segment in &segments {
             raw.push_str(&segment.text);
-            raw_mask.extend(std::iter::repeat_n(segment.scanned, segment.text.len()));
+            raw_scanned.extend(std::iter::repeat_n(segment.scanned, segment.text.len()));
+            raw_grouped.extend(std::iter::repeat_n(segment.grouped, segment.text.len()));
         }
-        let (text, scanned) = collapse_with_mask(&raw, &raw_mask);
+        let (text, scanned) = collapse_with_mask(&raw, &raw_scanned);
+        let (_, grouped) = collapse_with_mask(&raw, &raw_grouped);
         // Mask and classifier text must be identical, or token ranges would
         // point at the wrong bytes. Debug builds catch drift between the two
         // whitespace-collapse implementations.
@@ -73,6 +84,7 @@ impl ScanMask {
         let trimmed_start = rendered.len() - rendered.trim_start().len();
         Ok(Self {
             scanned: scanned.get(trimmed_start..).unwrap_or_default().to_vec(),
+            grouped: grouped.get(trimmed_start..).unwrap_or_default().to_vec(),
         })
     }
 
@@ -93,30 +105,37 @@ impl ScanMask {
     /// A real `Strong` node renders its `**` markers as masked delimiter runs,
     /// while escaped source renders them as literal text inside a scanned run.
     /// The two are visually identical after rendering, so this provenance is the
-    /// only way to tell a real bold label from literal asterisks.
+    /// only way to tell a real bold label from literal asterisks. A footnote is
+    /// unscanned but still grouped, so it is excluded here: it is citation text,
+    /// never a delimiter.
     pub(super) fn is_delimiter(&self, range: std::ops::Range<usize>) -> bool {
         !range.is_empty()
-            && self
-                .scanned
-                .get(range)
-                .is_some_and(|slice| slice.iter().all(|scanned| !*scanned))
+            && self.scanned.get(range.clone()).is_some_and(|slice| {
+                slice.iter().all(|scanned| !*scanned)
+                    && self
+                        .grouped
+                        .get(range)
+                        .is_some_and(|grouped| grouped.iter().all(|flag| !*flag))
+            })
     }
 
-    /// Return the bounds of the scanned group that contains `index`.
+    /// Return the bounds of the collector run that contains `index`.
     ///
-    /// The collector visits each contiguous run of text and break nodes as one
-    /// group, so a token and its `Requires` keyword are only related when they
-    /// fall in the same group. This finds the group boundaries around a byte.
+    /// The collector visits each contiguous run of text, break, and footnote
+    /// nodes as one group, so a token and its `Requires` keyword are only
+    /// related when they fall in the same group. This finds the group boundaries
+    /// around a byte from the `grouped` mask, which keeps footnote bytes inside
+    /// the run even though no token is read from them.
     fn group_bounds(&self, index: usize) -> Option<std::ops::Range<usize>> {
-        if !self.scanned.get(index).copied().unwrap_or(false) {
+        if !self.grouped.get(index).copied().unwrap_or(false) {
             return None;
         }
         let mut start = index;
-        while start > 0 && self.scanned.get(start - 1).copied().unwrap_or(false) {
+        while start > 0 && self.grouped.get(start - 1).copied().unwrap_or(false) {
             start -= 1;
         }
         let mut end = index;
-        while self.scanned.get(end).copied().unwrap_or(false) {
+        while self.grouped.get(end).copied().unwrap_or(false) {
             end += 1;
         }
         Some(start..end)
@@ -125,9 +144,11 @@ impl ScanMask {
     /// Return the ranges of clause tokens the collector actually records.
     ///
     /// A rendered scan finds token-shaped text anywhere, but the collector only
-    /// records a token when a `Requires` keyword shares its text group. Filtering
-    /// by group keeps classification and collection in agreement: a reference
-    /// stranded after formatted text, or one inside a code span, is prose.
+    /// records a token when its bytes are scanned and a `Requires` keyword shares
+    /// its text group. Filtering by scan keeps a document number out of a
+    /// footnote label even though the label stays in the group; filtering by
+    /// group keeps a reference stranded after formatted text, or one inside a
+    /// code span, from being treated as a dependency.
     ///
     /// Keyword offsets are computed once and reused, so a clause with many
     /// references stays linear rather than rescanning the paragraph per token.
@@ -136,7 +157,9 @@ impl ScanMask {
         super::super::ops::clause_tokens(text)
             .into_iter()
             .map(|token| token.range)
-            .filter(|range| self.has_leading_keyword(&keywords, range.start))
+            .filter(|range| {
+                self.is_scanned(range.clone()) && self.has_leading_keyword(&keywords, range.start)
+            })
             .collect()
     }
 

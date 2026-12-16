@@ -1,1 +1,1 @@
-- [ ] 1.1.1. Inserted task.
+- [ ] 1.1.1. Inserted task. Requires RFC-0002 G1.

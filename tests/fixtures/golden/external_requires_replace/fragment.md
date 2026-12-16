@@ -1,1 +1,2 @@
-- [ ] 1.1.1. Replaced task with more detail.
+- [ ] 1.1.1. First replacement. Requires ADR-007.
+- [ ] 1.1.2. Second replacement.

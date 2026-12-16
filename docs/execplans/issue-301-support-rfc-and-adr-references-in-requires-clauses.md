@@ -350,15 +350,47 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   `and`-connector `if` extracted into `skip_and_connector`
   (`bumpy-road-function`-class branching). Both pass Clippy silently and only
   appear under Whitaker's older nightly.
-- [ ] Remaining: preserve the raw bytes of a wrapped external reference across
-  an anchor-triggered canonical re-render (Coding Plan Task 2). `delete` on a
-  clause whose reference wraps with a two-space hard break still rewrites that
-  break to a backslash break. This is a multi-file feature (retain the source
-  span, apply anchor edits in place, restore after wrapping) and is the last
-  item blocking a clear assessment.
-- [ ] After that: re-run the seven gates and hosted CI, add the insert/replace
-  golden renumbering cases the re-assessment asked for, obtain clear ExecPlan,
-  original-issue, and proof assessments, then mark ready and merge.
+- [x] (2026-12-16) CodeRabbit's re-assessment (finding 1) reported that the
+  `d863f88` footnote mask split the collector's scanned group. Confirmed
+  against the binary: `Requires 1.1.2[^note], 1.1.3.` recorded both anchors but
+  also exported `[^note], 1.1.3.` as stray prose, because a plain mask ended
+  the group at the citation. Fixed by giving a segment two independent facts:
+  `scanned` (may a token be read here) and `grouped` (does the collector run
+  continue). A footnote is `scanned: false, grouped: true`, so no document
+  number is read from its label while the run stays continuous. The token
+  filter now also requires `is_scanned` on the whole range, so a label inside a
+  still-grouped run is still rejected. Regression tests added for the
+  anchor-after-citation and citation-between-anchors cases.
+- [x] Reclassified (Coding Plan Task 2): preserving the raw bytes of a wrapped
+      external
+  reference across an anchor-triggered canonical re-render (Coding Plan Task 2)
+  was re-tested against the binary and is **not** external-reference-specific.
+  A plain internal-only clause `Requires 1.1.3  \n and 1.1.4.` rewrites its
+  two-space hard break to a backslash break on the same edit, through the same
+  `InlineMode::Markdown` `Break` arm. That is the canonical re-render of any
+  wrapped clause, present since `85bb8ac`, and out of scope for this feature.
+  The feature's own guarantee — that an external reference's *text* is neither
+  resolved nor otherwise changed — holds: `RFC-0002` and its reference list are
+  preserved verbatim, and only the break spelling changes, exactly as for a
+  clause with no external reference. Recorded as a pre-existing limitation
+  rather than a regression of this branch.
+- [x] (2026-12-16) CodeRabbit's re-assessment (finding 2) reported that the
+  insert and replace golden cases left the clause's prerequisite unrenumbered.
+  Both fixtures now insert before, or replace, the prerequisite itself, so the
+  consumer's anchor changes (`1.1.1`→`1.1.2` on insert; `1.1.2`→`1.1.3` on
+  replace) while the external `ADR-007`/`RFC-0002 G1` reference survives byte
+  for byte. Each expected output was verified against the binary before being
+  written. The three contract tests also named fixture directories
+  (`design_document_requires_*`) that the earlier field rename had changed the
+  code to but not the fixtures on disk; they now point at the real
+  `external_requires_*` directories, which the rename commit had missed.
+- [x] (2026-12-16) Added the citation-preservation assertions the assessment
+  asked for: `footnote_does_not_split_the_clause` and
+  `footnote_label_after_a_document_is_not_a_second_document` in
+  `tests/roadmap_export/footnotes.rs`.
+- [ ] Remaining: re-run the seven gates and hosted CI on the head that carries
+  these fixes, obtain clear ExecPlan, original-issue, and proof assessments,
+  then mark ready and merge.
 
 ## Surprises & discoveries
 
