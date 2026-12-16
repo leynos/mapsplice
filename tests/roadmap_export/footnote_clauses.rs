@@ -160,3 +160,75 @@ fn a_literal_opener_does_not_hide_a_marker(workspace: TestResult<Workspace>) -> 
     )?;
     Ok(())
 }
+
+/// A whitespace-only literal marker must not be counted as a citation.
+///
+/// `[^ ]` renders as those four bytes, and it is not a reference. Counting it
+/// as a masked marker would shift the marker list, so a real `[^note]` after it
+/// would be emitted twice.
+#[rstest]
+fn a_whitespace_only_literal_is_not_a_marker(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "Requires \\[^ ] 1.1.1. See [^note].\n\n",
+        "[^note]: Source.\n\n",
+        "- [ ] 1.1.1. Task.\n",
+    ))?;
+
+    let exported = export(&test_workspace)?;
+    let document = parse_export(&exported)?;
+    let phase = members(&document, "phases")
+        .first()
+        .ok_or("the export should contain the phase")?;
+    let step = members(phase, "steps")
+        .first()
+        .ok_or("the phase should contain the step")?;
+    let question = step
+        .get("question")
+        .and_then(serde_json::Value::as_str)
+        .ok_or("the step should have a question")?;
+
+    require_equal(
+        &question.matches("[^note]").count(),
+        &1,
+        "the real citation must appear exactly once",
+    )?;
+    Ok(())
+}
+
+/// A multi-byte label must not shift the prose boundary.
+///
+/// `[^é]` is two bytes of label in UTF-8. A masked rendering that changed the
+/// byte length would slice the prose at the wrong point and leave part of the
+/// clause behind.
+#[rstest]
+fn a_multibyte_label_keeps_the_prose_intact(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "Requires [^é] 1.1.1. See source.\n\n",
+        "[^é]: Source.\n\n",
+        "- [ ] 1.1.1. Task.\n",
+    ))?;
+
+    let exported = export(&test_workspace)?;
+    let document = parse_export(&exported)?;
+    let phase = members(&document, "phases")
+        .first()
+        .ok_or("the export should contain the phase")?;
+    let step = members(phase, "steps")
+        .first()
+        .ok_or("the phase should contain the step")?;
+
+    require_equal(
+        &step.get("question"),
+        &Some(&serde_json::json!("[^é] See source.")),
+        "the citation and the whole clause prose must survive",
+    )?;
+    Ok(())
+}

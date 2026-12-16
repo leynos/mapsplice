@@ -272,19 +272,35 @@ fn replacing_a_phase_rescues_its_definitions(workspace: TestResult<Workspace>) -
 /// GFM resolves a citation to the *first* definition with its label. The doomed
 /// step's definition came first, so after deletion it must still precede the
 /// survivor's same-label definition; otherwise the surviving citation would
-/// silently point at different content.
+/// silently point at different content. Both survivor positions are checked,
+/// because a step renders its body before its trailing blocks: a survivor
+/// definition in the body would otherwise win.
 #[rstest]
-fn rescued_definition_keeps_its_precedence(workspace: TestResult<Workspace>) -> TestResult {
+#[case::survivor_definition_trailing(concat!(
+    "### 1.2. Survivor step\n\n",
+    "- [ ] 1.2.1. Task two.[^1]\n\n",
+    "[^1]: The later definition.\n",
+))]
+#[case::survivor_definition_body(concat!(
+    "### 1.2. Survivor step\n\n",
+    "[^1]: The later definition.\n\n",
+    "- [ ] 1.2.1. Task two.[^1]\n",
+))]
+fn rescued_definition_keeps_its_precedence(
+    workspace: TestResult<Workspace>,
+    #[case] survivor: &str,
+) -> TestResult {
     let test_workspace = workspace?;
-    test_workspace.write_target(concat!(
-        "# Roadmap\n\n",
-        "## 1. Phase\n\n",
-        "### 1.1. Doomed step\n\n",
-        "- [ ] 1.1.1. Task one.\n\n",
-        "[^1]: The earlier definition.\n\n",
-        "### 1.2. Survivor step\n\n",
-        "- [ ] 1.2.1. Task two.[^1]\n\n",
-        "[^1]: The later definition.\n",
+    test_workspace.write_target(&format!(
+        concat!(
+            "# Roadmap\n\n",
+            "## 1. Phase\n\n",
+            "### 1.1. Doomed step\n\n",
+            "- [ ] 1.1.1. Task one.\n\n",
+            "[^1]: The earlier definition.\n\n",
+            "{}"
+        ),
+        survivor
     ))?;
 
     let output = run_from_args(["mapsplice", "delete", test_workspace.target.as_str(), "1.1"])?

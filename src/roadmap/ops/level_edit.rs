@@ -124,11 +124,15 @@ fn place_rescued_definitions(
     if rescued.is_empty() {
         return;
     }
-    let region = phase
-        .steps
-        .get_mut(removed_index)
-        .map_or(&mut phase.trailing, |step| &mut step.trailing);
-    region.prepend_nodes_with_source(rescued);
+    let Some(step) = phase.steps.get_mut(removed_index) else {
+        phase.trailing.prepend_nodes_with_source(rescued);
+        return;
+    };
+    // A step renders its body before its trailing blocks, so a definition in
+    // the survivor's body would otherwise precede the rescued ones. Placing the
+    // rescued definitions at the front of the body keeps them first, which is
+    // what GFM's first-definition-wins rule needs to preserve each citation.
+    step.body.prepend_nodes_with_source(rescued);
 }
 
 /// Remove one task by number and invalidate its parent's preserved list source.
