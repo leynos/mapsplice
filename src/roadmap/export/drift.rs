@@ -215,6 +215,11 @@ fn compare_tasks(
             &previous.requires,
             &task.requires,
         );
+        if previous.external_requires != task.external_requires {
+            report
+                .lines
+                .push(format!("~ {item} external_requires changed"));
+        }
         compare_entries(&item, &previous.entries, &task.entries, report);
         compare_details(&item, &previous.details, &task.details, report);
     }

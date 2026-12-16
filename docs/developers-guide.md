@@ -71,12 +71,19 @@ boundary, and roadmap domain modules:
   [`tests/roadmap_sub_tasks.rs`](../tests/roadmap_sub_tasks.rs) and
   [`mixed_body.rs`](../tests/roadmap_sub_task_invariants/mixed_body.rs).
 - `src/roadmap/export` adapts the existing model to the pure, ordered JSON
-  schema. It shares dependency recognition with the rewriter and contains the
-  semantic drift comparison. Paragraph classification reads the Markdown nodes
-  — a leading `Strong` node whose text is `Requires`, or the leading plain-text
-  run — so escaped literal `\*\*Requires\*\*` prose stays content; only the
-  clause-end scan reads the rendered text. `src/export_command/mod.rs` executes
-  the read-only export, reading the source and committed export files without
+  schema. `src/roadmap/external_dependency/mod.rs` owns `ProjectAlias` and
+  `ExternalSelector`, the typed project alias and external selector grammar
+  shared by the export adapter and dependency scanner.
+  `src/roadmap/export/external.rs` implements `requirements`, which reads only
+  unkeyed, task-owned prose and maps validated selectors to the versioned
+  `external_requires` field. It keeps range endpoints intact because their
+  expansion depends on a consumer's selected repository revision.
+  `src/roadmap/export/drift.rs` compares `external_requires` as part of
+  semantic drift. Paragraph classification reads the Markdown nodes — a leading
+  `Strong` node whose text is `Requires`, or the leading plain-text run — so
+  escaped literal `\*\*Requires\*\*` prose stays content; only the clause-end
+  scan reads the rendered text. `src/export_command/mod.rs` executes the
+  read-only export, reading the source and committed export files without
   writing. The reader is injected as a private `ReadUtf8Fn`, so the
   orchestration is testable without a temporary filesystem. `run_export` is the
   instrumented command boundary: it records one export attempt and exactly one
@@ -180,6 +187,10 @@ format document and example, add or update byte-exact fixtures, and verify
 semantic drift reports against the prior shape. Deserialization rejects unknown
 fields so consumers do not silently accept a schema they cannot interpret. The
 pre-commit quality gates must pass before the change is reviewed.
+
+The task-level `external_requires` field and its shared project-alias and
+selector grammar are versioned API. A grammar change requires a
+`FORMAT_VERSION` bump and fixture updates alongside the export-format document.
 
 Each `ExportEntry` carries an optional `table` payload.
 `src/roadmap/export/tables.rs` maps a GFM table to that payload, and
@@ -300,14 +311,25 @@ byte-identical, including continuation indentation. Invalidated or
 formatter-unstable items use canonical rendering with the two-space
 continuation convention.
 
-Dependency-reference rewrite coverage is layered around the internal
-`classify_dependency_reference` predicate in
-`src/roadmap/ops/dependency_text.rs`. Unit tests cover the classifier branches,
-behavioural tests cover unresolved valid references, invalid version-like
-tokens, mapped rewrites, and scoped preservation through the compiled binary.
-Property tests cover generated invalid dependency tokens, incidental numeric
-text, scoped reference preservation beside mapped `Requires` references, and
-append preservation across generated task-list shapes.
+Dependency-reference rewrite coverage is layered around `ProjectAlias` and
+`ExternalSelector` in `src/roadmap/external_dependency/mod.rs`. The scanner in
+`src/roadmap/ops/dependency_text.rs` uses the domain policy
+`is_nonlocal_reference_context` to distinguish qualified selectors from local
+anchors. It preserves foreign project numbers, RFC and ADR citations, and
+`archive work` references. The words `depends on` alone do not make a reference
+external. Without a valid project alias, a numeric reference stays eligible for
+local rewriting. Non-local spans cover only the qualified selector list or
+archive-work citation, allowing scanning to resume and rewrite a following
+local reference in the same sentence. Export treats ordinary prose and
+unqualified numeric phrases as non-clauses, and reports malformed
+project-qualified aliases or selectors at the owning task. Domain unit tests
+cover alias and selector validation and the citation policy. Dependency-text
+unit tests cover rewrite outcomes. The behavioural tests in
+`tests/roadmap_export/external.rs` cover the JSON export contract. Existing
+tests cover unresolved references, invalid version-like tokens, and mapped
+rewrites. Property tests cover generated invalid dependency tokens, incidental
+numeric text, scoped reference preservation beside mapped `Requires`
+references, and append preservation across generated task-list shapes.
 
 Which answer a reference resolves through is a separate, proven boundary.
 `RenumberPlan::resolve_reference` in `src/roadmap/renumber_plan.rs` calls

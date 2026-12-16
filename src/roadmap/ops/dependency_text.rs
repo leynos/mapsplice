@@ -5,7 +5,11 @@ use std::ops::Range;
 use markdown::mdast::Node;
 
 use super::super::{model::RenumberPlan, parse_anchor};
-use crate::roadmap::{RoadmapAnchor, model::SourceId};
+use crate::roadmap::{
+    RoadmapAnchor,
+    external_dependency::is_nonlocal_reference_context,
+    model::SourceId,
+};
 
 /// Return whether a node belongs to a dependency-clause text run.
 ///
@@ -194,6 +198,7 @@ fn has_dependency_clause_separator(value: &str, after_keyword: usize, anchor_sta
         .get(after_keyword..anchor_start)
         .is_some_and(|between| {
             !has_dependency_clause_terminator(between)
+                && !is_nonlocal_reference_context(between)
                 && (between.contains(':') || between.chars().any(char::is_whitespace))
         })
 }
