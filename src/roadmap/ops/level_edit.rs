@@ -56,7 +56,9 @@ fn take_phase_definitions(phase: &mut PhaseSection) -> Vec<(Node, Option<String>
 ///
 /// Prefers the phase that followed the removed one, else the last surviving
 /// phase, else the preamble when no phase remains. Each definition carries its
-/// preserved source, so its bytes are unchanged by the move.
+/// preserved source, so its bytes are unchanged by the move, and they precede
+/// the surviving region's own definitions so GFM's first-definition-wins
+/// resolution keeps each surviving citation on the content it already had.
 fn place_phase_definitions(
     roadmap: &mut RoadmapDocument,
     removed_index: usize,
@@ -70,9 +72,7 @@ fn place_phase_definitions(
         .phases
         .get_mut(target_index)
         .map_or(&mut roadmap.preamble, |phase| &mut phase.trailing);
-    for (node, source) in rescued {
-        region.push_node_with_source(node, source);
-    }
+    region.prepend_nodes_with_source(rescued);
 }
 
 /// Remove one step by number.
@@ -112,7 +112,10 @@ fn take_definitions_with_source(markdown: &mut MarkdownNodes) -> Vec<(Node, Opti
 ///
 /// The slot holds the following step for a deletion and the first replacement
 /// step for a replacement. Each definition carries its preserved source, so its
-/// bytes are unchanged by the move.
+/// bytes are unchanged by the move. They are placed *before* the surviving
+/// section's own definitions, because GFM resolves a citation to the first
+/// definition with its label; the rescued definitions came from an earlier
+/// position, so they must keep that precedence when labels collide.
 fn place_rescued_definitions(
     phase: &mut PhaseSection,
     removed_index: usize,
@@ -125,9 +128,7 @@ fn place_rescued_definitions(
         .steps
         .get_mut(removed_index)
         .map_or(&mut phase.trailing, |step| &mut step.trailing);
-    for (node, source) in rescued {
-        region.push_node_with_source(node, source);
-    }
+    region.prepend_nodes_with_source(rescued);
 }
 
 /// Remove one task by number and invalidate its parent's preserved list source.

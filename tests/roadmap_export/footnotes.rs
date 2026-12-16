@@ -379,3 +379,43 @@ fn a_numeric_marker_label_is_not_anchor_text(workspace: TestResult<Workspace>) -
     )?;
     Ok(())
 }
+
+/// A literal `[^` in prose must not swallow a real marker that follows it.
+///
+/// An escaped opener renders as the two bytes `[^`. A scanner that advanced to
+/// the next `]` would consume a real marker's closing bracket and drop the
+/// citation; the clause scan must count the real marker regardless.
+#[rstest]
+fn a_literal_opener_does_not_hide_a_marker(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "Requires \\[^ [^note] 1.1.1. See source.\n\n",
+        "[^note]: Source.\n\n",
+        "- [ ] 1.1.1. Task.\n",
+    ))?;
+
+    let exported = export(&test_workspace)?;
+    let document = parse_export(&exported)?;
+    let phase = members(&document, "phases")
+        .first()
+        .ok_or("the export should contain the phase")?;
+    let step = members(phase, "steps")
+        .first()
+        .ok_or("the phase should contain the step")?;
+
+    require_equal(
+        &step.get("requires"),
+        &Some(&serde_json::json!(["1.1.1"])),
+        "the anchor after the literal opener is still a dependency",
+    )?;
+    require(
+        step.get("question")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|question| question.contains("[^note]")),
+        "the real marker must stay visible despite the literal opener",
+    )?;
+    Ok(())
+}
