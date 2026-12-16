@@ -397,3 +397,7 @@ fn has_dot_digit(bytes: &[u8], dot_index: usize) -> bool {
 #[cfg(test)]
 #[path = "dependency_text_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "dependency_text_scan_tests.rs"]
+mod scan_tests;

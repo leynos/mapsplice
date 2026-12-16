@@ -1,19 +1,15 @@
 //! Unit tests for semantic export drift reporting.
 
-use rstest::rstest;
-
 use crate::roadmap::export::{
     drift::differences,
     schema::{
         ExportDetail,
         ExportDocument,
         ExportEntry,
-        ExportExternalRequirement,
         ExportPhase,
         ExportState,
         ExportStep,
         ExportTask,
-        ExternalRequirement,
         FORMAT_VERSION,
     },
 };
@@ -29,7 +25,7 @@ fn entry(key: Option<&str>, value: &str, nested: Vec<ExportEntry>) -> ExportEntr
 }
 
 /// Construct an export detail.
-fn detail(
+pub(super) fn detail(
     number: Option<&str>,
     title: &str,
     entries: Vec<ExportEntry>,
@@ -74,7 +70,7 @@ fn step(number: &str) -> ExportStep {
 }
 
 /// Construct a phase with one step.
-fn phase(number: &str) -> ExportPhase {
+pub(super) fn phase(number: &str) -> ExportPhase {
     ExportPhase {
         number: number.to_owned(),
         title: "Phase title".to_owned(),
@@ -87,7 +83,7 @@ fn phase(number: &str) -> ExportPhase {
 }
 
 /// Construct a document with the supplied phases.
-fn document(phases: Vec<ExportPhase>) -> ExportDocument {
+pub(super) fn document(phases: Vec<ExportPhase>) -> ExportDocument {
     ExportDocument {
         format_version: FORMAT_VERSION,
         phases,
@@ -120,7 +116,7 @@ fn step_mut(document: &mut ExportDocument) -> &mut ExportStep {
 }
 
 /// Borrow the first task of the first step.
-fn task_mut(document: &mut ExportDocument) -> &mut ExportTask {
+pub(super) fn task_mut(document: &mut ExportDocument) -> &mut ExportTask {
     step_mut(document)
         .tasks
         .first_mut()
@@ -128,7 +124,7 @@ fn task_mut(document: &mut ExportDocument) -> &mut ExportTask {
 }
 
 /// Borrow the first detail of the first task.
-fn detail_mut(document: &mut ExportDocument) -> &mut ExportDetail {
+pub(super) fn detail_mut(document: &mut ExportDocument) -> &mut ExportDetail {
     task_mut(document)
         .details
         .first_mut()
@@ -311,32 +307,6 @@ fn numbered_detail_changes_additions_and_removals_are_reported() {
     );
 }
 
-#[rstest]
-fn a_detail_external_requirement_change_is_reported() {
-    let mut committed = document(vec![phase("1")]);
-    task_mut(&mut committed).details =
-        vec![detail(Some("1.1.1.1"), "Detail", Vec::new(), Vec::new())];
-    detail_mut(&mut committed).design_document_requires = vec![ExportExternalRequirement {
-        document: "RFC-0002".to_owned(),
-        refs: vec!["G1".to_owned()],
-    }];
-
-    let mut fresh = committed.clone();
-    if let Some(requirement) = detail_mut(&mut fresh).design_document_requires.first_mut() {
-        requirement.refs = vec!["G2".to_owned()];
-    }
-
-    let reported = differences(&committed, &fresh);
-
-    assert!(
-        reported.contains(
-            &"~ sub-task 1.1.1.1 design_document_requires: RFC-0002 [G1] -> RFC-0002 [G2]"
-                .to_owned()
-        ),
-        "a detail-level external requirement change should be reported: {reported:?}"
-    );
-}
-
 #[test]
 fn unnumbered_details_match_by_source_ordinal() {
     let mut committed = document(vec![phase("1")]);
@@ -386,35 +356,5 @@ fn nested_detail_drift_names_its_preformatted_owner() {
         reported.contains(
             &"~ detail 1 of sub-task 1.1.1.1 title: \"Nested\" -> \"Changed\"".to_owned()
         )
-    );
-}
-
-#[rstest]
-fn external_requirement_changes_are_reported_only_when_they_differ() {
-    let mut committed = document(vec![phase("1")]);
-    task_mut(&mut committed).external_requires = vec![ExternalRequirement {
-        project: "Tools".to_owned(),
-        start: "6.1".to_owned(),
-        end: None,
-    }];
-
-    let mut fresh = committed.clone();
-    assert_eq!(
-        differences(&committed, &fresh),
-        Vec::<String>::new(),
-        "equal external selectors should produce no drift"
-    );
-    task_mut(&mut fresh)
-        .external_requires
-        .first_mut()
-        .expect("one selector")
-        .end = Some("6.2".to_owned());
-
-    let reported = differences(&committed, &fresh);
-
-    assert_eq!(
-        reported,
-        vec!["~ task 1.1.1 external_requires changed".to_owned()],
-        "changing a selector endpoint should produce exactly one drift line"
     );
 }
