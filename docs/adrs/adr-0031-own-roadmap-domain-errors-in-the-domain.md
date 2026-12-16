@@ -1,4 +1,6 @@
-# Architectural decision record (ADR) 0030: Own roadmap domain errors in the domain
+# Architectural decision record (ADR) 0031: Own roadmap domain errors in the domain
+
+Renumbered from 0030 on 2026-12-16 (duplicate number).
 
 ## Status
 
@@ -14,10 +16,11 @@ crate-level `MapspliceError` wraps it transparently at the command boundary.
 `MapspliceError` began as one flat enum shared by every layer. It held the
 roadmap grammar and dependency failures beside `Export(ExportError)`, `Clap`,
 `Configuration`, and `Io`. The issue counted nine domain variants; by the split
-the enum held eleven, because the completion work had added
-`UnsupportedAnchorLevel` and `UnsafeCompletionEdit`. The roadmap domain
-therefore had to name a type that also described JSON export, command-line
-parsing, and filesystem access, and the dependency direction pointed outward.
+the enum held twelve, because the completion work had added
+`UnsupportedAnchorLevel`, `DetailOutOfRange` and `UnsafeCompletionEdit`. The
+roadmap domain therefore had to name a type that also described JSON export,
+command-line parsing, and filesystem access, and the dependency direction
+pointed outward.
 
 Issue #211 asked for a domain error that describes only the roadmap invariants.
 The observable CLI behaviour had to stay stable: existing failures must keep
@@ -70,7 +73,7 @@ what the split is meant to remove.
 
 ### Option B: wrap the domain error transparently
 
-The eleven variants move to `RoadmapError` in `src/roadmap/error.rs`.
+The twelve variants move to `RoadmapError` in `src/roadmap/error.rs`.
 `MapspliceError::Roadmap(#[from] RoadmapError)` carries them with
 `#[error(transparent)]`, and `class()` delegates to `RoadmapError::class()`.
 This mirrors the existing `Export(ExportError)` shape.
@@ -130,9 +133,12 @@ break for callers.
   literals before matching, so prose that names a boundary type is not a
   violation, while a longer identifier containing a reserved name is allowed.
   The limits are documented in the script header and the developers' guide.
-- The gate resolves no imports. An alias of an infrastructure module or of the
-  crate root is caught only by the shapes the script enumerates, so a new
-  aliasing form would need a new shape and a test.
+- The gate does not resolve names through the compiler. It classifies a
+  crate-root `use` tree by counting `super` steps against the source's module
+  depth and by tracking inline `mod` blocks, both textually. An alias of an
+  infrastructure module or of the crate root is caught only by the shapes the
+  script enumerates, so a new aliasing form would need a new shape and a test.
+  A path built from separate runtime pieces is out of reach.
 - The public API break affects callers that match the removed flat variants.
   The migration note and the version bump are the mitigation.
 - `Markdown` and `UnexpectedFragment` have no reliable public trigger, so their

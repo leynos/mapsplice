@@ -34,6 +34,15 @@ pub(crate) const UNSAFE_COMPLETION_TARGET: &str = concat!(
     "- [ ] 1.1.1. Finish the scope.\n",
 );
 
+/// A roadmap whose task owns exactly one unnumbered checkbox detail, so
+/// requesting detail 2 is out of range.
+pub(crate) const ONE_DETAIL_TARGET: &str = concat!(
+    "## 1. Phase one\n\n",
+    "### 1.1. Step one\n\n",
+    "- [ ] 1.1.1. A task.\n",
+    "  - [ ] Unnumbered detail.\n",
+);
+
 /// A roadmap rejected during parsing: a numbered checkbox nested under another
 /// checkbox detail.
 pub(crate) const NESTED_NUMBERED_DETAIL: &str = concat!(

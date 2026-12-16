@@ -124,4 +124,42 @@ proptest! {
             "a spaced error path separator must be rejected: {source:?}"
         );
     }
+
+    /// The masker's central invariant over generated input: a boundary name
+    /// that sits inside a comment or a string literal is prose, not code, so
+    /// the gate must accept it however the prose is filled in. The control
+    /// puts the same text on a code line, where it must be rejected, so an
+    /// acceptance above is attributable to masking rather than to the pattern
+    /// failing to match.
+    #[test]
+    fn a_boundary_path_inside_masked_content_is_never_rejected(
+        // The filler stays clear of the quote, backslash, and newline that
+        // would end or alter the masked span, so the generated source stays
+        // well formed and the boundary path really sits inside the literal.
+        filler in "[A-Za-z0-9 _:{}();.,!?=+/-]{0,24}",
+        use_comment in any::<bool>(),
+    ) {
+        let boundary = "crate::error::Result";
+        let masked = if use_comment {
+            format!("// {filler} {boundary}\npub fn ok() {{}}\n")
+        } else {
+            format!("const S: &str = \"{filler} {boundary}\";\npub fn ok() {{}}\n")
+        };
+        let accepted = purity_verdict("error.rs", &masked)
+            .expect("the purity gate should run on a generated source");
+        prop_assert!(
+            accepted,
+            "a boundary path inside masked content must be accepted: {masked:?}"
+        );
+
+        // The same path on a code line is a violation, which proves the
+        // acceptance above is masking at work.
+        let in_code = format!("fn f() -> {boundary} {{ todo!() }}\n");
+        let code_accepted = purity_verdict("error.rs", &in_code)
+            .expect("the purity gate should run on a generated source");
+        prop_assert!(
+            !code_accepted,
+            "the same path in code must be rejected: {in_code:?}"
+        );
+    }
 }

@@ -141,6 +141,74 @@ use super::{TestResult, assert_accepted, assert_rejected};
 #[case::non_ascii_lookalike_member("use crate::{erroré};\n", "error.rs", true)]
 #[case::longer_member_name("use crate::{errors};\n", "error.rs", true)]
 #[case::grouped_super_boundary("use {super::error::RoadmapError};\n", "mod.rs", false)]
+// The depth comes from the file's place under `src/roadmap`, not from the
+// checkout's location. A `mod.rs` names its directory's module, so
+// `ops/mod.rs` (`crate::roadmap::ops`) reaches the crate root with two
+// `super` steps, and one step lands on the roadmap module.
+#[case::subdirectory_mod_super_boundary("use super::error::RoadmapError;\n", "ops/mod.rs", true)]
+#[case::subdirectory_mod_double_super_boundary(
+    "use super::super::error::RoadmapError;\n",
+    "ops/mod.rs",
+    false
+)]
+// `ops/lookup.rs` is `crate::roadmap::ops::lookup`, so one `super` names
+// `crate::roadmap::ops` and two name `crate::roadmap`. Only a three-step chain
+// reaches the crate root; the shorter chains stay inside the domain.
+#[case::file_one_level_below_relative_super(
+    "use super::error::RoadmapError;\n",
+    "ops/lookup.rs",
+    true
+)]
+#[case::file_one_level_below_super_boundary(
+    "use super::super::super::error::RoadmapError;\n",
+    "ops/lookup.rs",
+    false
+)]
+#[case::nested_mod_raw_name("mod r#inner { use super::error::RoadmapError; }\n", "mod.rs", true)]
+#[case::nested_mod_unicode_name(
+    "mod \u{e9}inner { use super::error::RoadmapError; }\n",
+    "mod.rs",
+    true
+)]
+// A grouped `super` inside an inline module must get the same verdict as the
+// ungrouped form: the module raises the depth by one, so one `super` stays in
+// the domain and two reach the crate root.
+#[case::nested_mod_grouped_super_domain(
+    "mod inner { use {super::error::RoadmapError}; }\n",
+    "mod.rs",
+    true
+)]
+#[case::nested_mod_grouped_super_boundary(
+    "mod inner { use {super::super::error::RoadmapError}; }\n",
+    "mod.rs",
+    false
+)]
+// An initial `self` names the current module, so `self::super::` descends from
+// the same place as a bare `super::` chain, and `self::error` stays the domain.
+#[case::initial_self_super_boundary("use self::super::error::Result;\n", "mod.rs", false)]
+#[case::initial_self_domain("use self::error::RoadmapError;\n", "mod.rs", true)]
+// A nested group combines each member with the parent path, so
+// `super::{super::error}` reaches the root as the flattened form does.
+#[case::nested_super_group_boundary("use super::{super::error::Result};\n", "anchor.rs", false)]
+#[case::nested_super_group_domain("use super::{error::RoadmapError};\n", "anchor.rs", true)]
+// `$crate` names the defining crate's root inside a macro transcriber.
+#[case::macro_crate_boundary(
+    "macro_rules! m { () => { use $crate::{error as boundary}; } }\n",
+    "error.rs",
+    false
+)]
+#[case::macro_crate_domain(
+    "macro_rules! m { () => { use $crate::roadmap::{error}; } }\n",
+    "error.rs",
+    true
+)]
+// A raw identifier does not change the name, so a qualified `crate::r#error`
+// path is the crate-root module just as `crate::error` is.
+#[case::raw_qualified_boundary(
+    "fn f() -> crate::r#error::Result<()> { todo!() }\n",
+    "error.rs",
+    false
+)]
 #[case::macro_matcher_use_token(
     "macro_rules! m { (use token) => {} }\nuse crate::{error};\n",
     "error.rs",

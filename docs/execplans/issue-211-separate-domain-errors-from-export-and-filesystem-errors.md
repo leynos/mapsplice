@@ -149,6 +149,16 @@ as history.
       classification, block-event, and numbered-prefix modules, and adapted
       the new structural tests. All seven gates pass at `ffefa87` with 1017
       tests and 13 doctests.
+- [x] (2026-12-16 02:00Z) `EP-M4` extended: the domain-purity gate's
+      `use`-tree and qualified-path classification hardened over five review
+      rounds, with the masker split into `purity_mask.pm`, `purity_uses.pm`,
+      and `purity_paths.pm`; ADR 0030 renumbered to 0031 with a title-derived
+      slug and the checkbox-detail ADR amended; the Perl prerequisite and the
+      command-level error wrapper documented; and a masker property test added.
+      `scripts/purity_mask.t` holds 93 assertions and `tests/domain_purity`
+      runs every shape through the real gate.
+- [x] (2026-12-17 09:00Z) CI (`build-test`, `verify`, Gecko) is green at head
+      `942fdd1`; the pull request is ready pending the hosted review decision.
 - [ ] Open the draft PR, reach equilibrium, and merge.
 
 ## Surprises & discoveries
@@ -216,7 +226,7 @@ as history.
 
 ## Outcomes & retrospective
 
-The split is implemented. `RoadmapError` owns the eleven roadmap-domain
+The split is implemented. `RoadmapError` owns the twelve roadmap-domain
 variants with their original messages and classes; `MapspliceError` wraps it
 transparently and keeps the export, CLI, configuration, and filesystem
 variants. The export adapter no longer names the export-contract error, and the
@@ -520,7 +530,7 @@ involved. The compile admission pool may queue builds; that is normal.
   that the purity rule rested on hand-picked examples. `tests/domain_purity/`
   `properties.rs` now states the rule as two `proptest` properties over
   generated identifiers and group positions, the focused suite passes 31 tests,
-  [ADR 0030](../adrs/adr-0030-domain-error-ownership.md)
+  [ADR 0031](../adrs/adr-0031-own-roadmap-domain-errors-in-the-domain.md)
   records the decision, and `docs/mapsplice-design.md` section 3 describes the
   ownership boundary.
 
@@ -529,7 +539,7 @@ involved. The compile admission pool may queue builds; that is normal.
 At the end of `EP-M2`:
 
 ```rust
-pub enum RoadmapError { /* eleven variants, unchanged strings */ }
+pub enum RoadmapError { /* twelve variants, unchanged strings */ }
 pub type RoadmapResult<T> = std::result::Result<T, RoadmapError>;
 pub struct SourceLocation { pub line: usize, pub column: usize }
 ```
@@ -591,7 +601,7 @@ and the existing `ExportError` class delegation.
   fixtures do not panic. Remaining work is delivery.
 - 2026-12-09: Closed the two draft-PR pre-merge warnings: added property tests
   for the purity rule's whole-identifier and group-position semantics, recorded
-  the decision in ADR 0030, and described the ownership boundary in the design
+  the decision in ADR 0031, and described the ownership boundary in the design
   document and the developers' guide. Remaining work is the delivery gates and
   the merge.
 - 2026-12-09: Addressed the ExecPlan completeness assessment on `dee4503`: the
@@ -612,3 +622,22 @@ and the existing `ExportError` class delegation.
   without rewriting the title" with class `unsafe_completion_edit` and no
   source. The scope figures were corrected to 84 non-ExecPlan files and 1,096
   net Rust lines against `bc8f2b1`.
+- 2026-12-16: Hardened the domain-purity gate through five hosted-review
+  rounds, all at head `942fdd1`. The masker (`scripts/purity_mask.pm`) was
+  split from two classifiers: the `use`-tree classifier
+  (`scripts/purity_uses.pm`) and the qualified-path classifier
+  (`scripts/purity_paths.pm`). Module depth is now derived from the source's
+  path relative to `src/roadmap`, never the checkout location, and a `mod.rs`
+  is one step shallower. The gate treats an initial `self` before a `super`
+  chain, a `$crate` root, a raw `r#` member, a nested `super::{super::…}`
+  group, a qualified `super::error::Result` outside a `use`, and a slurp whose
+  handle reports an I/O error as the import forms they stand for, while still
+  accepting a genuinely empty file and the equivalent domain-local paths. The
+  module paths reach Perl through `@ARGV`, so a checkout directory containing
+  `}` no longer aborts the masker. ADR 0030 was renumbered to 0031 with a
+  title-derived slug and an amendment recorded on the checkbox-detail ADR. The
+  developer guide documents the Perl prerequisite, the users' guide shows the
+  command-level `MapspliceError::Roadmap(RoadmapError::…)` wrapper, and a
+  property test pins the masker's central invariant. `scripts/purity_mask.t`
+  holds 93 assertions and `tests/domain_purity` runs every shape through the
+  real gate. CI (`build-test`, `verify`, Gecko) is green at `942fdd1`.

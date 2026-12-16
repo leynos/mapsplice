@@ -10,8 +10,8 @@ use mapsplice::{CliRequest, CommandKind, GlobalOptions, parse_anchor, run_reques
 
 use crate::{
     cases::Contract,
-    fixtures::{MINIMAL_ROADMAP, UNSAFE_COMPLETION_TARGET},
-    support::require_error,
+    fixtures::{MINIMAL_ROADMAP, ONE_DETAIL_TARGET, UNSAFE_COMPLETION_TARGET},
+    support::{line_and_column, require_error},
     workspace::{TestResult, create_workspace},
 };
 
@@ -73,6 +73,40 @@ pub(crate) fn unsafe_completion_edit_contract() -> TestResult<Contract> {
         )
         .to_owned(),
         class: "unsafe_completion_edit",
+        has_source: false,
+    })
+}
+
+/// Contract for a detail ordinal past the item's unnumbered detail count.
+pub(crate) fn detail_out_of_range_contract() -> TestResult<Contract> {
+    let fixture = create_workspace()?;
+    fixture.write_target(ONE_DETAIL_TARGET)?;
+    let anchor = parse_anchor("1.1.1")?;
+    let error = require_error(
+        run_request(CliRequest {
+            global: GlobalOptions::default(),
+            target: fixture.target.clone(),
+            command: CommandKind::Complete {
+                anchor,
+                suffix: None,
+                detail: Some(2),
+            },
+        }),
+        "an out-of-range detail ordinal must fail",
+    )?;
+    // The diagnostic carries the item's own source location, which points at
+    // the task title inside the checkbox line, then the wrapped variant's
+    // message. Pin the whole thing so a dropped prefix or a changed count
+    // fails here.
+    let (line, column) = line_and_column(ONE_DETAIL_TARGET, "A task.");
+    Ok(Contract {
+        name: "detail_out_of_range",
+        error,
+        display: format!(
+            "line {line}, column {column}: anchor `1.1.1` has unnumbered checkbox detail count 1; \
+             detail 2 cannot be addressed"
+        ),
+        class: "detail_out_of_range",
         has_source: false,
     })
 }

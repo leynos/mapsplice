@@ -58,7 +58,7 @@
 # is the same reach, because the crate root re-exports both error types and the
 # `Result` alias.
 #
-# Crate-root `use` trees are classified by depth in `scripts/purity_mask.pm`
+# Crate-root `use` trees are classified by depth in `scripts/purity_uses.pm`
 # rather than by a regex. A brace group may nest, and a pattern cannot tell a
 # root-level `error` member from a nested `roadmap::error` one: an earlier
 # revision tried, and either missed
@@ -109,6 +109,10 @@ set -euo pipefail
 
 read -r -a rg_cmd <<<"${RG:-rg}"
 scan_dir="${1:-.}"
+# Strip trailing separators so the prefix match below sees one canonical form.
+while [[ "${scan_dir}" == */ && "${scan_dir}" != / ]]; do
+    scan_dir="${scan_dir%/}"
+done
 domain_dir="${scan_dir}/src/roadmap"
 
 if [[ ! -d "${domain_dir}" ]]; then
@@ -133,12 +137,12 @@ build_time='include_str!|include_bytes!|option_env!|(^|[^[:alnum:]_])env!'
 process_calls='(^|[^[:alnum:]_])(current_dir|current_exe|std::env::args)[[:space:]]*\('
 # The boundary shapes that are not `use` trees stay as patterns: a written
 # `MapspliceError`, `ExportError`, `crate::error`, or `crate::Result` anywhere
-# in code. `use` trees are classified by depth in `scripts/purity_mask.pm`
+# in code. `use` trees are classified by depth in `scripts/purity_uses.pm`
 # (`boundary_use_lines`), because a group may nest and a regex cannot tell a
 # root-level `error` member from a nested `roadmap::error` one.
 w='[[:space:]]'
 boundary_names="(^|[^[:alnum:]_])(MapspliceError|ExportError)([^[:alnum:]_]|$)"
-boundary_paths="(^|[^[:alnum:]_])crate${w}*::${w}*(error|Result)([^[:alnum:]_]|$)"
+boundary_paths="(^|[^[:alnum:]_])crate${w}*::${w}*(r#)?(error|Result)([^[:alnum:]_]|$)"
 boundary_errors="${boundary_names}|${boundary_paths}"
 
 pattern="${import}|${qualified}|${build_time}|${process_calls}|${boundary_errors}"
@@ -149,19 +153,27 @@ status=0
 # whitespace rather than normalizing the text. Before matching, one lexical pass
 # replaces comments and string literals with spaces while keeping every newline:
 # a name in prose is not a violation, and masking in a single pass means a `//`
-# inside a string cannot start a comment. The scanner lives in
-# `scripts/purity_mask.pm`; it never adds or removes a newline, so each finding
-# reports its true source line.
+# inside a string cannot start a comment. The masker lives in
+# `scripts/purity_mask.pm` and the use-tree classifier in `scripts/purity_uses.pm`;
+# neither adds or removes a newline, so each finding reports its true source line.
 #
 # Each file's masked copy is scanned on standard input; ripgrep then prints
 # `LINE:MATCH` without a file name, so the source path is prefixed here.
 read -r -a perl_cmd <<<"${PERL:-perl}"
-# The lexical rules live in `scripts/purity_mask.pm`, which its own unit tests
-# exercise directly. Keeping them out of this script means a masking bug is a
-# test failure there rather than a review finding here.
+# The lexical rules live in `scripts/purity_mask.pm` and the use-tree rules in
+# `scripts/purity_uses.pm`, which `scripts/purity_mask.t` exercises directly.
+# Keeping them out of this script means a masking bug is a test failure there
+# rather than a review finding here.
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 mask_module="${script_dir}/purity_mask.pm"
-mask_command="require q{${mask_module}}; local $/; open my \$fh, q{<:raw}, \$ARGV[0] or die qq{cannot read \$ARGV[0]: \$!}; my \$text = <\$fh>; my \$masked = PurityMask::mask_text(\$text); print \$masked; my \$depth; if (\$ARGV[0] =~ m{src/roadmap/mod\.rs\z}) { \$depth = 1 } elsif (\$ARGV[0] =~ m{src/roadmap/(?:[^/]+/)*([^/]+)\z}) { my \$rel = substr(\$ARGV[0], index(\$ARGV[0], q{src/roadmap/}) + 12); my \$dirs = () = \$rel =~ m{/}g; \$depth = \$dirs + 2 } else { \$depth = 0 } print qq{\nBOUNDARY_USE_MARKER }, join(q{,}, PurityMask::boundary_use_lines(\$masked, \$depth)), qq{\n}"
+uses_module="${script_dir}/purity_uses.pm"
+paths_module="${script_dir}/purity_paths.pm"
+# The module paths arrive through @ARGV, not interpolated into this source: a
+# checkout directory containing a `}` would otherwise close the `q{...}` quote
+# early and abort the command before any source is scanned. The `use`-tree
+# classifier and the qualified-path classifier each report their own line set,
+# joined by a space in one footer line so a single parse recovers both.
+mask_command="my (\$module, \$uses, \$paths, \$path, \$relative) = @ARGV; do \$module or die qq{cannot load \$module: \$@ \$!}; do \$uses or die qq{cannot load \$uses: \$@ \$!}; do \$paths or die qq{cannot load \$paths: \$@ \$!}; local \$/; open my \$fh, q{<:raw}, \$path or die qq{cannot read \$path: \$!}; my \$text = <\$fh>; my \$read_error = \$fh->error; die qq{cannot read \$path: \$read_error} if \$read_error; die qq{cannot read \$path: \$!} unless defined \$text; my \$masked = PurityMask::mask_text(\$text); my \$depth = PurityUses::module_depth(\$relative); print \$masked; print qq{\nBOUNDARY_USE_MARKER }, join(q{,}, PurityUses::boundary_use_lines(\$masked, \$depth)), qq{ }, join(q{,}, PurityPaths::qualified_boundary_lines(\$masked, \$depth)), qq{\n}"
 # The masked copy is written to a real file, not a process-substitution pipe:
 # scan an fd path and ripgrep reports `/dev/fd/63` as the file, losing the source
 # name on Linux runners. A per-file temp file keeps the source path in the
@@ -189,19 +201,33 @@ index=0
 while IFS= read -r source; do
     index=$((index + 1))
     masked="${scan_scratch}/masked-${index}.rs"
+    # The module depth is derived from the source's place under the domain
+    # directory, so the checkout's own location cannot change the verdict. A
+    # path outside the domain directory would silently scan at depth 0, which
+    # is the wrong answer rather than a safe one, so fail the scan instead.
+    if [[ "${source}" != "${domain_dir}/"* ]]; then
+        echo "scanned source is outside the domain directory: ${source}" >&2
+        exit 1
+    fi
+    relative="${source#"${domain_dir}/"}"
     mask_status=0
-    masked_output="$("${perl_cmd[@]}" -e "${mask_command}" "${source}")" || mask_status=$?
+    masked_output="$("${perl_cmd[@]}" -e "${mask_command}" "${mask_module}" "${uses_module}" "${paths_module}" "${source}" "${relative}")" || mask_status=$?
     if [[ "${mask_status}" -ne 0 ]]; then
-        # An unreadable or unparseable source is a scan failure, not a finding.
+        # An unreadable or unparsable source is a scan failure, not a finding.
         echo "failed to mask ${source} (perl exit ${mask_status})" >&2
         exit "${mask_status}"
     fi
     # The footer is the last line; take only it, so a matcher or masked text
-    # that happens to contain the marker cannot split the file early.
+    # that happens to contain the marker cannot split the file early. It holds
+    # two comma-separated line sets separated by one space: the `use`-tree
+    # findings, then the qualified-path findings.
     last_line="${masked_output##*$'\n'}"
     use_lines=""
+    path_lines=""
     if [[ "${last_line}" == BOUNDARY_USE_MARKER* ]]; then
-        use_lines="${last_line#BOUNDARY_USE_MARKER }"
+        footer="${last_line#BOUNDARY_USE_MARKER }"
+        use_lines="${footer%% *}"
+        path_lines="${footer#* }"
         masked_output="${masked_output%$'\n'*}"
     fi
     printf '%s' "${masked_output}" > "${masked}"
@@ -213,11 +239,12 @@ while IFS= read -r source; do
         *) status="${hit_status}" ;;
     esac
     unset hit_status
-    if [[ -n "${use_lines}" ]]; then
-        for line in ${use_lines//,/ }; do
-            matched+="${source}:${line}:crate-root boundary use"$'\n'
-        done
-    fi
+    for line in ${use_lines//,/ }; do
+        matched+="${source}:${line}:crate-root boundary use"$'\n'
+    done
+    for line in ${path_lines//,/ }; do
+        matched+="${source}:${line}:crate-root boundary path"$'\n'
+    done
 done < "${inventory}"
 
 case "${status}" in

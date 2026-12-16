@@ -119,9 +119,9 @@ is constructed only in `src/export_command`, and `MapspliceError::Io` only in
 converting to an opaque report. The purity gate's fifth shape rejects a
 production domain source that names `MapspliceError`, `ExportError`, or
 `crate::error`, so the ownership rule is enforced rather than remembered.
-[ADR 0030](adrs/adr-0030-domain-error-ownership.md) records the split and its
-public API break, which [migrations/0.2.0.md](migrations/0.2.0.md) describes
-for callers.
+[ADR 0031](adrs/adr-0031-own-roadmap-domain-errors-in-the-domain.md) records
+the split and its public API break, which
+[migrations/0.2.0.md](migrations/0.2.0.md) describes for callers.
 
 The source-span kernel follows the same ownership rule with a wider body. A
 preserved task or list item is copied from the original source, so the line

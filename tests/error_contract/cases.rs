@@ -27,7 +27,11 @@ use crate::{
         missing_roadmap_contract,
         serialization_contract,
     },
-    completion_cases::{unsafe_completion_edit_contract, unsupported_anchor_level_contract},
+    completion_cases::{
+        detail_out_of_range_contract,
+        unsafe_completion_edit_contract,
+        unsupported_anchor_level_contract,
+    },
     fixtures::{
         DANGLING_TARGET,
         MINIMAL_ROADMAP,
@@ -279,6 +283,7 @@ pub(crate) fn contracts() -> TestResult<Vec<Contract>> {
         level_mismatch_contract()?,
         anchor_not_found_contract()?,
         unsupported_anchor_level_contract()?,
+        detail_out_of_range_contract()?,
         unsafe_completion_edit_contract()?,
         dangling_dependency_contract()?,
         renderer_failure_contract()?,

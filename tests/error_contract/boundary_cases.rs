@@ -6,7 +6,16 @@
 //! the table in the parent module includes them in order.
 
 use camino::Utf8PathBuf;
-use mapsplice::{ExportError, MapspliceError, run_from_args};
+use mapsplice::{
+    CliRequest,
+    CommandKind,
+    ExportError,
+    ExportFormat,
+    GlobalOptions,
+    MapspliceError,
+    parse_anchor,
+    run_request,
+};
 
 use crate::{
     cases::Contract,
@@ -19,7 +28,13 @@ use crate::{
 pub(crate) fn missing_roadmap_contract() -> TestResult<Contract> {
     let fixture = create_workspace()?;
     let error = require_error(
-        run_from_args(["mapsplice", "delete", fixture.target.as_str(), "1"]),
+        run_request(CliRequest {
+            global: GlobalOptions::default(),
+            target: fixture.target.clone(),
+            command: CommandKind::Delete {
+                anchor: parse_anchor("1")?,
+            },
+        }),
         "a missing target must fail",
     )?;
     let display = format!(
@@ -42,13 +57,14 @@ pub(crate) fn missing_committed_export_contract() -> TestResult<Contract> {
     fixture.write_target(MINIMAL_ROADMAP)?;
     let export = fixture.target.with_file_name("committed.json");
     let error = require_error(
-        run_from_args([
-            "mapsplice",
-            "export",
-            "--check",
-            export.as_str(),
-            fixture.target.as_str(),
-        ]),
+        run_request(CliRequest {
+            global: GlobalOptions::default(),
+            target: fixture.target.clone(),
+            command: CommandKind::Export {
+                format: ExportFormat::Json,
+                check: Some(export.clone()),
+            },
+        }),
         "a missing committed export must fail validation",
     )?;
     let display = format!(
@@ -68,7 +84,14 @@ pub(crate) fn missing_committed_export_contract() -> TestResult<Contract> {
 fn committed_export(fixture: &Workspace, source: &str) -> TestResult<Utf8PathBuf> {
     let stale_target = fixture.target.with_file_name("stale.md");
     fixture.dir.write("stale.md", source)?;
-    let outcome = run_from_args(["mapsplice", "export", stale_target.as_str()])?;
+    let outcome = run_request(CliRequest {
+        global: GlobalOptions::default(),
+        target: stale_target,
+        command: CommandKind::Export {
+            format: ExportFormat::Json,
+            check: None,
+        },
+    })?;
     let json = outcome
         .stdout
         .ok_or("the export command should write JSON to stdout")?;
@@ -87,13 +110,14 @@ pub(crate) fn drift_contract() -> TestResult<Contract> {
     );
     let export = committed_export(&fixture, stale)?;
     let error = require_error(
-        run_from_args([
-            "mapsplice",
-            "export",
-            "--check",
-            export.as_str(),
-            fixture.target.as_str(),
-        ]),
+        run_request(CliRequest {
+            global: GlobalOptions::default(),
+            target: fixture.target.clone(),
+            command: CommandKind::Export {
+                format: ExportFormat::Json,
+                check: Some(export.clone()),
+            },
+        }),
         "a stale committed export must report drift",
     )?;
     let display = format!(

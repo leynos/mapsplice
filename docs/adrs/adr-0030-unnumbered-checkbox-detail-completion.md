@@ -6,6 +6,9 @@ Accepted on 8 December 2026. `mapsplice complete --detail N` checks off the Nth
 unnumbered checkbox detail directly owned by an anchored task or addendum
 sub-task, using the same source patch as ordinary completion.
 
+Amended by [ADR 0031](adr-0031-own-roadmap-domain-errors-in-the-domain.md) on
+16 December 2026: the failure types this decision names moved to `RoadmapError`.
+
 ## Date
 
 2026-12-08.
@@ -137,3 +140,16 @@ configuration, and the composition root chooses preview versus in-place output.
 The export adapter and completion therefore share one source-order definition
 of a direct unnumbered detail without calling the renderer or the exporter
 during an edit.
+
+## Amendments
+
+### 16 December 2026: error types moved to the roadmap domain
+
+The accepted text named the completion failures as `MapspliceError` variants
+(`MapspliceError::DetailOutOfRange`, `MapspliceError::UnsupportedAnchorLevel`,
+and `MapspliceError::UnsafeCompletionEdit`).
+[ADR 0031](adr-0031-own-roadmap-domain-errors-in-the-domain.md) moved these to
+`RoadmapError`, so the body now reads `RoadmapError::…`. The decision itself is
+unchanged: the same conditions fail with the same messages and classes, and
+command-level callers see the same failure wrapped as
+`MapspliceError::Roadmap(RoadmapError::…)`.

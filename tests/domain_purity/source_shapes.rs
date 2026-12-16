@@ -6,6 +6,7 @@
 //! `tests/domain_purity.rs` within the repository's file-size limit; the shared
 //! tree and assertion helpers stay in the parent module.
 
+use camino::Utf8Path;
 use cap_std::{ambient_authority, fs_utf8::Dir};
 use rstest::rstest;
 use tempfile::TempDir;
@@ -189,6 +190,43 @@ fn a_test_file_may_name_process_because_it_drives_the_binary() -> TestResult {
 }
 
 #[test]
+fn the_checkout_location_does_not_change_a_super_verdict() -> TestResult {
+    // A checkout whose own path contains `src/roadmap/` once made the depth
+    // search find the ancestor's `src/roadmap/` rather than the scanned one,
+    // so `anchor.rs` was treated as five levels deep and a `super::super`
+    // import that reaches the crate root was accepted. The depth must come
+    // from the source's place under the domain directory alone.
+    let outer = TempDir::new().map_err(|error| format!("create scratch: {error}"))?;
+    let outer_root = utf8(outer.path())?.to_path_buf();
+    let root = outer_root.join("src/roadmap/worktree");
+    let handle = Dir::open_ambient_dir(&outer_root, ambient_authority())
+        .map_err(|error| format!("open scratch {outer_root}: {error}"))?;
+    handle
+        .create_dir_all("src/roadmap/worktree/src/roadmap")
+        .map_err(|error| format!("create nested domain: {error}"))?;
+    handle
+        .write(
+            "src/roadmap/worktree/src/roadmap/anchor.rs",
+            "use super::super::error::Result;\n",
+        )
+        .map_err(|error| format!("write anchor.rs: {error}"))?;
+
+    let output = run_purity_check(&root)?;
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if output.status.success() {
+        return Err(
+            "`super::super` reaches the crate root from anchor.rs, so the checkout path must not \
+             change that verdict"
+                .into(),
+        );
+    }
+    if !stderr.contains("anchor.rs:1") {
+        return Err(format!("the finding must name anchor.rs:1; stderr was {stderr:?}").into());
+    }
+    Ok(())
+}
+
+#[test]
 fn a_production_file_may_not_name_process() -> TestResult {
     // The counterpart to the exemption above: the same text in a production
     // file must fail, so the exemption is doing the work rather than the
@@ -212,6 +250,68 @@ fn an_empty_domain_tree_is_not_silently_accepted() -> TestResult {
     let output = run_purity_check(&root)?;
     if output.status.success() {
         return Err("a domain directory holding no sources must not pass".into());
+    }
+    Ok(())
+}
+
+/// Set one roadmap source's Unix permission bits through a capability handle.
+///
+/// The repository mandates `cap_std` over `std::fs`, and the Whitaker suite
+/// rejects an ambient `std::fs` call from test code, so the handle is opened
+/// over the tree root and the mode applied to the path relative to it.
+fn set_source_mode(root: &Utf8Path, relative: &str, mode: u32) -> TestResult {
+    use cap_std::fs_utf8::PermissionsExt;
+    let handle = Dir::open_ambient_dir(root, ambient_authority())
+        .map_err(|error| format!("open scratch {root}: {error}"))?;
+    let permissions = cap_std::fs_utf8::Permissions::from_mode(mode);
+    handle
+        .set_permissions(relative, permissions)
+        .map_err(|error| format!("chmod {relative}: {error}").into())
+}
+
+/// Open a source for reading through the tree's capability handle.
+fn open_source(root: &Utf8Path, relative: &str) -> std::io::Result<cap_std::fs_utf8::File> {
+    Dir::open_ambient_dir(root, ambient_authority())?.open(relative)
+}
+
+#[test]
+fn an_unreadable_source_fails_the_scan_rather_than_passing_it() -> TestResult {
+    use cap_std::fs_utf8::PermissionsExt;
+    // A source that lists but cannot be read must not reach the masker as an
+    // empty file: that would scan clean and report success for a file the gate
+    // never inspected.
+    let tree = tree_with_production_plus("locked.rs", "use crate::error::Result;\n")?;
+    let relative = "src/roadmap/locked.rs";
+    // Open before removing access. On some platforms a restore by reopening the
+    // path would fail while the file is mode `000`, so the mode is restored
+    // through this handle, which was opened while the file was still readable.
+    let handle =
+        open_source(&tree.root, relative).map_err(|error| format!("open {relative}: {error}"))?;
+    set_source_mode(&tree.root, relative, 0o000)?;
+    let readable = open_source(&tree.root, relative).is_ok();
+    let scanned = run_purity_check(&tree.root);
+    // Restore read permission through the already-open handle, whatever the run
+    // did, so a failure below still leaves a tree the harness can clean up.
+    handle
+        .set_permissions(cap_std::fs_utf8::Permissions::from_mode(0o644))
+        .map_err(|error| format!("restore {relative}: {error}"))?;
+    let output = scanned?;
+
+    // A privileged runner (root, or a user holding CAP_DAC_OVERRIDE) reads the
+    // file anyway, so the precondition this case needs does not hold. That is a
+    // skip, not evidence that the gate passed.
+    if readable {
+        return Ok(());
+    }
+    if output.status.success() {
+        return Err("an unreadable source must fail the scan, not pass it".into());
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if !stderr.contains("locked.rs") {
+        return Err(format!(
+            "the scan failure must name the unreadable source; stderr was {stderr:?}"
+        )
+        .into());
     }
     Ok(())
 }

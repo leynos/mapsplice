@@ -60,7 +60,16 @@ fn tree_with(file: &str, source: &str) -> TestResult<Tree> {
 }
 
 /// Write one roadmap source into an open tree.
+///
+/// `file` may name a nested path such as `ops/mod.rs`; the checker derives a
+/// source's module depth from its place under `src/roadmap`, so the parent
+/// directory has to exist for the depth cases to mean anything.
 fn write_source(handle: &Dir, file: &str, source: &str) -> TestResult {
+    if let Some((parent, _)) = file.rsplit_once('/') {
+        handle
+            .create_dir_all(format!("src/roadmap/{parent}"))
+            .map_err(|error| format!("create src/roadmap/{parent}: {error}"))?;
+    }
     handle
         .write(format!("src/roadmap/{file}"), source)
         .map_err(|error| format!("write {file}: {error}").into())
@@ -182,5 +191,7 @@ fn assert_accepted(file: &str, source: &str) -> TestResult {
 mod error_ownership;
 #[path = "domain_purity/masking.rs"]
 mod masking;
+#[path = "domain_purity/qualified_paths.rs"]
+mod qualified_paths;
 #[path = "domain_purity/source_shapes.rs"]
 mod source_shapes;

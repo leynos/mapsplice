@@ -78,8 +78,7 @@ pub enum RoadmapError {
 
     /// The addressed anchor names a roadmap level without a checkbox.
     #[error(
-        "{prefix}cannot complete {level} anchor `{anchor}`: only tasks and addendum sub-tasks \
-         have checkboxes",
+        "{prefix}cannot complete {level} anchor `{anchor}`: only tasks and addendum sub-tasks have checkboxes",
         prefix = location.map_or_else(String::new, |source_location| format!("{source_location}: "))
     )]
     UnsupportedAnchorLevel {
@@ -93,8 +92,7 @@ pub enum RoadmapError {
 
     /// The requested unnumbered checkbox detail is not present on the item.
     #[error(
-        "{prefix}anchor `{anchor}` has unnumbered checkbox detail count {available}; detail \
-         {requested} cannot be addressed",
+        "{prefix}anchor `{anchor}` has unnumbered checkbox detail count {available}; detail {requested} cannot be addressed",
         prefix = location.map_or_else(String::new, |source_location| format!("{source_location}: "))
     )]
     DetailOutOfRange {
