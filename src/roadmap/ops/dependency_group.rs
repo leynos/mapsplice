@@ -212,7 +212,7 @@ impl TextGroupVisitor<'_, '_, '_> {
     }
 
     /// Record the first unsupported range location during rewriting.
-    fn record_unsupported_range(&mut self, location: Option<SourceLocation>) {
+    const fn record_unsupported_range(&mut self, location: Option<SourceLocation>) {
         let DependencyVisitMode::Rewrite {
             unsupported_range_location,
             ..
