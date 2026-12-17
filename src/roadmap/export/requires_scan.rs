@@ -49,9 +49,9 @@ const SENTINELS_ONE_BYTE: [char; 24] = [
 
 /// Two-byte sentinels, starting above the Latin-1 whitespace code points.
 const SENTINELS_TWO_BYTE: [char; 24] = [
-    '\u{a1}', '\u{a2}', '\u{a3}', '\u{a4}', '\u{a5}', '\u{a6}', '\u{a7}', '\u{a8}', '\u{a9}',
-    '\u{aa}', '\u{ab}', '\u{ac}', '\u{ae}', '\u{af}', '\u{b0}', '\u{b1}', '\u{b2}', '\u{b3}',
-    '\u{b4}', '\u{b5}', '\u{b6}', '\u{b7}', '\u{b8}', '\u{b9}',
+    '\u{80}', '\u{81}', '\u{82}', '\u{83}', '\u{84}', '\u{86}', '\u{87}', '\u{88}', '\u{89}',
+    '\u{8a}', '\u{8b}', '\u{8c}', '\u{8d}', '\u{8e}', '\u{8f}', '\u{90}', '\u{91}', '\u{92}',
+    '\u{93}', '\u{94}', '\u{95}', '\u{96}', '\u{97}', '\u{98}',
 ];
 
 /// Three-byte sentinels from the private-use area, which holds no whitespace.
