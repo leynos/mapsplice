@@ -599,9 +599,12 @@ Observations from the rebase onto `911558f` (2026-12-17):
   Rationale: like a malformed token (D2), a non-local token is recognized and
   deliberately left alone; such citations are the reason pull request #314
   added the rule, and warning on them would train authors to ignore the
-  warning. Rejected option: computing D1 from `dependency_candidates` alone,
-  which warns on `Requires RFC 9110.` Date/Author: 2026-12-17, planning agent,
-  after the rebase onto `911558f`.
+  warning. Open issue #301 ("Support RFC and ADR references in `Requires`
+  clauses") shows such citations in real roadmaps; if it widens the non-local
+  rule, D16 follows automatically, because ownership reads the same classifier.
+  Rejected option: computing D1 from `dependency_candidates` alone, which warns
+  on `Requires RFC 9110.` Date/Author: 2026-12-17, planning agent, after the
+  rebase onto `911558f`.
 - D17. Decision: warnings come from the edit pipeline only. Append, insert,
   delete, and replace warn, including a replacement that `replacement_is_noop`
   turns into an unchanged output, because the clause is still inert in the
@@ -1682,6 +1685,14 @@ Reconnaissance observations at `911558f` (after the rebase, 2026-12-17):
   blank line between 1.2.3 and the new task, even when the fragment began with
   a blank line. The outcome of rerunning on a binary built from `911558f` is
   recorded in the next bullet.
+- A binary built from `911558f` (`make build`) behaves the same. A scratch
+  roadmap shows the pattern: whenever an edit creates a boundary between a task
+  that has body children and the next sibling task, the blank line between them
+  is dropped, whether the insertion goes before a task, after a middle task, or
+  after the last task. `--in-place` wrote the new item with the same omission,
+  and the blank line before 1.2.4 was restored by hand. This is a rendering
+  defect outside this item's scope, not a consequence of this plan; no issue
+  was filed without the user's agreement.
 
 Reconnaissance observations at `622b71d` (first draft):
 

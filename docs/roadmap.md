@@ -98,6 +98,21 @@ renumbering — exactly the corruption the tool exists to prevent.
     clause succeeds with a warning naming the item, and a fixture pins the
     diagnostic text.
 
+- [ ] 1.2.4. Diagnose `Requires` clauses that hide some of their anchors.
+
+  - Requires 1.2.3.
+  - Report a warning when a `Requires` clause owns at least one recognized
+    anchor token but another anchor-shaped number in the same clause is
+    hidden from dependency text by emphasis, inline code, or a link label
+    (`Requires 1.2.1 and **1.2.2**`), so that number is neither renumbered
+    nor validated. Item 1.2.3 stays silent on such clauses because one token
+    is recognized.
+  - Success: an edit over a roadmap containing
+    `Requires 1.2.1 and **1.2.2**` succeeds with a warning naming the item
+    and the hidden number, a fixture pins the diagnostic text, the users'
+    guide states how an author marks a deliberately quoted number as outside
+    the clause, and clauses whose numbers are all recognized stay silent.
+
 ## 2. Model addenda as first-class items
 
 Idea: nested sub-tasks are part of the roadmap structure, not opaque task body
