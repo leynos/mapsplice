@@ -29,7 +29,10 @@ use crate::roadmap::{
 /// in a surviving phase keeps its source. A definition in a removed step's body
 /// or trailing blocks is section-level citation source, and it is rescued
 /// especially from the last phase, whose trailing blocks no longer render.
-pub(super) fn delete_phase(roadmap: &mut RoadmapDocument, target: PhaseNumber) -> RoadmapResult<()> {
+pub(super) fn delete_phase(
+    roadmap: &mut RoadmapDocument,
+    target: PhaseNumber,
+) -> RoadmapResult<()> {
     let index = find_phase_index(roadmap, target)?;
     let mut removed = roadmap.phases.remove(index);
     let rescued = take_phase_definitions(&mut removed);

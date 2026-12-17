@@ -93,7 +93,10 @@ pub(super) fn from_markdown(
 }
 
 /// Collect dependencies owned by a task, excluding its nested checkbox items.
-pub(super) fn from_task(task: &TaskEntry, known_anchors: &HashSet<String>) -> RoadmapResult<Vec<String>> {
+pub(super) fn from_task(
+    task: &TaskEntry,
+    known_anchors: &HashSet<String>,
+) -> RoadmapResult<Vec<String>> {
     let mut nodes = task.summary.nodes().to_vec();
     let mut bodies = Vec::new();
     for child in task.children() {
