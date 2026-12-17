@@ -51,8 +51,15 @@ impl StepSection {
         }
         let task_labels = self.labels_defined_by_tasks();
         for (node, source) in self.trailing.take_nodes_with_source() {
-            let is_movable = is_footnote_definition(&node)
-                && definition_label(&node).is_none_or(|label| !task_labels.contains(label));
+            // A definition can itself contain definitions, so the check covers
+            // every label in the subtree. Moving a subtree whose *nested*
+            // definition collides with a task's would rebind that citation,
+            // even though the outer label does not clash.
+            let mut subtree_labels = BTreeSet::new();
+            if is_footnote_definition(&node) {
+                collect_definition_labels(std::slice::from_ref(&node), &mut subtree_labels);
+            }
+            let is_movable = !subtree_labels.is_empty() && subtree_labels.is_disjoint(&task_labels);
             if is_movable {
                 self.body.push_node_with_source(node, source);
             } else {
@@ -107,9 +114,13 @@ pub(crate) fn collect_definition_labels(nodes: &[Node], labels: &mut BTreeSet<St
 
 /// Return a node's child nodes, for every container a definition can nest in.
 ///
-/// This mirrors the export side's walk so a definition nested under any
-/// container is found; missing one would let the duplicate-label guard fail
-/// open and rebind a citation.
+/// This deliberately differs from `export::requires::node_children`, which
+/// treats a footnote definition as a leaf so a bold `Requires` inside citation
+/// text is not read as roadmap content. Here the opposite is required: a
+/// definition can contain further definitions, and a label nested inside one
+/// still competes for the same citation, so the walk must descend into
+/// `FootnoteDefinition` rather than stopping at its outer label. The two walks
+/// are not interchangeable, which is why they are separate rather than shared.
 fn child_nodes(node: &Node) -> Option<&[Node]> {
     match node {
         Node::Root(value) => Some(&value.children),
@@ -128,6 +139,9 @@ fn child_nodes(node: &Node) -> Option<&[Node]> {
         Node::TableCell(value) => Some(&value.children),
         Node::MdxJsxFlowElement(value) => Some(&value.children),
         Node::MdxJsxTextElement(value) => Some(&value.children),
+        // A definition may itself contain definitions, so the scan has to
+        // descend into it rather than stopping at its outer label.
+        Node::FootnoteDefinition(value) => Some(&value.children),
         _ => None,
     }
 }
