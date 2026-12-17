@@ -80,7 +80,7 @@ which references it means would be unsafe.
 
 - A roadmap may name an RFC or an ADR in a `Requires` clause and still export
   and edit cleanly, which unblocks the roadmaps that motivated the change.
-- Consumers of the JSON contract must read `format_version` 4 and the new
+- Consumers of the JSON contract must read `format_version` 5 and the new
   array. A committed export still declaring an earlier version is reported as
   drift naming the version change when its fields decode against the current
   schema, and otherwise as an invalid committed export naming the unsupported
