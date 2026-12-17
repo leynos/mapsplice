@@ -186,3 +186,57 @@ fn a_moved_definition_does_not_rebind_a_later_citation(
     }
     Ok(())
 }
+
+/// Deleting the last phase moves its definitions into the preceding phase.
+///
+/// There is no following phase to receive them, so the rescue falls back to an
+/// earlier one. The definition must survive with its exact bytes, or the
+/// citation that referenced it is orphaned.
+#[rstest]
+fn deleting_the_last_phase_keeps_its_definition(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Survivor phase\n\n",
+        "### 1.1. Survivor step\n\n",
+        "- [ ] 1.1.1. Task one.[^1]\n\n",
+        "## 2. Doomed phase\n\n",
+        "### 2.1. Doomed step\n\n",
+        "- [ ] 2.1.1. Task two.\n\n",
+        "[^1]: The rescued definition.\n",
+    ))?;
+
+    let output = run_from_args(["mapsplice", "delete", test_workspace.target.as_str(), "2"])?
+        .stdout
+        .unwrap_or_default();
+
+    assert_contains(&output, "[^1]: The rescued definition.");
+    assert_contains(&output, "- [ ] 1.1.1. Task one.[^1]");
+    Ok(())
+}
+
+/// Deleting the last step of a phase leaves its definition in phase trailing.
+///
+/// With no following step to receive the definition, the rescue falls back to
+/// the phase's trailing blocks. It must keep its bytes there.
+#[rstest]
+fn deleting_the_last_step_keeps_its_definition(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Survivor step\n\n",
+        "- [ ] 1.1.1. Task one.[^1]\n\n",
+        "### 1.2. Doomed step\n\n",
+        "- [ ] 1.2.1. Task two.\n\n",
+        "[^1]: The rescued definition.\n",
+    ))?;
+
+    let output = run_from_args(["mapsplice", "delete", test_workspace.target.as_str(), "1.2"])?
+        .stdout
+        .unwrap_or_default();
+
+    assert_contains(&output, "[^1]: The rescued definition.");
+    assert_contains(&output, "- [ ] 1.1.1. Task one.[^1]");
+    Ok(())
+}
