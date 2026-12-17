@@ -106,9 +106,10 @@ fn a_citation_in_a_requires_clause_exports_its_expected_values(
         &Some(&serde_json::json!(case.requires)),
         "the clause's dependencies",
     )?;
+    let expected_question = case.question.map(serde_json::Value::from);
     require_equal(
         &step.get("question"),
-        &case.question.map(serde_json::Value::from),
+        &expected_question.as_ref(),
         "the citation markers and prose the clause keeps",
     )?;
     Ok(())
@@ -213,14 +214,17 @@ fn citation_runs_keep_every_marker(
     #[case] expected: &str,
 ) -> TestResult {
     let test_workspace = workspace?;
-    test_workspace.write_target(&format!(concat!(
-        "# Roadmap\n\n",
-        "## 1. Phase\n\n",
-        "### 1.1. Step\n\n",
-        "{paragraph}\n\n",
-        "{definitions}\n\n",
-        "- [ ] 1.1.1. Task.\n",
-    ),))?;
+    test_workspace.write_target(&format!(
+        concat!(
+            "# Roadmap\n\n",
+            "## 1. Phase\n\n",
+            "### 1.1. Step\n\n",
+            "{}\n\n",
+            "{}\n\n",
+            "- [ ] 1.1.1. Task.\n",
+        ),
+        paragraph, definitions
+    ))?;
 
     let exported = export(&test_workspace)?;
 

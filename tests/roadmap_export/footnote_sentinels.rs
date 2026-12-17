@@ -72,14 +72,17 @@ fn a_literal_sentinel_does_not_duplicate_a_citation(
     #[case] marker: &str,
 ) -> TestResult {
     let test_workspace = workspace?;
-    test_workspace.write_target(&format!(concat!(
-        "# Roadmap\n\n",
-        "## 1. Phase\n\n",
-        "### 1.1. Step\n\n",
-        "Requires {literal} 1.1.1. See {marker}.\n\n",
-        "{marker}: Source.\n\n",
-        "- [ ] 1.1.1. Task.\n",
-    ),))?;
+    test_workspace.write_target(&format!(
+        concat!(
+            "# Roadmap\n\n",
+            "## 1. Phase\n\n",
+            "### 1.1. Step\n\n",
+            "Requires {} 1.1.1. See {}.\n\n",
+            "{}: Source.\n\n",
+            "- [ ] 1.1.1. Task.\n",
+        ),
+        literal, marker, marker
+    ))?;
 
     let question = step_question(&export(&test_workspace)?)?;
 
