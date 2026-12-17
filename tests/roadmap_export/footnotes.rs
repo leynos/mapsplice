@@ -343,3 +343,45 @@ fn footnote_label_after_a_document_is_not_a_second_document(
     require_contains(&exported, "[^RFC-0003]")?;
     Ok(())
 }
+
+/// A citation between a document and its reference list must not strand the
+/// reference as prose. The collector substitutes whitespace for the footnote,
+/// so `Requires RFC-0002[^note] G1.` is the reference `RFC-0002` with reference
+/// `G1`; classification must read the same, recording `G1` and leaving no
+/// `[^note] G1.` prose behind.
+#[rstest]
+fn footnote_does_not_strand_a_reference_list(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task.\n",
+        "  - Requires RFC-0002[^note] G1, G2.\n\n",
+        "[^note]: A note.\n",
+    ))?;
+
+    let exported = export(&test_workspace)?;
+    let document = parse_export(&exported)?;
+    let task = task_value(&document, 0)?;
+
+    let external = task
+        .get("design_document_requires")
+        .cloned()
+        .unwrap_or_default();
+    require_equal(
+        &external,
+        &serde_json::json!([{ "document": "RFC-0002", "refs": ["G1", "G2"] }]),
+        "a reference list across a citation must stay with its document",
+    )?;
+    let entries = task
+        .get("entries")
+        .and_then(serde_json::Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    require(
+        entries.is_empty(),
+        "a citation inside a clause must not leave its reference list as prose",
+    )?;
+    Ok(())
+}

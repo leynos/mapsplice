@@ -48,11 +48,28 @@ pub(super) fn is_whole_word(text: &str, start: usize, end: usize) -> bool {
 /// collector's current text run. The two agree for text and for delimiters but
 /// diverge for a footnote reference, which the collector folds into its run as
 /// whitespace yet which is citation text no token may be read from.
+///
+/// Beyond the masks, the struct carries a *projection* of the rendered text in
+/// which every footnote-marker byte becomes a space. The projection is the same
+/// length as the rendered text, so a token found in it has the same offsets as
+/// in the rendered text. Scanning the projection matches the collector, which
+/// substitutes whitespace for a footnote: `RFC-0002[^note] G1` is the single
+/// reference `RFC-0002` with reference `G1`, not a reference stranded before an
+/// opaque marker. Classification then agrees with collection about where the
+/// clause ends, without reading a document number out of a citation label.
 pub(super) struct ScanMask {
     /// `scanned[i]` is true when rendered byte `i` came from scanned nodes.
     scanned: Vec<bool>,
     /// `grouped[i]` is true when rendered byte `i` continues the collector run.
     grouped: Vec<bool>,
+    /// `rendered` with each footnote-marker byte replaced by a space.
+    projection: String,
+    /// `citation[i]` is true where rendered byte `i` is a footnote marker.
+    ///
+    /// A token may span citation bytes — the projection reads them as the
+    /// whitespace the collector substitutes — so the scan filter accepts a byte
+    /// that is scanned *or* citation, while still rejecting a delimiter.
+    citation: Vec<bool>,
 }
 
 impl ScanMask {
@@ -67,13 +84,20 @@ impl ScanMask {
         let mut raw = String::new();
         let mut raw_scanned = Vec::new();
         let mut raw_grouped = Vec::new();
+        let mut raw_citation = Vec::new();
         for segment in &segments {
             raw.push_str(&segment.text);
             raw_scanned.extend(std::iter::repeat_n(segment.scanned, segment.text.len()));
             raw_grouped.extend(std::iter::repeat_n(segment.grouped, segment.text.len()));
+            // A footnote marker is unscanned but still inside its run; that
+            // pair is what marks citation bytes, distinct from a delimiter,
+            // which is unscanned and ends the run.
+            let is_citation = !segment.scanned && segment.grouped;
+            raw_citation.extend(std::iter::repeat_n(is_citation, segment.text.len()));
         }
         let (text, scanned) = collapse_with_mask(&raw, &raw_scanned);
         let (_, grouped) = collapse_with_mask(&raw, &raw_grouped);
+        let (_, collapsed_citation) = collapse_with_mask(&raw, &raw_citation);
         // Mask and classifier text must be identical, or token ranges would
         // point at the wrong bytes. Debug builds catch drift between the two
         // whitespace-collapse implementations.
@@ -82,9 +106,22 @@ impl ScanMask {
             "segments must render exactly the text classification scans",
         );
         let trimmed_start = rendered.len() - rendered.trim_start().len();
+        // Replace every citation byte in the collapsed text with a space of the
+        // same byte length, so the projection has the rendered offsets while
+        // reading a footnote as whitespace the way the collector does. The
+        // projection is trimmed like `rendered.trim_start()`, matching the
+        // string the classifier hands to `clause_token_ranges`.
+        let mut citation = collapsed_citation
+            .get(trimmed_start..)
+            .unwrap_or_default()
+            .to_vec();
+        citation.resize(rendered.len().saturating_sub(trimmed_start), false);
+        let projection = blank_citation(rendered.trim_start(), &citation);
         Ok(Self {
             scanned: scanned.get(trimmed_start..).unwrap_or_default().to_vec(),
             grouped: grouped.get(trimmed_start..).unwrap_or_default().to_vec(),
+            projection,
+            citation,
         })
     }
 
@@ -98,6 +135,25 @@ impl ScanMask {
                 .scanned
                 .get(range)
                 .is_some_and(|slice| slice.iter().all(|scanned| *scanned))
+    }
+
+    /// Return whether every byte in `range` is scanned text or a citation.
+    ///
+    /// A token found in the projection may span footnote-marker bytes, which
+    /// read as whitespace there but are not scanned. Accepting them lets
+    /// `RFC-0002[^note] G1` stay one reference. A delimiter or code-span byte is
+    /// neither scanned nor citation, so it is still rejected and cannot
+    /// contribute to a dependency.
+    fn is_token_text(&self, range: std::ops::Range<usize>) -> bool {
+        if range.is_empty() {
+            return false;
+        }
+        let start = range.start;
+        let end = range.end;
+        (start..end).all(|index| {
+            self.scanned.get(index).copied().unwrap_or(false)
+                || self.citation.get(index).copied().unwrap_or(false)
+        })
     }
 
     /// Return whether every byte in `range` came from an unscanned delimiter.
@@ -143,22 +199,33 @@ impl ScanMask {
 
     /// Return the ranges of clause tokens the collector actually records.
     ///
-    /// A rendered scan finds token-shaped text anywhere, but the collector only
-    /// records a token when its bytes are scanned and a `Requires` keyword shares
-    /// its text group. Filtering by scan keeps a document number out of a
-    /// footnote label even though the label stays in the group; filtering by
-    /// group keeps a reference stranded after formatted text, or one inside a
-    /// code span, from being treated as a dependency.
+    /// Tokens are found in the projection, where a footnote reads as a space,
+    /// so a reference list on the far side of a citation is one reference, just
+    /// as the collector sees it, rather than a reference stranded before an
+    /// opaque marker. The projection keeps the rendered offsets, so the ranges
+    /// index the rendered text directly.
+    ///
+    /// The collector only records a token when its bytes are scanned and a
+    /// `Requires` keyword shares its text group. Filtering by scan keeps a
+    /// document number out of a footnote label even though the label stays in
+    /// the group; filtering by group keeps a reference stranded after formatted
+    /// text, or one inside a code span, from being treated as a dependency.
     ///
     /// Keyword offsets are computed once and reused, so a clause with many
     /// references stays linear rather than rescanning the paragraph per token.
     pub(super) fn clause_token_ranges(&self, text: &str) -> Vec<std::ops::Range<usize>> {
+        debug_assert_eq!(
+            text.len(),
+            self.projection.len(),
+            "projection must keep the rendered offsets",
+        );
         let keywords = self.clause_keyword_offsets(text);
-        super::super::ops::clause_tokens(text)
+        super::super::ops::clause_tokens(&self.projection)
             .into_iter()
             .map(|token| token.range)
             .filter(|range| {
-                self.is_scanned(range.clone()) && self.has_leading_keyword(&keywords, range.start)
+                self.is_token_text(range.clone())
+                    && self.has_leading_keyword(&keywords, range.start)
             })
             .collect()
     }
@@ -199,6 +266,27 @@ impl ScanMask {
             .iter()
             .any(|&keyword| group.contains(&keyword) && keyword < index)
     }
+}
+
+/// Replace every byte flagged in `citation` with a space of the same length.
+///
+/// The result has the same byte offsets as `text`, so a token found in it
+/// indexes `text` unchanged. It must only be called with `text` and a mask of
+/// equal length; a mismatch leaves the extra bytes untouched.
+fn blank_citation(text: &str, citation: &[bool]) -> String {
+    let mut blanked = String::with_capacity(text.len());
+    for (index, character) in text.char_indices() {
+        if citation.get(index).copied().unwrap_or(false) {
+            // Preserve byte length for multibyte characters so later offsets
+            // still line up; a marker's bytes are ASCII, but this stays total.
+            for _ in 0..character.len_utf8() {
+                blanked.push(' ');
+            }
+        } else {
+            blanked.push(character);
+        }
+    }
+    blanked
 }
 
 /// Collapse whitespace exactly like [`super::text`] while carrying the mask.
