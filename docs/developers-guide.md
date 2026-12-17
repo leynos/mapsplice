@@ -192,6 +192,34 @@ report the token's own coordinates. When a handle is genuinely unavailable,
 diagnostics fall back to folding from the text node's start, which is exact for
 a single-line node and approximate for a wrapped one.
 
+`src/roadmap/model_nodes.rs` is a child module of `model`, mounted from
+`src/roadmap/model.rs`, and is the only place outside the struct definitions
+that edits `MarkdownNodes` private fields. It owns the node-level mutation
+surface: `take_nodes_with_source` removes every node paired with its preserved
+source, `push_node_with_source` and `prepend_nodes_with_source` insert a node
+with its source at the back or front as one operation so the two cannot drift
+apart, and `clear_changed_original_blocks` drops preserved source only for
+nodes whose value differs from a supplied snapshot. The earlier
+`clear_original_blocks` helper was removed: it discarded source for every node
+unconditionally. A rewrite must instead clear preserved source only for the
+nodes it actually changed, which is what lets an untouched footnote definition
+keep its exact bytes when a sibling anchor is renumbered.
+
+Footnote definitions are citation source rather than roadmap content, so they
+are subject to their own preservation rule.
+`StepSection::move_definitions_to_body` in `src/roadmap/step_section.rs`,
+backed by `collect_definition_labels` and `definition_label`, moves a
+standalone definition out of a step's trailing blocks and into its body when a
+list merges; the definition renders ahead of the merged list instead of
+terminating the step. `src/roadmap/ops/level_edit.rs` rescues definitions from
+a deleted or replaced step or phase, `take_definitions_with_source` collecting
+them in render order and `place_phase_definitions` /
+`place_rescued_definitions` re-seating them ahead of the surviving section's
+own definitions. Because GFM binds a citation to the *first* definition
+carrying its label, a definition whose normalized label is already defined by a
+task or sub-task body stays in `trailing`, where it renders after the task list
+and cannot displace that binding.
+
 ## 3. Public library APIs
 
 The library API is intentionally small:
