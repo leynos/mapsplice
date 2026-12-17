@@ -64,9 +64,17 @@ fn take_phase_definitions(phase: &mut PhaseSection) -> Vec<(Node, Option<String>
 ///
 /// Prefers the phase that followed the removed one, else the last surviving
 /// phase, else the preamble when no phase remains. Each definition carries its
-/// preserved source, so its bytes are unchanged by the move, and they precede
-/// the surviving region's own definitions so GFM's first-definition-wins
-/// resolution keeps each surviving citation on the content it already had.
+/// preserved source, so its bytes are unchanged by the move.
+///
+/// Placement follows source order, because GFM resolves a citation to the first
+/// definition with its label:
+///
+/// - A phase now at the removed slot came *after* the removed one, so the rescued definitions
+///   precede it and are prepended to its body. A phase renders its body and steps before its
+///   trailing blocks, so the body is the earliest position that survives.
+/// - The fallback target is an *earlier* phase (or the preamble), which came before the removed
+///   one. Its own definitions must keep precedence, so the rescued ones are appended to its
+///   trailing blocks, the latest position in that phase.
 fn place_phase_definitions(
     roadmap: &mut RoadmapDocument,
     removed_index: usize,
@@ -75,16 +83,16 @@ fn place_phase_definitions(
     if rescued.is_empty() {
         return;
     }
+    let has_following_phase = removed_index < roadmap.phases.len();
     let target_index = removed_index.min(roadmap.phases.len().saturating_sub(1));
     if let Some(phase) = roadmap.phases.get_mut(target_index) {
-        // A phase renders its body and steps before its trailing blocks, so
-        // placing the rescued definitions in `trailing` would put them *after*
-        // a same-label definition in the surviving phase. Prepending them to
-        // the body keeps them first, which is what GFM's
-        // first-definition-wins rule needs to preserve each surviving citation.
-        phase.body.prepend_nodes_with_source(rescued);
+        if has_following_phase {
+            phase.body.prepend_nodes_with_source(rescued);
+        } else {
+            phase.trailing.append_nodes_with_source(rescued);
+        }
     } else {
-        roadmap.preamble.prepend_nodes_with_source(rescued);
+        roadmap.preamble.append_nodes_with_source(rescued);
     }
 }
 

@@ -215,6 +215,50 @@ fn deleting_the_last_phase_keeps_its_definition(workspace: TestResult<Workspace>
     Ok(())
 }
 
+/// A definition rescued into an *earlier* phase must not take precedence.
+///
+/// Deleting the last phase has no following phase to receive its definitions,
+/// so the rescue falls back to the phase *before* the removed one. That phase
+/// was written first and its own definition of the same label came first, so it
+/// owns every surviving citation. Prepending the rescued definition to that
+/// phase's body would render it first and silently rebind task 1.1.1 from
+/// `Original.` to `Later.`, even though every byte survives.
+#[rstest]
+fn a_rescued_definition_yields_to_the_earlier_phase(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Survivor phase\n\n",
+        "### 1.1. Survivor step\n\n",
+        "- [ ] 1.1.1. Task one.[^1]\n\n",
+        "[^1]: Original.\n\n",
+        "## 2. Doomed phase\n\n",
+        "### 2.1. Doomed step\n\n",
+        "- [ ] 2.1.1. Task two.[^1]\n\n",
+        "[^1]: Later.\n",
+    ))?;
+
+    // Delete the last phase, which forces the fallback to phase 1.
+    let output = run_from_args(["mapsplice", "delete", test_workspace.target.as_str(), "2"])?
+        .stdout
+        .unwrap_or_default();
+
+    let original = output
+        .find("[^1]: Original.")
+        .ok_or("the surviving definition must keep its bytes")?;
+    let later = output
+        .find("[^1]: Later.")
+        .ok_or("the rescued definition must keep its bytes")?;
+    if original >= later {
+        return Err(
+            format!("the earlier phase's definition must keep precedence, got:\n{output}").into(),
+        );
+    }
+    Ok(())
+}
+
 /// Deleting the last step of a phase leaves its definition in phase trailing.
 ///
 /// With no following step to receive the definition, the rescue falls back to

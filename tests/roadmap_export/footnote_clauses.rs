@@ -4,65 +4,94 @@
 //! content: each must stay visible, a numeric label must not be read as an
 //! anchor, a repeated label is two citations, and a literal `[^` in prose must
 //! not swallow a real marker that follows it.
+//!
+//! Every case shares one shape — a step paragraph, optional definitions, then a
+//! task — and asserts the same two exported values. They are therefore one
+//! table, so a new regression adds a row rather than another near-identical
+//! test body.
 
 use super::*;
 
-/// A citation marker inside a `Requires` clause stays visible while the clause
-/// still yields its dependency.
-///
-/// The clause consumes the anchor, but the reference is content a consumer can
-/// match against the source, so dropping it would lose part of the paragraph.
+/// One clause case: the paragraph under test and the values it must export.
+struct ClauseCase {
+    /// The clause paragraph, including any citation markers.
+    paragraph: &'static str,
+    /// Definitions the paragraph's markers refer to.
+    definitions: &'static str,
+    /// The dependencies the step must export.
+    requires: &'static [&'static str],
+    /// The question text the step must export, or `None` when it has none.
+    question: Option<&'static str>,
+}
+
+/// Export one case and assert its dependencies and question.
 #[rstest]
-fn a_citation_inside_a_requires_clause_stays_visible(
+#[case::citation_after_anchor(
+    ClauseCase {
+        // The clause consumes the anchor; the marker sits in the following
+        // prose, so it must stay visible ahead of that prose.
+        paragraph: "Requires 1.1.1.[^note] See source.",
+        definitions: "[^note]: Source.",
+        requires: &["1.1.1"],
+        question: Some("[^note] See source."),
+    }
+)]
+#[case::citation_before_anchor(
+    ClauseCase {
+        // The marker is inside the clause, before the anchor.
+        paragraph: "Requires [^note] 1.1.1. See source.",
+        definitions: "[^note]: Source.",
+        requires: &["1.1.1"],
+        question: Some("[^note] See source."),
+    }
+)]
+#[case::repeated_marker_inside_and_after(
+    ClauseCase {
+        // The clause recovers its own marker and the identical marker in the
+        // prose is a second citation, so neither may be dropped.
+        paragraph: "Requires [^note] 1.1.1. See [^note].",
+        definitions: "[^note]: Source.",
+        requires: &["1.1.1"],
+        question: Some("[^note] See [^note]."),
+    }
+)]
+#[case::label_with_internal_whitespace(
+    ClauseCase {
+        // A label may contain a space, and the masked rendering collapses it.
+        // The search must use the collapsed form too, or the marker is missed
+        // and the citation silently disappears from the clause.
+        paragraph: "Requires [^a note] 1.1.1. See source.",
+        definitions: "[^a note]: Source.",
+        requires: &["1.1.1"],
+        question: Some("[^a note] See source."),
+    }
+)]
+#[case::numeric_marker_label(
+    ClauseCase {
+        // `[^1.1.1]` renders as `[^1.1.1]`, whose label looks like an anchor.
+        // The boundary is decided on the masked rendering, so the marker can be
+        // neither read as a dependency nor split, leaving stray brackets.
+        paragraph: "Requires [^1.1.1] explanation.",
+        definitions: "[^1.1.1]: A numeric citation.",
+        requires: &[],
+        question: Some("[^1.1.1] explanation."),
+    }
+)]
+fn a_citation_in_a_requires_clause_exports_its_expected_values(
     workspace: TestResult<Workspace>,
+    #[case] case: ClauseCase,
 ) -> TestResult {
     let test_workspace = workspace?;
-    test_workspace.write_target(concat!(
-        "# Roadmap\n\n",
-        "## 1. Phase\n\n",
-        "### 1.1. Step\n\n",
-        "Requires 1.1.1.[^note] See source.\n\n",
-        "[^note]: Source.\n\n",
-        "- [ ] 1.1.1. Task.\n",
-    ))?;
-
-    let exported = export(&test_workspace)?;
-    let document = parse_export(&exported)?;
-    let phase = members(&document, "phases")
-        .first()
-        .ok_or("the export should contain the phase")?;
-    let step = members(phase, "steps")
-        .first()
-        .ok_or("the phase should contain the step")?;
-
-    require_equal(
-        &step.get("requires"),
-        &Some(&serde_json::json!(["1.1.1"])),
-        "the clause's dependency",
-    )?;
-    require_equal(
-        &step.get("question"),
-        &Some(&serde_json::json!("[^note] See source.")),
-        "the citation marker must stay visible ahead of the prose",
-    )?;
-    Ok(())
-}
-
-/// A marker repeated inside and after the clause stays a citation twice.
-///
-/// The clause recovers its own marker, and the identical marker in the prose is
-/// a second citation rather than the same one already recovered, so neither may
-/// be dropped.
-#[rstest]
-fn a_repeated_clause_marker_stays_twice(workspace: TestResult<Workspace>) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(concat!(
-        "# Roadmap\n\n",
-        "## 1. Phase\n\n",
-        "### 1.1. Step\n\n",
-        "Requires [^note] 1.1.1. See [^note].\n\n",
-        "[^note]: Source.\n\n",
-        "- [ ] 1.1.1. Task.\n",
+    test_workspace.write_target(&format!(
+        concat!(
+            "# Roadmap\n\n",
+            "## 1. Phase\n\n",
+            "### 1.1. Step\n\n",
+            "{}\n\n",
+            "{}\n\n",
+            "- [ ] 1.1.1. Task.\n",
+        ),
+        case.paragraph, case.definitions
     ))?;
 
     let exported = export(&test_workspace)?;
@@ -74,49 +103,13 @@ fn a_repeated_clause_marker_stays_twice(workspace: TestResult<Workspace>) -> Tes
 
     require_equal(
         &step.get("requires"),
-        &Some(&serde_json::json!(["1.1.1"])),
-        "the clause's dependency",
+        &Some(&serde_json::json!(case.requires)),
+        "the clause's dependencies",
     )?;
     require_equal(
         &step.get("question"),
-        &Some(&serde_json::json!("[^note] See [^note].")),
-        "both citations must stay visible",
-    )?;
-    Ok(())
-}
-
-/// A numeric marker label is not anchor text.
-///
-/// `[^1.1.1]` renders as `[^1.1.1]`, whose label looks like an anchor. The
-/// clause boundary is decided on the masked rendering, so the marker can be
-/// neither read as a dependency nor split, leaving stray brackets behind.
-#[rstest]
-fn a_numeric_marker_label_is_not_anchor_text(workspace: TestResult<Workspace>) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(concat!(
-        "# Roadmap\n\n",
-        "## 1. Phase\n\n",
-        "### 1.1. Step\n\n",
-        "Requires [^1.1.1] explanation.\n\n",
-        "[^1.1.1]: A numeric citation.\n",
-    ))?;
-
-    let exported = export(&test_workspace)?;
-    let document = parse_export(&exported)?;
-    let step = members(&document, "phases")
-        .first()
-        .and_then(|phase| members(phase, "steps").first())
-        .ok_or("the export should contain the step")?;
-
-    require_equal(
-        &step.get("question"),
-        &Some(&serde_json::json!("[^1.1.1] explanation.")),
-        "the numeric citation must stay whole and uncut",
-    )?;
-    require_equal(
-        &step.get("requires"),
-        &Some(&serde_json::json!([])),
-        "a marker label must not become a dependency",
+        &case.question.map(serde_json::Value::from),
+        "the citation markers and prose the clause keeps",
     )?;
     Ok(())
 }
@@ -140,12 +133,10 @@ fn a_literal_opener_does_not_hide_a_marker(workspace: TestResult<Workspace>) -> 
 
     let exported = export(&test_workspace)?;
     let document = parse_export(&exported)?;
-    let phase = members(&document, "phases")
+    let step = members(&document, "phases")
         .first()
-        .ok_or("the export should contain the phase")?;
-    let step = members(phase, "steps")
-        .first()
-        .ok_or("the phase should contain the step")?;
+        .and_then(|phase| members(phase, "steps").first())
+        .ok_or("the export should contain the step")?;
 
     require_equal(
         &step.get("requires"),
@@ -179,17 +170,7 @@ fn a_whitespace_only_literal_is_not_a_marker(workspace: TestResult<Workspace>) -
     ))?;
 
     let exported = export(&test_workspace)?;
-    let document = parse_export(&exported)?;
-    let phase = members(&document, "phases")
-        .first()
-        .ok_or("the export should contain the phase")?;
-    let step = members(phase, "steps")
-        .first()
-        .ok_or("the phase should contain the step")?;
-    let question = step
-        .get("question")
-        .and_then(serde_json::Value::as_str)
-        .ok_or("the step should have a question")?;
+    let question = step_question(&exported)?;
 
     require_equal(
         &question.matches("[^note]").count(),
@@ -199,116 +180,66 @@ fn a_whitespace_only_literal_is_not_a_marker(workspace: TestResult<Workspace>) -
     Ok(())
 }
 
-/// A multi-byte label must not shift the prose boundary.
+/// Citation runs must keep every marker and the exact prose after them.
 ///
-/// `[^é]` is two bytes of label in UTF-8. A masked rendering that changed the
-/// byte length would slice the prose at the wrong point and leave part of the
-/// clause behind.
+/// A sentinel that is Unicode whitespace is folded away by the rendering, which
+/// shortens the masked copy and shifts every later marker; one earlier version
+/// used `\t` for the ninth one-byte label and `U+0085` for the sixth two-byte
+/// one. Multi-byte labels are also covered, because a masked rendering that
+/// changed their byte length would slice the prose at the wrong point.
 #[rstest]
-fn a_multibyte_label_keeps_the_prose_intact(workspace: TestResult<Workspace>) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(concat!(
-        "# Roadmap\n\n",
-        "## 1. Phase\n\n",
-        "### 1.1. Step\n\n",
-        "Requires [^é] 1.1.1. See source.\n\n",
-        "[^é]: Source.\n\n",
-        "- [ ] 1.1.1. Task.\n",
-    ))?;
-
-    let exported = export(&test_workspace)?;
-    let document = parse_export(&exported)?;
-    let phase = members(&document, "phases")
-        .first()
-        .ok_or("the export should contain the phase")?;
-    let step = members(phase, "steps")
-        .first()
-        .ok_or("the phase should contain the step")?;
-
-    require_equal(
-        &step.get("question"),
-        &Some(&serde_json::json!("[^é] See source.")),
-        "the citation and the whole clause prose must survive",
-    )?;
-    Ok(())
-}
-
-/// Nine single-byte labels must not lose the ninth citation.
-///
-/// Sentinels are drawn per reference, so the ninth one used to land on `\t`.
-/// `collapse_whitespace` folds a tab away, shortening the masked rendering and
-/// shifting every later marker; the ninth citation then vanished. This pins
-/// that all nine survive and the clause prose keeps its exact bytes.
-#[rstest]
-fn nine_citations_keep_every_marker(workspace: TestResult<Workspace>) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(concat!(
-        "# Roadmap\n\n",
-        "## 1. Phase\n\n",
-        "### 1.1. Step\n\n",
-        "Requires [^a] [^b] [^c] [^d] [^e] [^f] [^g] [^h] [^i] 1.1.1.",
-        " See source.\n\n",
+#[case::nine_one_byte_labels(
+    "Requires [^a] [^b] [^c] [^d] [^e] [^f] [^g] [^h] [^i] 1.1.1. See source.",
+    concat!(
         "[^a]: A.\n[^b]: B.\n[^c]: C.\n[^d]: D.\n[^e]: E.\n",
-        "[^f]: F.\n[^g]: G.\n[^h]: H.\n[^i]: I.\n\n",
+        "[^f]: F.\n[^g]: G.\n[^h]: H.\n[^i]: I.",
+    ),
+    "[^a] [^b] [^c] [^d] [^e] [^f] [^g] [^h] [^i] See source.",
+)]
+#[case::six_two_byte_labels(
+    "Requires [^é] [^è] [^ê] [^ë] [^ç] [^à] 1.1.1. See source.",
+    "[^é]: A.\n[^è]: B.\n[^ê]: C.\n[^ë]: D.\n[^ç]: E.\n[^à]: F.",
+    "[^é] [^è] [^ê] [^ë] [^ç] [^à] See source."
+)]
+#[case::three_and_four_byte_labels(
+    "Requires [^中] [^😀] [^文] 1.1.1. See source.",
+    "[^中]: A.\n[^😀]: B.\n[^文]: C.",
+    "[^中] [^😀] [^文] See source."
+)]
+fn citation_runs_keep_every_marker(
+    workspace: TestResult<Workspace>,
+    #[case] paragraph: &str,
+    #[case] definitions: &str,
+    #[case] expected: &str,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(&format!(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "{paragraph}\n\n",
+        "{definitions}\n\n",
         "- [ ] 1.1.1. Task.\n",
-    ))?;
+    ),))?;
 
     let exported = export(&test_workspace)?;
-    let document = parse_export(&exported)?;
-    let phase = members(&document, "phases")
-        .first()
-        .ok_or("the export should contain the phase")?;
-    let step = members(phase, "steps")
-        .first()
-        .ok_or("the phase should contain the step")?;
-    let question = step
-        .get("question")
-        .and_then(serde_json::Value::as_str)
-        .ok_or("the step should have a question")?;
 
     require_equal(
-        &question,
-        &"[^a] [^b] [^c] [^d] [^e] [^f] [^g] [^h] [^i] See source.",
+        &step_question(&exported)?,
+        &expected.to_owned(),
         "every citation and the exact prose must survive",
     )?;
     Ok(())
 }
 
-/// Six two-byte labels must not lose the sixth citation.
-///
-/// The sixth two-byte sentinel used to be `U+0085`, which is Unicode
-/// whitespace. It collapsed, shortening the masked rendering and dropping a
-/// marker. This pins the two-byte range as well as the one-byte range.
-#[rstest]
-fn six_multibyte_citations_keep_every_marker(workspace: TestResult<Workspace>) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(concat!(
-        "# Roadmap\n\n",
-        "## 1. Phase\n\n",
-        "### 1.1. Step\n\n",
-        "Requires [^é] [^è] [^ê] [^ë] [^ç] [^à] 1.1.1.",
-        " See source.\n\n",
-        "[^é]: A.\n[^è]: B.\n[^ê]: C.\n[^ë]: D.\n[^ç]: E.\n[^à]: F.\n\n",
-        "- [ ] 1.1.1. Task.\n",
-    ))?;
-
-    let exported = export(&test_workspace)?;
-    let document = parse_export(&exported)?;
-    let phase = members(&document, "phases")
+/// Return the exported question of the first step.
+fn step_question(exported: &str) -> TestResult<String> {
+    let document = parse_export(exported)?;
+    members(&document, "phases")
         .first()
-        .ok_or("the export should contain the phase")?;
-    let step = members(phase, "steps")
-        .first()
-        .ok_or("the phase should contain the step")?;
-    let question = step
-        .get("question")
+        .and_then(|phase| members(phase, "steps").first())
+        .and_then(|step| step.get("question"))
         .and_then(serde_json::Value::as_str)
-        .ok_or("the step should have a question")?;
-
-    require_equal(
-        &question,
-        &"[^é] [^è] [^ê] [^ë] [^ç] [^à] See source.",
-        "every multi-byte citation and the exact prose must survive",
-    )?;
-    Ok(())
+        .map(str::to_owned)
+        .ok_or_else(|| "the step should have a question".into())
 }

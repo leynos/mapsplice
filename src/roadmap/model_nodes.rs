@@ -48,6 +48,18 @@ impl MarkdownNodes {
         self.original_blocks = blocks;
     }
 
+    /// Append nodes with their preserved source, keeping their relative order.
+    ///
+    /// Used when definitions rescued from a *later* section join an earlier
+    /// one: GFM resolves a citation to the first definition with its label, so
+    /// the surviving region's own definitions must keep precedence and the
+    /// rescued ones render after them.
+    pub(crate) fn append_nodes_with_source(&mut self, moved: Vec<(Node, Option<String>)>) {
+        for (node, source) in moved {
+            self.push_node_with_source(node, source);
+        }
+    }
+
     /// Clear preserved source for blocks that differ from `before`.
     ///
     /// A dependency rewrite mutates only the text nodes carrying a changed

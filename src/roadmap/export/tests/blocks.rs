@@ -227,3 +227,78 @@ fn task_content_rejects_ordered_lists_in_task_bodies() {
         "unexpected error: {error}"
     );
 }
+
+/// The region a generated case drives a definition through.
+///
+/// Each region reaches a different append arm, so a regression that restores
+/// the rejection in one of them must fail its own case rather than hide behind
+/// the other two.
+#[derive(Clone, Copy, Debug)]
+enum DefinitionRegion {
+    /// A step's own content, exported by `append_region_entries`.
+    Step,
+    /// A task body, exported by `append_task_blocks`.
+    TaskBody,
+    /// A nested bullet beneath an entry, exported by `append_entry_children`.
+    NestedEntry,
+}
+
+/// Export one definition in the requested region and return the entry count.
+fn export_definition_in(region: DefinitionRegion) -> usize {
+    match region {
+        DefinitionRegion::Step => {
+            let source = "Intro paragraph.\n\n[^n]: Step-level citation.\n";
+            let exported = entries(&markdown_nodes(source)).expect("step content should export");
+            assert_eq!(
+                at(&exported, 0).value,
+                "Intro paragraph.",
+                "the definition must not displace the step entry"
+            );
+            exported.len()
+        }
+        DefinitionRegion::TaskBody => {
+            let source = concat!(
+                "# Example\n\n",
+                "## 1. Phase one\n\n",
+                "### 1.1. Step one\n\n",
+                "- [ ] 1.1.1. Task one.\n\n",
+                "  Body paragraph.\n\n",
+                "  [^n]: Task-level citation.\n",
+            );
+            let (exported, details) =
+                task_content(&task(source), &anchors(source)).expect("task body should export");
+            assert_eq!(
+                at(&exported, 0).value,
+                "Body paragraph.",
+                "the definition must not displace the task body entry"
+            );
+            assert!(
+                details.is_empty(),
+                "a definition must not become a checkbox detail"
+            );
+            exported.len()
+        }
+        DefinitionRegion::NestedEntry => {
+            let source = "- Outer.\n\n  Continuation paragraph.\n\n  [^n]: Entry-level citation.\n";
+            let exported = list_item_entries(&list_item(source)).expect("nested blocks should map");
+            let children = &at(&exported, 0).entries;
+            assert_eq!(
+                at(children, 0).value,
+                "Continuation paragraph.",
+                "the definition must not displace the nested entry"
+            );
+            children.len()
+        }
+    }
+}
+
+/// A footnote definition contributes no entry, whichever region holds it.
+#[rstest]
+#[case::step_region(DefinitionRegion::Step)]
+#[case::task_body(DefinitionRegion::TaskBody)]
+#[case::nested_entry(DefinitionRegion::NestedEntry)]
+fn a_footnote_definition_contributes_no_entry(#[case] region: DefinitionRegion) {
+    let count = export_definition_in(region);
+
+    assert_eq!(count, 1, "a definition must not add an entry in {region:?}");
+}
