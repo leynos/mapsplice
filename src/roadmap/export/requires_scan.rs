@@ -114,20 +114,40 @@ impl ClauseRender {
         })
     }
 
-    /// Return the markers whose sentinel appears before `end`.
+    /// Return the markers whose masked position precedes `end`.
     ///
     /// `end` is a byte offset into [`Self::trimmed_masked`]; masking preserves
     /// byte length, so the same offset addresses the rendered text. A marker at
     /// or after the boundary sits in the prose the caller keeps verbatim, so it
-    /// is not repeated. Every marker whose sentinel precedes the boundary is
-    /// returned, so a label written twice stays twice.
+    /// is not repeated. Every marker that precedes the boundary is returned, so
+    /// a label written twice stays twice.
+    ///
+    /// Position, not presence, decides membership. The sentinel tables are
+    /// finite, so two references far enough apart reuse a character; testing
+    /// "does the prefix contain this sentinel" would then admit a marker that
+    /// sits *after* the boundary merely because an earlier one matched. The
+    /// markers are rendered in document order, so each is located by scanning
+    /// forward from the previous one, which makes reuse harmless.
     pub(super) fn markers_before(&self, end: usize) -> Vec<String> {
-        let prefix = self.trimmed_masked().get(..end).unwrap_or_default();
-        self.markers
-            .iter()
-            .filter(|(sentinels, _)| sentinels.iter().any(|sentinel| prefix.contains(*sentinel)))
-            .map(|(_, marker)| marker.clone())
-            .collect()
+        let trimmed = self.trimmed_masked();
+        let mut cursor = 0;
+        let mut kept = Vec::new();
+        for (sentinels, marker) in &self.markers {
+            // A real reference always has a non-whitespace label character, so
+            // an empty sentinel list cannot name a position; skip it rather
+            // than guess.
+            let Some(first) = sentinels.first() else {
+                continue;
+            };
+            let Some(offset) = find_from(trimmed, *first, cursor) else {
+                continue;
+            };
+            cursor = offset;
+            if offset < end {
+                kept.push(marker.clone());
+            }
+        }
+        kept
     }
 
     /// Borrow the masked rendering with leading whitespace removed.
@@ -135,6 +155,18 @@ impl ClauseRender {
     /// The caller scans this string, so a clause boundary measured in it
     /// addresses the same bytes [`Self::markers_before`] inspects.
     pub(super) fn trimmed_masked(&self) -> &str { self.masked.trim_start() }
+}
+
+/// Return the byte offset of `needle` in `haystack` at or after `from`.
+///
+/// A separate helper keeps [`ClauseRender::markers_before`] readable; the
+/// search is a plain forward scan because the markers appear in document
+/// order and each is at or after the previous one.
+fn find_from(haystack: &str, needle: char, from: usize) -> Option<usize> {
+    haystack
+        .get(from..)?
+        .find(needle)
+        .map(|offset| from + offset)
 }
 
 /// Return the sentinel character for reference `index` at UTF-8 length `width`.

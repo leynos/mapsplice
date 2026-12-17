@@ -81,17 +81,25 @@ boundary, and roadmap domain modules:
   `src/roadmap/export/drift.rs` compares `external_requires` as part of
   semantic drift. Paragraph classification reads the Markdown nodes — a leading
   `Strong` node whose text is `Requires`, or the leading plain-text run — so
-  escaped literal `\*\*Requires\*\*` prose stays content; only the clause-end
-  scan reads the rendered text. `src/export_command/mod.rs` executes the
-  read-only export, reading the source and committed export files without
-  writing. The reader is injected as a private `ReadUtf8Fn`, so the
-  orchestration is testable without a temporary filesystem. `run_export` is the
-  instrumented command boundary: it records one export attempt and exactly one
-  outcome in the process-local counters. Its `export_request` query performs
-  the work without touching counters and without opening a span of its own, so
-  a caller that only needs the rendered result cannot alter the recorded
-  metrics. The spans owned by its callees, `parse_roadmap` and the injected
-  reader, are unchanged.
+  escaped literal `\*\*Requires\*\*` prose stays content. The clause-end scan
+  does not read the rendered text directly:
+  `src/roadmap/export/requires_scan.rs` owns `ClauseRender`, which renders the
+  paragraph twice, once as the export will emit it and once with every footnote
+  reference masked by sentinel characters of equal UTF-8 width. Both renderings
+  have identical byte length, so the anchor scan runs over the masked copy
+  while every offset remains valid in the real one. Masking stops a marker's
+  own label from being read as an anchor, and the sentinels reserve a private
+  code point per reference, so a citation written inside a clause stays visible
+  in the exported value instead of being consumed with the dependency.
+  `src/export_command/mod.rs` executes the read-only export, reading the source
+  and committed export files without writing. The reader is injected as a
+  private `ReadUtf8Fn`, so the orchestration is testable without a temporary
+  filesystem. `run_export` is the instrumented command boundary: it records one
+  export attempt and exactly one outcome in the process-local counters. Its
+  `export_request` query performs the work without touching counters and
+  without opening a span of its own, so a caller that only needs the rendered
+  result cannot alter the recorded metrics. The spans owned by its callees,
+  `parse_roadmap` and the injected reader, are unchanged.
 
   The outcome is derived from the returned result, so every return path records
   exactly one. `export_emitted` counts a render without `--check`;
