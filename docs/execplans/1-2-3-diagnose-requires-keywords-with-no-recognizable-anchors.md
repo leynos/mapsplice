@@ -5,7 +5,7 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: APPROVED (design review applied; rebased onto `911558f` and revised;
+Status: APPROVED (design review applied; rebased onto `6a532b9` and revised;
 user approved implementation on 2026-12-17)
 
 Branch: `1-2-3-diagnose-requires-keywords-with-no-recognizable-anchors`
@@ -100,15 +100,16 @@ clauses that hide only some of their numbers (see `Risks`).
   `src/lib.rs` maps a source document to a file path, and only `src/main.rs`
   writes to standard error.
 - No code file may exceed 400 lines (`AGENTS.md`). At the base revision
-  `911558f`, these files are close to the limit:
+  `6a532b9` (re-measured in `EP-M0` after the rebase), these files are close to
+  the limit:
   - `src/roadmap/ops/dependency_visitor.rs` is 400 lines, so `EP-M1` moves
     code out of the visitor before any behaviour is added.
-  - `src/lib.rs` is 367 lines, so `EP-M4` moves `RunOutcome` into its own
+  - `src/lib.rs` is 370 lines, so `EP-M4` moves `RunOutcome` into its own
     module first.
-  - `src/roadmap/ops/mod.rs` is 373 lines and may grow by at most 10 lines.
+  - `src/roadmap/ops/mod.rs` is 376 lines and may grow by at most 10 lines.
   - Four test files are near the limit, so new tests go in new files:
     `src/roadmap/ops/dependency_text_tests.rs` (299 lines),
-    `tests/cli_process_contract.rs` (384), `tests/steps/cli_steps.rs` (353),
+    `tests/cli_process_contract.rs` (398), `tests/steps/cli_steps.rs` (353),
     and `tests/support/generation/mod.rs` (351).
 - Every module starts with a `//!` comment; every `assert!`, `assert_eq!`, and
   `assert_ne!` carries a diagnostic message (`clippy::missing_assert_message`
@@ -150,14 +151,15 @@ conflict in `Decision log`, set the status to `BLOCKED`, and escalate.
 
 ## Tolerances (exception triggers)
 
-The comparison base is `origin/main` at `911558f` (the base revision of this
-plan since the rebase on 2026-12-17; the first draft used `622b71d`). If the
-branch is rebased again before implementation, the base moves to the new
-merge-base and `EP-M0` re-measures the line counts in `Constraints`. Sizes are
-net lines (additions minus deletions) counted with:
+The comparison base is `origin/main` at `6a532b9` (the base revision of this
+plan since the rebase on 2026-12-17 during `EP-M0`; the first draft used
+`622b71d` and the prior revision used `911558f`). If the branch is rebased
+again before implementation, the base moves to the new merge-base and `EP-M0`
+re-measures the line counts in `Constraints`. Sizes are net lines (additions
+minus deletions) counted with:
 
 ```bash
-git diff --numstat 911558f -- . ':(exclude)docs/execplans/*' ':(exclude)Cargo.lock' ':(exclude)typos.toml'
+git diff --numstat 6a532b9 -- . ':(exclude)docs/execplans/*' ':(exclude)Cargo.lock' ':(exclude)typos.toml'
 ```
 
 ExecPlan files, including this file, are excluded from every count.
@@ -203,7 +205,9 @@ The rebase onto `911558f` raised the file count. Main's growth put four test
 files near the 400-line limit, so new tests need new files, and the
 verification manifest adds two files. The file tolerance therefore rises from
 40 to 52, and the configuration tolerance from 25 to 60. The code tolerances
-are unchanged.
+are unchanged. The further rebase onto `6a532b9` during `EP-M0` moved the line
+counts slightly (`src/lib.rs` 370, `src/roadmap/ops/mod.rs` 376,
+`tests/cli_process_contract.rs` 398) without changing any tolerance.
 
 - Files: stop and escalate if more than 52 non-ExecPlan files change.
 - Code: stop and escalate if code changes exceed 1,400 net lines in total, or
@@ -316,8 +320,10 @@ not offset an overrun in another.
 - [x] (2026-12-17 12:40Z) Plan revised for main's changes: a second Wyvern
   team surveyed the scanner, the application layer, the verification manifest,
   and the documentation and test layout; see the revision note.
-- [ ] Plan approved by the user.
-- [ ] `EP-M0` feasibility probe recorded.
+- [x] (2026-12-17 21:20Z) Plan approved by the user; branch rebased onto
+  `origin/main` at `6a532b9` after the error-split commit landed.
+- [x] (2026-12-17 21:50Z) `EP-M0` feasibility probe recorded: the base binary
+  accepts all six silent clauses with exit status 0 and empty standard error.
 - [ ] `EP-M1` dependency visitor split without behaviour change.
 - [ ] `EP-M2` keyword-ownership kernel with unit, bounded, and property
   evidence.
@@ -641,10 +647,11 @@ completion.
 
 ## Context and orientation
 
-Inspected base revision: `911558f` ("Export project-qualified roadmap
-prerequisites (#314)"), re-surveyed on 2026-12-17 after the rebase. The first
-draft was written against `622b71d`. Line numbers below refer to `911558f`;
-relocate symbols with `rg -n '<symbol>' src tests`.
+Inspected base revision: `6a532b9` ("Separate domain errors from export and
+filesystem errors (#211) (#288)"), re-surveyed on 2026-12-17 after the `EP-M0`
+rebase. The first draft was written against `622b71d` and the prior revision
+used `911558f`. Line numbers below refer to `6a532b9`; relocate symbols with
+`rg -n '<symbol>' src tests`.
 
 ### How an edit runs today
 
@@ -816,7 +823,7 @@ finding versus application warning versus adapter output), `execplans`,
 
 ## Conformance basis
 
-Upstream artefacts, all at revision `911558f`:
+Upstream artefacts, all at revision `6a532b9`:
 
 - `docs/roadmap.md`, item 1.2.3 and step 1.2 (item 1.2.4 is added by this
   branch and is out of scope).
@@ -1239,7 +1246,8 @@ identity spelling were confirmed by reading code during design review.)
 
 Question 2: has `main` drifted since `911558f`? Run these and record any change
 in `Surprises & discoveries`, adjusting the milestone file splits before
-`EP-M1`:
+`EP-M1`. (The branch was rebased onto `6a532b9` during `EP-M0`; the re-measured
+counts are recorded in `Constraints` and `Artefacts and notes`.)
 
 ```bash
 git merge-base HEAD origin/main
@@ -1670,7 +1678,20 @@ fails, read its `/tmp` log before re-running it.
 
 ## Artefacts and notes
 
-Reconnaissance observations at `911558f` (after the rebase, 2026-12-17):
+Reconnaissance observations at `911558f` (after the first rebase, 2026-12-17):
+The following remain true at `6a532b9` unless noted in the `EP-M0` section
+below.
+
+- `dependency_visitor.rs` is 400, `dependency_text.rs` is 280,
+  `dependency_text_tests.rs` is 299, and `dependency_text.rs` is untouched by
+  the `6a532b9` error split. The `EP-M0` re-measurement at `6a532b9` reports
+  `src/lib.rs` 370, `src/main.rs` 260, `rewrite.rs` 265, `ops/mod.rs` 376,
+  `cli_process_contract.rs` 398, `cli_steps.rs` 353, `generation/mod.rs` 351,
+  and `oracle.rs` 311.
+- The `6a532b9` error split introduces `RoadmapError` and `RoadmapResult`
+  under `src/roadmap/error.rs`; domain modules now return `RoadmapResult` and
+  `MapspliceError::Roadmap` wraps domain failures at the crate boundary.
+  `SourceLocation` remains re-exported from the crate root.
 
 - `wc -l` reports `dependency_visitor.rs` 400, `dependency_text.rs` 280,
   `rewrite.rs` 262, `ops/mod.rs` 373, `src/lib.rs` 367, `src/main.rs` 258,
@@ -1710,6 +1731,43 @@ Reconnaissance observations at `622b71d` (first draft):
 
 Implementation transcripts (probe, red and green evidence, seeded faults,
 dogfood) are added here as milestones complete.
+
+### `EP-M0` feasibility probe transcript
+
+Scratch target `/tmp/mapsplice-probe/target.md` had a phase 1 with task 1.1.1
+carrying the five clauses from `Purpose / big picture` plus
+`Requires RFC 9110.`, and an empty phase 2 (`## 2. Phase Two`) as the deletion
+anchor. The debug binary was built from the post-`EP-M1` working tree (the
+`EP-M2` stubs are behaviour-neutral):
+
+```plaintext
+$ target/debug/mapsplice delete /tmp/mapsplice-probe/target.md 2 \
+    > /tmp/mapsplice-probe/stdout.txt 2> /tmp/mapsplice-probe/stderr.txt
+$ echo $?
+0
+$ wc -c /tmp/mapsplice-probe/stderr.txt
+0 /tmp/mapsplice-probe/stderr.txt
+$ cat /tmp/mapsplice-probe/stdout.txt
+# Roadmap
+
+## 1. Phase One
+
+### 1.1. Step One
+
+- [ ] 1.1.1. First task.
+
+  - Requires none.
+  - Requires: TBD
+  - **Requires** 1.2.1.
+  - Requires `1.2.2`.
+  - Requires §1.2.
+  - Requires RFC 9110.
+```
+
+The edit succeeded, phase 2 was removed, and every silent clause survived
+byte-for-byte with no diagnostic. (An initial probe target lacking phase 2
+failed with `anchor_not_found` for anchor `2`; adding the deletable phase made
+the probe target valid for the specified command.)
 
 ## Interfaces and dependencies
 
@@ -1795,6 +1853,15 @@ No runtime dependency changes.
   `make typecheck` joins the gates; the migration note extends the existing
   `## Unreleased` section; the partially hidden clause gap is roadmap item
   1.2.4; and renaming the older plans is issue #319.
+- 2026-12-17: `EP-M0` rebased the branch onto `origin/main` at `6a532b9`
+  ("Separate domain errors from export and filesystem errors (#211) (#288)")
+  because `main` advanced one commit past `911558f` before implementation.
+  Re-measured line counts: `src/lib.rs` 370, `src/main.rs` 260,
+  `src/roadmap/ops/rewrite.rs` 265, `src/roadmap/ops/mod.rs` 376,
+  `tests/cli_process_contract.rs` 398; the other files named in `Constraints`
+  are unchanged. Tolerances are unchanged. The error split changes domain
+  results to `RoadmapResult` and `RoadmapError` but leaves the public
+  `MapspliceWarning`/`RunOutcome` plan valid.
 
 [^gnu]: GNU Coding Standards, section 4.4 "Formatting Error Messages",
     <https://www.gnu.org/prep/standards/html_node/Errors.html>.
