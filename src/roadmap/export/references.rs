@@ -27,7 +27,7 @@ use super::super::{
     model::{MarkdownNodes, PhaseSection, StepSection, TaskChild, TaskEntry},
     source_location::source_location,
 };
-use crate::error::{MapspliceError, Result};
+use crate::roadmap::error::{RoadmapError, RoadmapResult};
 
 /// Destination and title a reference definition supplies.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -91,11 +91,11 @@ impl Definitions {
 ///
 /// # Errors
 ///
-/// Returns [`MapspliceError::InvalidRoadmap`] at the reference's source
+/// Returns [`RoadmapError::InvalidRoadmap`] at the reference's source
 /// location when a reference has no definition. The parser only emits a
 /// reference node for a defined identifier, so this is a defensive check that
 /// fails closed rather than silently exporting the label as literal text.
-pub(super) fn resolve_for_export(roadmap: &RoadmapDocument) -> Result<RoadmapDocument> {
+pub(super) fn resolve_for_export(roadmap: &RoadmapDocument) -> RoadmapResult<RoadmapDocument> {
     let definitions = collect_definitions(roadmap);
     let mut resolved = roadmap.clone();
     resolve_collection(&mut resolved.preamble, &definitions)?;
@@ -106,7 +106,7 @@ pub(super) fn resolve_for_export(roadmap: &RoadmapDocument) -> Result<RoadmapDoc
 }
 
 /// Resolve a phase's own sections and the steps beneath it.
-fn resolve_phase(phase: &mut PhaseSection, definitions: &Definitions) -> Result<()> {
+fn resolve_phase(phase: &mut PhaseSection, definitions: &Definitions) -> RoadmapResult<()> {
     for section in [&mut phase.title, &mut phase.body, &mut phase.trailing] {
         resolve_collection(section, definitions)?;
     }
@@ -117,7 +117,7 @@ fn resolve_phase(phase: &mut PhaseSection, definitions: &Definitions) -> Result<
 }
 
 /// Resolve a step's own sections and the tasks beneath it.
-fn resolve_step(step: &mut StepSection, definitions: &Definitions) -> Result<()> {
+fn resolve_step(step: &mut StepSection, definitions: &Definitions) -> RoadmapResult<()> {
     for section in [&mut step.title, &mut step.body, &mut step.trailing] {
         resolve_collection(section, definitions)?;
     }
@@ -128,7 +128,7 @@ fn resolve_step(step: &mut StepSection, definitions: &Definitions) -> Result<()>
 }
 
 /// Resolve one task, its body blocks and its structural sub-tasks.
-fn resolve_task(task: &mut TaskEntry, definitions: &Definitions) -> Result<()> {
+fn resolve_task(task: &mut TaskEntry, definitions: &Definitions) -> RoadmapResult<()> {
     resolve_collection(&mut task.summary, definitions)?;
     for body in task.body_children_mut() {
         resolve_collection(body, definitions)?;
@@ -212,7 +212,7 @@ fn collect_task(definitions: &mut Definitions, task: &TaskEntry) {
 /// definition-only bullet at a collection boundary never reaches the strict
 /// block mapper. A collection boundary cannot hold a bare `ListItem` in the
 /// roadmap grammar, so only emptied lists can occur here.
-fn resolve_collection(nodes: &mut MarkdownNodes, definitions: &Definitions) -> Result<()> {
+fn resolve_collection(nodes: &mut MarkdownNodes, definitions: &Definitions) -> RoadmapResult<()> {
     let mut failure = None;
     nodes.retain_nodes(|node| {
         if matches!(node, Node::Definition(_)) {
@@ -239,7 +239,7 @@ fn resolve_collection(nodes: &mut MarkdownNodes, definitions: &Definitions) -> R
 /// removing it would leave an item the mapper rejects with "list items must
 /// begin with a paragraph", even though the definition contributes no JSON
 /// value.
-fn resolve_node(node: &mut Node, definitions: &Definitions) -> Result<bool> {
+fn resolve_node(node: &mut Node, definitions: &Definitions) -> RoadmapResult<bool> {
     resolve_reference(node, definitions)?;
     let mut removed = 0_usize;
     if let Some(children) = node.children_mut() {
@@ -264,9 +264,9 @@ fn resolve_node(node: &mut Node, definitions: &Definitions) -> Result<bool> {
 ///
 /// # Errors
 ///
-/// Returns [`MapspliceError::InvalidRoadmap`] when the reference names an
+/// Returns [`RoadmapError::InvalidRoadmap`] when the reference names an
 /// identifier the definition table does not hold.
-pub(super) fn resolve_reference(node: &mut Node, definitions: &Definitions) -> Result<()> {
+pub(super) fn resolve_reference(node: &mut Node, definitions: &Definitions) -> RoadmapResult<()> {
     let Node::LinkReference(reference) = node else {
         return Ok(());
     };
@@ -284,9 +284,9 @@ pub(super) fn resolve_reference(node: &mut Node, definitions: &Definitions) -> R
 }
 
 /// Build the located diagnostic for a reference with no definition.
-fn unresolved(reference: &LinkReference) -> MapspliceError {
+fn unresolved(reference: &LinkReference) -> RoadmapError {
     let label = reference.label.as_deref().unwrap_or(&reference.identifier);
-    MapspliceError::InvalidRoadmap {
+    RoadmapError::InvalidRoadmap {
         message: format!("link reference `{label}` has no definition in the roadmap"),
         location: reference.position.as_ref().map(source_location),
     }

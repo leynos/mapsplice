@@ -3,13 +3,11 @@
 use markdown::mdast::{List, Node};
 
 use super::{SourceText, locate, parse_task_list, validate_tasks_belong_to_step};
-use crate::{
-    error::{MapspliceError, Result},
-    roadmap::{
-        StepNumber,
-        model::{ItemIdentity, MarkdownNodes, SourceId, StepSection},
-        source_preservation::original_position_source,
-    },
+use crate::roadmap::{
+    StepNumber,
+    error::{RoadmapError, RoadmapResult},
+    model::{ItemIdentity, MarkdownNodes, SourceId, StepSection},
+    source_preservation::original_position_source,
 };
 
 /// Hold an active step until the next step or end of input.
@@ -58,10 +56,10 @@ impl<'source> StepAccumulator<'source> {
     }
 
     /// Append a task list before any trailing step content.
-    pub(super) fn append_task_list(&mut self, list: &List) -> Result<()> {
+    pub(super) fn append_task_list(&mut self, list: &List) -> RoadmapResult<()> {
         let current = self.current.as_mut().ok_or_else(|| {
             locate(
-                MapspliceError::InvalidRoadmap {
+                RoadmapError::InvalidRoadmap {
                     message: "task list appeared without a current step".to_owned(),
                     location: None,
                 },
@@ -70,7 +68,7 @@ impl<'source> StepAccumulator<'source> {
         })?;
         if !current.trailing.is_empty() {
             return Err(locate(
-                MapspliceError::InvalidRoadmap {
+                RoadmapError::InvalidRoadmap {
                     message: format!(
                         "task list for step `{}` cannot appear after trailing step content",
                         current.number
@@ -97,10 +95,10 @@ impl<'source> StepAccumulator<'source> {
     }
 
     /// Preserve a Markdown node in the step body or trailing content.
-    pub(super) fn push_non_structural_node(&mut self, node: Node) -> Result<()> {
+    pub(super) fn push_non_structural_node(&mut self, node: Node) -> RoadmapResult<()> {
         let current = self.current.as_mut().ok_or_else(|| {
             locate(
-                MapspliceError::InvalidRoadmap {
+                RoadmapError::InvalidRoadmap {
                     message: "step fragments must contain only step sections".to_owned(),
                     location: None,
                 },

@@ -447,8 +447,8 @@ for writing cannot fail with `ETXTBSY`.
   the type rather than by the kernel. The rejection itself is still guaranteed:
   `target_text_never_uses_the_cross_source_fallback` covers its kernel form,
   and the `unresolved` collection in `src/roadmap/ops/rewrite.rs` turns a
-  `None` into `MapspliceError::DanglingDependency`, which the CLI regressions
-  and property suite assert directly.
+  `None` into `RoadmapError::DanglingDependency`, which the CLI regressions and
+  property suite assert directly.
 
   Retaining either row would have made the ledger's own falsifiability rule
   false, which is the failure this entry exists to prevent.

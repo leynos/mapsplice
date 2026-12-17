@@ -1,10 +1,7 @@
 //! Shared fixtures for the in-place completion unit tests.
 
 use super::{CompletionSelector, complete_item};
-use crate::{
-    error::Result,
-    roadmap::{parse_anchor, parse_roadmap},
-};
+use crate::roadmap::{error::RoadmapResult, parse_anchor, parse_roadmap};
 
 /// One table row asserting the completed text of a single item line.
 pub(super) struct CompletionCase {
@@ -45,7 +42,11 @@ pub(super) fn assert_completion_case(case: &CompletionCase) {
 }
 
 /// Complete `anchor` in `source`, propagating any parsing or edit failure.
-pub(super) fn complete_ok(source: &str, anchor: &str, suffix: Option<&str>) -> Result<String> {
+pub(super) fn complete_ok(
+    source: &str,
+    anchor: &str,
+    suffix: Option<&str>,
+) -> RoadmapResult<String> {
     complete_with_detail(source, anchor, None, suffix)
 }
 
@@ -55,7 +56,7 @@ pub(super) fn complete_detail_ok(
     anchor: &str,
     detail: usize,
     suffix: Option<&str>,
-) -> Result<String> {
+) -> RoadmapResult<String> {
     complete_with_detail(source, anchor, Some(detail), suffix)
 }
 
@@ -65,7 +66,7 @@ fn complete_with_detail(
     anchor: &str,
     detail: Option<usize>,
     suffix: Option<&str>,
-) -> Result<String> {
+) -> RoadmapResult<String> {
     let roadmap = parse_roadmap(source)?;
     let parsed_anchor = parse_anchor(anchor)?;
     let selector = CompletionSelector {

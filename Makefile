@@ -268,6 +268,11 @@ check-verification-manifest: ## Verify the obligation manifest and production li
 	$(VERIFICATION_GATE) check-manifest
 
 check-domain-purity: check-ripgrep ## Verify the roadmap domain reaches no infrastructure
+	@command -v $${PERL:-perl} >/dev/null 2>&1 || { \
+		echo "perl is required by the domain-purity masker" >&2; \
+		exit 1; \
+	}
+	@$${PERL:-perl} scripts/purity_mask.t
 	@RG='$(RG)' scripts/check-domain-purity.sh .
 
 check-prover-tools: ## Verify the configured prover-tools runner is available

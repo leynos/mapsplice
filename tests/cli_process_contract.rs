@@ -221,7 +221,7 @@ fn invalid_input_has_only_a_stderr_diagnostic_and_fails() -> TestResult {
 }
 
 #[test]
-fn ordinary_command_failure_has_only_a_stderr_diagnostic_and_fails() -> TestResult {
+fn ordinary_command_failures_have_only_a_stderr_diagnostic_and_fail() -> TestResult {
     let workspace = isolated_workspace()?;
     write_valid_inputs(&workspace)?;
     let output = run_cli(&workspace, &["delete", "target.md", "99"])?;
@@ -232,6 +232,20 @@ fn ordinary_command_failure_has_only_a_stderr_diagnostic_and_fails() -> TestResu
     verify(
         stderr.contains("anchor"),
         format!("command diagnostic was {stderr:?}"),
+    )?;
+
+    // An anchor the value parser rejects must render the same diagnostic the
+    // library reports, rather than a bare parse failure or a panic.
+    let invalid_output = run_cli(&workspace, &["delete", "target.md", "not-an-anchor"])?;
+    let invalid_stderr = String::from_utf8_lossy(&invalid_output.stderr);
+    verify_exit_code(&invalid_output, 1, "invalid-anchor command")?;
+    verify(
+        invalid_output.stdout.is_empty(),
+        "invalid-anchor command wrote stdout",
+    )?;
+    verify(
+        invalid_stderr.contains("invalid roadmap anchor `not-an-anchor`"),
+        format!("invalid-anchor diagnostic was {invalid_stderr:?}"),
     )?;
     Ok(())
 }

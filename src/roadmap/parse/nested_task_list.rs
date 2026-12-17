@@ -14,7 +14,10 @@ use super::{
     task_children::TaskChildren,
     task_item::{parse_sub_task_item, reject_nested_numbered_detail},
 };
-use crate::{error::Result, roadmap::anchor_kernel::AnchorParts};
+use crate::roadmap::{
+    anchor_kernel::AnchorParts,
+    error::{RoadmapError, RoadmapResult},
+};
 
 /// One nested list, its per-item classes and its owning task.
 #[derive(Clone, Copy)]
@@ -35,7 +38,7 @@ pub(super) fn parse_sub_task_list(
     nested: NestedList<'_>,
     context: ParseContext<'_>,
     task_children: &mut TaskChildren,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     let NestedList {
         list,
         classes,
@@ -43,7 +46,7 @@ pub(super) fn parse_sub_task_list(
     } = nested;
     if list.ordered {
         return Err(locate(
-            crate::error::MapspliceError::InvalidRoadmap {
+            RoadmapError::InvalidRoadmap {
                 message: "roadmap sub-task lists must be unordered checklist items".to_owned(),
                 location: None,
             },
@@ -58,7 +61,7 @@ pub(super) fn parse_sub_task_list(
         };
         let Some(Node::ListItem(item)) = list.children.get(index) else {
             return Err(locate(
-                crate::error::MapspliceError::InvalidRoadmap {
+                RoadmapError::InvalidRoadmap {
                     message: "roadmap sub-task lists must contain only list items".to_owned(),
                     location: None,
                 },
@@ -87,7 +90,7 @@ fn push_body_list_run(
     items: &mut Vec<ListItem>,
     source_text: &SourceText,
     task_children: &mut TaskChildren,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     if items.is_empty() {
         return Ok(());
     }

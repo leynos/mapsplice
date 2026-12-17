@@ -4,7 +4,6 @@ use std::sync::Arc;
 
 use markdown::mdast::{List, ListItem, Node, Paragraph};
 
-pub(super) use super::diagnostics::{invalid_at, invalid_node};
 use super::{
     details::{self, NumberedDetails},
     invisible::{is_comment_only_html, is_invisible_block},
@@ -12,19 +11,25 @@ use super::{
     schema::{ExportDetail, ExportEntry},
     tables,
 };
-use crate::{
-    error::Result,
-    roadmap::model::{MarkdownNodes, TaskChild, TaskEntry},
+pub(super) use super::{
+    diagnostics::{invalid_at, invalid_node},
+    schema::empty_entry,
+};
+use crate::roadmap::{
+    error::RoadmapResult,
+    model::{MarkdownNodes, TaskChild, TaskEntry},
 };
 
 /// Convert phase or trailing content into labelled entries.
-pub(super) fn entries(nodes: &MarkdownNodes) -> Result<Vec<ExportEntry>> {
+pub(super) fn entries(nodes: &MarkdownNodes) -> RoadmapResult<Vec<ExportEntry>> {
     let (_, entries) = region_content(nodes, false)?;
     Ok(entries)
 }
 
 /// Convert step body content into its first question and remaining entries.
-pub(super) fn step_content(nodes: &MarkdownNodes) -> Result<(Option<String>, Vec<ExportEntry>)> {
+pub(super) fn step_content(
+    nodes: &MarkdownNodes,
+) -> RoadmapResult<(Option<String>, Vec<ExportEntry>)> {
     region_content(nodes, true)
 }
 
@@ -32,7 +37,7 @@ pub(super) fn step_content(nodes: &MarkdownNodes) -> Result<(Option<String>, Vec
 fn region_content(
     nodes: &MarkdownNodes,
     allow_question: bool,
-) -> Result<(Option<String>, Vec<ExportEntry>)> {
+) -> RoadmapResult<(Option<String>, Vec<ExportEntry>)> {
     let mut entries = Vec::new();
     let mut question = None;
     append_region_entries(
@@ -50,7 +55,7 @@ fn region_content(
 pub(super) fn task_content(
     task: &TaskEntry,
     known_anchors: &std::collections::HashSet<String>,
-) -> Result<(Vec<ExportEntry>, Vec<ExportDetail>)> {
+) -> RoadmapResult<(Vec<ExportEntry>, Vec<ExportDetail>)> {
     let source = task.children().iter().find_map(|child| match child {
         TaskChild::Body(body) => body.source(),
         TaskChild::SubTask(_) => None,
@@ -162,7 +167,7 @@ impl RegionEntries<'_> {
 /// Footnote definitions are skipped: they are citation material with no export
 /// value, and treating one as an entry would also make it a candidate for the
 /// step question.
-fn append_region_entries(nodes: &[Node], region: &mut RegionEntries<'_>) -> Result<()> {
+fn append_region_entries(nodes: &[Node], region: &mut RegionEntries<'_>) -> RoadmapResult<()> {
     for (index, node) in nodes.iter().enumerate() {
         match node {
             Node::Paragraph(paragraph) => {
@@ -198,7 +203,7 @@ const fn is_question_candidate(allow_question: bool, has_question: bool, has_lab
 ///
 /// Footnote definitions contribute no entry, matching the phase and step
 /// regions and the checkbox-detail region.
-fn append_task_blocks(nodes: &[Node], content: &mut TaskContentBuilder<'_>) -> Result<()> {
+fn append_task_blocks(nodes: &[Node], content: &mut TaskContentBuilder<'_>) -> RoadmapResult<()> {
     for node in nodes {
         match node {
             Node::Paragraph(paragraph) => {
@@ -217,7 +222,7 @@ fn append_task_blocks(nodes: &[Node], content: &mut TaskContentBuilder<'_>) -> R
 }
 
 /// Append a following list to the preceding empty labelled entry.
-fn append_labelled_list(list: &List, output: &mut [ExportEntry]) -> Result<()> {
+fn append_labelled_list(list: &List, output: &mut [ExportEntry]) -> RoadmapResult<()> {
     let Some(parent) = output
         .last_mut()
         .filter(|entry| entry.key.is_some() && entry.value.is_empty())
@@ -255,7 +260,7 @@ enum BlockContext {
 /// rejected with its source location, so no content is silently discarded.
 /// Prose after the clause is ordinary content and becomes an entry, so
 /// `Requires 1.1.1. Success: keep this.` retains its `Success` entry.
-pub(super) fn list_item_entries(item: &ListItem) -> Result<Vec<ExportEntry>> {
+pub(super) fn list_item_entries(item: &ListItem) -> RoadmapResult<Vec<ExportEntry>> {
     list_item_entries_in(item, BlockContext::Task)
 }
 
@@ -266,7 +271,7 @@ pub(super) fn list_item_entries(item: &ListItem) -> Result<Vec<ExportEntry>> {
 /// bullet whose visible content is nothing but comments yields `None`, because
 /// it has no clause and no content to export. Any other leading block is still
 /// rejected: skipping it would drop rendered content without a diagnostic.
-fn leading_clause(item: &ListItem) -> Result<Option<(&Paragraph, &[Node])>> {
+fn leading_clause(item: &ListItem) -> RoadmapResult<Option<(&Paragraph, &[Node])>> {
     let Some(start) = item
         .children
         .iter()
@@ -287,12 +292,12 @@ fn leading_clause(item: &ListItem) -> Result<Option<(&Paragraph, &[Node])>> {
 }
 
 /// Convert a phase or step list item, where nested tables are roadmap content.
-fn region_list_item_entries(item: &ListItem) -> Result<Vec<ExportEntry>> {
+fn region_list_item_entries(item: &ListItem) -> RoadmapResult<Vec<ExportEntry>> {
     list_item_entries_in(item, BlockContext::Region)
 }
 
 /// Convert one list item for the given content context.
-fn list_item_entries_in(item: &ListItem, context: BlockContext) -> Result<Vec<ExportEntry>> {
+fn list_item_entries_in(item: &ListItem, context: BlockContext) -> RoadmapResult<Vec<ExportEntry>> {
     let Some((paragraph, rest)) = leading_clause(item)? else {
         // A bullet that holds only comments renders nothing, so it becomes no
         // entry at all rather than an empty one.
@@ -309,7 +314,7 @@ fn entries_from_clause(
     clause: Option<(Option<String>, String)>,
     rest: &[Node],
     context: BlockContext,
-) -> Result<Vec<ExportEntry>> {
+) -> RoadmapResult<Vec<ExportEntry>> {
     let Some((key, value)) = clause else {
         let mut entries = Vec::new();
         append_entry_children(rest, &mut entries, context)?;
@@ -325,7 +330,7 @@ fn append_entry_children(
     nodes: &[Node],
     entries: &mut Vec<ExportEntry>,
     context: BlockContext,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     for node in nodes {
         match node {
             Node::Paragraph(paragraph) => {
@@ -361,7 +366,7 @@ fn append_non_checkbox_entry(
     item: &ListItem,
     entries: &mut Vec<ExportEntry>,
     context: BlockContext,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     if item.checked.is_some() {
         return Err(invalid_node(
             &Node::ListItem(item.clone()),
@@ -373,7 +378,7 @@ fn append_non_checkbox_entry(
 }
 
 /// Convert list children to typed list-item references.
-pub(super) fn list_items(list: &List) -> Result<Vec<&ListItem>> {
+pub(super) fn list_items(list: &List) -> RoadmapResult<Vec<&ListItem>> {
     if list.ordered {
         return Err(invalid_node(
             &Node::List(list.clone()),
@@ -387,14 +392,4 @@ pub(super) fn list_items(list: &List) -> Result<Vec<&ListItem>> {
             other => Err(invalid_node(other, "list must contain only list items")),
         })
         .collect()
-}
-
-/// Construct a plain export entry.
-pub(super) const fn empty_entry(key: Option<String>, value: String) -> ExportEntry {
-    ExportEntry {
-        key,
-        value,
-        entries: Vec::new(),
-        table: None,
-    }
 }

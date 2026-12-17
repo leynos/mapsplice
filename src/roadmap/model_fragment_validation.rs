@@ -14,17 +14,17 @@ use super::{
     model::{ItemIdentity, PhaseSection, SourceId, StepSection, TaskEntry},
     model_validation::{check_markdown, invalid, validate_child_correspondence},
 };
-use crate::error::Result;
+use crate::roadmap::error::RoadmapResult;
 
 impl RoadmapFragment {
     /// Validate a fragment's level, parentage, uniqueness and source scope.
     ///
     /// # Errors
     ///
-    /// Returns [`crate::MapspliceError::InvalidRoadmap`] for an empty fragment,
+    /// Returns [`crate::RoadmapError::InvalidRoadmap`] for an empty fragment,
     /// duplicate anchors, a `Target` identity, mixed parents or unaligned
     /// Markdown collections.
-    pub(crate) fn validate_well_formed(&self) -> Result<()> {
+    pub(crate) fn validate_well_formed(&self) -> RoadmapResult<()> {
         match self {
             Self::Phase(phases) => validate_phase_fragment(phases),
             Self::Step(steps) => validate_step_fragment(steps),
@@ -35,7 +35,7 @@ impl RoadmapFragment {
 }
 
 /// Validate a phase fragment.
-fn validate_phase_fragment(phases: &[PhaseSection]) -> Result<()> {
+fn validate_phase_fragment(phases: &[PhaseSection]) -> RoadmapResult<()> {
     if phases.is_empty() {
         return Err(invalid("phase fragment must contain at least one phase"));
     }
@@ -50,7 +50,7 @@ fn validate_phase_fragment(phases: &[PhaseSection]) -> Result<()> {
 fn validate_fragment_phase(
     phase: &PhaseSection,
     identities: &mut BTreeSet<(SourceId, RoadmapAnchor)>,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     check_fragment_identity(identities, phase.identity, "phase")?;
     check_markdown(&phase.title, "phase title")?;
     check_markdown(&phase.body, "phase body")?;
@@ -65,7 +65,7 @@ fn validate_fragment_phase(
 fn validate_fragment_step(
     step: &StepSection,
     identities: &mut BTreeSet<(SourceId, RoadmapAnchor)>,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     check_fragment_identity(identities, step.identity, "step")?;
     check_markdown(&step.title, "step title")?;
     check_markdown(&step.body, "step body")?;
@@ -80,7 +80,7 @@ fn validate_fragment_step(
 fn validate_fragment_task(
     task: &TaskEntry,
     identities: &mut BTreeSet<(SourceId, RoadmapAnchor)>,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     check_fragment_identity(identities, task.identity, "task")?;
     check_markdown(&task.summary, "task summary")?;
     for body in task.body_children() {
@@ -95,7 +95,7 @@ fn validate_fragment_task(
 }
 
 /// Validate a step fragment.
-fn validate_step_fragment(steps: &[StepSection]) -> Result<()> {
+fn validate_step_fragment(steps: &[StepSection]) -> RoadmapResult<()> {
     let Some(first) = steps.first() else {
         return Err(invalid("step fragment must contain at least one step"));
     };
@@ -110,7 +110,7 @@ fn validate_step_fragment(steps: &[StepSection]) -> Result<()> {
 }
 
 /// Validate a task fragment.
-fn validate_task_fragment(tasks: &[TaskEntry]) -> Result<()> {
+fn validate_task_fragment(tasks: &[TaskEntry]) -> RoadmapResult<()> {
     let Some(first) = tasks.first() else {
         return Err(invalid("task fragment must contain at least one task"));
     };
@@ -125,7 +125,7 @@ fn validate_task_fragment(tasks: &[TaskEntry]) -> Result<()> {
 }
 
 /// Validate an addendum sub-task fragment.
-fn validate_sub_task_fragment(sub_tasks: &[SubTaskEntry]) -> Result<()> {
+fn validate_sub_task_fragment(sub_tasks: &[SubTaskEntry]) -> RoadmapResult<()> {
     let Some(first) = sub_tasks.first() else {
         return Err(invalid(
             "sub-task fragment must contain at least one sub-task",
@@ -150,7 +150,7 @@ fn check_fragment_identity(
     identities: &mut BTreeSet<(SourceId, RoadmapAnchor)>,
     identity: ItemIdentity,
     level: &str,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     if identity.source != SourceId::Fragment {
         return Err(invalid(&format!(
             "fragment {level} `{}` must carry a fragment identity",

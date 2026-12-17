@@ -1,7 +1,7 @@
 //! `rstest` coverage for roadmap anchor, fragment, and document parsing.
 
 use mapsplice::{
-    MapspliceError,
+    RoadmapError,
     RoadmapItemLevel,
     fragment_level,
     parse_anchor,
@@ -26,14 +26,14 @@ const NESTED_TASK_AFTER_ADDENDUM: &str = concat!(
     "  - [ ] 1.1.2. Nested roadmap task.\n",
 );
 
-const fn invalid_roadmap_message(error: &MapspliceError) -> Option<&str> {
+const fn invalid_roadmap_message(error: &RoadmapError) -> Option<&str> {
     match error {
-        MapspliceError::InvalidRoadmap { message, .. } => Some(message.as_str()),
+        RoadmapError::InvalidRoadmap { message, .. } => Some(message.as_str()),
         _ => None,
     }
 }
 
-fn assert_invalid_roadmap_error(error: &MapspliceError, expected: &str) {
+fn assert_invalid_roadmap_error(error: &RoadmapError, expected: &str) {
     assert_eq!(
         invalid_roadmap_message(error),
         Some(expected),
@@ -43,12 +43,12 @@ fn assert_invalid_roadmap_error(error: &MapspliceError, expected: &str) {
 
 /// Assert the message and that the rejection names the offending source line.
 fn assert_located_invalid_roadmap_error(
-    error: &MapspliceError,
+    error: &RoadmapError,
     expected: &str,
 ) -> mapsplice::SourceLocation {
     assert_invalid_roadmap_error(error, expected);
     match error {
-        MapspliceError::InvalidRoadmap {
+        RoadmapError::InvalidRoadmap {
             location: Some(location),
             ..
         } => *location,
@@ -76,7 +76,7 @@ fn parse_anchor_rejects_a_leading_zero_component() {
     for raw in ["01", "8.02", "8.2.03", "0", "0.1"] {
         let error = parse_anchor(raw).expect_err("a leading zero must be rejected");
         assert!(
-            matches!(error, MapspliceError::InvalidAnchor { .. }),
+            matches!(error, RoadmapError::InvalidAnchor { .. }),
             "{raw:?} must be rejected as a non-canonical anchor, got {error:?}"
         );
     }
@@ -97,7 +97,10 @@ fn parse_anchor_rejects_a_leading_zero_component() {
 #[case("99999999999999999999")]
 fn parse_anchor_rejects_invalid_forms(#[case] raw: &str) {
     let error = parse_anchor(raw).expect_err("invalid anchors must be rejected");
-    assert!(matches!(error, MapspliceError::InvalidAnchor { .. }));
+    assert!(
+        matches!(error, RoadmapError::InvalidAnchor { .. }),
+        "{raw:?} must be rejected as an invalid anchor, got {error:?}"
+    );
 }
 
 #[rstest]

@@ -20,14 +20,20 @@ use markdown::mdast::{ListItem, Node};
 use super::{
     super::{
         RoadmapAnchor,
+        RoadmapDocument,
         SubTaskEntry,
-        model::{ItemSourceSpan, TaskChild, TaskEntry},
+        SubTaskNumber,
+        TaskNumber,
+        model::{ItemSourceSpan, StepSection, TaskChild, TaskEntry},
         numbered_detail::is_numbered_checkbox,
         source_location::source_location,
     },
     complete::unsafe_edit,
 };
-use crate::error::{MapspliceError, Result, SourceLocation};
+use crate::roadmap::{
+    error::{RoadmapError, RoadmapResult},
+    source_location::SourceLocation,
+};
 
 /// One unnumbered checkbox detail directly owned by an anchored item.
 pub(super) struct CheckboxDetail<'roadmap> {
@@ -63,18 +69,18 @@ impl DetailOwner<'_> {
 ///
 /// `ordinal` is one-based. Zero, or an ordinal past the owner's last
 /// unnumbered detail, is reported as
-/// [`MapspliceError::DetailOutOfRange`] with the number of details the owner
+/// [`RoadmapError::DetailOutOfRange`] with the number of details the owner
 /// has and the owner's source location.
 pub(super) fn select_detail<'roadmap>(
     owner: DetailOwner<'roadmap>,
     source: &str,
     ordinal: usize,
     anchor: RoadmapAnchor,
-) -> Result<CheckboxDetail<'roadmap>> {
+) -> RoadmapResult<CheckboxDetail<'roadmap>> {
     let details = direct_details(owner);
     let available = details.len();
     let Some(item) = ordinal.checked_sub(1).and_then(|index| details.get(index)) else {
-        return Err(MapspliceError::DetailOutOfRange {
+        return Err(RoadmapError::DetailOutOfRange {
             anchor,
             requested: ordinal,
             available,
@@ -148,4 +154,72 @@ fn is_unnumbered_detail(item: &ListItem) -> bool {
     item.checked.is_some()
         && matches!(item.children.first(), Some(Node::Paragraph(_)))
         && !is_numbered_checkbox(item)
+}
+
+/// Return the source location of a phase or step heading, when present.
+pub(super) fn anchor_location(
+    roadmap: &RoadmapDocument,
+    anchor: RoadmapAnchor,
+) -> Option<SourceLocation> {
+    let title = match anchor {
+        RoadmapAnchor::Phase(number) => roadmap
+            .phases
+            .iter()
+            .find(|phase| phase.number == number)
+            .map(|phase| &phase.title),
+        RoadmapAnchor::Step(number) => roadmap
+            .phases
+            .iter()
+            .flat_map(|phase| phase.steps.iter())
+            .find(|step| step.number == number)
+            .map(|step| &step.title),
+        RoadmapAnchor::Task(_) | RoadmapAnchor::SubTask(_) => None,
+    }?;
+    title
+        .nodes()
+        .first()
+        .and_then(Node::position)
+        .map(source_location)
+}
+
+/// Iterate over every task in document order.
+pub(super) fn tasks(roadmap: &RoadmapDocument) -> impl Iterator<Item = &TaskEntry> {
+    roadmap
+        .phases
+        .iter()
+        .flat_map(|phase| phase.steps.iter())
+        .flat_map(StepSection::tasks)
+}
+
+/// Find a task by its rendered number.
+pub(super) fn find_task(
+    roadmap: &RoadmapDocument,
+    target: TaskNumber,
+) -> RoadmapResult<&TaskEntry> {
+    tasks(roadmap)
+        .find(|task| task.number() == target)
+        .ok_or_else(|| RoadmapError::AnchorNotFound {
+            anchor: target.into(),
+        })
+}
+
+/// Find a sub-task by its rendered number beneath its parent task.
+///
+/// A missing parent is reported as the requested sub-task anchor, so the
+/// diagnostic names the anchor the caller asked for rather than its prefix.
+pub(super) fn find_sub_task(
+    roadmap: &RoadmapDocument,
+    target: SubTaskNumber,
+) -> RoadmapResult<&SubTaskEntry> {
+    let task = tasks(roadmap)
+        .find(|task| task.number() == target.task_number())
+        .ok_or_else(|| RoadmapError::AnchorNotFound {
+            anchor: target.into(),
+        })?;
+    task.sub_tasks()
+        .iter()
+        .find(|sub_task| sub_task.number == target)
+        .ok_or_else(|| RoadmapError::AnchorNotFound {
+            anchor: target.into(),
+        })
 }

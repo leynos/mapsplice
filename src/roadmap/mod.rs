@@ -2,6 +2,7 @@
 
 mod anchor;
 mod anchor_kernel;
+pub(crate) mod error;
 pub(crate) mod export;
 mod external_dependency;
 pub(crate) mod footnote;
@@ -29,9 +30,11 @@ pub use anchor::{
     TaskNumber,
     parse_anchor,
 };
+pub use error::{RoadmapError, RoadmapResult};
 pub use model::{RoadmapDocument, RoadmapFragment, SubTaskEntry, fragment_level};
 pub(crate) use ops::{CompletionSelector, apply_command_with_report, complete_item};
 pub use ops::{RoadmapOperation, apply_command};
 pub use parse::{parse_fragment, parse_roadmap};
 pub use render::render_roadmap;
 pub(crate) use render::render_roadmap_with_report;
+pub use source_location::SourceLocation;
