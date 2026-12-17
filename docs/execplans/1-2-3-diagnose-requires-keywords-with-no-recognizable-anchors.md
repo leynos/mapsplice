@@ -5,14 +5,14 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: DRAFT (design review applied; rebased onto `911558f` and revised;
-awaiting user approval)
+Status: APPROVED (design review applied; rebased onto `911558f` and revised;
+user approved implementation on 2026-12-17)
 
 Branch: `1-2-3-diagnose-requires-keywords-with-no-recognizable-anchors`
 
 Roadmap item: `1.2.3` in `docs/roadmap.md`.
 
-Implementation must not begin until the user explicitly approves this plan.
+The user approved this plan and implementation on 2026-12-17.
 
 ## Purpose / big picture
 
