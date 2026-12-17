@@ -110,12 +110,11 @@ fn an_anchor_inside_a_definition_is_not_rewritten(workspace: TestResult<Workspac
         "[^n]: A source that mentions 2.1.1 in prose.\n",
     ))?;
 
-    let stdout = run_from_args(["mapsplice", "delete", test_workspace.target.as_str(), "1"])
-        .and_then(|outcome| {
-            outcome
-                .stdout
-                .ok_or_else(|| "delete should write the roadmap to stdout".into())
-        })?;
+    let outcome = run_from_args(["mapsplice", "delete", test_workspace.target.as_str(), "1"])
+        .map_err(|error| format!("delete should succeed: {error}"))?;
+    let stdout = outcome
+        .stdout
+        .ok_or("delete should write the roadmap to stdout")?;
 
     assert_contains(&stdout, "Requires 1.1.1.[^n]");
     assert_contains(&stdout, "[^n]: A source that mentions 2.1.1 in prose.");
