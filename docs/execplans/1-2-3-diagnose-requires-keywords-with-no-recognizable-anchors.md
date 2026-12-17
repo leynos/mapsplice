@@ -5,7 +5,8 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: DRAFT (design review applied; awaiting user approval)
+Status: DRAFT (design review applied; rebased onto `911558f` and revised;
+awaiting user approval)
 
 Branch: `1-2-3-diagnose-requires-keywords-with-no-recognizable-anchors`
 
@@ -65,8 +66,9 @@ A roadmap whose clauses all carry at least one recognized token, including this
 repository's own `docs/roadmap.md`, produces no warnings. Failure behaviour is
 unchanged: when an edit fails, only the existing error diagnostic is printed.
 
-This work closes roadmap item 1.2.3 and completes step 1.2, "Recognize
-dependency clauses in every clause position".
+This work closes roadmap item 1.2.3 in step 1.2, "Recognize dependency clauses
+in every clause position". Step 1.2 then has one open item, 1.2.4, which covers
+clauses that hide only some of their numbers (see `Risks`).
 
 ## Constraints
 
@@ -75,10 +77,12 @@ dependency clauses in every clause position".
   dependency-reference predicate in `src/roadmap/ops/dependency_text.rs`
   (`classify_dependency_reference`, `is_dependency_anchor`,
   `has_dependency_clause_separator`, `has_dependency_clause_terminator`,
-  `has_section_sigil`, `next_anchor_candidate`) keeps its current accept and
-  reject decisions. Every existing test in
-  `src/roadmap/ops/dependency_text_tests.rs`, `tests/roadmap_golden.rs`,
-  `tests/roadmap_golden/nested_requires.rs`, and
+  `has_section_sigil`, `next_anchor_candidate`), together with the non-local
+  reference rule `is_nonlocal_reference_context` in
+  `src/roadmap/external_dependency/mod.rs`, keeps its current accept and reject
+  decisions. Every existing test in `src/roadmap/ops/dependency_text_tests.rs`,
+  `src/roadmap/external_dependency/` (`tests.rs`, `properties`),
+  `tests/roadmap_golden.rs`, `tests/roadmap_golden/nested_requires.rs`, and
   `tests/roadmap_dependency_properties.rs` must pass unchanged in meaning.
 - Do not change the JSON export path (`src/roadmap/export/`). Its existing
   handling of anchorless clauses is recorded as a known divergence (D12).
@@ -96,10 +100,16 @@ dependency clauses in every clause position".
   `src/lib.rs` maps a source document to a file path, and only `src/main.rs`
   writes to standard error.
 - No code file may exceed 400 lines (`AGENTS.md`). At the base revision
-  `src/roadmap/ops/dependency_visitor.rs` is 399 lines and
-  `src/roadmap/ops/mod.rs` is 383 lines, so `EP-M1` moves code out of the
-  visitor before any behaviour is added, and `src/roadmap/ops/mod.rs` may grow
-  by at most 10 lines.
+  `911558f`, these files are close to the limit:
+  - `src/roadmap/ops/dependency_visitor.rs` is 400 lines, so `EP-M1` moves
+    code out of the visitor before any behaviour is added.
+  - `src/lib.rs` is 367 lines, so `EP-M4` moves `RunOutcome` into its own
+    module first.
+  - `src/roadmap/ops/mod.rs` is 373 lines and may grow by at most 10 lines.
+  - Four test files are near the limit, so new tests go in new files:
+    `src/roadmap/ops/dependency_text_tests.rs` (299 lines),
+    `tests/cli_process_contract.rs` (384), `tests/steps/cli_steps.rs` (353),
+    and `tests/support/generation/mod.rs` (351).
 - Every module starts with a `//!` comment; every `assert!`, `assert_eq!`, and
   `assert_ne!` carries a diagnostic message (`clippy::missing_assert_message`
   is denied in `Cargo.toml`); production code and shared fixtures do not use
@@ -119,24 +129,35 @@ dependency clauses in every clause position".
   `mapsplice::MapspliceWarning` (private fields, public accessors, `Display`)
   and the public `#[non_exhaustive]` enum `mapsplice::WarningKind`, both
   re-exported from the crate root. Every constructor and reader of `RunOutcome`
-  is updated in the same change. `mapsplice::apply_command` keeps its signature.
+  is updated in the same change; the `pub(crate)` constructors are now also
+  used by `src/complete_command.rs` and `src/export_command/`.
+  `mapsplice::apply_command` keeps its signature.
+- Verification manifest: no Verus proof, proof module, or `verified_function!`
+  kernel is added. The one new manifest entry is the `sampled` claim in D18,
+  which must pass `make check-verification-manifest` and
+  `make check-verification-ledger` (both part of `make lint`). The existing
+  `RECOGNIZER-SAMPLED` claim names `rewrite_dependencies`, so that function
+  keeps its name.
 - Do not modify completed ExecPlans under `docs/execplans/` other than this
   file.
 - `typos.toml` is generated; put any spelling exceptions in `typos.local.toml`.
-- Follow the gate order in `AGENTS.md`: `make check-fmt`, `make lint`, and
-  `make test` run sequentially, never in parallel with each other for this
-  worktree.
+- Follow the gate order in `AGENTS.md`, adding the type-check gate the user
+  requested: `make check-fmt`, `make lint`, `make typecheck`, and `make test`
+  run sequentially, never in parallel with each other for this worktree.
 
 If satisfying the objective requires violating a constraint, stop, record the
 conflict in `Decision log`, set the status to `BLOCKED`, and escalate.
 
 ## Tolerances (exception triggers)
 
-The comparison base is `origin/main` at `622b71d` (the base revision of this
-plan). Sizes are net lines (additions minus deletions) counted with:
+The comparison base is `origin/main` at `911558f` (the base revision of this
+plan since the rebase on 2026-12-17; the first draft used `622b71d`). If the
+branch is rebased again before implementation, the base moves to the new
+merge-base and `EP-M0` re-measures the line counts in `Constraints`. Sizes are
+net lines (additions minus deletions) counted with:
 
 ```bash
-git diff --numstat 622b71d -- . ':(exclude)docs/execplans/*' ':(exclude)Cargo.lock' ':(exclude)typos.toml'
+git diff --numstat 911558f -- . ':(exclude)docs/execplans/*' ':(exclude)Cargo.lock' ':(exclude)typos.toml'
 ```
 
 ExecPlan files, including this file, are excluded from every count.
@@ -149,7 +170,8 @@ Classification is whole-file by purpose:
 - Code: everything under `src/` and `tests/`, including Markdown and text
   fixtures under `tests/fixtures/`, `tests/features/`, and snapshot files,
   because they are executable test specification.
-- Configuration: `Cargo.toml`, `typos.local.toml`, and `.github/`.
+- Configuration: `Cargo.toml`, `typos.local.toml`, `.github/`, and the
+  verification manifest `verus/obligations.toml`.
 - Documentation: everything under `docs/` except `docs/execplans/`, plus
   `README.md` and `skill/`.
 
@@ -165,20 +187,28 @@ budget increases. No comparable plan records a repeatedly raised budget. The
 design review in this plan's `Decision log` (D4) removed an estimated 150
 production and 150 test lines by collecting warnings in the existing rewrite
 pass. The estimate below traces every affected file listed in
-`Context and orientation`: about 280 production lines (scanner kernel 50,
-rewrite and visitor plumbing 60, edit report 30, warning type 90, application
-and binary wiring 50), about 920 test lines (unit tables 120, bounded
-enumeration and property 200, golden harness extension 50, fixtures 150,
-behavioural steps and features 100, process and snapshot tests 100, generated
-property model 120, location regressions 80), and about 350 documentation lines
-(ADR 80, design 70, users' guide 80, developers' guide 50, migration note 25,
-validation design 10, skill 15, verification ledger prose 10, `README.md` 5,
-roadmap 8).
+`Context and orientation`: about 310 production lines (scanner kernel 50,
+non-local ownership 25, rewrite and visitor plumbing 60, edit report 30,
+warning type 90, application and binary wiring 55; moving `RunOutcome` is net
+zero), about 1,000 test lines (unit tables 140, bounded enumeration and
+property 210, golden harness extension 50, fixtures 160, behavioural steps and
+features 120, process and snapshot tests 120, generated property model 120,
+location regressions 80), about 50 configuration lines (manifest claim and
+witnesses 40, dev-dependencies 2, spelling exceptions), and about 370
+documentation lines (ADR 80, design 70, users' guide 85, developers' guide 50,
+migration note 25, validation design 10, skill 15, verification ledger 20,
+`README.md` 5, roadmap 8).
 
-- Files: stop and escalate if more than 40 non-ExecPlan files change.
+The rebase onto `911558f` raised the file count. Main's growth put four test
+files near the 400-line limit, so new tests need new files, and the
+verification manifest adds two files. The file tolerance therefore rises from
+40 to 52, and the configuration tolerance from 25 to 60. The code tolerances
+are unchanged.
+
+- Files: stop and escalate if more than 52 non-ExecPlan files change.
 - Code: stop and escalate if code changes exceed 1,400 net lines in total, or
   if production code under `src/` alone exceeds 450 net lines.
-- Configuration: stop and escalate if configuration changes exceed 25 net
+- Configuration: stop and escalate if configuration changes exceed 60 net
   lines.
 - Documentation: stop and escalate if documentation changes exceed 500 net
   lines.
@@ -195,7 +225,7 @@ roadmap 8).
 - Time: stop and escalate if any single milestone takes more than six hours of
   active work.
 - Ambiguity: stop and present options if implementation evidence shows that a
-  class of clause listed in D2, D3, or D11 should behave differently.
+  class of clause listed in D2, D3, D11, D16, or D17 should behave differently.
 
 Each category is enforced independently; spare capacity in one category does
 not offset an overrun in another.
@@ -233,9 +263,23 @@ not offset an overrun in another.
 - Risk: a clause that hides only some of its numbers, such as
   `Requires 1.2.1 and **1.2.2**`, stays silent because one token is recognized.
   Severity: medium. Likelihood: low. Mitigation: out of scope for this item
-  (the roadmap text asks for clauses with zero recognized tokens); recorded as
-  a known limitation in the design document and offered to the user as a
-  follow-up roadmap candidate.
+  (the roadmap text asks for clauses with zero recognized tokens). At the
+  user's request, roadmap item 1.2.4 ("Diagnose `Requires` clauses that hide
+  some of their anchors") now tracks it. The design document records it as a
+  known limitation that cites 1.2.4.
+- Risk: a clause that cites only documents or another project, such as
+  `Requires RFC 9110.` or `Requires archive work 2.1.1.`, warns as if it were
+  broken. Severity: medium. Likelihood: medium, because the non-local rule
+  (pull request #314) exists to support such citations. Mitigation: D16 counts
+  a token that the scanner recognizes and deliberately classifies as non-local
+  as owning its keyword, so these clauses stay silent. A table row, an
+  enumeration lexeme (`RFC`), and a seeded fault pin this.
+- Risk: `main` moves quickly (about 40 commits between `622b71d` and
+  `911558f`), so line counts, file shapes, and the 400-line headroom go stale
+  before implementation starts. Severity: medium. Likelihood: high. Mitigation:
+  `EP-M0` re-measures every count named in `Constraints` against the current
+  merge-base and records any drift in `Surprises & discoveries` before `EP-M1`
+  starts.
 - Risk: scripts that treat any standard-error output as failure start failing
   on warnings. Severity: medium. Likelihood: low. Mitigation: exit status
   remains zero; the migration note and users' guide tell automation to rely on
@@ -262,6 +306,16 @@ not offset an overrun in another.
 - [x] (2026-11-20 14:10Z) Community-of-experts design review (structure and
   contracts; failure modes and verification; alternatives and viability)
   applied; see the revision note.
+- [x] (2026-12-17 12:05Z) User decisions recorded: malformed-token clauses
+  stay silent (D2) and every rewriter region is in scope (D11), both accepted;
+  `googletest` and `pretty_assertions` stay (D15). At the user's request, the
+  partially hidden clause gap became roadmap item 1.2.4, and renaming the older
+  `roadmap-N-N-N.md` plans to the branch-name convention became issue #319.
+- [x] (2026-12-17 12:10Z) Rebased onto `origin/main` at `911558f`. The plan
+  file is the only change on the branch, so the replay had no conflicts.
+- [x] (2026-12-17 12:40Z) Plan revised for main's changes: a second Wyvern
+  team surveyed the scanner, the application layer, the verification manifest,
+  and the documentation and test layout; see the revision note.
 - [ ] Plan approved by the user.
 - [ ] `EP-M0` feasibility probe recorded.
 - [ ] `EP-M1` dependency visitor split without behaviour change.
@@ -288,9 +342,10 @@ not offset an overrun in another.
   `src/roadmap/ops/dependency_text_tests.rs` case `Count 27. Requires none.`.
   Impact: that expectation stays true; the warning is a new output alongside
   candidates.
-- Observation: `src/roadmap/ops/dependency_visitor.rs` is 399 lines, one under
-  the repository limit. Impact: `EP-M1` moves the text-group helpers and the
-  container-descent functions out first.
+- Observation: `src/roadmap/ops/dependency_visitor.rs` was 399 lines at
+  `622b71d` and is 400 lines at `911558f`, exactly at the repository limit.
+  Impact: `EP-M1` moves the text-group helpers and the container-descent
+  functions out first.
 - Observation: `rewrite_dependencies` does not visit regions in document
   order: it visits `phase.trailing` before the phase's steps, `step.trailing`
   before the step's tasks, and task body children before sub-tasks
@@ -306,10 +361,73 @@ not offset an overrun in another.
 - Observation: the golden workspace uses absolute temporary paths
   (`tests/golden/workspace.rs`, `create_workspace`). Impact: pinned warning
   text replaces the workspace root with a placeholder before comparison.
-- Observation: the repository's ExecPlan file names follow
-  `roadmap-N-N-N.md`, but the user's instructions name this plan after the
-  branch. Impact: this plan uses the requested name; no existing plan is
-  renamed.
+- Observation: the older ExecPlan file names follow `roadmap-N-N-N.md`, but
+  the user's instructions name this plan after the branch. Newer plans
+  (`issue-<n>-<slug>.md`) already follow the branch convention. Impact: this
+  plan uses the requested name. The user asked for the older plans to be
+  renamed separately, which is issue #319; this item renames nothing.
+
+Observations from the rebase onto `911558f` (2026-12-17):
+
+- Observation: main added a non-local reference rule. A token is rejected as a
+  dependency candidate when the text between `Requires` and the token ends in
+  `RFC` or `ADR`, contains a project cue (`depends on <Alias>` followed by a
+  selector list), or contains `archive work` followed by a selector list.
+  Evidence: `is_nonlocal_reference_context` in
+  `src/roadmap/external_dependency/mod.rs`, called from
+  `has_dependency_clause_separator` in `src/roadmap/ops/dependency_text.rs`
+  (pull request #314). Impact: under the first draft's D1, `Requires RFC 9110.`
+  would warn. D16 counts such tokens as owning their keyword, and the oracle,
+  the lexeme alphabet, and a seeded fault cover them.
+- Observation: the JSON export schema was revised several times on `main`
+  (`FORMAT_VERSION` is now 4 in `src/roadmap/export/schema.rs`; version 4 adds
+  `external_requires` per task, and earlier revisions export literal text,
+  tables outside tasks, and inline forms of reference links). None of these
+  touches the edit pipeline, and `formatted_requires` in
+  `src/roadmap/export/requires.rs` still rejects `**Requires**`. Impact: D12
+  stands unchanged, and no schema change is needed, because warnings are not
+  exported. `EP-M5` rechecks the export-divergence wording in the ADR and
+  design section 7 against `docs/roadmap-export-format.md` at that time.
+- Observation: `complete` (pull requests #243 and #312) patches source bytes
+  through `src/complete_command.rs` and never calls `apply_command_with_report`
+  or `rewrite_dependencies`. Impact: D17.
+- Observation: `run_request` now returns the target's own bytes when a
+  replacement changes only line terminators (`replacement_is_noop` in
+  `src/noop.rs`). That path runs after `apply_command_with_report`, so the
+  anchorless list already exists there. Impact: D17 keeps warnings on that path.
+- Observation: GitHub Flavored Markdown footnotes are accepted (pull request
+  #313). The visitor treats a `FootnoteDefinition` as a leaf, so a `Requires`
+  inside one is neither rewritten nor diagnosed, and it treats a
+  `FootnoteReference` as a space inside a text group. Impact: footnote
+  definitions join the D3 no-warning list and the no-warning fixture.
+- Observation: verification is now governed by a manifest,
+  `verus/obligations.toml`, checked by `make check-verification-manifest` (in
+  `make lint`), with evidence categories (Table 7 of `docs/verification.md`).
+  The recognizer has a `sampled` claim, `RECOGNIZER-SAMPLED`, on
+  `rewrite_dependencies`, and issue #161 ("Proof: recognize every supported
+  `Requires` reference exactly once in the production tree") tracks its proof.
+  Impact: D8 is restated against this regime, and D18 registers the new
+  evidence as a `sampled` claim.
+- Observation: `docs/adrs/adr-0002-in-place-checkbox-completion.md` now exists,
+  and the highest ADR number is 0030 (`0004`, `0016`, and `0029` are
+  placeholders for imported OrthoConfig records). The style guide requires
+  sequential numbers in publication order. Impact: D19.
+- Observation: `docs/migrations/0.2.0.md` already has an `## Unreleased`
+  section, which holds the configuration chain limit and the `complete`
+  command. Impact: `EP-M5` extends that section rather than creating a file.
+- Observation: `src/lib.rs` grew to 367 lines (the `complete` dispatch and the
+  no-op path), and `RunOutcome`'s constructors became `pub(crate)` for
+  `src/complete_command.rs`. Impact: `EP-M4` moves `RunOutcome` into
+  `src/run_outcome.rs` before adding the field.
+- Observation: the generated-roadmap model moved to
+  `tests/support/generation/mod.rs` (351 lines) and
+  `tests/support/generation/fragments.rs`; `tests/support/unit.rs` was removed;
+  `rstest` is now 0.29.0. Impact: the property extension goes in a new
+  `tests/support/generation/anchorless.rs`.
+- Observation: the installed `mapsplice` binary (built 2026-12-14) dropped the
+  blank line between a step's last task and a task inserted after it when
+  roadmap item 1.2.4 was dogfooded. Impact: recorded in `Artefacts and notes`
+  with the result of rerunning on a binary built from `911558f`.
 
 ## Decision log
 
@@ -317,13 +435,14 @@ not offset an overrun in another.
   literal, case-sensitive `Requires` whose neighbouring bytes are not ASCII
   alphanumeric, exactly as `is_keyword_boundary` decides today. A keyword
   occurrence is *anchorless* when no dependency candidate recorded by the
-  dependency visitor is owned by it, where the owner of a candidate is the
-  keyword occurrence that `latest_keyword_before` already selects. Rationale:
-  the roadmap item defines the condition relative to "the scanner", so the
-  warning must be derived from the scanner's own ownership decision rather than
-  from a second grammar. Rejected option: a keyword-first clause grammar, which
-  would give the product two definitions of a dependency clause. Date/Author:
-  2026-11-20, planning agent; confirmed by design review.
+  dependency visitor, and no non-local reference (D16), is owned by it, where
+  the owner of a token is the keyword occurrence that `latest_keyword_before`
+  already selects. Rationale: the roadmap item defines the condition relative
+  to "the scanner", so the warning must be derived from the scanner's own
+  ownership decision rather than from a second grammar. Rejected option: a
+  keyword-first clause grammar, which would give the product two definitions of
+  a dependency clause. Date/Author: 2026-11-20, planning agent; confirmed by
+  design review.
 - D2. Decision: a clause whose only tokens are malformed dependency tokens,
   such as `Requires 1.4.0` or `Requires 1.2.3.4.5`, is *not* anchorless and
   does not warn. Rationale: the scanner does recognize these as anchor-shaped
@@ -334,7 +453,8 @@ not offset an overrun in another.
   dependency tokens are warnings"), owned by roadmap item 6.1.2. The users'
   guide says so explicitly. Rejected option: treating "zero *valid* anchors" as
   anchorless, which would fold 6.1.2 scope into this item. Date/Author:
-  2026-11-20, planning agent; confirmed by design review.
+  2026-11-20, planning agent; confirmed by design review; accepted by the user
+  on 2026-12-17.
 - D3. Decision: these are anchorless and warn: `Requires none.`,
   `Requires: TBD`, a bare `Requires` or `Requires.` at the end of a paragraph,
   `Requires §1.2`, `Requires-1.2`, `Requires v1.2`, `Requires none1.2`, a table
@@ -342,12 +462,15 @@ not offset an overrun in another.
   (`**Requires** 1.2.1`, ``Requires `1.2.1` ``, `Requires [1.2.1](#x)`), and
   `Requires none; see 1.2.1` (the semicolon ends the clause). These do not
   warn: lowercase `requires`, `PreRequires`, `Requirements`, any keyword inside
-  inline code, fenced code, HTML, or a link destination (the visitor never
-  enters them), and a clause with at least one valid or malformed token. Each
-  follows mechanically from D1 and the existing scanner; `EP-M2` pins each one
-  in a table. Rationale: the inline-group cases are precisely the "malformed or
+  inline code, fenced code, HTML, a link destination, or a footnote definition
+  (the visitor never enters them), a clause with at least one valid or
+  malformed token, and a clause whose tokens are all non-local citations
+  (`Requires RFC 9110.`, `Requires archive work 2.1.1.`; see D16). Each follows
+  mechanically from D1, D16, and the existing scanner; `EP-M2` pins each one in
+  a table. Rationale: the inline-group cases are precisely the "malformed or
   unparsable" clauses the roadmap item exists to surface. Date/Author:
-  2026-11-20, planning agent; extended by design review.
+  2026-11-20, planning agent; extended by design review; footnote and non-local
+  rows added after the rebase onto `911558f`.
 - D4. Decision: collect anchorless keywords inside the existing
   `rewrite_dependencies` pass, which already runs over the edited (staged)
   document and visits every dependency region with the owning item at hand. The
@@ -418,7 +541,9 @@ not offset an overrun in another.
   exhaustive enumeration over a lexeme alphabet checked against a metamorphic
   oracle, and a `proptest` property using the same oracle. Rationale: see
   `Verification plan`, "Formal verification decision". Date/Author: 2026-11-20,
-  planning agent; confirmed by design review.
+  planning agent; confirmed by design review; restated on 2026-12-17 against
+  the verification manifest and the shared verified kernels of ADR-0003, with
+  any proof of ownership deferred to issue #161.
 - D9. Decision: warnings are not configurable in this item (no `--quiet` flag,
   no suppression comment, no cap on count). Rationale: no requirement asks for
   it; the warning is fixed by editing the clause; phase 6 owns output-mode
@@ -436,7 +561,7 @@ not offset an overrun in another.
   Rejected option: restricting warnings to task and sub-task bodies, which
   would leave inert clauses silent in regions the rewriter does act on.
   Date/Author: 2026-11-20, planning agent, raised as an open question by design
-  review.
+  review; accepted by the user on 2026-12-17.
 - D12. Decision: do not change `export` in this item. The export path already
   rejects `**Requires**` (`formatted_requires` in
   `src/roadmap/export/requires.rs`) and records `Requires none.` as a clause
@@ -460,7 +585,51 @@ not offset an overrun in another.
   migrated. Rationale: the user authorized and asked for both; one design
   reviewer preferred to defer them to a repository-wide change, which is
   recorded here as a dissent. The developers' guide records when to reach for
-  each. Date/Author: 2026-11-20, planning agent.
+  each. Date/Author: 2026-11-20, planning agent; the user confirmed on
+  2026-12-17 that both libraries stay and the dissent is not adopted.
+- D16. Decision: a token that the scanner recognizes as anchor-shaped in a
+  well-formed clause, but rejects only because `is_nonlocal_reference_context`
+  classifies it as a document citation or a foreign-project selector, owns its
+  keyword. A clause whose only tokens are non-local therefore does not warn.
+  Mechanism: `classify_dependency_reference` gains a
+  `NonlocalReference { keyword: usize }` result, returned where the token
+  passes every other clause test; `dependency_candidates` still drops it, so
+  which tokens are rewritten does not change (`REQ-scope`). The anchorless set
+  subtracts the owners of recorded candidates and of non-local references.
+  Rationale: like a malformed token (D2), a non-local token is recognized and
+  deliberately left alone; such citations are the reason pull request #314
+  added the rule, and warning on them would train authors to ignore the
+  warning. Rejected option: computing D1 from `dependency_candidates` alone,
+  which warns on `Requires RFC 9110.` Date/Author: 2026-12-17, planning agent,
+  after the rebase onto `911558f`.
+- D17. Decision: warnings come from the edit pipeline only. Append, insert,
+  delete, and replace warn, including a replacement that `replacement_is_noop`
+  turns into an unchanged output, because the clause is still inert in the
+  result. `complete` and `export` do not warn. Rationale: `complete` patches
+  checkbox bytes, never renumbers, and never runs `rewrite_dependencies`, so an
+  anchorless clause has no new consequence during completion; making it warn
+  would need the second traversal that D4 rejects. `export` is covered by D12.
+  The users' guide names the commands that warn. Date/Author: 2026-12-17,
+  planning agent.
+- D18. Decision: register the new evidence in the verification manifest as a
+  `sampled` claim, `ANCHORLESS-SAMPLED`, on `anchorless_dependency_keywords` in
+  `src/roadmap/ops/dependency_text.rs`. Its witnesses are the bounded
+  enumeration test, the `proptest` property, and the anchorless golden case.
+  Add a matching row to the ledger table in `docs/verification.md`, and list
+  the claim in Table 7's `Sampled` row. Do not set `completion_issue`; the
+  related proof work is issue #161. Rationale: since pull request #287 every
+  correctness claim in the documentation is sorted into an evidence category,
+  and the gate checks that its witnesses exist. Registering the claim makes the
+  evidence attributable and stops a later refactor deleting a witness
+  unnoticed. A `sampled` claim states exactly what the bounded and property
+  evidence supports and no more. Rejected option: prose only in "What is
+  proved, and what is not", which the gates cannot check. Date/Author:
+  2026-12-17, planning agent.
+- D19. Decision: the ADR is `docs/adrs/adr-0031-non-fatal-edit-warnings.md`.
+  Rationale: `adr-0002` is taken and the style guide allocates numbers
+  sequentially after the highest published number (0030). If another ADR lands
+  on `main` first, renumber before merge and update inbound links. Date/Author:
+  2026-12-17, planning agent.
 
 ## Outcomes & retrospective
 
@@ -469,9 +638,10 @@ completion.
 
 ## Context and orientation
 
-Inspected base revision: `622b71d` ("Bump rust-toolchain from
-nightly-2026-11-18 to nightly-2026-11-19 (#241)"). Line numbers below refer to
-that revision; relocate symbols with `rg -n '<symbol>' src tests`.
+Inspected base revision: `911558f` ("Export project-qualified roadmap
+prerequisites (#314)"), re-surveyed on 2026-12-17 after the rebase. The first
+draft was written against `622b71d`. Line numbers below refer to `911558f`;
+relocate symbols with `rg -n '<symbol>' src tests`.
 
 ### How an edit runs today
 
@@ -481,28 +651,34 @@ as success) or `report_error` on failure (emits `tracing::error!` with
 `error_class`, then writes the error's `Display` text and a newline to standard
 error through `report_stderr_diagnostic`, and exits with status 1).
 
-`src/lib.rs` `run_request` reads the target, parses it with
-`parse_roadmap_inner`, loads the optional fragment with `load_fragment`, calls
-`apply_command_with_report`, renders with `render_roadmap_with_report`,
-optionally writes in place with `rewrite_utf8`, records observability, and
-returns `RunOutcome::stdout(rendered)` or `RunOutcome::in_place(path)`.
-`RunOutcome` (`src/lib.rs`, about line 258) is
+`src/lib.rs` `run_request` (about line 169) first dispatches `export` to
+`export_command::run_export` and `complete` to `complete_command::run`; neither
+uses the edit pipeline. For append, insert, delete, and replace it reads the
+target, parses it with `parse_roadmap_inner`, loads the optional fragment with
+`load_fragment`, calls `apply_command_with_report`, and renders with
+`render_roadmap_with_report`. If `replacement_is_noop` (`src/noop.rs`) finds
+that a replacement changed only line terminators, it returns the target's own
+bytes (or an in-place outcome without a write). Otherwise it optionally writes
+in place with `rewrite_utf8`, records observability, and returns
+`RunOutcome::stdout(rendered)` or `RunOutcome::in_place(path)`. `RunOutcome`
+(`src/lib.rs`, about line 296) is
 `pub struct RunOutcome { pub stdout: Option<String>, pub written_path:
 Option<Utf8PathBuf> }`
-deriving `Debug, Eq, PartialEq`, with private constructors `stdout`,
-`in_place`, and `silent_success`. The export command builds its outcomes
-through those constructors in `src/export_command/mod.rs`, so it needs no
-change.
+deriving `Debug, Eq, PartialEq`, with `pub(crate)` constructors `stdout`,
+`in_place`, and `silent_success`, used by `src/complete_command.rs` and
+`src/export_command/` as well. Those callers need no change once the
+constructors initialize the new field.
 
-`src/roadmap/ops/mod.rs` `apply_command_with_report` clones the roadmap,
-applies the splice, calls `renumber_document`, then `rewrite_dependencies`
-(`src/roadmap/ops/rewrite.rs`), and returns `(u64, PreservationReport)`.
-`rewrite_dependencies` holds a `DependencyRewriteContext` (plan, rewrite count,
-unresolved anchors, first unresolved location) and walks these *dependency
-regions*, in this order: the preamble; each phase's `title`, `body`, and
-`trailing`; then each step's `title`, `body`, and `trailing`; then each task's
-`summary`, `body`, and `body_children_mut()` blocks, then its sub-tasks'
-`summary` and `body`. It calls
+`src/roadmap/ops/mod.rs` `apply_command_with_report` (about line 153) validates
+the input, clones the roadmap, applies the operation, calls
+`renumber_document`, checks replacement continuity, then calls
+`rewrite_dependencies` (`src/roadmap/ops/rewrite.rs`), re-anchors, validates
+the result, and returns `(u64, PreservationReport)`. `rewrite_dependencies`
+holds a `DependencyRewriteContext` (plan, rewrite count, unresolved anchors,
+first unresolved location) and walks these *dependency regions*, in this order:
+the preamble; each phase's `title`, `body`, and `trailing`; then each step's
+`title`, `body`, and `trailing`; then each task's `summary`, `body`, and
+`body_children_mut()` blocks, then its sub-tasks' `summary` and `body`. It calls
 `rewrite_markdown_nodes(markdown, source, context)` for each region. Each
 region is a `MarkdownNodes` value carrying the source text it was parsed from
 (`MarkdownNodes::source`), and each item carries
@@ -513,7 +689,7 @@ written there. After `renumber_document`, each item's current number is
 
 ### How the scanner recognizes a dependency reference
 
-`src/roadmap/ops/dependency_text.rs` (262 lines):
+`src/roadmap/ops/dependency_text.rs` (280 lines):
 
 - `dependency_candidates(value)` scans with `next_anchor_candidate`, which
   finds a maximal token (a digit not preceded by an ASCII alphanumeric,
@@ -526,65 +702,88 @@ written there. After `renumber_document`, each item's current number is
   `latest_keyword_before`, which takes the *last* `Requires` substring before
   the token (`rmatch_indices`), then requires `is_keyword_boundary`,
   `has_dependency_clause_separator` (a colon or whitespace in the slice between
-  keyword and token) and no `has_dependency_clause_terminator` in that slice (a
-  `;`, or a `.` not between two digits *within the slice*).
+  keyword and token, no `has_dependency_clause_terminator` in that slice (a
+  `;`, or a `.` not between two digits *within the slice*), and no non-local
+  context). `is_nonlocal_reference_context(between)`
+  (`src/roadmap/external_dependency/mod.rs`) is true when the slice's last word
+  is `RFC` or `ADR`, or when it contains `depends on <Alias>` or
+  `archive work`, followed only by a selector list, at a phrase start. Such a
+  token is rejected as `NotDependencyReference` today.
 - `has_section_sigil` rejects a token immediately preceded by `§`.
 - `rewrite_text_value` returns a `DependencyRewriteReport` (new value, rewrite
   count, unresolved anchors, first unresolved range in the original value).
 - `DependencyReferenceClassification` derives `Copy`.
 
-`src/roadmap/ops/dependency_visitor.rs` (399 lines) is the shared traversal
+`src/roadmap/ops/dependency_visitor.rs` (400 lines) is the shared traversal
 used by rewriting and by JSON export collection. `visit_dependency_nodes`
-groups adjacent `Text` and `Break` nodes, flattens each group with
-`flatten_text_group` (a `Break` becomes one space), and records only candidates
-lying wholly inside one text node (`candidate_text_segment`). A single text
-node takes the fast path `visit_single_text`, which calls `rewrite_text_value`
-in `Rewrite` mode. Containers are descended by `visit_container_node`,
+groups adjacent `Text`, `Break`, and `FootnoteReference` nodes, flattens each
+group with `flatten_text_group` (a `Break` or footnote reference becomes one
+space), and records only candidates lying wholly inside one text node
+(`candidate_text_segment`). A single text node takes the fast path
+`visit_single_text`, which calls `rewrite_text_value` in `Rewrite` mode.
+Containers are descended by `visit_container_node`,
 `visit_inline_container_node`, and `visit_mdx_container_node`; inline code,
-fenced code, HTML, and link destinations are leaves and are never scanned. The
-visit modes are `DependencyVisitMode::Rewrite` and
-`DependencyVisitMode::Collect`. Replacements in a group are applied after all
-candidates are recorded (`apply_replacements`). `source_location_at`
-(`src/roadmap/source_location.rs`) maps a byte range in a text node to a
-one-based `SourceLocation { line, column }`, matching the n-th occurrence of
-the token text inside the node's own source span.
+fenced code, HTML, link destinations, and footnote definitions are leaves and
+are never scanned. The visit modes are `DependencyVisitMode::Rewrite` and
+`DependencyVisitMode::Collect`; `Collect` skips checked items, `Rewrite` does
+not. Replacements in a group are applied after all candidates are recorded
+(`apply_replacements`). `source_location_at` (`src/roadmap/source_location.rs`)
+maps a byte range in a text node to a one-based
+`SourceLocation { line, column }`, matching the n-th occurrence of the token
+text inside the node's own source span.
 
 ### Tests, proofs, and gates available
 
-- Unit tests: `rstest` 0.28.0 tables in
-  `src/roadmap/ops/dependency_text_tests.rs`.
+- Unit tests: `rstest` 0.29.0 tables in
+  `src/roadmap/ops/dependency_text_tests.rs` (299 lines), which now also imports
+  `proptest`, and in `src/roadmap/external_dependency/tests.rs`.
 - Golden fixtures: `tests/roadmap_golden.rs` and
   `tests/roadmap_golden/nested_requires.rs`, driven by `tests/golden/`
-  (`case.rs`, `runner.rs`, `assertions.rs`, `workspace.rs`, `format_gate.rs`).
-  Fixture directories are
-  `tests/fixtures/golden/<case>/{target.md, fragment.md, expected.md}`; the
-  workspace root is an absolute temporary directory. There are 38 success
-  fixtures; all contain only numeric `Requires` clauses. No fixture pins
-  standard error today.
+  (`case.rs`, `runner.rs`, `assertions.rs`, `workspace.rs`, `format_gate.rs`,
+  `metadata_tests.rs`). Fixture directories are `tests/fixtures/golden/<case>/`
+  holding `target.md` (or `target.txt`), `fragment.md`, and `expected.md` (or
+  `expected.txt`); failure cases hold only a target. The workspace root is an
+  absolute temporary directory. There are 90 fixture directories, 9 of them
+  failure cases. `SuccessOutput` now includes `InPlaceIdempotent`, whose second
+  run must be a silent no-op. No fixture pins standard error today.
 - Behavioural tests: `rstest-bdd` 0.6.0. Feature file
-  `tests/features/mapsplice.feature`, scenarios bound in
-  `tests/behaviour_cli.rs`, steps in `tests/steps/cli_steps.rs`
-  (`CliState::run` captures `stdout`, `stderr`, and `success` from the real
-  binary and currently inherits the ambient environment).
-- Process tests: `tests/cli_process_contract.rs` (Linux only) runs the built
-  binary with logging switched off (`RUST_LOG=off`), colour output disabled,
-  the C locale, and an isolated `HOME`.
+  `tests/features/mapsplice.feature` (27 scenarios), bound in
+  `tests/behaviour_cli.rs`, with steps in `tests/steps/` (`cli_steps.rs`,
+  `complete_steps.rs`, `export_steps.rs`, `replace_continuity_steps.rs`).
+  `CliState::run` in `tests/steps/cli_steps.rs` captures `stdout`, `stderr`, and
+  `success` from the real binary and currently inherits the ambient
+  environment.
+- Process tests: `tests/cli_process_contract.rs` (Linux only, 384 lines) runs
+  the built binary with logging switched off (`RUST_LOG=off`), colour output
+  disabled, the C locale, and an isolated `HOME`. The configuration tests
+  (`tests/roadmap_config.rs`) also run the binary as a child process.
 - Property tests: `proptest` 1.9.0. `tests/roadmap_dependency_properties.rs`
-  generates roadmaps from a model (`tests/support/generation.rs`, 351 lines)
-  and checks them against an oracle that never calls the production recognizer
-  (`tests/support/oracle.rs`), 256 cases per property.
+  generates roadmaps from a model (`tests/support/generation/mod.rs`, 351
+  lines, and `fragments.rs`) and checks them against an oracle that never calls
+  the production recognizer (`tests/support/oracle.rs`, 311 lines), 256 cases
+  per property.
 - Snapshots: `insta` 1.44.0, currently one inline snapshot in
   `tests/cli_ui.rs`.
-- Proofs: Verus proves only the resolution kernel `select_resolution`
-  (`verus/lib.rs`, `src/roadmap/ops/select_resolution.macro.rs`), run by
-  `make verus` and `make verus-selftest`; the ledger is `docs/verification.md`,
-  checked by `make check-verification-ledger`. The clause recognizer is
-  explicitly outside every proof (`docs/verification.md`, "What is proved, and
-  what is not"). No Kani harnesses exist.
-- Gates: `make check-fmt`, `make lint` (verification ledger, domain purity,
-  rustdoc and Clippy with `-D warnings`, Whitaker), `make test` (nextest plus
-  doctests), `make markdownlint`, `make nixie`, `make spelling`. Continuous
-  integration also runs `markdownlint-cli2` separately from `make check-fmt`.
+- Proofs: Verus proves three production-linked kernels through shared bodies
+  (`verified_function!`, ADR-0003): the resolution selector
+  `select_resolution`, the source-span kernel, and the anchor grammar kernel
+  (`verus/lib.rs` reports 46 verified items). Proofs run by `make verus` and
+  `make verus-selftest` in a separate workflow, not in `make test`. The manifest
+  `verus/obligations.toml` records every claim, its evidence category, and its
+  witnesses; `make lint` runs `make check-verification-ledger` and
+  `make check-verification-manifest`. The clause recognizer is explicitly
+  outside every proof (`docs/verification.md`, "What is proved, and what is
+  not"); its evidence is the `sampled` claim `RECOGNIZER-SAMPLED`, and its
+  proof is issue #161. No Kani harnesses exist.
+- Gates: `make check-fmt` (`cargo fmt` and `mdtablefix`), `make lint`
+  (verification ledger and manifest, domain purity, rustdoc and Clippy with
+  `-D warnings`, Whitaker, `yamllint`, `actionlint`), `make typecheck`
+  (`cargo check`), `make test` (`cargo fetch`, a no-run build, the `trybuild`
+  compile-time tests, then nextest plus doctests), `make markdownlint`,
+  `make nixie`, and `make spelling`. Continuous integration also runs
+  `markdownlint-cli2` separately from `make check-fmt`, and runs
+  `make test-workflow-contracts` and `make interrogate`, which matter only for
+  Python changes.
 
 ### Documentation and skills to consult
 
@@ -594,10 +793,13 @@ section 7, "The dependency-reference model (normative)"),
 `docs/users-guide.md` ("Help and diagnostics", the dependency-rewriting text
 under the worked example, "Validation rules and failure cases", and
 "Compatibility and migration"), `docs/validation-and-agent-output-design.md`
-(finding severities and the phase 6 dependency pass), `docs/verification.md`,
-`docs/migrations/0.2.0.md`, `docs/documentation-style-guide.md` (ADR format),
-`docs/rust-testing-with-rstest-fixtures.md`, `docs/rstest-bdd-users-guide.md`,
-`docs/rust-doctest-dry-guide.md`,
+(finding severities and the phase 6 dependency pass), `docs/verification.md`
+(the ledger, Table 7, and "What is proved, and what is not"),
+`verus/obligations.toml` (the `RECOGNIZER-SAMPLED` claim and its witnesses as
+the model for D18), `docs/adrs/adr-0003-shared-verified-kernels.md`,
+`docs/migrations/0.2.0.md`, `docs/documentation-style-guide.md` (ADR format and
+numbering), `docs/rust-testing-with-rstest-fixtures.md`,
+`docs/rstest-bdd-users-guide.md`, `docs/rust-doctest-dry-guide.md`,
 `docs/reliable-testing-in-rust-via-dependency-injection.md`,
 `docs/complexity-antipatterns-and-refactoring-strategies.md`, and
 `docs/ortho-config-users-guide.md` (no configuration change is planned; consult
@@ -611,14 +813,17 @@ finding versus application warning versus adapter output), `execplans`,
 
 ## Conformance basis
 
-Upstream artefacts, all at revision `622b71d`:
+Upstream artefacts, all at revision `911558f`:
 
-- `docs/roadmap.md`, item 1.2.3 and step 1.2.
+- `docs/roadmap.md`, item 1.2.3 and step 1.2 (item 1.2.4 is added by this
+  branch and is out of scope).
 - `docs/mapsplice-design.md`, sections 5 (F1–F5), 6 (C3, C6), 7 (dependency
   reference model), 8 (fixture requirements), and 10 (risks).
 - `docs/validation-and-agent-output-design.md`, finding severities and the
   dependency pass (phase 6; not implemented).
 - `docs/adrs/adr-0001-rust-build-standard.md` (build gates only).
+- `docs/adrs/adr-0003-shared-verified-kernels.md` and `docs/verification.md`
+  (evidence categories and the manifest policy).
 - `AGENTS.md` (code style, testing, and documentation rules).
 
 No Terms of Reference document exists for this repository.
@@ -636,6 +841,8 @@ Requirements:
 - `REQ-scope`: no change to which numbers are rewritten (design C3,
   section 7).
 - `REQ-failclosed`: failures still report only the typed error (design F5).
+- `REQ-evidence`: every new correctness claim is sorted into an evidence
+  category with witnesses the gates can check (`docs/verification.md`, Policy).
 
 Gaps:
 
@@ -648,9 +855,10 @@ Trace:
 roadmap 1.2.3 -> REQ-warn, GAP-silent -> EP-M2 -> dependency_text_tests::anchorless_cases, anchorless_enumeration
 roadmap 1.2.3 -> REQ-warn, REQ-name -> EP-M3 -> rewrite_anchorless_tests::region_owners
 roadmap 1.2.3 -> REQ-name, REQ-pin, GAP-channel -> EP-M4 -> c3_anchorless_requires_warning/expected_warnings.txt
-roadmap 1.2.3 -> REQ-succeed -> EP-M4 -> golden zero-warning sweep, behaviour_cli anchor-free scenarios, cli_process_contract
+roadmap 1.2.3 -> REQ-succeed -> EP-M4 -> golden zero-warning sweep, behaviour_cli scenarios, cli_warning_contract
 design C3 -> REQ-scope -> EP-M1..EP-M4 -> existing dependency suites unchanged
 design F5 -> REQ-failclosed -> EP-M4 -> behaviour_cli failure-silence scenarios
+verification policy -> REQ-evidence -> EP-M5 -> ANCHORLESS-SAMPLED claim, make check-verification-manifest
 ```
 
 ## Verification plan
@@ -673,7 +881,13 @@ replaced by one space). Define:
 - `V(t) ⊆ C(t)`: the candidates the visitor records, that is, those lying
   wholly inside one text node of the group. For a single-node group,
   `V(t) = C(t)`.
-- `A(t) = K(t) \ { own(c) | c ∈ V(t) }`: the anchorless keyword occurrences.
+- `N(t)`: the non-local references in `t`, that is, the anchor-shaped tokens
+  that pass every clause test except `is_nonlocal_reference_context` (D16).
+  Each has an owner `own(n) ∈ K(t)` chosen the same way. `N(t) ∩ C(t) = ∅`.
+- `A(t) = K(t) \ ({ own(c) | c ∈ V(t) } ∪ { own(n) | n ∈ N(t) })`: the
+  anchorless keyword occurrences. Non-local references are not filtered by text
+  node, because they are never rewritten; a keyword that owns one is accounted
+  for wherever the token lies in the group.
 
 For the staged document `D` after a successful splice and renumbering, the
 rewrite pass visits each dependency region `r` with an owner `o(r)` (the
@@ -698,17 +912,22 @@ exists (the `Result` is `Err`).
 - `L-owner-agrees`: the owner returned with each candidate is the keyword
   occurrence that made `classify_dependency_reference` accept it, and adding
   the owner leaves the candidate list and its accept or reject decisions
-  unchanged (`REQ-scope`).
-- `L-neutralize` (the oracle's correctness premise): for `k ∈ K(t)`, replacing
-  the eight bytes of `k` with eight `;` bytes removes exactly the candidates
-  owned by `k` from `C(t)` and leaves every other candidate unchanged. Argument:
-  `;` is not ASCII alphanumeric, so no token boundary next to `k` changes
-  (both neighbours of `k` are already non-alphanumeric); a candidate owned by
-  `k` now has its latest keyword either absent or earlier, with `;` (a
-  terminator) in between, so it is rejected; a candidate owned by a later
-  keyword never includes `k` in its separator slice; a candidate before `k` is
-  unaffected. The lemma is checked mechanically by the enumeration below (both
-  directions are asserted on every string).
+  unchanged (`REQ-scope`). The same holds for non-local references: the new
+  `NonlocalReference` result is returned only where the old classifier returned
+  `NotDependencyReference` because of `is_nonlocal_reference_context`, and
+  `dependency_candidates` drops it.
+- `L-neutralize` (the oracle's correctness premise): let `R(t) = C(t) ∪ N(t)`
+  be the *recognized* tokens. For `k ∈ K(t)`, replacing the eight bytes of `k`
+  with eight `;` bytes removes exactly the recognized tokens owned by `k` from
+  `R(t)` and leaves every other recognized token, and its classification,
+  unchanged. Argument: `;` is not ASCII alphanumeric, so no token boundary next
+  to `k` changes (both neighbours of `k` are already non-alphanumeric). A token
+  owned by `k` now has its latest keyword either absent or earlier, with `;` (a
+  terminator) in between, so it is rejected outright rather than classified as
+  a reference, malformed, or non-local. A token owned by a later keyword never
+  includes `k` in its separator slice, so its non-local context is unchanged. A
+  token before `k` is unaffected. The lemma is checked mechanically by the
+  enumeration below, which asserts both directions on every string.
 - `INV-owner-label` (establishes `REQ-name`): each warning's owner is the
   innermost item whose region contained the keyword, with its post-edit number
   and its identity's source and spelling.
@@ -733,10 +952,13 @@ exists (the `Result` is `Err`).
   `InlineCode`, `Code`, `Html`, `Strong`, `Emphasis`, `Link`, and table nodes
   with correct `Position` offsets into the parsed source, as relied on by every
   existing location test.
-- `AXIOM-scanner`: `dependency_candidates` is the specified dependency
-  recognizer; its decisions are pinned by roadmap items 1.1.1–1.2.2 and their
-  tests. This plan verifies ownership and anchorlessness relative to it, not
-  the recognizer itself.
+- `AXIOM-scanner`: `classify_dependency_reference`, and
+  `dependency_candidates` built on it, are the specified dependency recognizer;
+  their decisions are pinned by roadmap items 1.1.1–1.2.2, the
+  project-qualified prerequisite work (pull request #314), and their tests, and
+  recorded as the `sampled` claim `RECOGNIZER-SAMPLED`. This plan verifies
+  ownership and anchorlessness relative to it, not the recognizer itself; issue
+  #161 owns the recognizer's proof.
 - `AXIOM-stderr`: `std::io::stderr` writes complete lines in order for a single
   thread; the existing `write_stderr_line` helper is reused.
 
@@ -748,47 +970,60 @@ exists (the `Result` is `Err`).
   keyword with one token; two keywords each with tokens; a token owned by the
   second of two keywords; a `PreRequires` substring between a keyword and a
   token; a terminator between; a colon separator; a malformed token; a section
-  sigil. Artefact: `src/roadmap/ops/dependency_text_tests.rs`, new
-  `candidate_owner_cases`. Evidence: red against the stub described in `EP-M2`
-  (the stub reports the first keyword for every candidate, so the
-  second-keyword cases fail on an assertion); green after. Every existing
-  `dependency_text_tests` case passes unchanged. Non-vacuity: the
-  second-keyword case rejects an implementation that always picks the first
-  keyword.
+  sigil; and the non-local forms `Requires RFC 9110`, `Requires ADR 3`,
+  `Requires archive work 2.1.1`, and
+  `Requires 2.1.1 and depends on Tools 2.1.1` (one local candidate and one
+  non-local reference, both owned by the same keyword). Artefact: a new
+  `src/roadmap/ops/dependency_keyword_tests.rs` (because
+  `dependency_text_tests.rs` is 299 lines), `candidate_owner_cases`. Evidence:
+  red against the stub described in `EP-M2` (the stub reports the first keyword
+  for every candidate and no non-local references, so the second-keyword and
+  non-local cases fail on an assertion); green after. Every existing
+  `dependency_text_tests` and `external_dependency` case passes unchanged.
+  Non-vacuity: the second-keyword case rejects an implementation that always
+  picks the first keyword; the RFC case rejects one that never reports
+  non-local references.
 - Obligation: `INV-exact` at the text level and `L-neutralize`.
   Method: `rstest` table for every D3 class, a bounded exhaustive enumeration,
   and a `proptest` property, all compared against a metamorphic oracle.
   Rationale: the behaviour depends on a small lexeme vocabulary, so bounded
   exhaustive enumeration covers every interleaving up to the bound; `proptest`
-  extends coverage to longer strings with shrinking. The oracle treats
-  `dependency_candidates` as a trusted black box (`AXIOM-scanner`) and copies
-  none of the grammar, so it cannot drift from the scanner. Oracle:
+  extends coverage to longer strings with shrinking. The oracle treats the
+  production classifier as a trusted black box (`AXIOM-scanner`) and copies
+  none of the grammar, so it cannot drift from the scanner. Oracle: in the test,
+  `recognized(value)` is the set of token ranges from `next_anchor_candidate`
+  whose `classify_dependency_reference` result is not `NotDependencyReference`
+  (so it covers valid, malformed, and non-local tokens).
   `oracle_anchorless(value)` returns the keyword ranges `k` (found by a plain
   boundary-checked substring search in the test) for which
-  `dependency_candidates(neutralize(value, k))` is exactly
-  `dependency_candidates(value)` with no element removed; for each anchored `k`
-  it also asserts that only candidates after `k` were removed (`L-neutralize`).
-  Domain: the eleven lexemes `Requires`, `PreRequires`, ` `, `:`, `.`, `;`, `-`,
-  `§`, `none`, `1.2`, `1.4.0`. (`requires` and `\n` are covered by the table;
-  a line ending is a space at text level.) Exhaustive enumeration covers every
-  sequence of one to five lexemes: 11 + 121 + 1,331 + 14,641 + 161,051 =
-  177,155 strings. The property draws sequences of up to 24 lexemes for 256
-  cases. Artefact: `src/roadmap/ops/anchorless_enumeration_tests.rs`
-  (`#[cfg(test)]` module beside `dependency_text_tests.rs`, with a `//!`
-  comment stating that the oracle depends only on `dependency_candidates` and
-  must not reimplement clause rules). Evidence: red against the stub (which
-  returns no anchorless keywords), green after; the test prints and asserts the
-  string count. Non-vacuity: the enumeration asserts that both anchored and
-  anchorless outcomes occur, that at least 10,000 strings contain a keyword,
-  and that the strings `Requires;Requires 1.2` (a token owned by the second
-  keyword) and `Requires 1.2 Requires` (an anchorless keyword after an anchored
-  one) are among those enumerated. The property runs through `TestRunner::run`
-  with local `Cell` counters for "has keyword", "anchorless", and "anchored",
+  `recognized(neutralize(value, k))` equals `recognized(value)`; for each
+  accounted-for `k` it also asserts that only tokens after `k` were removed
+  (`L-neutralize`). Domain: the twelve lexemes `Requires`, `PreRequires`, ` `,
+  `:`, `.`, `;`, `-`, `§`, `none`, `RFC`, `1.2`, `1.4.0`. (`requires`, `\n`,
+  `ADR`, `archive work`, and `depends on <Alias>` are covered by the table; a
+  line ending is a space at text level, and `ADR` exercises the same branch as
+  `RFC`.) Exhaustive enumeration covers every sequence of one to five lexemes:
+  12 + 144 + 1,728 + 20,736 + 248,832 = 271,452 strings. The property draws
+  sequences of up to 24 lexemes for 256 cases. Artefact:
+  `src/roadmap/ops/anchorless_enumeration_tests.rs` (a `#[cfg(test)]` module
+  beside `dependency_text_tests.rs`, with a `//!` comment stating that the
+  oracle depends only on `next_anchor_candidate` and
+  `classify_dependency_reference` and must not reimplement clause rules).
+  Evidence: red against the stub (which returns no anchorless keywords), green
+  after; the test prints and asserts the string count. Non-vacuity: the
+  enumeration asserts that both anchored and anchorless outcomes occur, that at
+  least 10,000 strings contain a keyword, and that these strings are among
+  those enumerated: `Requires;Requires 1.2` (a token owned by the second
+  keyword), `Requires 1.2 Requires` (an anchorless keyword after an anchored
+  one), and `Requires RFC 1.2` (a keyword that only a non-local reference
+  accounts for). The property runs through `TestRunner::run` with local `Cell`
+  counters for "has keyword", "anchorless", "anchored", and "non-local only",
   and asserts each is non-zero after the run. Seeded faults, each applied once
   and reverted: (a) report every keyword occurrence; (b) skip the boundary test
   in `dependency_keywords`; (c) treat a keyword as anchored when *any*
-  candidate exists in the string. Each must be rejected by the enumeration
-  (fault (c) by `Requires;Requires 1.2`); transcripts go in
+  candidate exists in the string; (d) ignore non-local references when
+  computing owners. Each must be rejected by the enumeration (fault (c) by
+  `Requires;Requires 1.2`, fault (d) by `Requires RFC 1.2`); transcripts go in
   `Artefacts and notes`.
 - Obligation: `INV-exact` across text groups (`V(t)` versus `C(t)`) and
   `INV-owner-label`. Method: named `rstest` cases through
@@ -826,21 +1061,30 @@ exists (the `Result` is `Err`).
   `**Requires** 1.1.1.` to a new task; and
   `tests/fixtures/golden/c3_requires_outside_dependency_text_no_warning/`,
   whose target holds `Requires` only in fenced code, inline code, HTML, a link
-  destination, lowercase prose, `PreRequires`, and `Requirements`. The golden
-  runner (`tests/golden/runner.rs` and `assertions.rs`) compares
-  `expected_warnings.txt`, with the workspace root replaced by `<workspace>`,
-  when present, and asserts an empty warning list otherwise, so all 38 existing
-  success fixtures become zero-warning regressions. The `insta` snapshot in a
-  new `tests/roadmap_warnings.rs` captures every warning for the region-owner
-  document. `tests/cli_process_contract.rs` gains one case asserting exact
-  standard output and standard error bytes for the golden fixture run in a
-  temporary directory with relative paths, and one case under `RUST_LOG=warn`
-  asserting exactly one line in the D6 format plus a tracing line carrying
-  `warning_code`. Evidence: the process case fails on assertion before `EP-M4`
-  (standard error is empty), then passes. Non-vacuity: the fixture's expected
-  output contains the anchor-free clause unchanged and a renumbered neighbour,
-  proving the edit ran; the process test compares standard output with
-  `expected.md` byte for byte.
+  destination, a footnote definition, lowercase prose, `PreRequires`, and
+  `Requirements`, plus the non-local-only clauses `Requires RFC 9110.` and
+  `Requires archive work 2.1.1.` The golden runner (`tests/golden/runner.rs` and
+  `assertions.rs`) compares `expected_warnings.txt`, with the workspace root
+  replaced by `<workspace>`, when present, and asserts an empty warning list
+  otherwise, so every existing success fixture becomes a zero-warning
+  regression. The `InPlaceIdempotent` second run asserts no warnings too. The
+  `insta` snapshot in a new `tests/roadmap_warnings.rs` captures every warning
+  for the region-owner document; the same file pins D17 through
+  `run_from_args`: a replacement that `replacement_is_noop` short-circuits
+  still returns the anchorless warning, and `complete` and `export` over a
+  roadmap with an anchor-free clause return none. A new
+  `tests/cli_warning_contract.rs` (because `tests/cli_process_contract.rs` is
+  384 lines), reusing the process-isolation helpers, holds two cases. The first
+  asserts exact standard output and standard error bytes for the golden fixture
+  run in a temporary directory with relative paths. The second runs under
+  `RUST_LOG=warn` and asserts exactly one line in the D6 format plus a tracing
+  line carrying `warning_code`. Evidence: the process case fails on assertion
+  before `EP-M4` (standard error is empty), then passes. Non-vacuity: the
+  fixture's expected output contains the anchor-free clause unchanged and a
+  renumbered neighbour, proving the edit ran; the process test compares
+  standard output with `expected.md` byte for byte; the `complete` case's
+  roadmap warns under `delete`, so its silence comes from D17 and not from the
+  input.
 - Obligation: `INV-failure-silence`.
   Method: behavioural scenarios across three failure kinds. Domain: a target
   with an anchor-free clause and a dangling reference; a level mismatch whose
@@ -852,49 +1096,72 @@ exists (the `Result` is `Err`).
   scenario), so the absence is caused by the failure.
 - Obligation: generated-document false-positive freedom and `INV-owner-label`
   at scale. Method: extend the generated-roadmap property model. Domain: the
-  generator in `tests/support/generation.rs` and the oracle in
+  generator in `tests/support/generation/` and the oracle in
   `tests/support/oracle.rs`, 256 cases. Evidence: the model gains an optional
   `anchorless` flag on one generated task, rendered as a `- Requires none.`
-  body bullet (rendering in a new `tests/support/anchorless_case.rs` if
-  `generation.rs` would pass 400 lines); the oracle expects the bullet
+  body bullet (rendering in a new `tests/support/generation/anchorless.rs`,
+  because `generation/mod.rs` is 351 lines); the oracle expects the bullet
   preserved verbatim and exactly one warning naming the task's post-edit number
   when the task survives the edit, and none when it is deleted or the flag is
   unset. Non-vacuity: the property asserts that the flag is set in a non-zero
   number of cases, that both surviving and deleted flagged tasks occur, and
   that every generated case without the flag contains at least one anchored
   clause.
+- Obligation: `REQ-evidence`.
+  Method: manifest registration (D18). Artefacts: the `ANCHORLESS-SAMPLED`
+  claim and three `[[witness]]` entries in `verus/obligations.toml`, modelled on
+  `RECOGNIZER-SAMPLED` and `W-RECOGNIZER-POSITIONS`, and the ledger row in
+  `docs/verification.md`. Evidence: `make lint` passes, including
+  `check-verification-manifest` and `check-verification-ledger`. Non-vacuity:
+  temporarily renaming one witness function makes
+  `make check-verification-manifest` fail; the transcript goes in
+  `Artefacts and notes` and the rename is reverted.
 - Obligation: dogfood.
   Method: manual acceptance check recorded in `Artefacts and notes`. Evidence:
-  `cargo run -- insert --after docs/roadmap.md 1.2.3 <task fragment>` in
-  preview writes no warning lines.
+  `cargo run -- insert --after docs/roadmap.md 1.2.4 <task fragment>` in
+  preview writes no warning lines. Item 1.2.4's own text quotes
+  `Requires 1.2.1 and **1.2.2**` in inline code, so it is not scanned.
 
 ### Formal verification decision
 
 No Verus proof and no Kani harness are planned (D8). The new contractual logic
-is the ownership kernel `A(t) = K(t) \ own(V(t))`. Once the owner is returned
-by the same function that accepts the candidate, `L-owner-agrees` holds by
-construction, and a Verus proof of the set difference would restate its
-definition. Unlike `select_resolution`, there is no separate decision rule to
-prove. The substantive risk is in string scanning and Markdown traversal, which
-Verus cannot reach without re-modelling `&str` scanning and `mdast` outside the
-shipped code; a proof over such a model would leave the shipped recognizer
-unverified, as `docs/verification.md` already records. Kani over string
-allocation would explore no more than the bounded enumeration, which is
-exhaustive over every lexeme sequence up to length five, reaches every
-ownership situation (two keywords plus a token need five lexemes), and needs no
-new tooling; `proptest` extends it beyond the bound. The existing Verus proofs
-over `select_resolution` are untouched; `make verus` is not an acceptance
-criterion because no proved function changes, and
-`make check-verification-ledger` (part of `make lint`) still runs.
-`docs/verification.md` gains a sentence in "What is proved, and what is not"
-naming the enumeration as the evidence for keyword ownership. Revisit this
-decision if implementation needs a new resolution or renumbering rule.
+is the ownership kernel `A(t) = K(t) \ (own(V(t)) ∪ own(N(t)))`. Once the owner
+is returned by the same function that classifies the token, `L-owner-agrees`
+holds by construction, and a Verus proof of the set difference would restate
+its definition. Unlike `select_resolution`, there is no separate decision rule
+to prove.
+
+The substantive risk is in the recognizer itself (keyword boundaries,
+terminators, the non-local rule) and in Markdown traversal. ADR-0003's shared
+verified kernels now make it possible to prove production string code directly,
+as the source-span and anchor grammar kernels show. But a proof of ownership is
+only as strong as a proof of the recognizer it depends on, and that proof is
+issue #161 ("Proof: recognize every supported `Requires` reference exactly once
+in the production tree"). Proving ownership here, ahead of #161, would either
+re-prove the recognizer inside this item or assume it, and the policy in
+`docs/verification.md` forbids assuming the property under proof. Issue #161
+should therefore take `anchorless_dependency_keywords` into its proof boundary
+when it lands; `EP-M5` adds a comment to #161 saying so.
+
+Kani over string allocation would explore no more than the bounded enumeration,
+which is exhaustive over every lexeme sequence up to length five, reaches every
+ownership situation (two keywords plus a token need five lexemes, as does
+`Requires RFC 1.2`), and needs no new tooling; `proptest` extends it beyond the
+bound. The existing Verus proofs are untouched; `make verus` is not an
+acceptance criterion because no proved function changes. The evidence is
+registered as the `sampled` claim `ANCHORLESS-SAMPLED` (D18), which `make lint`
+checks. `docs/verification.md` also gains a sentence in "What is proved, and
+what is not" naming the enumeration as the evidence for keyword ownership.
+Revisit this decision if implementation needs a new resolution or renumbering
+rule, or if #161 lands first.
 
 ### Suggested BDD features
 
 Add to `tests/features/mapsplice.feature`, bound in `tests/behaviour_cli.rs`,
-with new steps in `tests/steps/cli_steps.rs` (`CliState::run` gains
-`.env("RUST_LOG", "off")`):
+with new steps in a new `tests/steps/warning_steps.rs` registered in
+`tests/steps/mod.rs` (because `tests/steps/cli_steps.rs` is 353 lines).
+`CliState::run` in `tests/steps/cli_steps.rs` gains `.env("RUST_LOG", "off")`;
+the `complete` scenario reuses the existing steps in `complete_steps.rs`:
 
 ```gherkin
   Scenario: Anchor-free Requires clause warns without blocking an in-place edit
@@ -941,24 +1208,42 @@ with new steps in `tests/steps/cli_steps.rs` (`CliState::run` gains
     Then the command fails
     And stderr mentions the phase versus task mismatch
     And stderr contains no warning lines
+
+  Scenario: Completing a task does not diagnose anchor-free clauses
+    Given the target roadmap with an anchor-free Requires clause in task 1.1.2
+    When I complete task 1.1.1 in place
+    Then the command succeeds
+    And stderr is empty
 ```
 
 Each scenario traces to `REQ-warn`, `REQ-name`, `REQ-succeed`, or
-`REQ-failclosed`, and is delivered in `EP-M4`. Exact step wording may be
-adjusted to the existing step vocabulary during implementation; the asserted
-outcomes may not.
+`REQ-failclosed` (the last scenario to D17), and is delivered in `EP-M4`. Exact
+step wording may be adjusted to the existing step vocabulary during
+implementation; the asserted outcomes may not.
 
 ## Plan of work
 
 ### `EP-M0` feasibility probe
 
-Question: does today's binary accept the D3 classes silently? Build once
+Question 1: does today's binary accept the D3 classes silently? Build once
 (`cargo build`), write a scratch target under `/tmp/mapsplice-probe/`
-containing the five clauses in `Purpose / big picture`, run
+containing the five clauses in `Purpose / big picture` plus
+`Requires RFC 9110.`, run
 `target/debug/mapsplice delete /tmp/mapsplice-probe/target.md 2`, and observe
 empty standard error and exit status 0. Record the transcript in
 `Artefacts and notes`. No repository file changes. (Fragment source text and
 identity spelling were confirmed by reading code during design review.)
+
+Question 2: has `main` drifted since `911558f`? Run these and record any change
+in `Surprises & discoveries`, adjusting the milestone file splits before
+`EP-M1`:
+
+```bash
+git merge-base HEAD origin/main
+wc -l src/lib.rs src/roadmap/ops/{dependency_visitor,dependency_text,dependency_text_tests,rewrite,mod}.rs \
+  tests/cli_process_contract.rs tests/steps/cli_steps.rs tests/support/generation/mod.rs
+rg -n 'is_nonlocal_reference_context|DependencyVisitMode|fn rewrite_dependencies|pub struct RunOutcome' src
+```
 
 ### `EP-M1` split the dependency visitor without behaviour change
 
@@ -976,8 +1261,9 @@ moved items `pub(super)` visibility, declare both modules in
 `src/roadmap/ops/mod.rs` (two lines), and change nothing else. No tests change.
 This is a refactor commit on its own.
 
-Acceptance: `make check-fmt`, `make lint`, and `make test` pass;
-`wc -l src/roadmap/ops/dependency_visitor.rs` reports 340 lines or fewer.
+Acceptance: `make check-fmt`, `make lint`, `make typecheck`, and `make test`
+pass; `wc -l src/roadmap/ops/dependency_visitor.rs` reports 340 lines or fewer
+(from 400).
 
 ### `EP-M2` keyword-ownership kernel
 
@@ -986,32 +1272,44 @@ Requirements: `REQ-warn`, `REQ-scope`; obligations `L-owner-total`,
 
 Stub first, so the red step fails on behaviour rather than compilation. In
 `src/roadmap/ops/dependency_text.rs` add `keyword: Range<usize>` to
-`DependencyCandidate` and fill it with `0..0`; add
-`pub(crate) fn dependency_keywords(value: &str) -> Vec<Range<usize>>` and
+`DependencyCandidate` and fill it with `0..0`; add the
+`NonlocalReference { keyword: usize }` variant to
+`DependencyReferenceClassification`, never returned yet; add
+`pub(crate) fn dependency_keywords(value: &str) -> Vec<Range<usize>>`,
+`pub(crate) fn nonlocal_reference_owners(value: &str) -> Vec<Range<usize>>`, and
 `pub(crate) fn anchorless_dependency_keywords(value: &str, recorded:
 &[DependencyCandidate]) -> Vec<Range<usize>>`,
-both returning `Vec::new()`; update the export path's construction sites, if
-any, mechanically. Run `make test` to confirm nothing else changed.
+all returning `Vec::new()`; update the export path's construction sites, if
+any, mechanically. Add `googletest` and `pretty_assertions` to
+`[dev-dependencies]` in this step. Run `make test` to confirm nothing else
+changed.
 
-Red: add `candidate_owner_cases` and `anchorless_cases` (every D3 row) to
-`src/roadmap/ops/dependency_text_tests.rs`, and the enumeration and property to
-`src/roadmap/ops/anchorless_enumeration_tests.rs`. Use `rstest` for tables,
-`googletest` matchers (`assert_that!`, `elements_are!`, `is_empty()`) for
-collection assertions, and `pretty_assertions::assert_eq!` with a message for
-range lists. Run `cargo nextest run -p mapsplice dependency_text anchorless`
-and observe assertion failures (owner `0..0`, empty anchorless lists).
+Red: add `candidate_owner_cases` and `anchorless_cases` (every D3 and D16 row)
+to a new `src/roadmap/ops/dependency_keyword_tests.rs`, and the enumeration and
+property to `src/roadmap/ops/anchorless_enumeration_tests.rs`. Use `rstest` for
+tables, `googletest` matchers (`assert_that!`, `elements_are!`, `is_empty()`)
+for collection assertions, and `pretty_assertions::assert_eq!` with a message
+for range lists. Run
+`cargo nextest run -p mapsplice dependency_text anchorless` and observe
+assertion failures (owner `0..0`, empty anchorless lists).
 
 Green: thread the keyword start out of `latest_keyword_before` through
 `is_dependency_anchor` and `classify_dependency_reference` (carry it as a
-`usize` in the `Reference` and `InvalidDependencyToken` variants so the
-classification stays `Copy`), and fill `DependencyCandidate::keyword` with
-`start..start + "Requires".len()`. Implement `dependency_keywords` with the
-existing `is_keyword_boundary`, and `anchorless_dependency_keywords` as the
-keyword ranges not owned by any recorded candidate, ascending. Re-run the
-focused tests to green.
+`usize` in the `Reference`, `InvalidDependencyToken`, and `NonlocalReference`
+variants so the classification stays `Copy`), and fill
+`DependencyCandidate::keyword` with `start..start + "Requires".len()`. Split
+`has_dependency_clause_separator` so the non-local test is evaluated last and
+reported separately: a token that passes every other clause test but fails
+`is_nonlocal_reference_context` classifies as `NonlocalReference`, which
+`dependency_candidates` skips exactly as it skipped `NotDependencyReference`
+before. Implement `dependency_keywords` with the existing `is_keyword_boundary`,
+`nonlocal_reference_owners` from the same token loop, and
+`anchorless_dependency_keywords` as the keyword ranges owned by neither a
+recorded candidate nor a non-local reference, ascending. Do not change
+`src/roadmap/external_dependency/mod.rs`. Re-run the focused tests to green.
 
 Refactor: keep the file under 400 lines; extract a predicate if
-`classify_dependency_reference` grows beyond one screen. Run the three gates.
+`classify_dependency_reference` grows beyond one screen. Run the four gates.
 
 Seeded-fault check: apply each fault named in `Verification plan` in turn,
 observe the enumeration fail, revert with `git checkout --`, and record the
@@ -1087,7 +1385,9 @@ Green:
    visits is also diagnosed, because diagnosis happens in the same traversal.
 
 Refactor and gates as before. `make check-domain-purity` must pass and
-`src/roadmap/ops/mod.rs` must stay at or below 393 lines.
+`src/roadmap/ops/mod.rs` must stay at or below 383 lines. The
+`RECOGNIZER-SAMPLED` claim still names `rewrite_dependencies`, so
+`make check-verification-ledger` must keep passing.
 
 ### `EP-M4` warnings surfaced through `RunOutcome` and standard error
 
@@ -1095,13 +1395,17 @@ Requirements: `REQ-name`, `REQ-succeed`, `REQ-pin`, `REQ-failclosed`;
 obligations `INV-non-interference`, `INV-stream-separation`,
 `INV-failure-silence`, `INV-order`.
 
+Refactor first, as its own commit: move `RunOutcome` and its `impl` block from
+`src/lib.rs` (367 lines) into a new `src/run_outcome.rs` with a `//!` comment,
+re-export it from the crate root, and change nothing else. Run the four gates.
+
 Red: add the two golden cases, the runner's warning comparison and zero-warning
 sweep, the process cases, the BDD scenarios and steps, the `insta` snapshot,
-and the generated-property extension. Before production changes, the process
-case and BDD warning steps fail on assertions (standard error is empty); the
-golden and snapshot tests fail to compile on `RunOutcome::warnings`, which is
-acceptable because the behavioural reds above already prove the missing
-behaviour.
+the D17 cases, and the generated-property extension. Before production changes,
+the process case and BDD warning steps fail on assertions (standard error is
+empty); the golden and snapshot tests fail to compile on
+`RunOutcome::warnings`, which is acceptable because the behavioural reds above
+already prove the missing behaviour.
 
 Green:
 
@@ -1135,16 +1439,18 @@ Green:
    roadmap written to a temporary directory, or, if that is too heavy for a
    doctest, documented with a `text` example and covered by unit tests.
    Re-export both types from `src/lib.rs` beside `MapspliceError`.
-2. In `src/lib.rs`, add `#[non_exhaustive]` and
+2. In `src/run_outcome.rs`, add `#[non_exhaustive]` and
    `pub warnings: Vec<MapspliceWarning>` to `RunOutcome` with a doc comment;
-   initialize it empty in `stdout`, `in_place`, and `silent_success`; add a
-   private `with_warnings(self, warnings)`. In `run_request`, keep the fragment
-   path, and after the in-place write (or after rendering in preview), map each
-   `AnchorlessClause` from `EditReport` to `MapspliceWarning`, choosing
-   `request.target` for `SourceId::Target` (and the preamble) and the fragment
-   path for `SourceId::Fragment`. Put the mapping in a small named function so
-   `run_request` stays short. If `src/lib.rs` would pass 380 lines, move
-   `RunOutcome` into `src/run_outcome.rs` first.
+   initialize it empty in `stdout`, `in_place`, and `silent_success` (so
+   `src/complete_command.rs` and `src/export_command/` need no change); add a
+   `pub(crate)` `with_warnings(self, warnings)`. In `src/lib.rs` `run_request`,
+   keep the fragment path, and map each `AnchorlessClause` from `EditReport` to
+   `MapspliceWarning`, choosing `request.target` for `SourceId::Target` (and
+   the preamble) and the fragment path for `SourceId::Fragment`. Attach the
+   warnings on every successful edit return, including the
+   `replacement_is_noop` return (D17), after the in-place write when there is
+   one. Put the mapping in a small named function so `run_request` stays short
+   and `src/lib.rs` stays under 380 lines.
 3. In `src/main.rs`, change `emit_outcome` to write standard output first and
    then, when that returns success, write each warning with
    `report_stderr_diagnostic(&warning)` after
@@ -1153,26 +1459,30 @@ Green:
    that the event omits the path, and that warnings are not written when the
    injected standard-output writer fails with an error other than a closed pipe.
 4. In `tests/steps/cli_steps.rs`, add `.env("RUST_LOG", "off")` to
-   `CliState::run`, the new targets as constants in `tests/support/cli.rs`, and
-   the steps named in the BDD features. Warning steps compare the whole line
-   after replacing the workspace root with `<workspace>`.
+   `CliState::run`; put the new targets as constants in `tests/support/cli.rs`,
+   and the steps named in the BDD features in `tests/steps/warning_steps.rs`.
+   Warning steps compare the whole line after replacing the workspace root with
+   `<workspace>`.
 
-Refactor: run the three gates.
+Refactor: run the four gates.
 
 Dogfood: run the preview insert on `docs/roadmap.md` and record that standard
 error is empty.
 
 ### `EP-M5` documentation, ADR, and roadmap closure
 
-1. Add `docs/adrs/adr-0002-non-fatal-edit-warnings.md` (about 80 lines; status
-   `Proposed` until the pull request is approved, then `Accepted` with the
-   date), following the ADR section order in
-   `docs/documentation-style-guide.md`: context (fail-closed tool, silent inert
-   clauses), decision (D1, D4, D5, D6, D14), consequences (standard error may
-   carry output on success; export divergence D12; phase 6 absorbs
+1. Add `docs/adrs/adr-0031-non-fatal-edit-warnings.md` (D19; about 80 lines;
+   status `Proposed` until the pull request is approved, then `Accepted` with
+   the date), using the template heading
+   `# Architectural decision record (ADR) 0031: Non-fatal edit warnings` and
+   the section order in `docs/documentation-style-guide.md`: context
+   (fail-closed tool, silent inert clauses), decision (D1, D4, D5, D6, D14,
+   D16, D17), consequences (standard error may carry output on success;
+   `complete` and `export` do not warn; export divergence D12; phase 6 absorbs
    `MapspliceWarning` into its findings as `warning` severity with the same
    code), and rejected alternatives (fail the edit; tracing only; validate
-   only; a separate diagnostic walk).
+   only; a separate diagnostic walk). Before merge, check that no other ADR has
+   taken 0031 on `main`; if one has, renumber and sweep inbound links.
 2. `docs/mapsplice-design.md`: in section 7 add a bullet "Anchorless clauses"
    stating D1–D3 and D11 normatively, that they are reported as warnings, not
    errors, and the export divergence (D12); in section 6 C6 state that warnings
@@ -1180,7 +1490,8 @@ error is empty.
    alter output or exit status; in section 5 note that a warning is not a
    failure under F5; add a Table 2 row "Anchorless `Requires`" proving "warned,
    preserved, edit succeeds"; in section 10 record the partially hidden clause
-   limitation (`Requires 1.2.1 and **1.2.2**`); reference the ADR.
+   limitation (`Requires 1.2.1 and **1.2.2**`) as tracked by roadmap item
+   1.2.4; reference the ADR.
 3. `docs/users-guide.md`: add `### Warnings` under "Help and diagnostics" with
    the exact line format, the meaning of "was" and of the coordinates after
    `--in-place`, the D7 order, an example, and the instruction not to merge
@@ -1188,13 +1499,17 @@ error is empty.
    the anchorless rule, how to fix each D3 class (wrap the *keyword* in inline
    code or reword when the clause is deliberately not a dependency; never
    un-quote deliberately quoted numbers), and that malformed-token clauses such
-   as `Requires 1.4.0` remain silent until roadmap item 6.1.2; note in
-   "Validation rules and failure cases" that warnings are non-fatal; add a
-   "Compatibility and migration" subsection; align the existing note that
-   `export --check` writes to standard error.
-4. `docs/migrations/0.2.0.md`: record `RunOutcome` becoming
-   `#[non_exhaustive]` with a `warnings` field, `MapspliceWarning` and
-   `WarningKind`, and that successful edits may now write to standard error.
+   as `Requires 1.4.0` remain silent until roadmap item 6.1.2, that clauses
+   citing only documents or another project (`Requires RFC 9110.`) are silent
+   by design (D16), and that partially hidden clauses stay silent until roadmap
+   item 1.2.4; name the commands that warn and state that `complete` and
+   `export` do not (D17); note in "Validation rules and failure cases" that
+   warnings are non-fatal; add a "Compatibility and migration" subsection;
+   align the existing note that `export --check` writes to standard error.
+4. `docs/migrations/0.2.0.md`: extend the existing `## Unreleased` section
+   to record `RunOutcome` becoming `#[non_exhaustive]` with a `warnings` field,
+   `MapspliceWarning` and `WarningKind`, and that successful edits may now
+   write to standard error.
 5. `docs/developers-guide.md`: section 2 (domain `AnchorlessClause` in
    `EditReport` → application `MapspliceWarning` → binary output), section 3
    (public `RunOutcome::warnings`, `MapspliceWarning`, `WarningKind`), section
@@ -1208,15 +1523,26 @@ error is empty.
    warning exists with code `mapsplice::dependency::anchorless_clause`, and
    that the phase 6 dependency pass should report the same condition as a
    `warning`-severity finding with that code.
-7. `docs/verification.md`: add the sentence described in "Formal verification
-   decision"; add no ledger row.
+7. Verification records (D18): add the `ANCHORLESS-SAMPLED` claim
+   (`result_class = "sampled"`, `executable_file` and `executable_function`
+   naming `anchorless_dependency_keywords`, `input_domain`, `prerequisites`,
+   `production_callers` with `review_aid = true`, `trust_dependencies`, empty
+   `mutations` and `evidence`) and its three `[[witness]]` entries to
+   `verus/obligations.toml`. Add the matching row to the ledger table in
+   `docs/verification.md`, add the claim to Table 7's `Sampled` row, and add
+   the sentence described in "Formal verification decision" to "What is proved,
+   and what is not". Run `make check-verification-manifest` and
+   `make check-verification-ledger`, then the witness-rename non-vacuity check.
+   Comment on issue #161 that its proof boundary should include
+   `anchorless_dependency_keywords`, citing D8 and the claim.
 8. `skill/mapsplice/SKILL.md`: tell agents that warnings may appear on standard
    error after a successful edit, that streams must not be merged, and how to
    fix each class.
 9. `README.md`: add a feature bullet for anchorless-clause warnings.
 10. `docs/roadmap.md`: mark 1.2.3 `[x]` with an "Addressed:" note like 1.2.1.
+    Leave 1.2.4 open.
 11. Run `make fmt`, then `make check-fmt`, `make markdownlint`, `make nixie`,
-    `make spelling`, `make lint`, and `make test`.
+    `make spelling`, `make lint`, `make typecheck`, and `make test`.
 
 ## Milestones and plateaus
 
@@ -1228,9 +1554,10 @@ error is empty.
   Requirements: `REQ-scope` (held), `REQ-warn` (text level). Evidence:
   ownership and anchorless tables, enumeration, and property green; seeded
   faults rejected. Conformance: recognizer decisions unchanged
-  (`dependency_text_tests` untouched in meaning); no public change. Recovery:
-  revert the milestone commits. Remaining gaps: document level and output.
-  Compatibility decision: none (`DependencyCandidate` is crate-private).
+  (`dependency_text_tests` and the `external_dependency` tests untouched in
+  meaning); no public change. Recovery: revert the milestone commits. Remaining
+  gaps: document level and output. Compatibility decision: none
+  (`DependencyCandidate` is crate-private).
 - `EP-M3`: a successful edit produces an ordered list of anchorless clauses.
   Requirements: `REQ-warn`, `REQ-name` (data). Evidence: cross-group,
   region-owner, twin, and location tests green; domain purity green.
@@ -1243,9 +1570,11 @@ error is empty.
   F1–F5 and C1–C6 hold; only the authorized public API additions. Recovery:
   revert. Remaining gaps: documentation. Compatibility decision: none (pre-1.0,
   unreleased; migration note only).
-- `EP-M5`: documentation, ADR, and roadmap reflect the behaviour. Evidence:
-  Markdown, Mermaid, spelling, and code gates green. Recovery: revert
-  documentation commits. Remaining gaps: none. Compatibility decision: none.
+- `EP-M5`: documentation, ADR, verification records, and roadmap reflect the
+  behaviour. Requirements: `REQ-evidence`. Evidence: Markdown, Mermaid,
+  spelling, and code gates green, including the verification manifest and
+  ledger checks. Recovery: revert documentation commits. Remaining gaps: none.
+  Compatibility decision: none.
 
 ## Concrete steps
 
@@ -1257,6 +1586,7 @@ set -o pipefail
 BRANCH=$(git branch --show-current)
 make check-fmt 2>&1 | tee /tmp/check-fmt-mapsplice-$BRANCH.out
 make lint 2>&1 | tee /tmp/lint-mapsplice-$BRANCH.out
+make typecheck 2>&1 | tee /tmp/typecheck-mapsplice-$BRANCH.out
 make test 2>&1 | tee /tmp/test-mapsplice-$BRANCH.out
 ```
 
@@ -1272,15 +1602,18 @@ Focused commands per milestone:
 
 ```plaintext
 EP-M1 green:  cargo nextest run -p mapsplice dependency                 -> all pass, counts unchanged from base
-EP-M2 red:    cargo nextest run -p mapsplice dependency_text anchorless -> assertion failures (owner 0..0, empty lists)
-EP-M2 green:  same command                                               -> all pass; enumeration reports 177155 strings
+EP-M2 red:    cargo nextest run -p mapsplice dependency_keyword anchorless
+              -> assertion failures (owner 0..0, empty lists)
+EP-M2 green:  same command -> all pass; enumeration reports 271452 strings
 EP-M3 red:    cargo nextest run -p mapsplice rewrite_anchorless           -> assertion failures (empty anchorless list)
 EP-M3 green:  same command                                               -> all pass
-EP-M4 red:    cargo nextest run -p mapsplice --test cli_process_contract --test behaviour_cli
+EP-M4 red:    cargo nextest run -p mapsplice --test cli_warning_contract --test behaviour_cli
               -> stderr assertions fail (standard error is empty)
-EP-M4 green:  cargo nextest run -p mapsplice --test cli_process_contract --test behaviour_cli \
+EP-M4 green:  cargo nextest run -p mapsplice --test cli_warning_contract --test behaviour_cli \
                 --test roadmap_golden --test roadmap_warnings --test roadmap_dependency_properties
               -> all pass
+EP-M5 check:  make check-verification-manifest && make check-verification-ledger
+              -> both pass with ANCHORLESS-SAMPLED registered
 ```
 
 Rust builds pass through the shared `build-limits-rustc` admission queue; a
@@ -1288,7 +1621,10 @@ queued build is not hung. Do not run gates in parallel, and do not create a
 separate Cargo cache.
 
 Commit after each milestone (and after each green step where useful) with an
-imperative subject and a body explaining what and why.
+imperative subject and a body explaining what and why. Push after every commit.
+Checkpoint commits end their body with the line `[skip ci]`; the commit that
+completes a milestone omits it, so pull-request CI runs once per milestone.
+Never put a skip marker in the pull request title or description.
 
 ## Validation and acceptance
 
@@ -1314,8 +1650,9 @@ Quality criteria:
   `INV-stream-separation`, `INV-failure-silence`, and `INV-order` are each
   discharged by the artefacts named above; seeded-fault transcripts are
   recorded.
-- Lint: `make lint` passes, including domain purity and the verification
-  ledger.
+- Lint: `make lint` passes, including domain purity, the verification
+  ledger, and the verification manifest with `ANCHORLESS-SAMPLED`.
+- Types: `make typecheck` passes.
 - Formatting: `make check-fmt` and `make markdownlint` pass.
 - Documentation: `make nixie` and `make spelling` pass.
 
@@ -1330,7 +1667,23 @@ fails, read its `/tmp` log before re-running it.
 
 ## Artefacts and notes
 
-Reconnaissance observations at `622b71d` (planning time):
+Reconnaissance observations at `911558f` (after the rebase, 2026-12-17):
+
+- `wc -l` reports `dependency_visitor.rs` 400, `dependency_text.rs` 280,
+  `rewrite.rs` 262, `ops/mod.rs` 373, `src/lib.rs` 367, `src/main.rs` 258,
+  `dependency_text_tests.rs` 299, `cli_process_contract.rs` 384, `cli_steps.rs`
+  353, `generation/mod.rs` 351, and `oracle.rs` 311.
+- `rg -n 'warn!' src` still returns only a comment in
+  `src/roadmap/ops/remap_kernel.rs`; no warning channel exists.
+- `rg -n 'Requires' docs/roadmap.md | rg -v 'Requires [0-9]' | rg -v '`Requires`'`
+  returns nothing, so the dogfood check still expects no warnings.
+- Roadmap item 1.2.4 was added with the installed `mapsplice` binary (built
+  2026-12-14), `insert --after docs/roadmap.md 1.2.3`. The preview omitted the
+  blank line between 1.2.3 and the new task, even when the fragment began with
+  a blank line. The outcome of rerunning on a binary built from `911558f` is
+  recorded in the next bullet.
+
+Reconnaissance observations at `622b71d` (first draft):
 
 - `rg -n 'warn!' src` returns only a comment in
   `src/roadmap/ops/remap_kernel.rs`.
@@ -1349,11 +1702,14 @@ dogfood) are added here as milestones complete.
 
 ## Interfaces and dependencies
 
-At the end of `EP-M4` these exist:
+At the end of `EP-M5` these exist (all but the manifest entries by the end of
+`EP-M4`):
 
 - In `crate::roadmap::ops::dependency_text`: the crate-private
-  `DependencyCandidate { range, anchor, keyword }`, plus the `pub(crate)`
-  functions `dependency_keywords` and `anchorless_dependency_keywords`, and
+  `DependencyCandidate { range, anchor, keyword }`, the
+  `DependencyReferenceClassification::NonlocalReference { keyword }` variant,
+  the `pub(crate)` functions `dependency_keywords`,
+  `nonlocal_reference_owners`, and `anchorless_dependency_keywords`, and
   `DependencyRewriteReport::anchorless_keywords`.
 - In `crate::roadmap::ops::dependency_visitor`: an `anchorless` sink on
   `DependencyVisitMode::Rewrite` (crate-private).
@@ -1362,15 +1718,19 @@ At the end of `EP-M4` these exist:
 - `mapsplice::MapspliceWarning` (public struct, private fields, accessors,
   `Display`) and `mapsplice::WarningKind` (public, `#[non_exhaustive]`, with
   `code()`).
-- `mapsplice::RunOutcome` (now `#[non_exhaustive]`) with the public field
+- `mapsplice::RunOutcome` (now `#[non_exhaustive]`, defined in
+  `src/run_outcome.rs` and re-exported) with the public field
   `warnings: Vec<MapspliceWarning>`.
+- In `verus/obligations.toml`: the `sampled` claim `ANCHORLESS-SAMPLED` and
+  its three witnesses.
 
-Reuse policy: `dependency_candidates` remains the only recognizer of dependency
-tokens and the only source of ownership; `visit_dependency_nodes` remains the
-only Markdown traversal for dependency text, and anchorless detection happens
-only inside its `Rewrite` mode; no module re-parses Markdown or re-implements
-keyword matching. `MapspliceWarning` is the only public warning type,
-constructed only in `src/lib.rs`.
+Reuse policy: `classify_dependency_reference` remains the only recognizer of
+dependency tokens and the only source of ownership, and
+`is_nonlocal_reference_context` the only non-local rule;
+`visit_dependency_nodes` remains the only Markdown traversal for dependency
+text, and anchorless detection happens only inside its `Rewrite` mode; no
+module re-parses Markdown or re-implements keyword matching. `MapspliceWarning`
+is the only public warning type, constructed only in `src/lib.rs`.
 
 Dependencies: add to `[dev-dependencies]` in `Cargo.toml`:
 
@@ -1407,6 +1767,23 @@ No runtime dependency changes.
   `docs/verification.md`, the merged-stream hazard, and the partially hidden
   clause limitation. The milestone order is unchanged; the production budget
   falls from 500 to 450 lines.
+- 2026-12-17: rebased onto `origin/main` at `911558f` and revised after a
+  second Wyvern survey (scanner, application layer, verification manifest,
+  documentation and test layout), recording the user's decisions. Changes: the
+  base revision, line counts, and tolerances (files 52, configuration 60) move
+  to `911558f`; D16 keeps clauses that cite only documents or another project
+  (pull request #314's non-local rule) silent, with matching changes to the
+  abstract model, `L-neutralize`, the oracle (now over all recognized tokens),
+  a twelfth lexeme (`RFC`, 271,452 strings), and seeded fault (d); D17 limits
+  warnings to the edit pipeline (including the no-op replacement path) and keeps
+  `complete` and `export` silent; D18 registers `ANCHORLESS-SAMPLED` in the
+  verification manifest; D19 renumbers the ADR to 0031; D8 defers any proof of
+  ownership to issue #161; `RunOutcome` moves to `src/run_outcome.rs` before it
+  grows; new tests go in new files because four test files are near the
+  400-line limit; footnote definitions join the no-warning cases;
+  `make typecheck` joins the gates; the migration note extends the existing
+  `## Unreleased` section; the partially hidden clause gap is roadmap item
+  1.2.4; and renaming the older plans is issue #319.
 
 [^gnu]: GNU Coding Standards, section 4.4 "Formatting Error Messages",
     <https://www.gnu.org/prep/standards/html_node/Errors.html>.
