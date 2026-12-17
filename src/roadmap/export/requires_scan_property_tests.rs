@@ -68,9 +68,10 @@ fn marker_positions(count: usize, choice: usize) -> Vec<(usize, String)> {
     let mut cursor = 0;
     for index in 0..count {
         let marker = format!("[^{}{index}]", stem(choice, index));
-        positions.push((cursor, marker));
+        let start = cursor;
         // The marker's own byte length, plus one space before the next.
-        cursor += marker.len() + 1;
+        cursor = start + marker.len() + 1;
+        positions.push((start, marker));
     }
     positions
 }
