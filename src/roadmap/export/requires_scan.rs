@@ -16,16 +16,17 @@
 //! Masking replaces each non-whitespace label character with a sentinel of the
 //! *same UTF-8 length*, so the masked and rendered strings are byte-identical
 //! in length and a boundary measured in one addresses the same bytes in the
-//! other. Each reference gets sentinels from its own slice of a private-use
-//! block, so membership in the clause is read off the sentinel present in the
-//! prefix rather than guessed from label text. A label that is whitespace-only,
-//! multi-byte (`é`), or repeated therefore cannot duplicate a marker, swallow
-//! one, or shift the prose boundary.
+//! other. Each reference is then located as its *whole* masked marker —
+//! `[^` + sentinels + `]` — scanned in document order, so membership in the
+//! clause is a position rather than a guess from label text. A bare sentinel
+//! character in prose (`U+E000`, say) therefore cannot be mistaken for a
+//! marker, and a label that is whitespace-only, multi-byte (`é`), or repeated
+//! can neither duplicate a marker, swallow one, nor shift the prose boundary.
 
 use markdown::mdast::Node;
 
 use super::{super::render::inline::render_inline_export, text::collapse_whitespace};
-use crate::error::Result;
+use crate::roadmap::error::RoadmapResult;
 
 /// Sentinel characters available at each UTF-8 length, in code-point order.
 ///
@@ -96,13 +97,13 @@ pub(super) struct ClauseRender {
     /// The paragraph with every reference masked, byte-identical in length to
     /// `rendered`, used to decide the clause boundary.
     pub(super) masked: String,
-    /// Each reference's sentinels paired with its real marker.
-    markers: Vec<(Vec<char>, String)>,
+    /// Each reference's masked marker paired with its real marker.
+    markers: Vec<(String, String)>,
 }
 
 impl ClauseRender {
     /// Render a paragraph for clause scanning.
-    pub(super) fn new(nodes: &[Node]) -> Result<Self> {
+    pub(super) fn new(nodes: &[Node]) -> RoadmapResult<Self> {
         let rendered = collapse_whitespace(&render_inline_export(nodes)?);
         let masked_nodes = mask_references(nodes);
         let masked = collapse_whitespace(&render_inline_export(&masked_nodes)?);
@@ -122,28 +123,25 @@ impl ClauseRender {
     /// is not repeated. Every marker that precedes the boundary is returned, so
     /// a label written twice stays twice.
     ///
-    /// Position, not presence, decides membership. The sentinel tables are
-    /// finite, so two references far enough apart reuse a character; testing
-    /// "does the prefix contain this sentinel" would then admit a marker that
-    /// sits *after* the boundary merely because an earlier one matched. The
-    /// markers are rendered in document order, so each is located by scanning
-    /// forward from the previous one, which makes reuse harmless.
+    /// Position, not presence, decides membership. The scan looks for each
+    /// reference's *whole* masked marker, so a single sentinel character
+    /// written in prose is not a candidate at all. The sentinel tables are
+    /// finite, so two references far enough apart reuse characters; a
+    /// presence test over the prefix would then admit a marker that sits
+    /// *after* the boundary merely because an earlier one matched. The markers
+    /// are rendered in document order, so each is located by scanning forward
+    /// from the previous one, which makes reuse harmless.
     pub(super) fn markers_before(&self, end: usize) -> Vec<String> {
         let trimmed = self.trimmed_masked();
         let mut cursor = 0;
         let mut kept = Vec::new();
-        for (sentinels, marker) in &self.markers {
-            // A real reference always has a non-whitespace label character, so
-            // an empty sentinel list cannot name a position; skip it rather
-            // than guess.
-            let Some(first) = sentinels.first() else {
+        for (masked, marker) in &self.markers {
+            let Some(offset) = trimmed.get(cursor..).and_then(|rest| rest.find(masked)) else {
                 continue;
             };
-            let Some(offset) = find_from(trimmed, *first, cursor) else {
-                continue;
-            };
-            cursor = offset;
-            if offset < end {
+            let position = cursor + offset;
+            cursor = position + masked.len();
+            if position < end {
                 kept.push(marker.clone());
             }
         }
@@ -155,18 +153,6 @@ impl ClauseRender {
     /// The caller scans this string, so a clause boundary measured in it
     /// addresses the same bytes [`Self::markers_before`] inspects.
     pub(super) fn trimmed_masked(&self) -> &str { self.masked.trim_start() }
-}
-
-/// Return the byte offset of `needle` in `haystack` at or after `from`.
-///
-/// A separate helper keeps [`ClauseRender::markers_before`] readable; the
-/// search is a plain forward scan because the markers appear in document
-/// order and each is at or after the previous one.
-fn find_from(haystack: &str, needle: char, from: usize) -> Option<usize> {
-    haystack
-        .get(from..)?
-        .find(needle)
-        .map(|offset| from + offset)
 }
 
 /// Return the sentinel character for reference `index` at UTF-8 length `width`.
@@ -192,37 +178,49 @@ fn sentinel_char(index: usize, width: usize) -> char {
         .unwrap_or('\u{e000}')
 }
 
-/// Return each reference's real marker and the sentinels it uses.
-fn collect_sentinels(nodes: &[Node]) -> Vec<(Vec<char>, String)> {
+/// Return each reference's real marker and the masked marker it renders as.
+fn collect_sentinels(nodes: &[Node]) -> Vec<(String, String)> {
     let mut markers = Vec::new();
     let mut index = 0;
     collect_sentinels_into(nodes, &mut index, &mut markers);
     markers
 }
 
-/// Walk `nodes`, recording each reference's marker and sentinels.
-fn collect_sentinels_into(
-    nodes: &[Node],
-    index: &mut usize,
-    markers: &mut Vec<(Vec<char>, String)>,
-) {
+/// Walk `nodes`, recording each reference's marker and masked marker.
+fn collect_sentinels_into(nodes: &[Node], index: &mut usize, markers: &mut Vec<(String, String)>) {
     for node in nodes {
         if let Node::FootnoteReference(reference) = node {
             let label = reference
                 .label
                 .as_deref()
                 .unwrap_or(reference.identifier.as_str());
-            let sentinels = label
-                .chars()
-                .filter(|character| !character.is_whitespace())
-                .map(|character| sentinel_char(*index, character.len_utf8()))
-                .collect();
-            markers.push((sentinels, format!("[^{label}]")));
+            markers.push((masked_marker(label, *index), format!("[^{label}]")));
             *index += 1;
         } else if let Some(children) = super::requires::node_children(node) {
             collect_sentinels_into(children, index, markers);
         }
     }
+}
+
+/// Return the marker a reference renders as once its label is masked.
+///
+/// The result is what [`ClauseRender::markers_before`] searches for, and it is
+/// built the same way the masked rendering builds it: whitespace is kept inside
+/// the label, and the marker is collapsed *with* its brackets, since
+/// [`collapse_whitespace`] splits on both sides of the brackets and so cannot
+/// touch them.
+fn masked_marker(label: &str, index: usize) -> String {
+    let masked: String = label
+        .chars()
+        .map(|character| {
+            if character.is_whitespace() {
+                character
+            } else {
+                sentinel_char(index, character.len_utf8())
+            }
+        })
+        .collect();
+    collapse_whitespace(&format!("[^{masked}]"))
 }
 
 /// Clone `nodes`, replacing each reference with a sentinel-masked marker.
@@ -237,6 +235,10 @@ fn mask_references(nodes: &[Node]) -> Vec<Node> {
 }
 
 /// Replace references in `nodes`, numbering them from `index`.
+///
+/// The replacement value comes from [`masked_marker`], the same helper
+/// [`ClauseRender::markers_before`] searches with, so the rendering and the
+/// search can never disagree about a marker's bytes.
 fn mask_with_sentinels(nodes: &[Node], index: &mut usize) -> Vec<Node> {
     nodes
         .iter()
@@ -246,19 +248,10 @@ fn mask_with_sentinels(nodes: &[Node], index: &mut usize) -> Vec<Node> {
                     .label
                     .as_deref()
                     .unwrap_or(reference.identifier.as_str());
-                let masked: String = label
-                    .chars()
-                    .map(|character| {
-                        if character.is_whitespace() {
-                            character
-                        } else {
-                            sentinel_char(*index, character.len_utf8())
-                        }
-                    })
-                    .collect();
+                let value = masked_marker(label, *index);
                 *index += 1;
                 Node::Text(markdown::mdast::Text {
-                    value: format!("[^{masked}]"),
+                    value,
                     position: None,
                 })
             }

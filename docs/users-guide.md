@@ -420,6 +420,14 @@ Deleting `1.1.2` from a roadmap requiring `1.1.1-1.1.3` therefore yields
 `Requires 1.1.1-1.1.2.`, while deleting an endpoint fails the edit as a
 dangling dependency.
 
+Footnote definitions are citation material, so a dependency rewrite does not
+scan or renumber anchors inside one. A definition such as
+`[^n]: See 1.1.1.` keeps `1.1.1` byte for byte even when the task it names is
+renumbered by the same command; only the task and sub-task text around it is
+rewritten. A citation written inside a task's `Requires` clause is likewise
+left alone, so `Requires 1.1.1.[^note]` keeps both its dependency and its
+marker.
+
 Dependency references follow the item, not the number. Inserting items shifts
 the anchors of everything after the insertion point while leaving every
 existing item's identity intact, so a clause that required `1.1.1` before the

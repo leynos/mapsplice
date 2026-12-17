@@ -88,3 +88,36 @@ fn dependency_rewrite_matches_the_expected_output(
     assert_contains(&stdout, case.expected);
     Ok(())
 }
+
+/// A dependency rewrite must not renumber an anchor inside a definition.
+///
+/// Definitions are citation material, so the anchor-like token in their prose
+/// is plain text: only task and sub-task clauses are rewritten. The clause in
+/// task 2.1.1 still moves to 1.1.1 while the definition keeps `2.1.1`, which
+/// proves the rewriter skipped the definition rather than finding nothing.
+#[rstest]
+#[serial_test::serial(observability_metrics)]
+fn an_anchor_inside_a_definition_is_not_rewritten(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Example\n\n",
+        "## 1. Phase one\n\n",
+        "### 1.1. Step one\n\n",
+        "- [ ] 1.1.1. First task.\n\n",
+        "## 2. Phase two\n\n",
+        "### 2.1. Step two\n\n",
+        "- [ ] 2.1.1. Second task. Requires 2.1.1.[^n]\n\n",
+        "[^n]: A source that mentions 2.1.1 in prose.\n",
+    ))?;
+
+    let stdout = run_from_args(["mapsplice", "delete", test_workspace.target.as_str(), "1"])
+        .and_then(|outcome| {
+            outcome
+                .stdout
+                .ok_or_else(|| "delete should write the roadmap to stdout".into())
+        })?;
+
+    assert_contains(&stdout, "Requires 1.1.1.[^n]");
+    assert_contains(&stdout, "[^n]: A source that mentions 2.1.1 in prose.");
+    Ok(())
+}

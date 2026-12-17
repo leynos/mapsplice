@@ -196,14 +196,15 @@ a single-line node and approximate for a wrapped one.
 `src/roadmap/model.rs`, and is the only place outside the struct definitions
 that edits `MarkdownNodes` private fields. It owns the node-level mutation
 surface: `take_nodes_with_source` removes every node paired with its preserved
-source, `push_node_with_source` and `prepend_nodes_with_source` insert a node
-with its source at the back or front as one operation so the two cannot drift
-apart, and `clear_changed_original_blocks` drops preserved source only for
-nodes whose value differs from a supplied snapshot. The earlier
-`clear_original_blocks` helper was removed: it discarded source for every node
-unconditionally. A rewrite must instead clear preserved source only for the
-nodes it actually changed, which is what lets an untouched footnote definition
-keep its exact bytes when a sibling anchor is renumbered.
+source, `push_node_with_source`, `prepend_nodes_with_source` and
+`append_nodes_with_source` insert nodes with their source at the back or front
+as one operation so the two cannot drift apart, and
+`clear_changed_original_blocks` drops preserved source only for nodes whose
+value differs from a supplied snapshot. The earlier `clear_original_blocks`
+helper was removed: it discarded source for every node unconditionally. A
+rewrite must instead clear preserved source only for the nodes it actually
+changed, which is what lets an untouched footnote definition keep its exact
+bytes when a sibling anchor is renumbered.
 
 Footnote definitions are citation source rather than roadmap content, so they
 are subject to their own preservation rule.
@@ -218,7 +219,28 @@ them in render order and `place_phase_definitions` /
 own definitions. Because GFM binds a citation to the *first* definition
 carrying its label, a definition whose normalized label is already defined by a
 task or sub-task body stays in `trailing`, where it renders after the task list
-and cannot displace that binding.
+and cannot displace that binding; every later definition sharing a retained
+subtree's label stays behind it for the same reason.
+
+Placement follows source order, not convenience. A phase now at the removed
+slot came *after* the removed one, so its rescued definitions are prepended to
+that phase's body; the fallback target is an *earlier* phase or the preamble,
+so its rescued definitions are appended to that phase's trailing blocks and the
+surviving definitions keep precedence. The invariant in both directions is the
+same one the tests pin: no surviving citation may resolve to different text
+than it did before the edit.
+
+Clause scanning lives in `src/roadmap/export/requires_scan.rs`.
+`ClauseRender` holds a paragraph rendered twice — once as the export emits it
+and once with every footnote label replaced by sentinels of equal UTF-8 byte
+length — so a clause boundary measured in the masked copy addresses the same
+bytes in the real one. `markers_before` locates each reference by its *whole*
+masked marker, scanned forward from the previous one, so membership in the
+clause is a position rather than a sentinel-presence test; that is what makes a
+literal sentinel-shaped character in prose harmless and keeps a repeated
+citation repeated. Sentinel tables are per UTF-8 width and must contain no
+Unicode whitespace, because `collapse_whitespace` would fold a whitespace
+sentinel away and break the byte-length equality.
 
 ## 3. Public library APIs
 

@@ -13,6 +13,8 @@
 mod assertions;
 #[path = "roadmap_footnotes/rescue.rs"]
 mod rescue;
+#[path = "roadmap_footnotes/rescue_properties.rs"]
+mod rescue_properties;
 #[path = "support/roadmap_workspace.rs"]
 mod workspace_support;
 

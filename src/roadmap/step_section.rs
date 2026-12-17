@@ -45,11 +45,19 @@ impl StepSection {
     /// GFM's first-definition-wins rule would rebind that task's citation. A
     /// label already defined by the step's own tasks is therefore left in
     /// `trailing`, which renders after the tasks and cannot take the binding.
+    ///
+    /// A definition left in `trailing` also keeps its own precedence over every
+    /// later definition of the same label. `trailing` renders *after* the task
+    /// list, so a later duplicate that moved into `body` would render first and
+    /// take the binding the retained definition owns. Each retained subtree's
+    /// labels therefore join the exclusion set before the next candidate is
+    /// tested; a later definition sharing one stays behind it, exactly as both
+    /// did in the source.
     pub(crate) fn move_definitions_to_body(&mut self) {
         if !self.trailing.nodes().iter().any(is_footnote_definition) {
             return;
         }
-        let task_labels = self.labels_defined_by_tasks();
+        let mut excluded_labels = self.labels_defined_by_tasks();
         for (node, source) in self.trailing.take_nodes_with_source() {
             // A definition can itself contain definitions, so the check covers
             // every label in the subtree. Moving a subtree whose *nested*
@@ -59,10 +67,12 @@ impl StepSection {
             if is_footnote_definition(&node) {
                 collect_definition_labels(std::slice::from_ref(&node), &mut subtree_labels);
             }
-            let is_movable = !subtree_labels.is_empty() && subtree_labels.is_disjoint(&task_labels);
+            let is_movable =
+                !subtree_labels.is_empty() && subtree_labels.is_disjoint(&excluded_labels);
             if is_movable {
                 self.body.push_node_with_source(node, source);
             } else {
+                excluded_labels.extend(subtree_labels);
                 self.trailing.push_node_with_source(node, source);
             }
         }
