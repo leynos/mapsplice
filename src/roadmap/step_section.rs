@@ -62,11 +62,19 @@ impl StepSection {
     }
 
     /// Return every footnote label defined inside this step's own tasks.
+    ///
+    /// Sub-task bodies are included explicitly: [`TaskEntry::body_children`]
+    /// yields only [`TaskChild::Body`] blocks and skips `TaskChild::SubTask`,
+    /// so a definition nested under a sub-task would otherwise go unseen and
+    /// the duplicate-label guard would fail open.
     fn labels_defined_by_tasks(&self) -> BTreeSet<String> {
         let mut labels = BTreeSet::new();
         for task in &self.tasks {
             for body in task.body_children() {
                 collect_definition_labels(body.nodes(), &mut labels);
+            }
+            for sub_task in task.sub_tasks() {
+                collect_definition_labels(sub_task.body.nodes(), &mut labels);
             }
         }
         labels

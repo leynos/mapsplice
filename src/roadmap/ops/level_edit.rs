@@ -43,12 +43,17 @@ pub(super) fn delete_phase(roadmap: &mut RoadmapDocument, target: PhaseNumber) -
 /// trailing blocks are citation source at phase scope. A definition inside a
 /// task body belongs to that task and is not taken.
 fn take_phase_definitions(phase: &mut PhaseSection) -> Vec<(Node, Option<String>)> {
+    // Collect in render order: the phase body, then each step's body and
+    // trailing blocks, and only then the phase's own trailing blocks. A phase
+    // renders its trailing blocks last, so collecting them second would put
+    // their definitions ahead of the steps' and let a later duplicate take
+    // precedence under GFM's first-definition-wins rule.
     let mut rescued = take_definitions_with_source(&mut phase.body);
-    rescued.extend(take_definitions_with_source(&mut phase.trailing));
     for step in &mut phase.steps {
         rescued.extend(take_definitions_with_source(&mut step.body));
         rescued.extend(take_definitions_with_source(&mut step.trailing));
     }
+    rescued.extend(take_definitions_with_source(&mut phase.trailing));
     rescued
 }
 
