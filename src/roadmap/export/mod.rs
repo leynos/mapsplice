@@ -14,6 +14,8 @@ mod tables;
 mod text;
 
 #[cfg(test)]
+mod requires_scan_property_tests;
+#[cfg(test)]
 mod tests;
 
 use std::collections::HashSet;
