@@ -230,17 +230,17 @@ surviving definitions keep precedence. The invariant in both directions is the
 same one the tests pin: no surviving citation may resolve to different text
 than it did before the edit.
 
-Clause scanning lives in `src/roadmap/export/requires_scan.rs`.
-`ClauseRender` holds a paragraph rendered twice — once as the export emits it
-and once with every footnote label replaced by sentinels of equal UTF-8 byte
-length — so a clause boundary measured in the masked copy addresses the same
-bytes in the real one. `markers_before` locates each reference by its *whole*
-masked marker, scanned forward from the previous one, so membership in the
-clause is a position rather than a sentinel-presence test; that is what makes a
-literal sentinel-shaped character in prose harmless and keeps a repeated
-citation repeated. Sentinel tables are per UTF-8 width and must contain no
-Unicode whitespace, because `collapse_whitespace` would fold a whitespace
-sentinel away and break the byte-length equality.
+Clause scanning lives in `src/roadmap/export/requires_scan.rs`. `ClauseRender`
+holds a paragraph rendered twice — once as the export emits it and once with
+every footnote label replaced by sentinels of equal UTF-8 byte length — so a
+clause boundary measured in the masked copy addresses the same bytes in the
+real one. `markers_before` locates each reference by its *whole* masked marker,
+scanned forward from the previous one, so membership in the clause is a
+position rather than a sentinel-presence test; that is what makes a literal
+sentinel-shaped character in prose harmless and keeps a repeated citation
+repeated. Sentinel tables are per UTF-8 width and must contain no Unicode
+whitespace, because `collapse_whitespace` would fold a whitespace sentinel away
+and break the byte-length equality.
 
 ## 3. Public library APIs
 
