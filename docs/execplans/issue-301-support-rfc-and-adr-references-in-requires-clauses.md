@@ -388,9 +388,18 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   asked for: `footnote_does_not_split_the_clause` and
   `footnote_label_after_a_document_is_not_a_second_document` in
   `tests/roadmap_export/footnotes.rs`.
-- [ ] Remaining: re-run the seven gates and hosted CI on the head that carries
-  these fixes, obtain clear ExecPlan, original-issue, and proof assessments,
-  then mark ready and merge.
+- [x] (2026-12-17) Two lint-gate fixes found by re-running the full suite on
+  `fd3e3c5`: a Clippy `shadow_reuse` in the new `ScanMask::is_delimiter`
+  closure (inner binding renamed to `flag`), and Whitaker's `module-max-lines`
+  reporting `dependency_text` at 403 lines. The anchor byte helpers
+  (`anchor_candidate_at`, `consume_anchor`, `is_anchor_start`, `is_anchor_end`,
+  `has_dot_digit`, `is_dot_between_digits`) moved into `dependency_bytes`, the
+  module already documented as the shared home for byte-level scanner
+  primitives, taking `dependency_text` to 362 lines and `dependency_bytes` to
+  77.
+- [ ] Remaining: re-run the seven gates and hosted CI on `c9474e8`, obtain
+  clear ExecPlan, original-issue, and proof assessments, then mark ready and
+  merge.
 
 ## Surprises & discoveries
 
