@@ -11,6 +11,9 @@ use proptest::prelude::*;
 
 use super::requires_scan::ClauseRender;
 
+/// One representative character per UTF-8 width: 1, 2, 3 and 4 bytes.
+const WIDTHS: [&str; 4] = ["r", "\u{e9}", "\u{4e00}", "\u{1f600}"];
+
 /// Build the inline nodes for a run of references separated by spaces.
 ///
 /// The label for each reference is drawn from a rotation of widths, so a run
@@ -18,8 +21,6 @@ use super::requires_scan::ClauseRender;
 /// earlier version used an ASCII-only label, which meant the two-byte table was
 /// never reached and a whitespace sentinel planted there went unnoticed.
 fn references(count: usize) -> Vec<Node> {
-    // One representative character per UTF-8 width: 1, 2, 3 and 4 bytes.
-    const WIDTHS: [&str; 4] = ["r", "\u{e9}", "\u{4e00}", "\u{1f600}"];
     let mut nodes = Vec::new();
     for index in 0..count {
         if index > 0 {
@@ -60,33 +61,63 @@ proptest! {
         );
     }
 
-    /// Kept markers must be a prefix of the full marker list.
+    /// Kept markers must be exactly those positioned before the boundary.
     ///
-    /// References are emitted in document order, so the markers before any
-    /// boundary are necessarily the first `k` of them. Presence-based selection
-    /// breaks this: once the table wraps, a marker after the boundary shares a
-    /// sentinel with an earlier one and is admitted, producing a gap.
+    /// The expected set is derived from each reference's recorded masked
+    /// position, never from the number of markers the implementation returned.
+    /// Deriving it from `kept.len()` made an earlier version of this property
+    /// tautological: it compared the result with its own prefix and could never
+    /// fail, so it could not detect a marker admitted from beyond the boundary.
     #[test]
-    fn kept_markers_are_a_prefix_of_the_marker_list(count in 1usize..60, offset in 0usize..400) {
+    fn kept_markers_are_exactly_those_before_the_boundary(
+        count in 1usize..60,
+        offset in 0usize..400,
+    ) {
         let nodes = references(count);
         let render = ClauseRender::new(&nodes).expect("a reference run must render");
-        let all = render.markers_before(render.trimmed_masked().len());
-        prop_assert_eq!(all.len(), count, "with the whole string in scope every marker is kept");
+        let masked = render.trimmed_masked();
+        let len = masked.len();
 
-        let len = render.trimmed_masked().len();
-        // The boundary is generated as an absolute offset and clamped, so no
-        // arithmetic is needed at all; the lint suite forbids both float
-        // arithmetic and integer division.
-        let end = offset.min(len);
-        let kept = render.markers_before(end);
-        let expected: Vec<String> = all.into_iter().take(kept.len()).collect();
+        // Positions are derived by construction, not by asking the
+        // implementation. The fixture is `[^label0] [^label1] ...`, and because
+        // masking preserves byte length a position in the masked rendering is
+        // the same byte offset in the rendered one.
+        let mut positions = Vec::new();
+        let mut cursor = 0;
+        for index in 0..count {
+            let stem = WIDTHS
+                .get(index.checked_rem(WIDTHS.len()).unwrap_or(0))
+                .copied()
+                .unwrap_or("r");
+            let marker = format!("[^{stem}{index}]");
+            positions.push((cursor, marker.clone()));
+            // The marker's own byte length, plus one space before the next.
+            cursor += marker.len() + 1;
+        }
         prop_assert_eq!(
-            kept.clone(),
+            positions.last().map(|(start, marker)| start + marker.len()),
+            Some(cursor.saturating_sub(1)),
+            "the constructed layout must end one byte before the trailing space"
+        );
+
+        // The boundary is generated as an absolute offset and clamped; the lint
+        // suite forbids both float arithmetic and integer division.
+        let end = offset.min(len);
+        // A marker is located by the position of its first sentinel character,
+        // which the two-byte `[^` opener puts two bytes into the marker. The
+        // expected set therefore compares `start + 2` against the boundary, not
+        // the marker's opening bracket.
+        let expected: Vec<String> = positions
+            .iter()
+            .filter(|(position, _)| position + 2 < end)
+            .map(|(_, marker)| marker.clone())
+            .collect();
+        prop_assert_eq!(
+            render.markers_before(end),
             expected,
-            "kept markers must be the first {} of {} at boundary {}",
-            kept.len(),
-            count,
-            end
+            "kept markers must be exactly those before boundary {} of {}",
+            end,
+            len
         );
     }
 }
