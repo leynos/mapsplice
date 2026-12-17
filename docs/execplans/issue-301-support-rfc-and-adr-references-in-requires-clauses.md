@@ -70,8 +70,9 @@ only deliberately changed failure is that a range of internal references
   renumbering, and no rewrite edits their text; a re-rendered parent summary
   may normalize whitespace (a CRLF hard break becomes a space) as for any text.
 - `design_document_requires` is a new required array on phase, step, task, and
-  detail objects. `FORMAT_VERSION` becomes `4` (version 3 was taken by the
-  merged tables feature). No serde defaults are added.
+  detail objects. `FORMAT_VERSION` becomes `5` (version 4 was taken by the
+  merged project-qualified-prerequisites feature, which owns
+  `external_requires`). No serde defaults are added.
 - The roadmap domain (`src/roadmap`) reaches no filesystem, process, network, or
   environment infrastructure (`scripts/check-domain-purity.sh`).
 - No new dependency is added. No `unwrap`, `expect`, `panic`, indexing, or
@@ -446,12 +447,18 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   first-occurrence order, deduplicating references, mirroring anchor
   deduplication. Rationale: consumers want one entry per document; repeated
   spelling variants (`RFC 0002`, `RFC-0002`) denote the same document.
-  Date/Author: 2026-12-14, plan author.
+  Date/Author: 2026-12-14, plan author. **Superseded by D14:** two references
+  naming the same document with different reference lists are now kept
+  separate, so `RFC-0002 G1` and `RFC-0002 G2` produce two entries rather than
+  one merged list. Only identical `(document, refs)` pairs are deduplicated.
 - D4. Decision: reject an internal-reference range such as `H4-H5` only in
   export, leaving it byte-identical during rewriting, matching the existing
   malformed-anchor asymmetry. Rationale: rewriting should not fail an edit over
   prose it does not move; export is where the ambiguity would be interpreted.
-  Date/Author: 2026-12-14, plan author.
+  Date/Author: 2026-12-14, plan author. **Superseded by D14:** rewriting now
+  rejects an unsupported range as well, with a located diagnostic, because
+  publishing an edit beside an uninterpretable range is the same hazard export
+  already refuses.
 - D5. Decision: split the text-group visitor out of
   `src/roadmap/ops/dependency_visitor.rs` into `dependency_group.rs` before
   adding external collection. Rationale: the visitor is at 399 lines against a
@@ -834,17 +841,25 @@ merge.
   did; (d) an anchor rewrite that cleared preserved source re-rendered a
   wrapped external reference with a backslash hard break, changing its bytes.
   (a) and (b) are fixed, and (c) is rejected in both the single-text and
-  grouped rewrite paths. (d) — preserving the raw span of each external
-  reference across canonical re-render, Coding Plan Task 2 — remains open and
-  is the largest item. Date/Author: 2026-12-16, plan author.
+  grouped rewrite paths. (d) — the two-space hard break of a wrapped clause
+  being rewritten to a backslash break on canonical re-render — was re-tested
+  against the binary on 17 December 2026 and shown to be **not** specific to
+  external references: a plain internal-only clause rewrites identically
+  through the same `InlineMode::Markdown` `Break` arm, present since `85bb8ac`.
+  It is therefore general canonical-render behaviour, outside this feature's
+  contract, and is recorded here as a pre-existing limitation rather than an
+  open item of this work. The external reference's own text is preserved
+  verbatim. Date/Author: 2026-12-16, plan author; reclassified 2026-12-17.
 
-- D15. Name collision and resolution (2026-12-16): PR #314 merged into
-  `main` at v4 and owns the field name `design_document_requires` on
-  `ExportTask` for project-qualified prerequisites (`{project, start, end}`).
-  This feature also needs an RFC/ADR array on phase, step, task, and detail.
-  The owner decided to rename this feature's array to
-  `design_document_requires` and keep main's `design_document_requires`
-  untouched, bumping this branch to schema v5. Rationale: main's v4 contract is
-  already shipped, so renaming the unshipped feature is the least disruptive of
-  two breaking options. Date/Author: 2026-12-16, plan author with owner
-  decision.
+- D15. Name collision and resolution (2026-12-16): PR #314 merged into `main`
+  at v4 and owns the field name `external_requires` on `ExportTask` for
+  project-qualified prerequisites (`{project, start, end}`). This feature also
+  needed an array on phase, step, task, and detail, and its working name was
+  `external_requires` too, which collided on `ExportTask`. The owner decided to
+  name this feature's array `design_document_requires` and keep main's
+  `external_requires` untouched, bumping this branch to schema v5. The two
+  arrays coexist on `ExportTask`: `external_requires` for project selectors,
+  `design_document_requires` for RFC/ADR references. Rationale: main's v4
+  contract is already shipped, so renaming the unshipped feature is the least
+  disruptive of two breaking options. Date/Author: 2026-12-16, plan author with
+  owner decision.
