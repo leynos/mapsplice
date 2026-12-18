@@ -47,16 +47,11 @@ fn rescued_definition_keeps_its_precedence(
         .stdout
         .unwrap_or_default();
 
-    let earlier = output
-        .find("[^1]: The earlier definition.")
-        .ok_or("the rescued definition must survive")?;
-    let later = output
-        .find("[^1]: The later definition.")
-        .ok_or("the survivor's own definition must survive")?;
-    if earlier >= later {
-        return Err(format!("the earlier definition must keep precedence, got:\n{output}").into());
-    }
-    Ok(())
+    assert_appears_before(
+        &output,
+        "[^1]: The earlier definition.",
+        "[^1]: The later definition.",
+    )
 }
 
 /// A definition nested in a list survives a rewrite that changes that list.
@@ -174,16 +169,11 @@ fn a_rescued_phase_definition_keeps_its_precedence(workspace: TestResult<Workspa
         .stdout
         .unwrap_or_default();
 
-    let earlier = output
-        .find("[^1]: The earlier definition.")
-        .ok_or("the rescued definition must survive")?;
-    let later = output
-        .find("[^1]: The later definition.")
-        .ok_or("the survivor's own definition must survive")?;
-    if earlier >= later {
-        return Err(format!("the earlier definition must keep precedence, got:\n{output}").into());
-    }
-    Ok(())
+    assert_appears_before(
+        &output,
+        "[^1]: The earlier definition.",
+        "[^1]: The later definition.",
+    )
 }
 
 /// A moved definition must not steal a citation bound to an earlier one.
@@ -218,18 +208,7 @@ fn a_moved_definition_does_not_rebind_a_later_citation(
     .stdout
     .unwrap_or_default();
 
-    let earlier = output
-        .find("[^n]: Earlier.")
-        .ok_or("the nested definition must survive")?;
-    let later = output
-        .find("[^n]: Later.")
-        .ok_or("the standalone definition must survive")?;
-    if earlier >= later {
-        return Err(
-            format!("the nested definition must stay the first binding, got:\n{output}").into(),
-        );
-    }
-    Ok(())
+    assert_appears_before(&output, "[^n]: Earlier.", "[^n]: Later.")
 }
 
 /// Deleting the last phase moves its definitions into the preceding phase.
@@ -248,14 +227,14 @@ fn deleting_the_last_phase_keeps_its_definition(workspace: TestResult<Workspace>
         "## 2. Doomed phase\n\n",
         "### 2.1. Doomed step\n\n",
         "- [ ] 2.1.1. Task two.\n\n",
-        "[^1]: The rescued definition.\n",
+        "[^1]:   The rescued definition.\n",
     ))?;
 
     let output = run_from_args(["mapsplice", "delete", test_workspace.target.as_str(), "2"])?
         .stdout
         .unwrap_or_default();
 
-    assert_contains(&output, "[^1]: The rescued definition.");
+    assert_contains(&output, "[^1]:   The rescued definition.");
     assert_contains(&output, "- [ ] 1.1.1. Task one.[^1]");
     Ok(())
 }
@@ -290,18 +269,7 @@ fn a_rescued_definition_yields_to_the_earlier_phase(
         .stdout
         .unwrap_or_default();
 
-    let original = output
-        .find("[^1]: Original.")
-        .ok_or("the surviving definition must keep its bytes")?;
-    let later = output
-        .find("[^1]: Later.")
-        .ok_or("the rescued definition must keep its bytes")?;
-    if original >= later {
-        return Err(
-            format!("the earlier phase's definition must keep precedence, got:\n{output}").into(),
-        );
-    }
-    Ok(())
+    assert_appears_before(&output, "[^1]: Original.", "[^1]: Later.")
 }
 
 /// Deleting the last step of a phase leaves its definition in phase trailing.
@@ -318,14 +286,14 @@ fn deleting_the_last_step_keeps_its_definition(workspace: TestResult<Workspace>)
         "- [ ] 1.1.1. Task one.[^1]\n\n",
         "### 1.2. Doomed step\n\n",
         "- [ ] 1.2.1. Task two.\n\n",
-        "[^1]: The rescued definition.\n",
+        "[^1]:   The rescued definition.\n",
     ))?;
 
     let output = run_from_args(["mapsplice", "delete", test_workspace.target.as_str(), "1.2"])?
         .stdout
         .unwrap_or_default();
 
-    assert_contains(&output, "[^1]: The rescued definition.");
+    assert_contains(&output, "[^1]:   The rescued definition.");
     assert_contains(&output, "- [ ] 1.1.1. Task one.[^1]");
     Ok(())
 }

@@ -90,6 +90,57 @@ struct ClauseCase {
         question: Some("[^1.1.1] explanation."),
     }
 )]
+#[case::literal_opener_before_marker(
+    ClauseCase {
+        // The escaped opener renders as `[^` but is not a marker, so the real
+        // `[^note]` that follows is still selected and the anchor is consumed.
+        paragraph: "Requires \\[^ [^note] 1.1.1. See source.",
+        definitions: "[^note]: Source.",
+        requires: &["1.1.1"],
+        question: Some("[^note] See source."),
+    }
+)]
+#[case::whitespace_only_literal(
+    ClauseCase {
+        // `[^ ]` is literal text, not a reference, so only the trailing real
+        // citation appears in the exported prose.
+        paragraph: "Requires \\[^ ] 1.1.1. See [^note].",
+        definitions: "[^note]: Source.",
+        requires: &["1.1.1"],
+        question: Some("See [^note]."),
+    }
+)]
+#[case::nine_one_byte_labels(
+    ClauseCase {
+        // Blanking each marker to spaces must keep byte length equal for runs
+        // of one-byte labels.
+        paragraph: "Requires [^a] [^b] [^c] [^d] [^e] [^f] [^g] [^h] [^i] 1.1.1. See source.",
+        definitions: concat!(
+            "[^a]: A.\n[^b]: B.\n[^c]: C.\n[^d]: D.\n[^e]: E.\n",
+            "[^f]: F.\n[^g]: G.\n[^h]: H.\n[^i]: I.",
+        ),
+        requires: &["1.1.1"],
+        question: Some("[^a] [^b] [^c] [^d] [^e] [^f] [^g] [^h] [^i] See source."),
+    }
+)]
+#[case::six_two_byte_labels(
+    ClauseCase {
+        // Two-byte labels exercise offset mapping across a wider span.
+        paragraph: "Requires [^é] [^è] [^ê] [^ë] [^ç] [^à] 1.1.1. See source.",
+        definitions: "[^é]: A.\n[^è]: B.\n[^ê]: C.\n[^ë]: D.\n[^ç]: E.\n[^à]: F.",
+        requires: &["1.1.1"],
+        question: Some("[^é] [^è] [^ê] [^ë] [^ç] [^à] See source."),
+    }
+)]
+#[case::three_and_four_byte_labels(
+    ClauseCase {
+        // Three- and four-byte labels cover the remaining UTF-8 widths.
+        paragraph: "Requires [^中] [^😀] [^文] 1.1.1. See source.",
+        definitions: "[^中]: A.\n[^😀]: B.\n[^文]: C.",
+        requires: &["1.1.1"],
+        question: Some("[^中] [^😀] [^文] See source."),
+    }
+)]
 fn a_citation_in_a_requires_clause_exports_its_expected_values(
     workspace: TestResult<Workspace>,
     #[case] case: ClauseCase,
@@ -126,136 +177,4 @@ fn a_citation_in_a_requires_clause_exports_its_expected_values(
         "the citation markers and prose the clause keeps",
     )?;
     Ok(())
-}
-
-/// A literal `[^` in prose must not swallow a real marker that follows it.
-///
-/// An escaped opener renders as the two bytes `[^`. A scanner that advanced to
-/// the next `]` would consume a real marker's closing bracket and drop the
-/// citation; the clause scan must count the real marker regardless.
-#[rstest]
-fn a_literal_opener_does_not_hide_a_marker(workspace: TestResult<Workspace>) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(concat!(
-        "# Roadmap\n\n",
-        "## 1. Phase\n\n",
-        "### 1.1. Step\n\n",
-        "Requires \\[^ [^note] 1.1.1. See source.\n\n",
-        "[^note]: Source.\n\n",
-        "- [ ] 1.1.1. Task.\n",
-    ))?;
-
-    let exported = export(&test_workspace)?;
-    let document = parse_export(&exported)?;
-    let step = members(&document, "phases")
-        .first()
-        .and_then(|phase| members(phase, "steps").first())
-        .ok_or("the export should contain the step")?;
-
-    require_equal(
-        &step.get("requires"),
-        &Some(&serde_json::json!(["1.1.1"])),
-        "the anchor after the literal opener is still a dependency",
-    )?;
-    require(
-        step.get("question")
-            .and_then(serde_json::Value::as_str)
-            .is_some_and(|question| question.contains("[^note]")),
-        "the real marker must stay visible despite the literal opener",
-    )?;
-    Ok(())
-}
-
-/// A whitespace-only literal marker must not be counted as a citation.
-///
-/// `[^ ]` renders as those four bytes, and it is not a reference. Only markers
-/// the renderer reported are candidates, so the real `[^note]` after it stays
-/// a single citation in the prose.
-#[rstest]
-fn a_whitespace_only_literal_is_not_a_marker(workspace: TestResult<Workspace>) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(concat!(
-        "# Roadmap\n\n",
-        "## 1. Phase\n\n",
-        "### 1.1. Step\n\n",
-        "Requires \\[^ ] 1.1.1. See [^note].\n\n",
-        "[^note]: Source.\n\n",
-        "- [ ] 1.1.1. Task.\n",
-    ))?;
-
-    let exported = export(&test_workspace)?;
-    let question = step_question(&exported)?;
-
-    require_equal(
-        &question.matches("[^note]").count(),
-        &1,
-        "the real citation must appear exactly once",
-    )?;
-    Ok(())
-}
-
-/// Citation runs must keep every marker and the exact prose after them.
-///
-/// Blanking a marker's bytes to spaces must keep the boundary rendering's byte
-/// length equal to the rendered one, or every later marker shifts and the prose
-/// is sliced at the wrong point. Runs of ASCII, two-byte and three/four-byte
-/// labels cover each UTF-8 width.
-#[rstest]
-#[case::nine_one_byte_labels(
-    "Requires [^a] [^b] [^c] [^d] [^e] [^f] [^g] [^h] [^i] 1.1.1. See source.",
-    concat!(
-        "[^a]: A.\n[^b]: B.\n[^c]: C.\n[^d]: D.\n[^e]: E.\n",
-        "[^f]: F.\n[^g]: G.\n[^h]: H.\n[^i]: I.",
-    ),
-    "[^a] [^b] [^c] [^d] [^e] [^f] [^g] [^h] [^i] See source.",
-)]
-#[case::six_two_byte_labels(
-    "Requires [^é] [^è] [^ê] [^ë] [^ç] [^à] 1.1.1. See source.",
-    "[^é]: A.\n[^è]: B.\n[^ê]: C.\n[^ë]: D.\n[^ç]: E.\n[^à]: F.",
-    "[^é] [^è] [^ê] [^ë] [^ç] [^à] See source."
-)]
-#[case::three_and_four_byte_labels(
-    "Requires [^中] [^😀] [^文] 1.1.1. See source.",
-    "[^中]: A.\n[^😀]: B.\n[^文]: C.",
-    "[^中] [^😀] [^文] See source."
-)]
-fn citation_runs_keep_every_marker(
-    workspace: TestResult<Workspace>,
-    #[case] paragraph: &str,
-    #[case] definitions: &str,
-    #[case] expected: &str,
-) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(&format!(
-        concat!(
-            "# Roadmap\n\n",
-            "## 1. Phase\n\n",
-            "### 1.1. Step\n\n",
-            "{}\n\n",
-            "{}\n\n",
-            "- [ ] 1.1.1. Task.\n",
-        ),
-        paragraph, definitions
-    ))?;
-
-    let exported = export(&test_workspace)?;
-
-    require_equal(
-        &step_question(&exported)?,
-        &expected.to_owned(),
-        "every citation and the exact prose must survive",
-    )?;
-    Ok(())
-}
-
-/// Return the exported question of the first step.
-fn step_question(exported: &str) -> TestResult<String> {
-    let document = parse_export(exported)?;
-    members(&document, "phases")
-        .first()
-        .and_then(|phase| members(phase, "steps").first())
-        .and_then(|step| step.get("question"))
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_owned)
-        .ok_or_else(|| "the step should have a question".into())
 }

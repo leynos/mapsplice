@@ -1,5 +1,7 @@
 //! Level-specific delete and replace edits applied by the anchor operations.
 
+use std::collections::BTreeSet;
+
 use markdown::mdast::Node;
 
 use super::{
@@ -21,6 +23,7 @@ use crate::roadmap::{
     error::RoadmapResult,
     footnote::is_footnote_definition,
     model::{MarkdownNodes, PhaseSection, StepSection, TaskEntry},
+    step_section::collect_definition_labels,
 };
 
 /// Remove one phase by number.
@@ -53,10 +56,21 @@ fn take_phase_definitions(phase: &mut PhaseSection) -> Vec<(Node, Option<String>
     // precedence under GFM's first-definition-wins rule.
     let mut rescued = take_definitions_with_source(&mut phase.body);
     for step in &mut phase.steps {
-        rescued.extend(take_definitions_with_source(&mut step.body));
-        rescued.extend(take_definitions_with_source(&mut step.trailing));
+        rescued.extend(take_step_definitions(step));
     }
     rescued.extend(take_definitions_with_source(&mut phase.trailing));
+    rescued
+}
+
+/// Remove and return every standalone definition a step owns.
+///
+/// The step's body and trailing blocks are citation source at step scope, and
+/// collecting them in render order keeps their relative precedence when a later
+/// duplicate exists. A definition inside a task body belongs to that task and is
+/// not taken.
+fn take_step_definitions(step: &mut StepSection) -> Vec<(Node, Option<String>)> {
+    let mut rescued = take_definitions_with_source(&mut step.body);
+    rescued.extend(take_definitions_with_source(&mut step.trailing));
     rescued
 }
 
@@ -106,8 +120,7 @@ fn place_phase_definitions(
 pub(super) fn delete_step(roadmap: &mut RoadmapDocument, target: StepNumber) -> RoadmapResult<()> {
     let (_, phase, step_index) = find_step_parent_mut(roadmap, target)?;
     let mut removed = phase.steps.remove(step_index);
-    let mut rescued = take_definitions_with_source(&mut removed.body);
-    rescued.extend(take_definitions_with_source(&mut removed.trailing));
+    let rescued = take_step_definitions(&mut removed);
     place_rescued_definitions(phase, step_index, rescued);
     Ok(())
 }
@@ -156,6 +169,67 @@ fn place_rescued_definitions(
     step.body.prepend_nodes_with_source(rescued);
 }
 
+/// Collect every footnote label defined anywhere inside `step`.
+fn collect_step_definition_labels(step: &StepSection, labels: &mut BTreeSet<String>) {
+    collect_definition_labels(step.body.nodes(), labels);
+    collect_definition_labels(step.trailing.nodes(), labels);
+    for task in step.tasks() {
+        for body in task.body_children() {
+            collect_definition_labels(body.nodes(), labels);
+        }
+        for sub_task in task.sub_tasks() {
+            collect_definition_labels(sub_task.body.nodes(), labels);
+        }
+    }
+}
+
+/// Return every footnote label defined anywhere in `phases`.
+fn replacement_phase_labels(phases: &[PhaseSection]) -> BTreeSet<String> {
+    let mut labels = BTreeSet::new();
+    for phase in phases {
+        collect_definition_labels(phase.body.nodes(), &mut labels);
+        for step in &phase.steps {
+            collect_step_definition_labels(step, &mut labels);
+        }
+        collect_definition_labels(phase.trailing.nodes(), &mut labels);
+    }
+    labels
+}
+
+/// Return every footnote label defined anywhere in `steps`.
+fn replacement_step_labels(steps: &[StepSection]) -> BTreeSet<String> {
+    let mut labels = BTreeSet::new();
+    for step in steps {
+        collect_step_definition_labels(step, &mut labels);
+    }
+    labels
+}
+
+/// Drop rescued definitions whose labels the replacement fragment defines.
+///
+/// The fragment is the author's replacement content, so its definition wins
+/// over the old section's copy. Keeping both would leave GFM bound to the
+/// earlier rescued copy — making the edited definition ineffective — and would
+/// accumulate another duplicate on every repeated replacement. A rescued
+/// subtree is dropped whole when any label inside it collides, because a nested
+/// definition would otherwise still render ahead of the fragment's.
+fn retain_unreplaced_definitions(
+    rescued: Vec<(Node, Option<String>)>,
+    replacement_labels: &BTreeSet<String>,
+) -> Vec<(Node, Option<String>)> {
+    if replacement_labels.is_empty() {
+        return rescued;
+    }
+    rescued
+        .into_iter()
+        .filter(|(node, _)| {
+            let mut subtree_labels = BTreeSet::new();
+            collect_definition_labels(std::slice::from_ref(node), &mut subtree_labels);
+            subtree_labels.is_disjoint(replacement_labels)
+        })
+        .collect()
+}
+
 /// Remove one task by number and invalidate its parent's preserved list source.
 pub(super) fn delete_task(roadmap: &mut RoadmapDocument, target: TaskNumber) -> RoadmapResult<()> {
     let (_, _, step, task_index) = find_task_parent_mut(roadmap, target)?;
@@ -193,6 +267,7 @@ pub(super) fn replace_phase(
     phases: Vec<PhaseSection>,
 ) -> RoadmapResult<Replacement> {
     let index = find_phase_index(roadmap, target)?;
+    let replacement_labels = replacement_phase_labels(&phases);
     // `find_phase_index` proved the phase exists, so the lookup is total here.
     // `map_or_else` rather than `map_or_default` because the latter is still
     // unstable on the pinned lint toolchain.
@@ -200,13 +275,14 @@ pub(super) fn replace_phase(
         .phases
         .get_mut(index)
         .map_or_else(Vec::new, take_phase_definitions);
+    let retained = retain_unreplaced_definitions(rescued, &replacement_labels);
     let replacement = splice_replacement(
         &mut roadmap.phases,
         index,
         phases,
         ItemPosition::Phase(index),
     );
-    place_phase_definitions(roadmap, index, rescued);
+    place_phase_definitions(roadmap, index, retained);
     Ok(replacement)
 }
 
@@ -217,12 +293,15 @@ pub(super) fn replace_step(
     steps: Vec<StepSection>,
 ) -> RoadmapResult<Replacement> {
     let (phase_index, phase, step_index) = find_step_parent_mut(roadmap, target)?;
+    let replacement_labels = replacement_step_labels(&steps);
     // A definition held by the replaced step is citation source; keep it so a
-    // surviving citation is not orphaned by the replacement.
-    let mut replaced = phase.steps.remove(step_index);
-    let mut rescued = take_definitions_with_source(&mut replaced.body);
-    rescued.extend(take_definitions_with_source(&mut replaced.trailing));
-    phase.steps.insert(step_index, replaced);
+    // surviving citation is not orphaned by the replacement, unless the
+    // fragment supplies its own copy of the same label.
+    let rescued = phase
+        .steps
+        .get_mut(step_index)
+        .map_or_else(Vec::new, take_step_definitions);
+    let retained = retain_unreplaced_definitions(rescued, &replacement_labels);
     let replacement = splice_replacement(
         &mut phase.steps,
         step_index,
@@ -232,7 +311,7 @@ pub(super) fn replace_step(
             step: step_index,
         },
     );
-    place_rescued_definitions(phase, step_index, rescued);
+    place_rescued_definitions(phase, step_index, retained);
     Ok(replacement)
 }
 

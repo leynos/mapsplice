@@ -29,8 +29,16 @@ fn export(workspace: &Workspace) -> TestResult<String> {
 
 /// Decode an exported JSON document, so tests can assert on its structure.
 fn parse_export(exported: &str) -> TestResult<serde_json::Value> {
-    serde_json::from_str(exported)
-        .map_err(|error| format!("the export should be valid JSON: {error}").into())
+    Ok(serde_json::from_str(exported)?)
+}
+
+/// Return the exported question of the first step.
+fn step_question(exported: &str) -> TestResult<String> {
+    parse_export(exported)?
+        .pointer("/phases/0/steps/0/question")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned)
+        .ok_or_else(|| "the step should have a question".into())
 }
 
 /// Write a committed export beside the workspace roadmap and return its path.

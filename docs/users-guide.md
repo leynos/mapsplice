@@ -81,9 +81,12 @@ a `Requires` clause is visible rather than consumed with the clause, so
 `Requires 1.1.1.[^note] See source.` keeps its dependency and its marker.
 
 A definition never closes its section. One written between two task lists of
-the same step leaves both lists in that step, and a definition stored where a
-step or phase is later deleted or replaced is carried into the surviving
-section, so a citation elsewhere does not lose its source. An untouched
+the same step leaves both lists in that step. A standalone definition stored
+where a step or phase is later deleted or replaced is carried into the
+surviving section, so a citation elsewhere does not lose its source; when the
+replacement fragment defines the same label, the fragment's definition wins and
+the rescued copy is dropped. A definition inside a task body belongs to that
+task and leaves with it when the task is deleted or replaced. An untouched
 definition also keeps its exact bytes when a sibling dependency reference is
 rewritten, including content the canonical renderer could not reproduce, such
 as an inline image.

@@ -7,20 +7,6 @@
 
 use super::*;
 
-/// Assert `first` appears before `second` in the command output.
-fn assert_appears_before(output: &str, first: &str, second: &str) -> TestResult {
-    let first_at = output
-        .find(first)
-        .ok_or_else(|| format!("missing {first:?} in output:\n{output}"))?;
-    let second_at = output
-        .find(second)
-        .ok_or_else(|| format!("missing {second:?} in output:\n{output}"))?;
-    if first_at >= second_at {
-        return Err(format!("{first:?} must precede {second:?}, got:\n{output}").into());
-    }
-    Ok(())
-}
-
 /// Write `target`, insert a task before the first task, and return the output.
 fn insert_before_first_task(workspace: TestResult<Workspace>, target: &str) -> TestResult<String> {
     let test_workspace = workspace?;
