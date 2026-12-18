@@ -88,18 +88,18 @@ boundary, and roadmap domain modules:
   reference masked by sentinel characters of equal UTF-8 width. Both renderings
   have identical byte length, so the anchor scan runs over the masked copy
   while every offset remains valid in the real one. Masking stops a marker's
-  own label from being read as an anchor, and the sentinels reserve a private
-  code point per reference, so a citation written inside a clause stays visible
-  in the exported value instead of being consumed with the dependency.
-  `src/export_command/mod.rs` executes the read-only export, reading the source
-  and committed export files without writing. The reader is injected as a
-  private `ReadUtf8Fn`, so the orchestration is testable without a temporary
-  filesystem. `run_export` is the instrumented command boundary: it records one
-  export attempt and exactly one outcome in the process-local counters. Its
-  `export_request` query performs the work without touching counters and
-  without opening a span of its own, so a caller that only needs the rendered
-  result cannot alter the recorded metrics. The spans owned by its callees,
-  `parse_roadmap` and the injected reader, are unchanged.
+  own label from being read as an anchor, and each reference's position in the
+  rendered copy is recorded by the renderer, so a citation written inside a
+  clause stays visible in the exported value instead of being consumed with the
+  dependency. `src/export_command/mod.rs` executes the read-only export,
+  reading the source and committed export files without writing. The reader is
+  injected as a private `ReadUtf8Fn`, so the orchestration is testable without
+  a temporary filesystem. `run_export` is the instrumented command boundary: it
+  records one export attempt and exactly one outcome in the process-local
+  counters. Its `export_request` query performs the work without touching
+  counters and without opening a span of its own, so a caller that only needs
+  the rendered result cannot alter the recorded metrics. The spans owned by its
+  callees, `parse_roadmap` and the injected reader, are unchanged.
 
   The outcome is derived from the returned result, so every return path records
   exactly one. `export_emitted` counts a render without `--check`;
@@ -207,13 +207,14 @@ Clause scanning lives in `src/roadmap/export/requires_scan.rs`. `ClauseRender`
 holds a paragraph rendered twice — once as the export emits it and once with
 every footnote label replaced by sentinels of equal UTF-8 byte length — so a
 clause boundary measured in the masked copy addresses the same bytes in the
-real one. `markers_before` locates each reference by its *whole* masked marker,
-scanned forward from the previous one, so membership in the clause is a
-position rather than a sentinel-presence test; that is what makes a literal
-sentinel-shaped character in prose harmless and keeps a repeated citation
-repeated. Sentinel tables are per UTF-8 width and must contain no Unicode
-whitespace, because `collapse_whitespace` would fold a whitespace sentinel away
-and break the byte-length equality.
+real one. The renderer reports each footnote marker's byte offset as it emits
+it, and `markers_before` selects the markers whose offset precedes the clause
+boundary. Membership is therefore structural: prose that spells a masked marker
+literally, or a prose character that looks like a sentinel, is never mistaken
+for a citation, and a repeated citation stays repeated. Sentinel tables are per
+UTF-8 width and must contain no Unicode whitespace, because
+`collapse_whitespace` would fold a whitespace sentinel away and break the
+byte-length equality.
 
 ## 3. Public library APIs
 
