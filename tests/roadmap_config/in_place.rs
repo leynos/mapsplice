@@ -21,9 +21,16 @@ fn assert_delete_default(
         assert_contains(&contents, "## 1. Phase two");
     } else {
         assert_contains(&stdout, "## 1. Phase two");
-        assert_contains(&contents, "## 1. Phase one");
+        assert_equal(&contents, &TARGET_TWO_PHASES.to_owned());
     }
     Ok(())
+}
+
+#[rstest]
+fn in_place_defaults_to_standard_output(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    let invocation = test_workspace.invocation()?;
+    assert_delete_default(&test_workspace, &invocation, false)
 }
 
 #[rstest]
