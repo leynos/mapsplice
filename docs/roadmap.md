@@ -88,7 +88,7 @@ renumbering — exactly the corruption the tool exists to prevent.
     with an anchor list split across lines, rewrite correctly during a
     renumbering edit; incidental numbers in wrapped prose remain preserved.
 
-- [ ] 1.2.3. Diagnose `Requires` keywords with no recognizable anchors.
+- [x] 1.2.3. Diagnose `Requires` keywords with no recognizable anchors.
 
   - Requires 1.2.2.
   - Report a warning when an item body contains a dependency-clause keyword
@@ -97,6 +97,17 @@ renumbering — exactly the corruption the tool exists to prevent.
   - Success: an edit over a roadmap containing an anchor-free `Requires`
     clause succeeds with a warning naming the item, and a fixture pins the
     diagnostic text.
+  - Addressed: `apply_command_with_report` collects an `AnchorlessClause` for
+    every `Requires` keyword that owns no recorded dependency candidate and no
+    non-local reference; `RunOutcome::warnings` carries the mapped
+    `MapspliceWarning` values and the binary writes one warning line per
+    warning to standard error after standard output, in the form
+    `<path>:<line>:<column>: warning: <kind> <current>[ (was <original>)]:`
+    plus the message `` `Requires` clause has no recognizable dependency
+    anchors ``. The rendered document, the exit status, and the in-place write
+    are unchanged; `complete` and `export` do not warn. See
+    [ADR 0032](adrs/adr-0032-non-fatal-edit-warnings.md) and the
+    [users' guide](users-guide.md#warnings).
 
 - [ ] 1.2.4. Diagnose `Requires` clauses that hide some of their anchors.
 

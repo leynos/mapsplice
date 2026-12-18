@@ -336,7 +336,9 @@ not offset an overrun in another.
 - [x] (2026-12-18 05:25Z) `EP-M4` warnings surfaced through `RunOutcome` and
   standard error. check-fmt, lint, typecheck, and test gates passed (1443
   tests, 16 doctests; the gates took 4s, 11s, 5s, and 72s).
-- [ ] `EP-M5` documentation, ADR, and roadmap closure.
+- [x] (2026-12-18 05:40Z) `EP-M5` documentation, ADR, and roadmap closure.
+  check-fmt, markdownlint, nixie, spelling, lint, typecheck, and test gates
+  passed (1443 tests, 16 doctests; 5s, 4s, 7s, 7s, 15s, 4s, and 73s).
 
 ## Surprises & discoveries
 
@@ -532,6 +534,23 @@ Observations from `EP-M4` (2026-12-18):
   command exited 0, wrote the renumbered task `1.2.5. Dogfood task.` to
   standard output, and wrote zero bytes to standard error. Impact: item 1.2.4's
   quoted `` `Requires 1.2.1 and **1.2.2**` `` stays silent as designed.
+
+Observations from `EP-M5` (2026-12-18):
+
+- Observation: `make check-verification-manifest` requires
+  `tests/data/verification_ledger/real.md` to be a byte copy of
+  `docs/verification.md`, and `make fmt` reflows the ledger table. Impact: copy
+  the ledger after formatting, then re-run the manifest check.
+- Observation: a property written with `proptest::test_runner::TestRunner`
+  inside a plain `#[test]` must register its witness as `attribute = "test"`,
+  not `attribute = "proptest"`; the gate checks that a `proptest` witness sits
+  inside a `proptest!` block. Impact: `W-ANCHORLESS-PROPERTY` uses
+  `attribute = "test"` while keeping `kind = "property"`.
+- Observation: `docs/adrs/adr-0032-non-fatal-edit-warnings.md` was still free
+  on `origin/main` (highest published ADR 0031) when `EP-M5` was written, so no
+  renumbering was needed.
+- Observation: `make spelling` passed without changing `typos.toml`; the new
+  prose used no exceptions. Impact: no spelling file change to commit.
 
 ## Decision log
 
@@ -742,8 +761,32 @@ Observations from `EP-M4` (2026-12-18):
 
 ## Outcomes & retrospective
 
-Not started. This section is completed at each milestone boundary and at
-completion.
+Roadmap item 1.2.3 is implemented on the branch: a `Requires` keyword that owns
+no recognized anchor produces one non-fatal warning on standard error after a
+successful `append`, `insert`, `delete`, or `replace`, with the rendered
+document, in-place write, and exit status unchanged. Warnings carry the stable
+`mapsplice::dependency::anchorless_clause` code through `RunOutcome::warnings`
+and are reported in preamble-first document order with the D6 format.
+`complete` and `export` stay silent (D17, D12), and a clause hiding some of its
+anchors stays silent until roadmap item 1.2.4.
+
+All five milestones passed their gates: `EP-M1`–`EP-M4` ran check-fmt, lint,
+typecheck, and test; `EP-M5` also ran markdownlint, nixie, and spelling. The
+final suite is 1443 tests and 16 doctests. The manifest registers the sampled
+claim `ANCHORLESS-SAMPLED` with its three witnesses, and the witness-rename
+check confirmed the gate rejects a missing witness.
+
+What worked: deriving ownership from the same classifier the rewriter calls,
+collecting anchorless keywords inside the rewrite pass, and mapping them to
+public warnings at the application boundary kept the change small and met the
+domain-purity gate without a second traversal. What cost time: the repository's
+Clippy and Whitaker rules (branch limits, pass-by-value, result functions with
+assertions, `map_or_else`) required several lint rounds; the shared compile
+queue made Rust gates slow at peak load.
+
+Remaining: roadmap item 1.2.4 (partially hidden clauses) is intentionally open,
+and issue #161 now carries a comment asking its proof boundary to include
+`anchorless_dependency_keywords`.
 
 ## Context and orientation
 
@@ -1948,6 +1991,43 @@ assertions in `tests/steps/warning_steps.rs` and `tests/roadmap_warnings.rs` to
 extracted `is_silent_outcome` in `tests/golden/runner.rs`. The final
 `make check-fmt`, `make lint`, `make typecheck`, and `make test` gates passed
 (1443 tests, 16 doctests; 4s, 11s, 5s, 72s).
+
+### `EP-M5` documentation and verification transcript
+
+`make check-verification-manifest` first failed on two items: the ledger copy
+`tests/data/verification_ledger/real.md` had to be refreshed from
+`docs/verification.md`, and the property witness `W-ANCHORLESS-PROPERTY` was
+registered with `attribute = "proptest"` although the test uses `TestRunner`
+inside a plain `#[test]`. After copying the ledger and changing the attribute to
+`test`, both checks passed:
+
+```plaintext
+$ make check-verification-manifest
+python3 -I scripts/verification_gate.py check-manifest
+verification manifest: all obligations are registered
+$ make check-verification-ledger
+(exit 0)
+```
+
+Witness-rename non-vacuity check: renaming
+`tests/roadmap_golden/contracts.rs::c3_anchorless_requires_warning` to
+`c3_anchorless_requires_warning_renamed` made
+`make check-verification-manifest` exit 2 with:
+
+```plaintext
+manifest: witness W-ANCHORLESS-GOLDEN function c3_anchorless_requires_warning is missing from tests/roadmap_golden/contracts.rs
+verification gate: 1 obligation(s) are missing or inconsistent
+```
+
+Reverting the rename restored
+`verification manifest: all obligations are registered`.
+
+The proof-boundary comment was posted to issue #161:
+<https://github.com/leynos/mapsplice/issues/161#issuecomment-7830155682>.
+
+The documentation gates passed in order: `make check-fmt` (5s),
+`make markdownlint` (4s), `make nixie` (7s), `make spelling` (7s), `make lint`
+(15s), `make typecheck` (4s), and `make test` (73s; 1443 tests, 16 doctests).
 
 ## Interfaces and dependencies
 

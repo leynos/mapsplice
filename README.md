@@ -111,7 +111,10 @@ ______________________________________________________________________
 - Enforce strict level matching so a task fragment cannot be inserted where a
   phase belongs.
 - Renumber downstream phases, steps, and tasks after every structural edit.
-- Rewrite matching dependency references in supported `Requires` clauses.
+- Rewrite matching dependency references in supported `Requires` clauses,
+  and warn on stderr about `Requires` clauses with no recognizable anchors
+  without blocking the edit; see the
+  [users' guide](docs/users-guide.md#warnings).
 - Export a deterministic, versioned JSON roadmap and detect drift against a
   committed export; see the [users' guide](docs/users-guide.md#export) and the
   [roadmap export format](docs/roadmap-export-format.md).
