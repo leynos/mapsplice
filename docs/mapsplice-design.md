@@ -172,8 +172,11 @@ run continues the collector's current text group. A footnote marker is
 the group spans it, so an anchor after the citation still belongs to the
 clause. A code span, emphasis delimiter, or link destination is
 `scanned: false, grouped: false`, because the collector really does end its
-group there. A clause token must satisfy both: its whole range must be
-`scanned`, and a `Requires` keyword must share its `grouped` run.
+group there. Classification scans a projection in which each citation byte
+becomes a space the way the collector substitutes one, so a token may span a
+footnote — for example `RFC-0002[^note] G1` keeps `G1` with its document. A
+delimiter or code-span byte in a token's range still rejects it, and a
+`Requires` keyword must share the token's `grouped` run.
 
 A footnote marker inside a title or other canonically rendered inline text
 keeps the citation but not necessarily its byte spelling. Canonical inline

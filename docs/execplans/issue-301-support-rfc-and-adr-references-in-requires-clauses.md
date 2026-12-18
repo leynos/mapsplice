@@ -724,14 +724,17 @@ before and after, clauses with no anchors, and `H4-H5` detection.
 
 ### `EP-M2` Export schema version 5
 
-Add `ExportExternalRequirement { document, refs }` and an
-`design_document_requires` field to phase, step, task, and detail. Raise
-`FORMAT_VERSION` to 4. `export/requires.rs` returns anchors and external
-requirements; it validates anchors, merges external requirements by document,
-and rejects ranges with a located `InvalidRoadmap`. Extend drift comparison at
-every level. Regenerate `tests/roadmap_golden/export_basic.json` from the built
-binary. Update the version assertions in `tests/roadmap_export.rs`,
-`tests/steps/export_steps.rs`, and `tests/roadmap_export/strict.rs`.
+Add `ExportExternalRequirement { document, refs }` and a
+`design_document_requires` field to phase, step, task, and detail, alongside
+main's `external_requires` for project-qualified prerequisites. Raise
+`FORMAT_VERSION` to 5 from the merged v4 baseline (D15). `export/requires.rs`
+returns anchors and design-document requirements; it validates anchors, keeps
+distinct `(document, refs)` pairs separate rather than merging them by document
+(D14), and rejects ranges in both export and rewriting with a located
+`InvalidRoadmap`. Extend drift comparison at every level. Regenerate
+`tests/roadmap_golden/export_basic.json` from the built binary. Update the
+version assertions in `tests/roadmap_export.rs`, `tests/steps/export_steps.rs`,
+and `tests/roadmap_export/strict.rs`.
 
 ### `EP-M3` Behaviour, documentation, and delivery
 
@@ -808,8 +811,9 @@ Delivered:
   references alongside anchors, with unit and property tests.
 - `src/roadmap/export/requires.rs` and `export/requires_clause.rs`: classify
   and collect clauses, reject ranges, and separate external requirements from
-  anchors; `export/schema.rs` bumps `FORMAT_VERSION` to 4 with the
-  `design_document_requires` array.
+  anchors; `export/schema.rs` bumps `FORMAT_VERSION` to 5 with the
+  `design_document_requires` array, coexisting with the v4 `external_requires`
+  array for project-qualified prerequisites.
 - `docs/roadmap-export-format.md`, `docs/users-guide.md`,
   `docs/mapsplice-design.md`, `docs/migrations/0.2.0.md` and ADR 0006 document
   the grammar, normalization, version bump and preservation guarantee.
