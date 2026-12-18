@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 0669db29027be8df386545e272f5378a96535dbe7e4e4854f63ca1b3424133e5 # shrinks to slot = 0, gap = ""
+cc 0590740b53c13249642257669169ff890a29f3c62eb520fd634227e2f508e444 # shrinks to slot = 0, member = "error", separator = "::", brace_gap = ""
+cc f82761d0b4b3f25e79d4512210e5c659f048b845539c9f3503f47d155ddd9f6e # shrinks to prefix = "", suffix = "", boundary = "MapspliceError"

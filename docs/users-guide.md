@@ -235,14 +235,16 @@ the roadmap path in the request; the export orchestration reads it through the
 same UTF-8 reader as the edit commands.
 
 Roadmap diagnostics now carry source coordinates.
-`MapspliceError::InvalidRoadmap` and `MapspliceError::DanglingDependency`
-expose an `Option<SourceLocation>`, and their `Display` output starts with
+`RoadmapError::InvalidRoadmap` and `RoadmapError::DanglingDependency` expose an
+`Option<SourceLocation>`, and their `Display` output starts with
 `line N, column M:` when the parser knows the position. The reported position
 names the offending token in the original Markdown, even when a `Requires`
 clause wraps onto a continuation line or an item is indented, because the
 diagnostic resolves against the parsed document rather than the normalized
 text. Code that matches either variant exhaustively must account for the new
-field.
+field. Domain entry points such as `parse_roadmap`, `parse_fragment`, and
+`apply_command` return `RoadmapResult`; command-level callers see the same
+failure as `MapspliceError::Roadmap(RoadmapError::Variant)`.
 
 Export activity is summed in the process-local `MetricsSnapshot` returned by
 `metrics_snapshot()`. `export_attempts` counts export invocations;
@@ -510,9 +512,10 @@ Only the selected detail's marker changes; the parent's checkbox, numbering,
 wrapping, `Requires` references, and any nested bullets or paragraphs stay
 byte-for-byte. The done marker follows the same placement rules as a task
 title. Completing an already ticked detail is a no-op. A zero or out-of-range
-ordinal fails with `MapspliceError::DetailOutOfRange`, whose message states how
-many unnumbered details the item directly owns and locates the item in the
-source. An item with no unnumbered details therefore reports a count of zero.
+ordinal fails with `MapspliceError::Roadmap(RoadmapError::DetailOutOfRange)`,
+whose message states how many unnumbered details the item directly owns and
+locates the item in the source. An item with no unnumbered details therefore
+reports a count of zero.
 
 The edit is a source patch, not a re-render: the only bytes that change are the
 addressed item's `- [ ]` marker, which becomes `- [x]`, and the optional done
@@ -586,10 +589,15 @@ Library callers use `CommandKind::Complete { anchor, suffix, detail }`, where
 successful completion returns the patched document on `RunOutcome::stdout`, or
 `RunOutcome::written_path` in place. Previewing an already-completed item
 returns the unchanged document on `RunOutcome::stdout`; only an in-place no-op
-returns a silent success. A phase or step anchor fails with
-`MapspliceError::UnsupportedAnchorLevel`, an absent detail ordinal fails with
-`MapspliceError::DetailOutOfRange`, and an edit that cannot be proven safe
-fails with `MapspliceError::UnsafeCompletionEdit`.
+returns a silent success. Because these are command-level calls, a phase or
+step anchor fails with
+`MapspliceError::Roadmap(RoadmapError::UnsupportedAnchorLevel)`, an absent
+detail ordinal fails with
+`MapspliceError::Roadmap(RoadmapError::DetailOutOfRange)`, and an edit that
+cannot be proven safe fails with
+`MapspliceError::Roadmap(RoadmapError::UnsafeCompletionEdit)`. A direct domain
+API call returns the bare `RoadmapError` variant instead; see
+[the command overview](#command-overview).
 
 ## Output modes
 

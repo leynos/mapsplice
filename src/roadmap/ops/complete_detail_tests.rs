@@ -7,9 +7,12 @@ use super::{
     complete_item,
     test_support::{complete_detail_ok, completion_source},
 };
-use crate::{
-    error::{MapspliceError, SourceLocation},
-    roadmap::{RoadmapItemLevel, parse_anchor, parse_roadmap},
+use crate::roadmap::{
+    RoadmapItemLevel,
+    error::RoadmapError,
+    parse_anchor,
+    parse_roadmap,
+    source_location::SourceLocation,
 };
 
 /// A roadmap whose task carries details on both sides of a numbered addendum.
@@ -217,7 +220,7 @@ fn an_unaddressable_detail_reports_the_count_and_location(
         .expect_err("an absent detail ordinal should be rejected");
 
     match &error {
-        MapspliceError::DetailOutOfRange {
+        RoadmapError::DetailOutOfRange {
             anchor: reported_anchor,
             requested: reported_requested,
             available: reported_available,
@@ -267,7 +270,7 @@ fn assert_unaddressable_detail(
     let error = complete_item(&roadmap, source, selector, None).expect_err(reason);
 
     match error {
-        MapspliceError::DetailOutOfRange { available, .. } => assert_eq!(
+        RoadmapError::DetailOutOfRange { available, .. } => assert_eq!(
             available, expected_available,
             "the reported unnumbered detail count should match the fixture"
         ),
@@ -341,7 +344,7 @@ fn phase_and_step_anchors_reject_a_detail_selector(
     assert!(
         matches!(
             &error,
-            MapspliceError::UnsupportedAnchorLevel {
+            RoadmapError::UnsupportedAnchorLevel {
                 level,
                 location: Some(_),
                 ..

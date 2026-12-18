@@ -12,13 +12,11 @@ use super::{
     parse_step_heading,
     step_accumulator::StepAccumulator,
 };
-use crate::{
-    error::{MapspliceError, Result},
-    roadmap::{
-        RoadmapAnchor,
-        RoadmapDocument,
-        model::{ItemIdentity, MarkdownNodes, PhaseSection, SourceId},
-    },
+use crate::roadmap::{
+    RoadmapAnchor,
+    RoadmapDocument,
+    error::{RoadmapError, RoadmapResult},
+    model::{ItemIdentity, MarkdownNodes, PhaseSection, SourceId},
 };
 
 /// Parse an mdast root into a roadmap document for the given source.
@@ -26,7 +24,7 @@ pub(crate) fn parse_document_root(
     root: Root,
     source: SourceId,
     source_text: &SourceText,
-) -> Result<RoadmapDocument> {
+) -> RoadmapResult<RoadmapDocument> {
     let mut parser = DocumentParser::new(source, source_text);
     for node in root.children {
         parser.parse_node(node)?;
@@ -61,7 +59,7 @@ impl<'source> DocumentParser<'source> {
     }
 
     /// Route one top-level Markdown node into roadmap structure or body text.
-    fn parse_node(&mut self, node: Node) -> Result<()> {
+    fn parse_node(&mut self, node: Node) -> RoadmapResult<()> {
         match node {
             Node::Heading(heading) if is_phase_heading(&heading, self.source_text) => {
                 self.begin_phase(&heading)
@@ -83,7 +81,7 @@ impl<'source> DocumentParser<'source> {
     }
 
     /// Start a new phase, flushing any previous phase state.
-    fn begin_phase(&mut self, heading: &Heading) -> Result<()> {
+    fn begin_phase(&mut self, heading: &Heading) -> RoadmapResult<()> {
         self.flush_step()?;
         if let Some(phase) = self.current_phase.take() {
             self.document.phases.push(phase);
@@ -105,11 +103,11 @@ impl<'source> DocumentParser<'source> {
     }
 
     /// Start a new step inside the current phase.
-    fn begin_step(&mut self, heading: &Heading) -> Result<()> {
+    fn begin_step(&mut self, heading: &Heading) -> RoadmapResult<()> {
         let phase = self
             .current_phase
             .as_ref()
-            .ok_or_else(|| MapspliceError::InvalidRoadmap {
+            .ok_or_else(|| RoadmapError::InvalidRoadmap {
                 message: "step heading appeared before the first phase heading".to_owned(),
                 location: heading
                     .position
@@ -120,7 +118,7 @@ impl<'source> DocumentParser<'source> {
             .map_err(|error| locate(error, heading.position.as_ref()))?;
         if number.phase() != phase.number {
             return Err(locate(
-                MapspliceError::InvalidRoadmap {
+                RoadmapError::InvalidRoadmap {
                     message: format!(
                         "step heading `{number}` does not belong to phase `{}`",
                         phase.number
@@ -132,7 +130,7 @@ impl<'source> DocumentParser<'source> {
         }
         let current_phase = self.current_phase.as_mut().ok_or_else(|| {
             locate(
-                MapspliceError::InvalidRoadmap {
+                RoadmapError::InvalidRoadmap {
                     message: "step heading appeared before the first phase heading".to_owned(),
                     location: None,
                 },
@@ -145,7 +143,7 @@ impl<'source> DocumentParser<'source> {
     }
 
     /// Reject unsupported headings once roadmap parsing has started.
-    fn handle_non_roadmap_heading(&mut self, heading: Heading) -> Result<()> {
+    fn handle_non_roadmap_heading(&mut self, heading: Heading) -> RoadmapResult<()> {
         if self.current_phase.is_none() {
             self.document
                 .preamble
@@ -158,7 +156,7 @@ impl<'source> DocumentParser<'source> {
             .as_ref()
             .map(crate::roadmap::source_location::source_location);
         let heading_text = Node::Heading(heading).to_string();
-        Err(MapspliceError::InvalidRoadmap {
+        Err(RoadmapError::InvalidRoadmap {
             message: format!(
                 "unsupported non-roadmap heading `{heading_text}` inside the roadmap body"
             ),
@@ -167,15 +165,17 @@ impl<'source> DocumentParser<'source> {
     }
 
     /// Append a validated checklist task list to the current step.
-    fn append_task_list(&mut self, list: &List) -> Result<()> { self.steps.append_task_list(list) }
+    fn append_task_list(&mut self, list: &List) -> RoadmapResult<()> {
+        self.steps.append_task_list(list)
+    }
 
     /// Move the current step into its parent phase.
-    fn flush_step(&mut self) -> Result<()> {
+    fn flush_step(&mut self) -> RoadmapResult<()> {
         if self.steps.has_active_step() {
             let phase =
                 self.current_phase
                     .as_mut()
-                    .ok_or_else(|| MapspliceError::InvalidRoadmap {
+                    .ok_or_else(|| RoadmapError::InvalidRoadmap {
                         message: "step flush attempted without a phase".to_owned(),
                         location: None,
                     })?;
@@ -185,7 +185,7 @@ impl<'source> DocumentParser<'source> {
     }
 
     /// Preserve non-structural Markdown in the nearest roadmap body.
-    fn push_non_structural_node(&mut self, node: Node) -> Result<()> {
+    fn push_non_structural_node(&mut self, node: Node) -> RoadmapResult<()> {
         if self.steps.has_active_step() {
             self.steps.push_non_structural_node(node)?;
         } else if let Some(phase) = self.current_phase.as_mut() {
@@ -203,14 +203,14 @@ impl<'source> DocumentParser<'source> {
     }
 
     /// Finish parsing and return a validated roadmap document.
-    fn finish(mut self) -> Result<RoadmapDocument> {
+    fn finish(mut self) -> RoadmapResult<RoadmapDocument> {
         self.flush_step()?;
         if let Some(phase) = self.current_phase.take() {
             self.document.phases.push(phase);
         }
 
         if self.document.phases.is_empty() {
-            return Err(MapspliceError::InvalidRoadmap {
+            return Err(RoadmapError::InvalidRoadmap {
                 message: "roadmap must contain at least one numbered phase".to_owned(),
                 location: None,
             });

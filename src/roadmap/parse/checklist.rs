@@ -3,9 +3,9 @@
 use markdown::mdast::{ListItem, Node, Paragraph};
 
 use super::{ParseContext, SourceId};
-use crate::{
-    error::{MapspliceError, Result},
-    roadmap::model::ItemSourceSpan,
+use crate::roadmap::{
+    error::{RoadmapError, RoadmapResult},
+    model::ItemSourceSpan,
 };
 
 /// Validated opening paragraph and remaining blocks of a checklist item.
@@ -50,7 +50,7 @@ impl ChecklistKind {
 pub(super) fn parse_checklist_item_head(
     item: &ListItem,
     kind: ChecklistKind,
-) -> Result<ChecklistItemHead<'_>> {
+) -> RoadmapResult<ChecklistItemHead<'_>> {
     if item.checked.is_none() {
         return Err(invalid_roadmap(kind.required_message()));
     }
@@ -88,8 +88,8 @@ pub(super) fn item_source_span(
 }
 
 /// Construct a roadmap-grammar error from a checklist requirement.
-fn invalid_roadmap(message: &str) -> MapspliceError {
-    MapspliceError::InvalidRoadmap {
+fn invalid_roadmap(message: &str) -> RoadmapError {
+    RoadmapError::InvalidRoadmap {
         message: message.to_owned(),
         location: None,
     }
@@ -103,7 +103,7 @@ mod tests {
     use rstest::rstest;
 
     use super::{ChecklistKind, parse_checklist_item_head};
-    use crate::MapspliceError;
+    use crate::RoadmapError;
 
     #[rstest]
     #[case::task(ChecklistKind::Task, "task list items must start with a paragraph")]
@@ -132,9 +132,9 @@ mod tests {
     }
 
     /// Extract the diagnostic text so cases can assert on the reason only.
-    fn invalid_roadmap_message(error: &MapspliceError) -> &str {
+    fn invalid_roadmap_message(error: &RoadmapError) -> &str {
         match error {
-            MapspliceError::InvalidRoadmap { message, .. } => message,
+            RoadmapError::InvalidRoadmap { message, .. } => message,
             other => panic!("expected InvalidRoadmap error, got {other:?}"),
         }
     }

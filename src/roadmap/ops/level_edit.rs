@@ -11,33 +11,34 @@ use super::{
         find_task_parent_mut,
     },
 };
-use crate::{
-    error::Result,
-    roadmap::{
-        PhaseNumber,
-        RoadmapDocument,
-        StepNumber,
-        TaskNumber,
-        model::{PhaseSection, StepSection, TaskEntry},
-    },
+use crate::roadmap::{
+    PhaseNumber,
+    RoadmapDocument,
+    StepNumber,
+    TaskNumber,
+    error::RoadmapResult,
+    model::{PhaseSection, StepSection, TaskEntry},
 };
 
 /// Remove one phase by number.
-pub(super) fn delete_phase(roadmap: &mut RoadmapDocument, target: PhaseNumber) -> Result<()> {
+pub(super) fn delete_phase(
+    roadmap: &mut RoadmapDocument,
+    target: PhaseNumber,
+) -> RoadmapResult<()> {
     let index = find_phase_index(roadmap, target)?;
     roadmap.phases.remove(index);
     Ok(())
 }
 
 /// Remove one step by number.
-pub(super) fn delete_step(roadmap: &mut RoadmapDocument, target: StepNumber) -> Result<()> {
+pub(super) fn delete_step(roadmap: &mut RoadmapDocument, target: StepNumber) -> RoadmapResult<()> {
     let (_, phase, step_index) = find_step_parent_mut(roadmap, target)?;
     phase.steps.remove(step_index);
     Ok(())
 }
 
 /// Remove one task by number and invalidate its parent's preserved list source.
-pub(super) fn delete_task(roadmap: &mut RoadmapDocument, target: TaskNumber) -> Result<()> {
+pub(super) fn delete_task(roadmap: &mut RoadmapDocument, target: TaskNumber) -> RoadmapResult<()> {
     let (_, _, step, task_index) = find_task_parent_mut(roadmap, target)?;
     step.clear_task_list_source();
     step.tasks.remove(task_index);
@@ -66,7 +67,7 @@ pub(super) fn replace_phase(
     roadmap: &mut RoadmapDocument,
     target: PhaseNumber,
     phases: Vec<PhaseSection>,
-) -> Result<Replacement> {
+) -> RoadmapResult<Replacement> {
     let index = find_phase_index(roadmap, target)?;
     Ok(splice_replacement(
         &mut roadmap.phases,
@@ -81,7 +82,7 @@ pub(super) fn replace_step(
     roadmap: &mut RoadmapDocument,
     target: StepNumber,
     steps: Vec<StepSection>,
-) -> Result<Replacement> {
+) -> RoadmapResult<Replacement> {
     let (phase_index, phase, step_index) = find_step_parent_mut(roadmap, target)?;
     Ok(splice_replacement(
         &mut phase.steps,
@@ -99,7 +100,7 @@ pub(super) fn replace_task(
     roadmap: &mut RoadmapDocument,
     target: TaskNumber,
     tasks: Vec<TaskEntry>,
-) -> Result<Replacement> {
+) -> RoadmapResult<Replacement> {
     let (phase_index, step_index, step, task_index) = find_task_parent_mut(roadmap, target)?;
     step.clear_task_list_source();
     Ok(splice_replacement(
@@ -119,7 +120,7 @@ pub(super) fn replace_phase_with_continuity(
     roadmap: &mut RoadmapDocument,
     target: PhaseNumber,
     phases: Vec<PhaseSection>,
-) -> Result<ContinuityPlan> {
+) -> RoadmapResult<ContinuityPlan> {
     let retired = RetiredSubtree::phase(find_phase(roadmap, target)?);
     let replacement = replace_phase(roadmap, target, phases)?;
     Ok(continuity_for(roadmap, &retired, replacement))
@@ -130,7 +131,7 @@ pub(super) fn replace_step_with_continuity(
     roadmap: &mut RoadmapDocument,
     target: StepNumber,
     steps: Vec<StepSection>,
-) -> Result<ContinuityPlan> {
+) -> RoadmapResult<ContinuityPlan> {
     let retired = RetiredSubtree::step(find_step(roadmap, target)?);
     let replacement = replace_step(roadmap, target, steps)?;
     Ok(continuity_for(roadmap, &retired, replacement))
@@ -141,7 +142,7 @@ pub(super) fn replace_task_with_continuity(
     roadmap: &mut RoadmapDocument,
     target: TaskNumber,
     tasks: Vec<TaskEntry>,
-) -> Result<ContinuityPlan> {
+) -> RoadmapResult<ContinuityPlan> {
     let retired = RetiredSubtree::task(find_task(roadmap, target)?);
     let replacement = replace_task(roadmap, target, tasks)?;
     Ok(continuity_for(roadmap, &retired, replacement))

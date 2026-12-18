@@ -4,7 +4,7 @@ use std::{fmt, str::FromStr};
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::{MapspliceError, Result};
+use crate::roadmap::error::{RoadmapError, RoadmapResult};
 
 #[path = "anchor_deserialize.rs"]
 mod deserialize;
@@ -178,13 +178,13 @@ impl PhaseNumber {
     /// let phase = PhaseNumber::new(8)?;
     ///
     /// assert_eq!(phase.get(), 8);
-    /// # Ok::<(), mapsplice::MapspliceError>(())
+    /// # Ok::<(), mapsplice::RoadmapError>(())
     /// ```
     ///
     /// # Errors
     ///
-    /// Returns [`MapspliceError::InvalidAnchor`] when `phase` is zero.
-    pub fn new(phase: u32) -> Result<Self> {
+    /// Returns [`RoadmapError::InvalidAnchor`] when `phase` is zero.
+    pub fn new(phase: u32) -> RoadmapResult<Self> {
         validate_positive(RoadmapItemLevel::Phase, phase).map(Self)
     }
 
@@ -198,7 +198,7 @@ impl PhaseNumber {
     /// let phase = PhaseNumber::new(3)?;
     ///
     /// assert_eq!(phase.get(), 3);
-    /// # Ok::<(), mapsplice::MapspliceError>(())
+    /// # Ok::<(), mapsplice::RoadmapError>(())
     /// ```
     #[must_use]
     pub const fn get(self) -> u32 { self.0 }
@@ -209,8 +209,8 @@ impl StepNumber {
     ///
     /// # Errors
     ///
-    /// Returns [`MapspliceError::InvalidAnchor`] when `step` is zero.
-    pub fn new(phase: PhaseNumber, step: u32) -> Result<Self> {
+    /// Returns [`RoadmapError::InvalidAnchor`] when `step` is zero.
+    pub fn new(phase: PhaseNumber, step: u32) -> RoadmapResult<Self> {
         let step_number = validate_positive(RoadmapItemLevel::Step, step)?;
         Ok(Self {
             phase,
@@ -232,8 +232,8 @@ impl TaskNumber {
     ///
     /// # Errors
     ///
-    /// Returns [`MapspliceError::InvalidAnchor`] when `task` is zero.
-    pub fn new(step: StepNumber, task: u32) -> Result<Self> {
+    /// Returns [`RoadmapError::InvalidAnchor`] when `task` is zero.
+    pub fn new(step: StepNumber, task: u32) -> RoadmapResult<Self> {
         let task_number = validate_positive(RoadmapItemLevel::Task, task)?;
         Ok(Self {
             step,
@@ -255,8 +255,8 @@ impl SubTaskNumber {
     ///
     /// # Errors
     ///
-    /// Returns [`MapspliceError::InvalidAnchor`] when `sub_task` is zero.
-    pub fn new(task: TaskNumber, sub_task: u32) -> Result<Self> {
+    /// Returns [`RoadmapError::InvalidAnchor`] when `sub_task` is zero.
+    pub fn new(task: TaskNumber, sub_task: u32) -> RoadmapResult<Self> {
         let sub_task_number = validate_positive(RoadmapItemLevel::SubTask, sub_task)?;
         Ok(Self {
             task,
@@ -274,9 +274,9 @@ impl SubTaskNumber {
 }
 
 impl FromStr for RoadmapAnchor {
-    type Err = MapspliceError;
+    type Err = RoadmapError;
 
-    fn from_str(value: &str) -> Result<Self> { parse_anchor(value) }
+    fn from_str(value: &str) -> RoadmapResult<Self> { parse_anchor(value) }
 }
 
 /// Parse a CLI anchor such as `8`, `8.2`, `8.2.3`, or `8.2.3.4`.
@@ -291,22 +291,22 @@ impl FromStr for RoadmapAnchor {
 ///     RoadmapAnchor::SubTask(_)
 /// ));
 /// assert!(parse_anchor("08.2.3").is_err());
-/// # Ok::<(), mapsplice::MapspliceError>(())
+/// # Ok::<(), mapsplice::RoadmapError>(())
 /// ```
 ///
 /// # Errors
 ///
-/// Returns [`MapspliceError::InvalidAnchor`] when the value is empty, contains
+/// Returns [`RoadmapError::InvalidAnchor`] when the value is empty, contains
 /// empty path segments, includes non-numeric components, or has more than
 /// four numeric parts.
-pub fn parse_anchor(value: &str) -> Result<RoadmapAnchor> { AnchorInput(value).parse() }
+pub fn parse_anchor(value: &str) -> RoadmapResult<RoadmapAnchor> { AnchorInput(value).parse() }
 
 /// Preserve the original text while validating each numeric path component.
 struct AnchorInput<'a>(&'a str);
 
 impl AnchorInput<'_> {
     /// Validate the full anchor and assemble its matching roadmap level.
-    fn parse(self) -> Result<RoadmapAnchor> {
+    fn parse(self) -> RoadmapResult<RoadmapAnchor> {
         let parts =
             super::anchor_kernel::parse_anchor_components(self.0).map_err(|_| self.invalid())?;
         let component = |index: usize| parts.component(index).ok_or_else(|| self.invalid());
@@ -326,32 +326,37 @@ impl AnchorInput<'_> {
     }
 
     /// Preserve the original anchor in the user-facing validation error.
-    fn invalid(&self) -> MapspliceError {
-        MapspliceError::InvalidAnchor {
+    fn invalid(&self) -> RoadmapError {
+        RoadmapError::InvalidAnchor {
             anchor: self.0.to_owned(),
         }
     }
 }
 
 /// Validate and assemble a step from its numeric components.
-fn build_step_number(phase: u32, step: u32) -> Result<StepNumber> {
+fn build_step_number(phase: u32, step: u32) -> RoadmapResult<StepNumber> {
     StepNumber::new(PhaseNumber::new(phase)?, step)
 }
 
 /// Validate and assemble a task from its numeric components.
-fn build_task_number(phase: u32, step: u32, task: u32) -> Result<TaskNumber> {
+fn build_task_number(phase: u32, step: u32, task: u32) -> RoadmapResult<TaskNumber> {
     TaskNumber::new(build_step_number(phase, step)?, task)
 }
 
 /// Validate and assemble a sub-task from its numeric components.
-fn build_sub_task_number(phase: u32, step: u32, task: u32, sub_task: u32) -> Result<SubTaskNumber> {
+fn build_sub_task_number(
+    phase: u32,
+    step: u32,
+    task: u32,
+    sub_task: u32,
+) -> RoadmapResult<SubTaskNumber> {
     SubTaskNumber::new(build_task_number(phase, step, task)?, sub_task)
 }
 
 /// Reject a zero-valued component of a roadmap number.
-fn validate_positive(level: RoadmapItemLevel, number: u32) -> Result<u32> {
+fn validate_positive(level: RoadmapItemLevel, number: u32) -> RoadmapResult<u32> {
     if number == 0 {
-        return Err(MapspliceError::InvalidAnchor {
+        return Err(RoadmapError::InvalidAnchor {
             anchor: format!("{level} number 0"),
         });
     }

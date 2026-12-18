@@ -8,17 +8,15 @@
 
 use markdown::mdast::Text;
 
-use crate::{
-    error::{MapspliceError, Result},
-    roadmap::{
-        PhaseNumber,
-        RoadmapAnchor,
-        RoadmapItemLevel,
-        StepNumber,
-        SubTaskNumber,
-        TaskNumber,
-        anchor_kernel::{self, AnchorParts},
-    },
+use crate::roadmap::{
+    PhaseNumber,
+    RoadmapAnchor,
+    RoadmapItemLevel,
+    StepNumber,
+    SubTaskNumber,
+    TaskNumber,
+    anchor_kernel::{self, AnchorParts},
+    error::{RoadmapError, RoadmapResult},
 };
 
 /// A numbered prefix recognized at the start of an opening text node.
@@ -36,11 +34,15 @@ pub(super) enum SourcePrefix {
 
 /// Recognize a numbered prefix in a source byte range.
 ///
-/// A malformed numeric prefix is reported as [`MapspliceError::InvalidAnchor`];
+/// A malformed numeric prefix is reported as [`RoadmapError::InvalidAnchor`];
 /// the caller decides whether that is a structural rejection or ordinary body.
-pub(super) fn source_prefix_span(source: &str, start: usize, end: usize) -> Result<SourcePrefix> {
+pub(super) fn source_prefix_span(
+    source: &str,
+    start: usize,
+    end: usize,
+) -> RoadmapResult<SourcePrefix> {
     let parsed = anchor_kernel::split_numbered_prefix_source(source, start, end).map_err(|_| {
-        MapspliceError::InvalidAnchor {
+        RoadmapError::InvalidAnchor {
             anchor: source.get(start..end).unwrap_or_default().to_owned(),
         }
     })?;
@@ -54,7 +56,7 @@ pub(super) fn source_prefix_span(source: &str, start: usize, end: usize) -> Resu
 ///
 /// The text node's own position names the source bytes, which may contain
 /// escapes or character references the decoded value no longer shows.
-pub(super) fn source_prefix(text: &Text, source: &str) -> Result<SourcePrefix> {
+pub(super) fn source_prefix(text: &Text, source: &str) -> RoadmapResult<SourcePrefix> {
     let Some(position) = text.position.as_ref() else {
         return Ok(SourcePrefix::None);
     };
@@ -66,8 +68,11 @@ pub(super) fn source_prefix(text: &Text, source: &str) -> Result<SourcePrefix> {
 /// The kernel guarantees one to four positive components, so the only possible
 /// failure is the typed constructor rejecting a value it cannot represent; the
 /// original text is retained for that diagnostic.
-pub(super) fn anchor_from_parts(parts: AnchorParts, original: &str) -> Result<RoadmapAnchor> {
-    let invalid = || MapspliceError::InvalidAnchor {
+pub(super) fn anchor_from_parts(
+    parts: AnchorParts,
+    original: &str,
+) -> RoadmapResult<RoadmapAnchor> {
+    let invalid = || RoadmapError::InvalidAnchor {
         anchor: original.to_owned(),
     };
     let component = |index: usize| parts.component(index).ok_or_else(invalid);
@@ -101,10 +106,10 @@ pub(super) fn split_numbered_prefix(
     source: &str,
     text: &Text,
     level: RoadmapItemLevel,
-) -> Result<(RoadmapAnchor, String)> {
+) -> RoadmapResult<(RoadmapAnchor, String)> {
     let (parts, offset) = match source_prefix(text, source)? {
         SourcePrefix::None => {
-            return Err(MapspliceError::InvalidRoadmap {
+            return Err(RoadmapError::InvalidRoadmap {
                 message: format!("expected a numbered {level} prefix in `{}`", text.value),
                 location: None,
             });
@@ -113,7 +118,7 @@ pub(super) fn split_numbered_prefix(
     };
     let anchor = anchor_from_parts(parts, &text.value)?;
     if anchor.level() != level {
-        return Err(MapspliceError::InvalidRoadmap {
+        return Err(RoadmapError::InvalidRoadmap {
             message: format!("expected a {level} prefix in `{}`", text.value),
             location: None,
         });
@@ -122,19 +127,19 @@ pub(super) fn split_numbered_prefix(
         .position
         .as_ref()
         .map(|position| position.start.offset)
-        .ok_or_else(|| MapspliceError::InvalidRoadmap {
+        .ok_or_else(|| RoadmapError::InvalidRoadmap {
             message: format!("numbered {level} prefix has no source position"),
             location: None,
         })?;
     let consumed = offset
         .checked_sub(start)
-        .ok_or_else(|| MapspliceError::InvalidRoadmap {
+        .ok_or_else(|| RoadmapError::InvalidRoadmap {
             message: format!("numbered {level} prefix has a reversed source span"),
             location: None,
         })?;
     let expected = format!("{anchor}. ");
     if text.value.get(..consumed) != Some(expected.as_str()) {
-        return Err(MapspliceError::InvalidRoadmap {
+        return Err(RoadmapError::InvalidRoadmap {
             message: format!(
                 "numbered {level} prefix in `{}` does not match its source text",
                 text.value
@@ -145,7 +150,7 @@ pub(super) fn split_numbered_prefix(
     let remainder = text
         .value
         .get(consumed..)
-        .ok_or_else(|| MapspliceError::InvalidRoadmap {
+        .ok_or_else(|| RoadmapError::InvalidRoadmap {
             message: format!("numbered {level} prefix exceeds its text"),
             location: None,
         })?;

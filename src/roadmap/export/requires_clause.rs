@@ -12,7 +12,7 @@ use super::{
     requires_scan::{REQUIRES_KEYWORD, ScanMask, is_whole_word},
     text::{entry_from_rendered, paragraph_entry, render_text},
 };
-use crate::error::Result;
+use crate::roadmap::error::RoadmapResult;
 
 /// How a paragraph relates to a `Requires` dependency clause.
 #[derive(Debug, Eq, PartialEq)]
@@ -36,7 +36,7 @@ pub(super) enum RequiresParagraph {
 /// Production code reads the full [`classify_with_provenance`] result; this
 /// class-only view exists for the classification unit tests.
 #[cfg(test)]
-pub(super) fn classify_paragraph(nodes: &[Node]) -> Result<RequiresParagraph> {
+pub(super) fn classify_paragraph(nodes: &[Node]) -> RoadmapResult<RequiresParagraph> {
     classify_with_provenance(nodes).map(|(paragraph, _strong_label)| paragraph)
 }
 
@@ -49,7 +49,7 @@ pub(super) fn classify_paragraph(nodes: &[Node]) -> Result<RequiresParagraph> {
 /// provenance here, from the first retained fragment's bytes against the source
 /// mask, avoids re-locating the joined text and keeps real bold labels distinct
 /// from escaped literal asterisks.
-fn classify_with_provenance(nodes: &[Node]) -> Result<(RequiresParagraph, bool)> {
+fn classify_with_provenance(nodes: &[Node]) -> RoadmapResult<(RequiresParagraph, bool)> {
     let rendered = render_text(nodes)?;
     let trimmed = rendered.trim_start();
     if opens_with_formatted_keyword(nodes)? {
@@ -225,7 +225,7 @@ fn keyword_gap_bounds(trimmed: &str, keywords: &[usize]) -> Vec<usize> {
 /// Return the entry a paragraph contributes, or `None` for a dependency clause.
 pub(super) fn paragraph_entry_or_clause(
     paragraph: &Paragraph,
-) -> Result<Option<(Option<String>, String)>> {
+) -> RoadmapResult<Option<(Option<String>, String)>> {
     match classify_with_provenance(&paragraph.children)? {
         (RequiresParagraph::Content, _) => paragraph_entry(paragraph).map(Some),
         (RequiresParagraph::ClauseOnly, _) => Ok(None),
@@ -243,7 +243,7 @@ pub(super) fn paragraph_entry_or_clause(
 /// rendered-prefix test would mistake that prose for a dependency clause and
 /// drop it from the export without an error. Only whitespace between the
 /// paragraph start and the strong node is ignored, matching `trim_start`.
-fn opens_with_formatted_keyword(nodes: &[Node]) -> Result<bool> {
+fn opens_with_formatted_keyword(nodes: &[Node]) -> RoadmapResult<bool> {
     let Some(node) = nodes.iter().find(|node| !is_ignorable_prefix(node)) else {
         return Ok(false);
     };

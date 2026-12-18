@@ -867,3 +867,9 @@ merge.
   contract is already shipped, so renaming the unshipped feature is the least
   disruptive of two breaking options. Date/Author: 2026-12-16, plan author with
   owner decision.
+
+- 2026-12-17: Merged `main` at `f1612ea` (including the domain/export error
+  separation from #288). The feature's roadmap-domain code and tests now return
+  `RoadmapResult` and raise `RoadmapError` at the domain boundary; no behaviour
+  change. CodeRabbit opened #317 for the general hard-break preservation
+  limitation recorded in D14, which stays out of scope here.

@@ -172,3 +172,13 @@ pub(crate) struct ExportTable {
     /// Rendered body rows, each with one cell per header column.
     pub(crate) rows: Vec<Vec<String>>,
 }
+
+/// Construct a plain export entry.
+pub(super) const fn empty_entry(key: Option<String>, value: String) -> ExportEntry {
+    ExportEntry {
+        key,
+        value,
+        entries: Vec::new(),
+        table: None,
+    }
+}

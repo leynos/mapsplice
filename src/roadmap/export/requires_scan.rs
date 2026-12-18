@@ -12,7 +12,7 @@
 use markdown::mdast::Node;
 
 use super::text::render_text_segments;
-use crate::error::Result;
+use crate::roadmap::error::RoadmapResult;
 
 /// The dependency keyword that opens a `Requires` clause.
 ///
@@ -79,7 +79,7 @@ impl ScanMask {
     /// string the classifier hands to `clause_tokens`. Leading whitespace the
     /// classifier discards is dropped from the mask too, so the two stay in
     /// step.
-    pub(super) fn build(nodes: &[Node], rendered: &str) -> Result<Self> {
+    pub(super) fn build(nodes: &[Node], rendered: &str) -> RoadmapResult<Self> {
         let segments = render_text_segments(nodes)?;
         let mut raw = String::new();
         let mut raw_scanned = Vec::new();

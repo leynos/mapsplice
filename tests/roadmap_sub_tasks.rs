@@ -11,8 +11,8 @@ mod workspace_support;
 
 use assertions::assert_contains;
 use mapsplice::{
-    MapspliceError,
     RoadmapDocument,
+    RoadmapError,
     RoadmapOperation,
     apply_command,
     parse_anchor,
@@ -41,7 +41,7 @@ const TARGET_WITH_SUB_TASKS: &str = concat!(
 
 fn render_after_inserting_before_parent(
     mut roadmap: RoadmapDocument,
-) -> Result<String, MapspliceError> {
+) -> Result<String, RoadmapError> {
     let anchor = parse_anchor("1.1.2")?;
     let fragment = parse_fragment("- [ ] 1.1.2. Inserted task.\n")?;
     apply_command(
@@ -62,9 +62,9 @@ fn assert_not_contains(haystack: &str, needle: &str) {
     );
 }
 
-fn assert_invalid_roadmap(error: &MapspliceError) {
+fn assert_invalid_roadmap(error: &RoadmapError) {
     assert!(
-        matches!(error, MapspliceError::InvalidRoadmap { .. }),
+        matches!(error, RoadmapError::InvalidRoadmap { .. }),
         "expected invalid roadmap"
     );
 }

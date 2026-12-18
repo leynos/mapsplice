@@ -16,14 +16,14 @@ use super::{
     schema::{ExportEntry, ExportTable},
     text::render_text,
 };
-use crate::error::{MapspliceError, Result};
+use crate::roadmap::error::{RoadmapError, RoadmapResult};
 
 /// Build the located diagnostic for a table inside a task body or detail.
 ///
 /// Both the task-body and checkbox-detail mappers call this so the suggestion
 /// is stated once. The position comes from the table itself, so the diagnostic
 /// points at the table rather than at its parent list item.
-pub(super) fn reject_task_table(table: &Table) -> MapspliceError {
+pub(super) fn reject_task_table(table: &Table) -> RoadmapError {
     invalid_at(
         table.position.as_ref(),
         "tables are not supported in task bodies; express the rows as a list".to_owned(),
@@ -37,7 +37,7 @@ pub(super) fn reject_task_table(table: &Table) -> MapspliceError {
 /// still satisfies the documented one-value-per-column contract: short rows are
 /// padded with empty cells and cells beyond the header width are dropped, which
 /// matches GitHub-flavoured Markdown rendering.
-pub(super) fn table_entry(table: &Table) -> Result<ExportEntry> {
+pub(super) fn table_entry(table: &Table) -> RoadmapResult<ExportEntry> {
     let payload = export_table(table)?;
     Ok(ExportEntry {
         key: None,
@@ -48,12 +48,12 @@ pub(super) fn table_entry(table: &Table) -> Result<ExportEntry> {
 }
 
 /// Map an mdast table to rendered header and body rows.
-fn export_table(table: &Table) -> Result<ExportTable> {
+fn export_table(table: &Table) -> RoadmapResult<ExportTable> {
     let rendered = table
         .children
         .iter()
         .map(table_row)
-        .collect::<Result<Vec<_>>>()?;
+        .collect::<RoadmapResult<Vec<_>>>()?;
     let mut rows = rendered.into_iter();
     let Some(header) = rows.next() else {
         return Err(invalid_at(
@@ -75,7 +75,7 @@ fn normalize_row(mut row: Vec<String>, width: usize) -> Vec<String> {
 }
 
 /// Render one mdast table row into its cell strings.
-fn table_row(node: &Node) -> Result<Vec<String>> {
+fn table_row(node: &Node) -> RoadmapResult<Vec<String>> {
     let Node::TableRow(row) = node else {
         return Err(invalid_node(node, "tables must contain only table rows"));
     };
@@ -83,7 +83,7 @@ fn table_row(node: &Node) -> Result<Vec<String>> {
 }
 
 /// Render one mdast table cell with the export inline rules.
-fn table_cell(node: &Node) -> Result<String> {
+fn table_cell(node: &Node) -> RoadmapResult<String> {
     let Node::TableCell(cell) = node else {
         return Err(invalid_node(
             node,

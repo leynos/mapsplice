@@ -18,7 +18,7 @@
 
 use markdown::mdast::{List, ListItem, Node, Paragraph, Text};
 
-use crate::error::{MapspliceError, Result};
+use crate::roadmap::error::{RoadmapError, RoadmapResult};
 
 /// One list item, reduced to the fields recognition and partitioning use.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -80,10 +80,10 @@ fn head_text(item: &ListItem) -> Option<&Text> {
 
 /// Validate event order, bounds, character alignment and head containment.
 ///
-/// Returns [`MapspliceError::InvalidRoadmap`] when an event lies outside the
+/// Returns [`RoadmapError::InvalidRoadmap`] when an event lies outside the
 /// source, runs backwards, starts before its predecessor, does not land on a
 /// UTF-8 character boundary, or has a head span outside its item.
-pub(super) fn validate_events(events: &[BlockEvent], source: &str) -> Result<()> {
+pub(super) fn validate_events(events: &[BlockEvent], source: &str) -> RoadmapResult<()> {
     let mut previous_start = 0usize;
     for event in events {
         validate_event_span(event, source, previous_start)?;
@@ -94,7 +94,11 @@ pub(super) fn validate_events(events: &[BlockEvent], source: &str) -> Result<()>
 }
 
 /// Validate one event's item span and source order.
-fn validate_event_span(event: &BlockEvent, source: &str, previous_start: usize) -> Result<()> {
+fn validate_event_span(
+    event: &BlockEvent,
+    source: &str,
+    previous_start: usize,
+) -> RoadmapResult<()> {
     if event.start > event.end {
         return Err(invalid("a list item event must end at or after it starts"));
     }
@@ -113,7 +117,7 @@ fn validate_event_span(event: &BlockEvent, source: &str, previous_start: usize) 
 }
 
 /// Validate one event's optional head span.
-fn validate_head_span(event: &BlockEvent, source: &str) -> Result<()> {
+fn validate_head_span(event: &BlockEvent, source: &str) -> RoadmapResult<()> {
     let (Some(head_start), Some(head_end)) = (event.head_start, event.head_end) else {
         return if event.head_start == event.head_end {
             Ok(())
@@ -138,8 +142,8 @@ fn validate_head_span(event: &BlockEvent, source: &str) -> Result<()> {
 }
 
 /// Construct a roadmap validation error.
-fn invalid(message: &str) -> MapspliceError {
-    MapspliceError::InvalidRoadmap {
+fn invalid(message: &str) -> RoadmapError {
+    RoadmapError::InvalidRoadmap {
         message: message.to_owned(),
         location: None,
     }

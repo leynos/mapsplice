@@ -17,7 +17,7 @@ use super::{
     dependency_group::visit_text_group,
     dependency_text::is_clause_text,
 };
-use crate::error::SourceLocation;
+use crate::roadmap::source_location::SourceLocation;
 
 /// One clause token collected during an export traversal.
 #[derive(Clone, Debug, Eq, PartialEq)]

@@ -103,16 +103,24 @@ fn export_schema(
 ) -> Result<roadmap::export::RoadmapExport> {
     let target_text = read(target)?;
     let roadmap = parse_roadmap(&target_text)?;
-    roadmap::export::to_schema(&roadmap)
+    Ok(roadmap::export::to_schema(&roadmap)?)
 }
 
 /// Serialize an export schema in the requested format.
+///
+/// The pure export adapter returns its serialization failure, and this
+/// boundary owns the export-contract error that reports it.
 fn serialize_export(
     schema: &roadmap::export::RoadmapExport,
     format: ExportFormat,
 ) -> Result<String> {
     match format {
-        ExportFormat::Json => roadmap::export::serialize(schema),
+        ExportFormat::Json => roadmap::export::serialize(schema).map_err(|error| {
+            ExportError::Serialization {
+                message: error.to_string(),
+            }
+            .into()
+        }),
     }
 }
 

@@ -12,7 +12,21 @@ use markdown::{
     unist::{Point, Position},
 };
 
-use crate::error::SourceLocation;
+/// One-based source coordinates captured from a Markdown parser point.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SourceLocation {
+    /// One-based source line.
+    pub line: usize,
+    /// One-based source column.
+    pub column: usize,
+}
+
+impl std::fmt::Display for SourceLocation {
+    /// Render the coordinates as `line N, column M` for diagnostics.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "line {}, column {}", self.line, self.column)
+    }
+}
 
 /// Convert a Markdown parser position to one-based roadmap coordinates.
 pub(crate) const fn source_location(position: &Position) -> SourceLocation {

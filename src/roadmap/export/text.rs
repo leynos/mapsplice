@@ -7,10 +7,10 @@ use super::super::render::inline::{
     render_inline_export,
     render_inline_export_segments,
 };
-use crate::error::Result;
+use crate::roadmap::error::RoadmapResult;
 
 /// Render inline Markdown while collapsing source whitespace to one space.
-pub(super) fn render_text(nodes: &[Node]) -> Result<String> {
+pub(super) fn render_text(nodes: &[Node]) -> RoadmapResult<String> {
     render_inline_export(nodes).map(|rendered| collapse_whitespace(&rendered))
 }
 
@@ -21,12 +21,12 @@ pub(super) fn render_text(nodes: &[Node]) -> Result<String> {
 /// fall inside an unscanned run (a code span, emphasis delimiter, or link
 /// destination) is not a dependency, even when the same characters appear in
 /// scanned text elsewhere in the paragraph.
-pub(super) fn render_text_segments(nodes: &[Node]) -> Result<Vec<RenderSegment>> {
+pub(super) fn render_text_segments(nodes: &[Node]) -> RoadmapResult<Vec<RenderSegment>> {
     render_inline_export_segments(nodes)
 }
 
 /// Render a paragraph as a labelled or unlabelled export entry.
-pub(super) fn paragraph_entry(paragraph: &Paragraph) -> Result<(Option<String>, String)> {
+pub(super) fn paragraph_entry(paragraph: &Paragraph) -> RoadmapResult<(Option<String>, String)> {
     if let Some((label, remainder)) = split_label(&paragraph.children)? {
         return Ok((Some(label), render_text(&remainder)?));
     }
@@ -82,7 +82,7 @@ fn split_strong_rendered_label(rendered: &str) -> Option<(String, String)> {
 }
 
 /// Split a leading plain or strong label from inline nodes.
-fn split_label(nodes: &[Node]) -> Result<Option<(String, Vec<Node>)>> {
+fn split_label(nodes: &[Node]) -> RoadmapResult<Option<(String, Vec<Node>)>> {
     let Some(first) = nodes.first() else {
         return Ok(None);
     };

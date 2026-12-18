@@ -5,13 +5,11 @@ use std::sync::Arc;
 use markdown::mdast::{ListItem, Node};
 
 use super::{schema::ExportExternalRequirement, text::render_text};
-use crate::{
-    error::{MapspliceError, Result, SourceLocation},
-    roadmap::{
-        model::{MarkdownNodes, SubTaskEntry, TaskChild, TaskEntry},
-        ops::{CollectedToken, ExternalReference},
-        source_location::source_location,
-    },
+use crate::roadmap::{
+    error::{RoadmapError, RoadmapResult},
+    model::{MarkdownNodes, SubTaskEntry, TaskChild, TaskEntry},
+    ops::{CollectedToken, ExternalReference},
+    source_location::{SourceLocation, source_location},
 };
 
 /// Anchors and external references collected for one export item.
@@ -19,7 +17,7 @@ use crate::{
 pub(super) struct ItemRequirements {
     /// Roadmap anchors, deduplicated in first-occurrence order.
     pub(super) requires: Vec<String>,
-    /// External design-document requirements, merged by document.
+    /// External design-document requirements in first-occurrence order.
     pub(super) design_document_requires: Vec<ExportExternalRequirement>,
 }
 
@@ -30,7 +28,7 @@ pub(super) fn from_markdown(
     title: &MarkdownNodes,
     content: &[&MarkdownNodes],
     known_anchors: &std::collections::HashSet<String>,
-) -> Result<ItemRequirements> {
+) -> RoadmapResult<ItemRequirements> {
     let mut nodes = title.nodes().to_vec();
     for section in content {
         nodes.extend_from_slice(section.nodes());
@@ -43,7 +41,7 @@ pub(super) fn from_markdown(
 pub(super) fn from_task(
     task: &TaskEntry,
     known_anchors: &std::collections::HashSet<String>,
-) -> Result<ItemRequirements> {
+) -> RoadmapResult<ItemRequirements> {
     let mut nodes = task.summary.nodes().to_vec();
     let mut bodies = Vec::new();
     for child in task.children() {
@@ -60,7 +58,7 @@ pub(super) fn from_task(
 pub(super) fn from_sub_task(
     sub_task: &SubTaskEntry,
     known_anchors: &std::collections::HashSet<String>,
-) -> Result<ItemRequirements> {
+) -> RoadmapResult<ItemRequirements> {
     let mut nodes = sub_task.summary.nodes().to_vec();
     nodes.extend_from_slice(sub_task.body.nodes());
     let source = first_source([&sub_task.summary, &sub_task.body]);
@@ -77,7 +75,7 @@ pub(super) fn from_checkbox(
     item: &ListItem,
     source_text: Option<&str>,
     known_anchors: &std::collections::HashSet<String>,
-) -> Result<ItemRequirements> {
+) -> RoadmapResult<ItemRequirements> {
     let nodes = item.children.clone();
     requirements(&nodes, source_text, known_anchors, true)
 }
@@ -94,9 +92,9 @@ fn requirements(
     source_text: Option<&str>,
     known_anchors: &std::collections::HashSet<String>,
     skip_checkbox_items: bool,
-) -> Result<ItemRequirements> {
+) -> RoadmapResult<ItemRequirements> {
     if let FormattedRequires::Found(location) = formatted_requires(nodes)? {
-        return Err(MapspliceError::InvalidRoadmap {
+        return Err(RoadmapError::InvalidRoadmap {
             message: "formatted `Requires` keyword cannot be scanned for dependencies".to_owned(),
             location,
         });
@@ -113,7 +111,7 @@ fn requirements(
                 merge_external(&mut collected.design_document_requires, &external);
             }
             CollectedToken::UnsupportedRange { location } => {
-                return Err(MapspliceError::InvalidRoadmap {
+                return Err(RoadmapError::InvalidRoadmap {
                     message: concat!(
                         "an internal reference range such as `H4-H5` is not supported; name ",
                         "each reference separately"
@@ -133,16 +131,16 @@ fn collect_anchor(
     anchor: Option<crate::roadmap::RoadmapAnchor>,
     location: Option<SourceLocation>,
     known_anchors: &std::collections::HashSet<String>,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     let Some(parsed) = anchor else {
-        return Err(MapspliceError::InvalidRoadmap {
+        return Err(RoadmapError::InvalidRoadmap {
             message: "invalid dependency anchor token".to_owned(),
             location,
         });
     };
     let number = parsed.to_string();
     if !known_anchors.contains(&number) {
-        return Err(MapspliceError::DanglingDependency {
+        return Err(RoadmapError::DanglingDependency {
             anchor: parsed,
             location,
         });
@@ -153,17 +151,13 @@ fn collect_anchor(
     Ok(())
 }
 
-/// Merge an external reference into the ordered, deduplicated requirement list.
+/// Record an external reference in the ordered, deduplicated requirement list.
 ///
-/// A repeated document spelling (`RFC 0002` then `RFC-0002`) names one
-/// document, so its references merge into the first entry. Reference order
+/// Only identical `(document, refs)` pairs are deduplicated. Two mentions of
+/// the same document with distinct reference lists, such as `RFC-0002 G1` and
+/// `RFC-0002 G2`, stay separate entries so their grouping survives; order
 /// follows first occurrence, matching anchor deduplication.
 fn merge_external(requirements: &mut Vec<ExportExternalRequirement>, external: &ExternalReference) {
-    // The approved coding plan keeps mentions with distinct reference lists
-    // separate, deduplicating only identical `document` and `refs` pairs. Two
-    // requirements such as `RFC-0002 G1` and `RFC-0002 G2` therefore remain two
-    // entries, preserving their grouping, rather than merging into one entry
-    // with both refs.
     let duplicate = requirements.iter().any(|requirement| {
         requirement.document == external.document && requirement.refs == external.refs
     });
@@ -176,7 +170,7 @@ fn merge_external(requirements: &mut Vec<ExportExternalRequirement>, external: &
 }
 
 /// Find a bold `Requires` token that the plain-text scanner cannot reach.
-fn formatted_requires(nodes: &[Node]) -> Result<FormattedRequires> {
+fn formatted_requires(nodes: &[Node]) -> RoadmapResult<FormattedRequires> {
     for node in nodes {
         let found = formatted_requires_in_node(node)?;
         if matches!(found, FormattedRequires::Found(_)) {
@@ -187,7 +181,7 @@ fn formatted_requires(nodes: &[Node]) -> Result<FormattedRequires> {
 }
 
 /// Check one node, then its descendants, for a bold `Requires` token.
-fn formatted_requires_in_node(node: &Node) -> Result<FormattedRequires> {
+fn formatted_requires_in_node(node: &Node) -> RoadmapResult<FormattedRequires> {
     if let Node::Strong(strong) = node
         && render_text(&strong.children)?.trim() == "Requires"
     {
@@ -195,7 +189,7 @@ fn formatted_requires_in_node(node: &Node) -> Result<FormattedRequires> {
             node.position().map(source_location),
         ));
     }
-    node_children(node).map_or_else(|| Ok(FormattedRequires::NotFound), formatted_requires)
+    node_children(node).map_or(Ok(FormattedRequires::NotFound), formatted_requires)
 }
 
 /// Distinguish no bold keyword from a keyword whose AST position is absent.

@@ -13,7 +13,10 @@ use super::{
     },
     dependency_visitor::{DependencyVisitMode, visit_dependency_nodes},
 };
-use crate::error::{MapspliceError, Result, SourceLocation};
+use crate::roadmap::{
+    error::{RoadmapError, RoadmapResult},
+    source_location::SourceLocation,
+};
 
 /// Mutable state shared by one dependency-rewrite traversal.
 struct DependencyRewriteContext<'plan> {
@@ -46,7 +49,7 @@ impl<'plan> DependencyRewriteContext<'plan> {
 pub(super) fn renumber_document(
     roadmap: &mut RoadmapDocument,
     report: &mut PreservationReport,
-) -> Result<RenumberPlan> {
+) -> RoadmapResult<RenumberPlan> {
     let mut plan = RenumberPlan::default();
 
     for (phase_index, phase) in roadmap.phases.iter_mut().enumerate() {
@@ -81,7 +84,7 @@ fn renumber_step_tasks(
     new_step: StepNumber,
     plan: &mut RenumberPlan,
     report: &mut PreservationReport,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     for (task_index, task) in tasks.iter_mut().enumerate() {
         let new_task = TaskNumber::new(new_step, to_number(task_index + 1, "task")?)?;
         plan.record_mapping(task.identity.source, task.identity.anchor, new_task.into())?;
@@ -102,7 +105,7 @@ fn renumber_sub_tasks(
     new_task: TaskNumber,
     plan: &mut RenumberPlan,
     report: &mut PreservationReport,
-) -> Result<()> {
+) -> RoadmapResult<()> {
     let mut descendants_changed = false;
     for (sub_task_index, sub_task) in task.sub_tasks_mut().iter_mut().enumerate() {
         let new_sub_task =
@@ -129,7 +132,7 @@ pub(super) fn rewrite_dependencies(
     roadmap: &mut RoadmapDocument,
     plan: &RenumberPlan,
     report: &mut PreservationReport,
-) -> Result<u64> {
+) -> RoadmapResult<u64> {
     let mut context = DependencyRewriteContext::new(plan);
     rewrite_markdown_nodes(&mut roadmap.preamble, SourceId::Target, &mut context);
 
@@ -151,7 +154,7 @@ pub(super) fn rewrite_dependencies(
         }
     }
     if let Some(location) = context.unsupported_range_location {
-        return Err(MapspliceError::InvalidRoadmap {
+        return Err(RoadmapError::InvalidRoadmap {
             message: concat!(
                 "an internal reference range such as `H4-H5` is not supported; name each ",
                 "reference separately"
@@ -161,7 +164,7 @@ pub(super) fn rewrite_dependencies(
         });
     }
     if let Some(anchor) = context.unresolved.into_iter().next() {
-        return Err(MapspliceError::DanglingDependency {
+        return Err(RoadmapError::DanglingDependency {
             anchor,
             location: context.unresolved_location,
         });
@@ -266,10 +269,10 @@ fn rewrite_markdown_nodes(
 
 /// Convert a collection index to a supported roadmap number.
 ///
-/// Returns [`MapspliceError::InvalidRoadmap`] when `value` cannot fit in a
+/// Returns [`RoadmapError::InvalidRoadmap`] when `value` cannot fit in a
 /// `u32`.
-fn to_number(value: usize, label: &str) -> Result<u32> {
-    u32::try_from(value).map_err(|_| MapspliceError::InvalidRoadmap {
+fn to_number(value: usize, label: &str) -> RoadmapResult<u32> {
+    u32::try_from(value).map_err(|_| RoadmapError::InvalidRoadmap {
         message: format!("{label} count exceeds supported numbering range"),
         location: None,
     })

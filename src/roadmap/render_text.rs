@@ -96,3 +96,21 @@ const fn is_markdown_metacharacter(character: char) -> bool {
             | '}'
     )
 }
+
+/// Append a separating blank line unless the blocks already end with one.
+pub(super) fn push_blank_separator(blocks: &mut Vec<String>) {
+    if !blocks.last().is_some_and(String::is_empty) {
+        blocks.push(String::new());
+    }
+}
+
+/// Indent continuation lines of a task or sub-task summary.
+pub(super) fn render_item_summary(summary: &str, continuation_indent: usize) -> String {
+    let mut lines = summary.lines();
+    let Some(first) = lines.next() else {
+        return String::new();
+    };
+    let mut rendered = vec![first.to_owned()];
+    rendered.extend(lines.map(|line| indent_block(line, continuation_indent)));
+    rendered.join("\n")
+}

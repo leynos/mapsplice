@@ -3,9 +3,9 @@
 use markdown::mdast::{FootnoteReference, Link, Node};
 
 use super::text::escape_markdown;
-use crate::{
-    error::{MapspliceError, Result},
-    roadmap::source_location::source_location,
+use crate::roadmap::{
+    error::{RoadmapError, RoadmapResult},
+    source_location::source_location,
 };
 
 /// Rendering context that decides how plain text and breaks are emitted.
@@ -74,11 +74,8 @@ impl RenderSegment {
 }
 
 /// Render inline Markdown nodes into a single canonical Markdown string.
-pub(super) fn render_inline(nodes: &[Node]) -> Result<String> {
-    Ok(concat_segments(&render_inline_nodes(
-        nodes,
-        InlineMode::Markdown,
-    )?))
+pub(super) fn render_inline(nodes: &[Node]) -> RoadmapResult<String> {
+    render_inline_nodes(nodes, InlineMode::Markdown).map(|segments| concat_segments(&segments))
 }
 
 /// Render inline nodes for export, replacing hard breaks with whitespace.
@@ -86,11 +83,8 @@ pub(super) fn render_inline(nodes: &[Node]) -> Result<String> {
 /// Plain text is emitted literally. The export is machine-readable data, not
 /// Markdown source, so it must not carry the backslash escapes that
 /// [`render_inline`] needs to keep a rewritten roadmap reparsable.
-pub(crate) fn render_inline_export(nodes: &[Node]) -> Result<String> {
-    Ok(concat_segments(&render_inline_nodes(
-        nodes,
-        InlineMode::Export,
-    )?))
+pub(crate) fn render_inline_export(nodes: &[Node]) -> RoadmapResult<String> {
+    render_inline_nodes(nodes, InlineMode::Export).map(|segments| concat_segments(&segments))
 }
 
 /// Render inline nodes for export, tagging each run with whether the collector
@@ -99,7 +93,7 @@ pub(crate) fn render_inline_export(nodes: &[Node]) -> Result<String> {
 /// Export classification uses the tags to reject a clause token whose spelling
 /// appears only inside a code span, even when identical characters elsewhere in
 /// the paragraph would satisfy a plain substring test.
-pub(crate) fn render_inline_export_segments(nodes: &[Node]) -> Result<Vec<RenderSegment>> {
+pub(crate) fn render_inline_export_segments(nodes: &[Node]) -> RoadmapResult<Vec<RenderSegment>> {
     render_inline_nodes(nodes, InlineMode::Export)
 }
 
@@ -112,16 +106,16 @@ fn concat_segments(segments: &[RenderSegment]) -> String {
 }
 
 /// Render a sequence of inline nodes in one mode.
-fn render_inline_nodes(nodes: &[Node], mode: InlineMode) -> Result<Vec<RenderSegment>> {
+fn render_inline_nodes(nodes: &[Node], mode: InlineMode) -> RoadmapResult<Vec<RenderSegment>> {
     nodes
         .iter()
         .map(|node| render_inline_node(node, mode))
-        .collect::<Result<Vec<_>>>()
+        .collect::<RoadmapResult<Vec<_>>>()
         .map(|groups| groups.into_iter().flatten().collect())
 }
 
 /// Render one supported inline Markdown node.
-fn render_inline_node(node: &Node, mode: InlineMode) -> Result<Vec<RenderSegment>> {
+fn render_inline_node(node: &Node, mode: InlineMode) -> RoadmapResult<Vec<RenderSegment>> {
     match node {
         Node::Text(text) => Ok(vec![RenderSegment::scanned(match mode {
             InlineMode::Markdown => escape_markdown(&text.value),
@@ -221,7 +215,11 @@ fn normalize_identifier_case(label: &str) -> String {
 }
 
 /// Render children between matching delimiters, such as the `**` of strong emphasis.
-fn render_wrapped(marker: &str, children: &[Node], mode: InlineMode) -> Result<Vec<RenderSegment>> {
+fn render_wrapped(
+    marker: &str,
+    children: &[Node],
+    mode: InlineMode,
+) -> RoadmapResult<Vec<RenderSegment>> {
     let mut segments = vec![RenderSegment::masked(marker)];
     segments.extend(render_inline_children(children, mode)?);
     segments.push(RenderSegment::masked(marker));
@@ -229,7 +227,7 @@ fn render_wrapped(marker: &str, children: &[Node], mode: InlineMode) -> Result<V
 }
 
 /// Render an inline link with its optional quoted title.
-fn render_link(link: &Link, mode: InlineMode) -> Result<Vec<RenderSegment>> {
+fn render_link(link: &Link, mode: InlineMode) -> RoadmapResult<Vec<RenderSegment>> {
     let Link {
         children,
         url,
@@ -246,8 +244,8 @@ fn render_link(link: &Link, mode: InlineMode) -> Result<Vec<RenderSegment>> {
 }
 
 /// Build the located diagnostic for an inline node the renderer does not support.
-fn unsupported_inline_node(node: &Node) -> MapspliceError {
-    MapspliceError::InvalidRoadmap {
+fn unsupported_inline_node(node: &Node) -> RoadmapError {
+    RoadmapError::InvalidRoadmap {
         message: format!(
             "unsupported inline node `{}` in rendered roadmap",
             node_name(node)
@@ -257,7 +255,7 @@ fn unsupported_inline_node(node: &Node) -> MapspliceError {
 }
 
 /// Render the children of a supported inline container in the same mode.
-fn render_inline_children(nodes: &[Node], mode: InlineMode) -> Result<Vec<RenderSegment>> {
+fn render_inline_children(nodes: &[Node], mode: InlineMode) -> RoadmapResult<Vec<RenderSegment>> {
     render_inline_nodes(nodes, mode)
 }
 

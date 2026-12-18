@@ -16,7 +16,7 @@ use super::{
     dependency_text::{ClauseToken, ClauseTokenKind, clause_tokens, rewrite_text_value},
     dependency_visitor::{CollectedToken, DependencyVisitMode, mode_source_text},
 };
-use crate::error::SourceLocation;
+use crate::roadmap::source_location::SourceLocation;
 
 /// Visit adjacent text and hard-break nodes as one whitespace-normalized run.
 pub(super) fn visit_text_group(nodes: &mut [Node], mode: &mut DependencyVisitMode<'_>) {

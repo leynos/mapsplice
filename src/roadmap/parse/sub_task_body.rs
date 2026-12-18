@@ -3,21 +3,22 @@
 use markdown::mdast::Node;
 
 use super::{SourceText, locate};
-use crate::{
-    error::{MapspliceError, Result},
-    roadmap::{model::MarkdownNodes, numbered_detail::contains_numbered_checkbox},
+use crate::roadmap::{
+    error::{RoadmapError, RoadmapResult},
+    model::MarkdownNodes,
+    numbered_detail::contains_numbered_checkbox,
 };
 
 /// Parse sub-task body blocks while rejecting deeper roadmap numbering.
 pub(super) fn parse_sub_task_body(
     children: &[Node],
     source_text: &SourceText,
-) -> Result<MarkdownNodes> {
+) -> RoadmapResult<MarkdownNodes> {
     let mut body = MarkdownNodes::new();
     for child in children {
         if is_nested_roadmap_list(child) {
             return Err(locate(
-                MapspliceError::InvalidRoadmap {
+                RoadmapError::InvalidRoadmap {
                     message: "sub-tasks cannot contain nested roadmap lists".to_owned(),
                     location: None,
                 },

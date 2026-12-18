@@ -115,6 +115,9 @@ boundary, and roadmap domain modules:
   and sub-task numbers through their domain constructors.
 - `src/fs.rs` is the capability-oriented filesystem adapter. Filesystem
   failures must surface as `MapspliceError::Io`, not roadmap validation errors.
+  The exception is a committed export that cannot be read: the export command
+  attributes it to the export contract as `ExportError::InvalidCommitted`,
+  carrying the reader's message.
 - `src/roadmap/model_source_span.rs` defines `ItemSourceSpan`, the retained
   byte range for an addressed item, and `is_valid_in` rejects a span that does
   not fit its source. `ItemSourceSpan::from_item` builds the span for a
@@ -167,16 +170,27 @@ The library API is intentionally small:
   in-place rewrites, dependency rewrites, source-preservation outcomes, and
   export attempts, emissions, matches, drifts, and failures.
 
-Public APIs must return typed `MapspliceError` variants. Opaque reports belong
-only at external process boundaries.
+Public APIs must return typed errors. Roadmap parsing, validation, mutation,
+and rendering return `RoadmapResult<T>`. The roadmap domain defines
+`RoadmapError` in `src/roadmap/error.rs` and constructs only its own variants,
+such as `InvalidRoadmap`, `InvalidAnchor`, `LevelMismatch`, `AnchorNotFound`,
+`DanglingDependency`, `UnsupportedAnchorLevel`, and `UnsafeCompletionEdit`.
+`ExportError` variants are constructed only in `src/export_command`, and
+`MapspliceError::Io` variants only in `src/fs`.
 
-`MapspliceError` is the crate-level command error. Domain modules under
-`src/roadmap` construct only roadmap variants such as `InvalidRoadmap`,
-`InvalidAnchor`, `LevelMismatch`, `AnchorNotFound`, `DanglingDependency`,
-`UnsupportedAnchorLevel`, and `UnsafeCompletionEdit`; `ExportError` variants
-are constructed only in `src/export_command`, and `Io` variants only in
-`src/fs`. One public enum keeps command callers on a single error type while
-each boundary still owns the errors it can raise.
+`MapspliceError` is the crate-level command error. `src/lib.rs`,
+`src/export_command`, and `src/main.rs` convert domain and export failures at
+their boundaries, so command callers stay on one error type while each boundary
+still owns the errors it can raise. Opaque reports belong only at external
+process boundaries. The split, its options, and its known limits are recorded in
+[ADR 0031](adrs/adr-0031-own-roadmap-domain-errors-in-the-domain.md).
+
+`scripts/check-domain-purity.sh` also enforces error ownership: a production
+file under `src/roadmap` must not name `MapspliceError`, `ExportError`, or
+`crate::error`, and must not alias the crate root with `use crate as ...`. A
+domain module that needs an error returns `RoadmapError`; the composition root
+converts it. Extend the script and `tests/domain_purity.rs` together when the
+rule changes.
 
 ## 4. Roadmap export schema changes
 
@@ -723,14 +737,48 @@ trusted, and `tests/domain_purity.rs` asserts it from both sides: the same text
 in a production file must fail.
 
 Like the verification-ledger check, the gate is necessary rather than
-sufficient, and matching is textual. A name surviving only in a doc comment
-triggers it, so a comment discussing an escape hatch is treated as an escape
-hatch — the conservative direction, and visible in review rather than silent.
+sufficient, and matching is textual. Before matching, one lexical pass replaces
+comments and string literals with spaces while keeping every newline, so prose
+that merely names a rejected type does not fail the gate and a finding still
+reports its true source line. The boundary shapes accept any whitespace around
+`::` and around a `use` path's braces, including a newline, so spacing cannot
+hide an import. A path built from separate runtime pieces, rather than written
+literally, remains out of reach; that is the boundary of a text scan rather
+than a resolved one.
+
+The gate is three focused modules. `scripts/purity_mask.pm` is the lexical
+masker: it blanks comments, strings, raw strings, and character literals before
+matching, strips a leading UTF-8 BOM and a leading shebang line, and reports a
+read error rather than treating an unreadable source as empty. Crate-root `use`
+trees are classified in `scripts/purity_uses.pm`, which counts `super` steps
+against the source's module depth, so `use super::super::error::Result;` is a
+violation in a file one level below `src/roadmap` and in a subdirectory
+`mod.rs`, while the same spelling in a deeper file is not. The depth is derived
+from the source's path relative to `src/roadmap`, never from the checkout's own
+location, and a `mod.rs` is one step shallower because it names its directory's
+module. It also tracks inline `mod` blocks, including raw and non-ASCII module
+names, so a `super` inside `mod inner { … }` resolves against the enclosing
+module, and it resolves an initial `self`, a `$crate` root, a raw `r#` member,
+and a nested `super::{super::…}` group. Each member of a brace group is
+classified with the same rules as the ungrouped form, so grouping an import
+never changes its verdict. `scripts/purity_paths.pm` is the depth-aware
+classifier for qualified paths outside a `use`, so a boundary type named in
+place, such as `super::error::Result` in a `mod.rs`, is caught as the import
+form is. `scripts/purity_mask.t` exercises all three directly and
+`tests/domain_purity.rs` runs the gate over materialized trees, because a
+masking or depth bug should name the construct that broke rather than an
+unrelated import verdict.
 
 Both this gate and the verification-ledger check run through the shared
 `check-ripgrep` prerequisite, so a missing `rg` fails `make lint` before either
 scan starts rather than inside one of them. `RG` selects a different executable
 when ripgrep is installed under another name.
+
+`check-domain-purity` also requires Perl on `PATH`, because the masking pass
+and the use-tree classifier are Perl modules. `make check-domain-purity` and
+`make lint` fail with a clear message when `perl` is missing, and `PERL`
+selects a different executable when Perl is installed under another name or
+path.
 
 `MARKDOWN_PATHS` is a whitespace-separated list of existing Markdown paths to
 format or lint. Use `make markdownfmt` for narrow Markdown maintenance;

@@ -8,16 +8,16 @@
 
 use markdown::{mdast::Node, unist::Position};
 
-use crate::{error::MapspliceError, roadmap::source_location::source_location};
+use crate::roadmap::{error::RoadmapError, source_location::source_location};
 
 /// Build a located diagnostic for an unsupported node.
-pub(super) fn invalid_node(node: &Node, message: &str) -> MapspliceError {
+pub(super) fn invalid_node(node: &Node, message: &str) -> RoadmapError {
     invalid_at(node.position(), message.to_owned())
 }
 
 /// Build a located invalid-roadmap diagnostic.
-pub(super) fn invalid_at(position: Option<&Position>, message: String) -> MapspliceError {
-    MapspliceError::InvalidRoadmap {
+pub(super) fn invalid_at(position: Option<&Position>, message: String) -> RoadmapError {
+    RoadmapError::InvalidRoadmap {
         message,
         location: position.map(source_location),
     }
