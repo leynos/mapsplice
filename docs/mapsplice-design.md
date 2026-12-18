@@ -187,8 +187,10 @@ the rendered order keeps it before the tasks that cite it. Deleting or
 replacing a step or phase carries its standalone definitions — body and
 trailing alike — into a surviving section, because another item may still cite
 them. A dependency rewrite clears preserved source only for blocks it actually
-changed, so an untouched definition keeps its bytes and never reaches the
-canonical renderer, which cannot express every valid definition body.
+changed, so a definition that owns an untouched block keeps its bytes and never
+reaches the canonical renderer, which cannot express every valid definition
+body. A definition nested inside a block the rewrite changes is re-rendered
+canonically with that block, so its spelling can normalize; see issue #320.
 
 A footnote marker inside a title or other canonically rendered inline text
 keeps the citation but not necessarily its byte spelling. Canonical inline
