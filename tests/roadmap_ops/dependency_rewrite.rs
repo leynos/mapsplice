@@ -120,3 +120,36 @@ fn an_anchor_inside_a_definition_is_not_rewritten(workspace: TestResult<Workspac
     assert_contains(&stdout, "[^n]: A source that mentions 2.1.1 in prose.");
     Ok(())
 }
+
+/// A citation before an anchor stays byte for byte when the anchor renumbers.
+///
+/// The footnote reference sits between `Requires` and the anchor. Dependency
+/// collection treats it as whitespace, so the anchor is recognized and
+/// rewritten while the marker stays untouched in the clause text.
+#[rstest]
+#[serial_test::serial(observability_metrics)]
+fn a_citation_before_an_anchor_survives_renumbering(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Example\n\n",
+        "## 1. Phase one\n\n",
+        "### 1.1. Step one\n\n",
+        "- [ ] 1.1.1. First task.\n\n",
+        "## 2. Phase two\n\n",
+        "### 2.1. Step two\n\n",
+        "- [ ] 2.1.1. Second task. Requires [^n] 2.1.1.\n\n",
+        "[^n]: A source.\n",
+    ))?;
+
+    let outcome = run_from_args(["mapsplice", "delete", test_workspace.target.as_str(), "1"])
+        .map_err(|error| format!("delete should succeed: {error}"))?;
+    let stdout = outcome
+        .stdout
+        .ok_or("delete should write the roadmap to stdout")?;
+
+    assert_contains(&stdout, "Requires [^n] 1.1.1.");
+    assert_contains(&stdout, "[^n]: A source.");
+    Ok(())
+}
