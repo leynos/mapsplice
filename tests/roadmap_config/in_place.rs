@@ -21,7 +21,7 @@ fn assert_delete_default(
         assert_contains(&contents, "## 1. Phase two");
     } else {
         assert_contains(&stdout, "## 1. Phase two");
-        assert_contains(&contents, "## 1. Phase one");
+        assert_equal(&contents, &TARGET_TWO_PHASES.to_owned());
     }
     Ok(())
 }
