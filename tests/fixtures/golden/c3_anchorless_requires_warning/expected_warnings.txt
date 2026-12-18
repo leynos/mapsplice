@@ -1,0 +1,2 @@
+<workspace>/fragment.md:5:31: warning: task 1.1.1: `Requires` clause has no recognizable dependency anchors
+<workspace>/target.md:8:27: warning: task 2.1.2 (was 1.1.2): `Requires` clause has no recognizable dependency anchors

@@ -55,6 +55,7 @@ impl CliState {
         S: AsRef<str>,
     {
         let output = Command::new(self.binary.as_str())
+            .env("RUST_LOG", "off")
             .args(args.into_iter().map(|arg| arg.as_ref().to_owned()))
             .output()?;
         self.stdout = String::from_utf8(output.stdout)?;

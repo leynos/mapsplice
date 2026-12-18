@@ -18,6 +18,8 @@ mod roadmap;
 
 mod run_outcome;
 
+mod warning;
+
 pub use error::{ExportError, MapspliceError, Result};
 use fs::{read_utf8, rewrite_utf8};
 use noop::replacement_is_noop;
@@ -29,6 +31,8 @@ use roadmap::{
     parse_roadmap as parse_roadmap_inner,
     render_roadmap_with_report,
 };
+pub use run_outcome::RunOutcome;
+pub use warning::{MapspliceWarning, WarningKind};
 
 /// Execute `mapsplice` using command-line arguments.
 ///
@@ -209,6 +213,7 @@ pub fn run_request(request: CliRequest) -> Result<RunOutcome> {
     let edit_report = apply_command_with_report(&mut roadmap, operation, fragment)?;
     let dependency_rewrites = edit_report.dependency_rewrites;
     let mut preservation_report = edit_report.preservation;
+    let warnings = warning::anchorless_warnings(&request, edit_report.anchorless);
     let (rendered, render_report) = render_roadmap_with_report(&roadmap)?;
     if replacement_is_noop(&operation, &target_text, &rendered) {
         observability::record_dependency_rewrites(dependency_rewrites);
@@ -216,7 +221,8 @@ pub fn run_request(request: CliRequest) -> Result<RunOutcome> {
             RunOutcome::in_place(request.target)
         } else {
             RunOutcome::stdout(target_text)
-        });
+        }
+        .with_warnings(warnings));
     }
 
     if request.global.in_place {
@@ -228,9 +234,9 @@ pub fn run_request(request: CliRequest) -> Result<RunOutcome> {
     observability::record_preservation_report(&preservation_report);
 
     if request.global.in_place {
-        Ok(RunOutcome::in_place(request.target))
+        Ok(RunOutcome::in_place(request.target).with_warnings(warnings))
     } else {
-        Ok(RunOutcome::stdout(rendered))
+        Ok(RunOutcome::stdout(rendered).with_warnings(warnings))
     }
 }
 
@@ -325,7 +331,6 @@ pub use roadmap::{
     parse_roadmap as parse_roadmap_text,
     render_roadmap,
 };
-pub use run_outcome::RunOutcome;
 
 #[doc(hidden)]
 pub mod doctest_support {

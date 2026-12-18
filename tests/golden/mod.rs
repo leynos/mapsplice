@@ -38,4 +38,5 @@ pub(crate) use workspace::{
     create_workspace,
     expected_output,
     read_fixture,
+    read_optional_fixture,
 };

@@ -2,13 +2,18 @@
 
 use camino::Utf8PathBuf;
 
+use crate::warning::MapspliceWarning;
+
 /// Result of running the CLI.
 #[derive(Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub struct RunOutcome {
     /// Rewritten roadmap for standard output mode.
     pub stdout: Option<String>,
     /// Target rewritten in place, when requested.
     pub written_path: Option<Utf8PathBuf>,
+    /// Non-fatal diagnostics reported alongside the successful command.
+    pub warnings: Vec<MapspliceWarning>,
 }
 
 impl RunOutcome {
@@ -17,6 +22,7 @@ impl RunOutcome {
         Self {
             stdout: Some(rendered),
             written_path: None,
+            warnings: Vec::new(),
         }
     }
 
@@ -25,6 +31,7 @@ impl RunOutcome {
         Self {
             stdout: None,
             written_path: Some(path),
+            warnings: Vec::new(),
         }
     }
 
@@ -33,6 +40,13 @@ impl RunOutcome {
         Self {
             stdout: None,
             written_path: None,
+            warnings: Vec::new(),
         }
+    }
+
+    /// Attach non-fatal diagnostics to a successful outcome.
+    pub(crate) fn with_warnings(mut self, warnings: Vec<MapspliceWarning>) -> Self {
+        self.warnings = warnings;
+        self
     }
 }

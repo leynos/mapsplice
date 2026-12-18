@@ -31,8 +31,14 @@ pub use anchor::{
     parse_anchor,
 };
 pub use error::{RoadmapError, RoadmapResult};
+pub(crate) use model::{ItemIdentity, SourceId};
 pub use model::{RoadmapDocument, RoadmapFragment, SubTaskEntry, fragment_level};
-pub(crate) use ops::{CompletionSelector, apply_command_with_report, complete_item};
+pub(crate) use ops::{
+    AnchorlessClause,
+    CompletionSelector,
+    apply_command_with_report,
+    complete_item,
+};
 pub use ops::{RoadmapOperation, apply_command};
 pub use parse::{parse_fragment, parse_roadmap};
 pub use render::render_roadmap;

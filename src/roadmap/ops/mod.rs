@@ -39,6 +39,7 @@ pub(crate) use complete_selector::CompletionSelector;
 use continuity::ContinuityPlan;
 pub(crate) use dependency_text::dependency_candidates;
 pub(crate) use dependency_visitor::collect_dependencies;
+pub(crate) use edit_report::AnchorlessClause;
 use edit_report::EditReport;
 use level_edit::{
     delete_phase,

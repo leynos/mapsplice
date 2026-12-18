@@ -88,6 +88,7 @@ mod tests {
             &[0],
             Shape { options: 0 },
             Edit::ReplaceTaskInPlace { task: 5 },
+            0,
         )
         .expect("in-place fragment generation should succeed");
 
@@ -123,7 +124,7 @@ mod tests {
     /// The retiring replacement keeps its multi-task fragment.
     #[test]
     fn retiring_replacement_still_splices_two_fragment_tasks() {
-        let generated = generate(&[0], Shape { options: 0 }, Edit::ReplaceTask { task: 5 })
+        let generated = generate(&[0], Shape { options: 0 }, Edit::ReplaceTask { task: 5 }, 0)
             .expect("retiring fragment generation should succeed");
 
         assert_eq!(

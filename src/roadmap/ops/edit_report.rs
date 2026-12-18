@@ -29,10 +29,6 @@ pub(crate) struct EditReport {
     /// Source-preservation outcomes for observability.
     pub(crate) preservation: PreservationReport,
     /// Anchorless `Requires` keywords, in the D7 order.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "read by the EP-M4 warning mapping")
-    )]
     pub(crate) anchorless: Vec<AnchorlessClause>,
 }
 

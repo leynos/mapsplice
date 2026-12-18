@@ -333,7 +333,9 @@ not offset an overrun in another.
 - [x] (2026-12-18 04:50Z) `EP-M3` anchorless clauses collected by the rewrite
   pass. check-fmt, lint, typecheck, and test gates passed (1404 tests, 14
   doctests; the gates took 4s, 55s, 26s, and 192s).
-- [ ] `EP-M4` warnings surfaced through `RunOutcome` and standard error.
+- [x] (2026-12-18 05:25Z) `EP-M4` warnings surfaced through `RunOutcome` and
+  standard error. check-fmt, lint, typecheck, and test gates passed (1443
+  tests, 16 doctests; the gates took 4s, 11s, 5s, and 72s).
 - [ ] `EP-M5` documentation, ADR, and roadmap closure.
 
 ## Surprises & discoveries
@@ -496,6 +498,40 @@ Observations from `EP-M3` (2026-12-18):
   `let ... else` inside `and_then` in `record_anchorless_keywords`; extracting
   `keyword_location` as a free function keeps the visitor under the nesting
   threshold.
+
+Observations from `EP-M4` (2026-12-18):
+
+- Observation: the EP-M4 lint gate needed four batches of fixes before it
+  passed. Clippy flagged `shadow_reuse`, `single_match_else`,
+  `too_many_arguments`, `type_complexity`, `needless_pass_by_value`,
+  `panic_in_result_fn`, and both `map_unwrap_or` (on
+  `map(...).unwrap_or_default()`) and `option_if_let_else` (on the `match` that
+  replaced it, so `map_or_else` is the accepted form), and Whitaker's
+  `conditional_max_n_branches` rejected three-branch `if let` chains in
+  `src/main.rs` and `tests/golden/runner.rs`. Impact: the helpers
+  `write_stdout` and `is_silent_outcome`, the `Copy` `CaseInputs` struct, the
+  `WarningRow` table row struct, and `return Err(...)` assertions in
+  integration tests are the shapes the gate accepts.
+- Observation: the `#[cfg_attr(not(test), expect(dead_code, ...))]` on
+  `EditReport::anchorless` kept in `EP-M3` green became unfulfilled as soon as
+  `src/lib.rs` read the field, and was removed in `EP-M4` green. Impact:
+  `unfulfilled_lint_expectations` under `-D warnings` is a reliable check that
+  the temporary expectation is gone.
+- Observation: the golden runner treats warnings as part of the outcome, so
+  every existing success fixture is a zero-warning regression without editing
+  it; only a fixture with `expected_warnings.txt` allows warnings. Impact:
+  `c3_anchorless_requires_warning` carries the expected file, while all other
+  fixtures must stay silent.
+- Observation: `RunOutcome` derives `Eq` and `PartialEq`; adding
+  `warnings: Vec<MapspliceWarning>` and `#[non_exhaustive]` meant the in-crate
+  constructors (`stdout`, `in_place`, `silent_success`) initialize the new
+  field, and `src/lib.rs` uses `with_warnings` at the edit return points.
+  Impact: `complete` and `export` outcomes keep an empty warning list (D17).
+- Observation: the dogfood check on the real roadmap built the debug binary
+  and ran `insert --after docs/roadmap.md 1.2.4 /tmp/dogfood-fragment.md`; the
+  command exited 0, wrote the renumbered task `1.2.5. Dogfood task.` to
+  standard output, and wrote zero bytes to standard error. Impact: item 1.2.4's
+  quoted `` `Requires 1.2.1 and **1.2.2**` `` stays silent as designed.
 
 ## Decision log
 
@@ -1880,6 +1916,38 @@ satisfies. Green (same command): 11 of 11 passed. The full suite then passed
 extracting `keyword_location` (Clippy `excessive_nesting`) and keeping the
 `not(test)` expectation on `EditReport::anchorless` (dead-code analysis ignores
 `Debug` derives; `EP-M4` removes the attribute once it reads the field).
+
+### `EP-M4` warnings-surfaced transcript
+
+Refactor prerequisite (commit `9611e91`, checkpoint): `RunOutcome` moved from
+`src/lib.rs` to `src/run_outcome.rs` (38 lines) so the warning addition would
+not push `src/lib.rs` past 400 lines. Build, lint, and tests were unchanged.
+
+Red
+(`cargo nextest run -p mapsplice --test cli_warning_contract --test
+behaviour_cli`):
+the warning scenarios and both process cases failed on empty standard error,
+because the warnings were not yet emitted.
+
+Green (focused command with `cli_warning_contract`, `behaviour_cli`,
+`roadmap_golden`, `roadmap_warnings`, and `roadmap_dependency_properties`): 172
+of 172 passed. The warning unit tests in `src/warning_tests.rs` passed 10 of
+10, the binary warning-output tests passed 3 of 3, and `cli_process_contract`
+passed 7 of 7. The dogfood run
+(`./target/debug/mapsplice insert --after docs/roadmap.md 1.2.4
+/tmp/dogfood-fragment.md > /tmp/dogfood-stdout.md 2> /tmp/dogfood-stderr.txt`)
+exited 0 with a zero-byte standard-error file and inserted
+`- [ ] 1.2.5. Dogfood task.` after task 1.2.4.
+
+Lint fixes before the final green gates: extracted `write_stdout` and
+`warning_path` helpers, made `CaseInputs` `Copy`, added `WarningRow` to the
+warning table, switched `tests/support/dependency_assertions.rs` and
+`tests/roadmap_dependency_properties.rs` to `if let`, converted failing
+assertions in `tests/steps/warning_steps.rs` and `tests/roadmap_warnings.rs` to
+`return Err(...)`, used `map_or_else` in `tests/golden/assertions.rs`, and
+extracted `is_silent_outcome` in `tests/golden/runner.rs`. The final
+`make check-fmt`, `make lint`, `make typecheck`, and `make test` gates passed
+(1443 tests, 16 doctests; 4s, 11s, 5s, 72s).
 
 ## Interfaces and dependencies
 
