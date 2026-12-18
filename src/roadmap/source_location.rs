@@ -8,6 +8,8 @@
 use std::ops::Range;
 
 use markdown::{
+    decode_named,
+    decode_numeric,
     mdast::Text,
     unist::{Point, Position},
 };
@@ -38,12 +40,13 @@ pub(crate) const fn source_location(position: &Position) -> SourceLocation {
 
 /// Map a byte range inside a text node to the source coordinates of its start.
 ///
-/// Markdown normalizes soft line endings and strips the indentation of
-/// continuation lines, so a text node's value is not a slice of the document.
-/// When the document is known, the token is located inside the node's own
-/// source span, which keeps a diagnostic on the token even on a wrapped line.
-/// Without the document the value is folded from the node's start, which is
-/// exact for a single-line node and for the first line of a wrapped one.
+/// Markdown normalizes soft line endings, decodes character references and
+/// backslash escapes, and strips continuation indentation, so a text node's
+/// value is not a slice of the document. When the document is known, the
+/// decoded offset is mapped back to the node's raw source span and folded
+/// using byte columns and four-byte tab stops. Without the document the value
+/// is folded from the node's start, which is exact for a single-line node and
+/// for the first line of a wrapped one.
 ///
 /// # Examples
 ///
@@ -70,7 +73,7 @@ pub(crate) fn source_location_at(
     fold_from_start(&position.start, &text.value, range.start)
 }
 
-/// Locate a token inside the node's own span of the original document.
+/// Locate a decoded byte offset inside the node's raw source span.
 fn locate_in_source(text: &Text, source: &str, range: &Range<usize>) -> Option<SourceLocation> {
     let position = text.position.as_ref()?;
     let token = text.value.get(range.clone())?;
@@ -78,105 +81,225 @@ fn locate_in_source(text: &Text, source: &str, range: &Range<usize>) -> Option<S
         return None;
     }
     let span = position.start.offset..position.end.offset;
-    let node_source = source.get(span.clone())?;
-    // Repeated anchors are common, so match the same occurrence the value has.
-    let occurrence = text.value.get(..range.start)?.matches(token).count();
-    let token_offset = node_source.match_indices(token).nth(occurrence)?.0;
-    let prefix = source.get(span.start..span.start + token_offset)?;
+    let node_source = source.get(span)?;
+    let raw_offset = source_offset_for_value(node_source, &text.value, range.start)?;
+    let prefix = node_source.get(..raw_offset)?;
     fold_from_start(&position.start, prefix, prefix.len())
 }
 
-/// Advance a start point over a prefix, counting line breaks and characters.
-fn fold_from_start(start: &Point, value: &str, offset: usize) -> Option<SourceLocation> {
-    let prefix = value.get(..offset)?;
-    let (line, column) =
-        prefix
-            .chars()
-            .fold((start.line, start.column), |(line, column), character| {
-                if character == '\n' {
-                    (line + 1, 1)
-                } else {
-                    (line, column + 1)
-                }
+/// Map a decoded value byte offset back to its byte offset in the raw source.
+///
+/// The Markdown adapter decodes character references and backslash escapes and
+/// removes the indentation and trailing whitespace that the parser strips. The
+/// roadmap parser also replaces some node values with a suffix of the raw text
+/// without advancing the node start, so each possible suffix start is tried
+/// until one decodes the whole value. A mismatch returns `None` so callers can
+/// fall back rather than report a shifted column.
+fn source_offset_for_value(node_source: &str, value: &str, target: usize) -> Option<usize> {
+    let boundaries = (0..=node_source.len()).filter(|&index| node_source.is_char_boundary(index));
+    for start in boundaries {
+        if let Some(offsets) = align_value_from(node_source, value, start) {
+            return offsets.get(target).copied();
+        }
+    }
+    None
+}
+
+/// The raw and decoded byte positions after consuming one source element.
+struct AlignmentStep {
+    /// Raw byte index just past the consumed source element.
+    raw_next: usize,
+    /// Number of decoded value bytes produced by the element.
+    value_next: usize,
+}
+
+/// Decoder state that aligns one raw node span with its decoded value.
+struct Aligner<'a> {
+    /// Raw source span of the Markdown text node.
+    node_source: &'a str,
+    /// Raw bytes of `node_source`.
+    raw: &'a [u8],
+    /// Source offset recorded for each decoded value byte.
+    offsets: Vec<usize>,
+}
+
+impl<'a> Aligner<'a> {
+    /// Start aligning `node_source` with a value of `capacity` decoded bytes.
+    fn new(node_source: &'a str, capacity: usize) -> Self {
+        Self {
+            node_source,
+            raw: node_source.as_bytes(),
+            offsets: Vec::with_capacity(capacity),
+        }
+    }
+
+    /// Consume one character reference, backslash escape, literal byte, or
+    /// stripped space from the raw source.
+    fn step(&mut self, raw_index: usize, decoded_remaining: &[u8]) -> Option<AlignmentStep> {
+        if let Some(step) = self.consume_character_reference(raw_index, decoded_remaining) {
+            return Some(step);
+        }
+        let raw_byte = self.raw.get(raw_index).copied()?;
+        let value_byte = decoded_remaining.first().copied()?;
+        if let Some(step) = self.consume_backslash_escape(raw_index, value_byte) {
+            return Some(step);
+        }
+        self.literal_or_space(raw_index, raw_byte, value_byte)
+    }
+
+    /// Match a character reference at `raw_index` and record each decoded
+    /// byte's source start.
+    fn consume_character_reference(
+        &mut self,
+        raw_index: usize,
+        decoded_remaining: &[u8],
+    ) -> Option<AlignmentStep> {
+        let rest = self.node_source.get(raw_index..)?;
+        let (reference, consumed) = character_reference(rest)?;
+        if !decoded_remaining.starts_with(reference.as_bytes()) {
+            return None;
+        }
+        self.offsets
+            .extend(std::iter::repeat_n(raw_index, reference.len()));
+        Some(AlignmentStep {
+            raw_next: raw_index + consumed,
+            value_next: reference.len(),
+        })
+    }
+
+    /// Match a backslash escape at `raw_index` against the next decoded byte.
+    fn consume_backslash_escape(
+        &mut self,
+        raw_index: usize,
+        value_byte: u8,
+    ) -> Option<AlignmentStep> {
+        if self.raw.get(raw_index) != Some(&b'\\') {
+            return None;
+        }
+        let escaped = self.raw.get(raw_index + 1).copied()?;
+        if !escaped.is_ascii_punctuation() {
+            return None;
+        }
+        if escaped != value_byte {
+            return None;
+        }
+        self.offsets.push(raw_index + 1);
+        Some(AlignmentStep {
+            raw_next: raw_index + 2,
+            value_next: 1,
+        })
+    }
+
+    /// Match a literal byte, or skip a space or tab that the parser stripped.
+    fn literal_or_space(
+        &mut self,
+        raw_index: usize,
+        raw_byte: u8,
+        value_byte: u8,
+    ) -> Option<AlignmentStep> {
+        if raw_byte == value_byte {
+            self.offsets.push(raw_index);
+            return Some(AlignmentStep {
+                raw_next: raw_index + 1,
+                value_next: 1,
             });
+        }
+        if raw_byte == b' ' || raw_byte == b'\t' {
+            return Some(AlignmentStep {
+                raw_next: raw_index + 1,
+                value_next: 0,
+            });
+        }
+        None
+    }
+}
+
+/// Decode raw source from `start` and record the source offset of every value
+/// byte.
+fn align_value_from(node_source: &str, value: &str, start: usize) -> Option<Vec<usize>> {
+    let decoded = value.as_bytes();
+    let mut aligner = Aligner::new(node_source, decoded.len());
+    let mut raw_index = start;
+    let mut value_index = 0usize;
+    while value_index < decoded.len() {
+        let remaining = decoded.get(value_index..)?;
+        let step = aligner.step(raw_index, remaining)?;
+        raw_index = step.raw_next;
+        value_index += step.value_next;
+    }
+    let remainder = aligner.raw.get(raw_index..)?;
+    remainder
+        .iter()
+        .all(u8::is_ascii_whitespace)
+        .then_some(aligner.offsets)
+}
+
+/// Decode one Markdown character reference at the start of `source`.
+fn character_reference(source: &str) -> Option<(String, usize)> {
+    let bytes = source.as_bytes();
+    if bytes.first() != Some(&b'&') {
+        return None;
+    }
+    let (marker, value_start, max_length) = match bytes.get(1).copied() {
+        Some(b'#') => match bytes.get(2).copied() {
+            Some(b'x' | b'X') => (b'x', 3usize, 6usize),
+            _ => (b'#', 2usize, 7usize),
+        },
+        _ => (b'&', 1usize, 31usize),
+    };
+    let mut value_end = value_start;
+    while value_end - value_start < max_length {
+        let Some(byte) = bytes.get(value_end).copied() else {
+            break;
+        };
+        let is_value = match marker {
+            b'x' => byte.is_ascii_hexdigit(),
+            b'#' => byte.is_ascii_digit(),
+            _ => byte.is_ascii_alphanumeric(),
+        };
+        if !is_value {
+            break;
+        }
+        value_end += 1;
+    }
+    if value_end == value_start || bytes.get(value_end) != Some(&b';') {
+        return None;
+    }
+    let value = source.get(value_start..value_end)?;
+    let decoded = match marker {
+        b'x' => decode_numeric(value, 16),
+        b'#' => decode_numeric(value, 10),
+        _ => decode_named(value, true)?,
+    };
+    Some((decoded, value_end + 1))
+}
+
+/// Advance a start point over a raw prefix, counting line breaks and bytes.
+fn fold_from_start(start: &Point, value: &str, offset: usize) -> Option<SourceLocation> {
+    let prefix = value.as_bytes().get(..offset)?;
+    let (mut line, mut column) = (start.line, start.column);
+    let mut index = 0usize;
+    while let Some(byte) = prefix.get(index).copied() {
+        match byte {
+            b'\n' => {
+                line += 1;
+                column = 1;
+            }
+            b'\r' => {
+                line += 1;
+                column = 1;
+                if prefix.get(index + 1) == Some(&b'\n') {
+                    index += 1;
+                }
+            }
+            b'\t' => column = ((column + 3) & !3) + 1,
+            _ => column += 1,
+        }
+        index += 1;
+    }
     Some(SourceLocation { line, column })
 }
 
 #[cfg(test)]
-mod tests {
-    //! Generated checks that a wrapped token reports its source coordinates.
-
-    use markdown::{
-        ParseOptions,
-        mdast::{Node, Text},
-        to_mdast,
-    };
-    use proptest::prelude::*;
-
-    use super::source_location_at;
-
-    /// Return the single text node of the document's wrapped paragraph.
-    fn wrapped_text(source: &str) -> Text {
-        let Node::Root(root) =
-            to_mdast(source, &ParseOptions::gfm()).expect("fixture should parse")
-        else {
-            panic!("fixture should parse to a root");
-        };
-        let Some(Node::Paragraph(paragraph)) = root.children.get(1) else {
-            panic!("the second block should be the wrapped paragraph");
-        };
-        let Some(Node::Text(text)) = paragraph.children.first() else {
-            panic!("the wrapped paragraph should start with text");
-        };
-        text.clone()
-    }
-
-    /// Return the offset of the second occurrence of `token`, when present.
-    fn second_occurrence(value: &str, token: &str) -> Option<usize> {
-        let first = value.find(token)?;
-        let rest = first + token.len();
-        value.get(rest..)?.find(token).map(|offset| rest + offset)
-    }
-
-    proptest! {
-        #![proptest_config(ProptestConfig {
-            cases: 32,
-            .. ProptestConfig::default()
-        })]
-
-        /// The continuation line's indentation is stripped from the text value,
-        /// so the value alone would place the token too early. The reported
-        /// column must come from the source line instead.
-        #[test]
-        fn wrapped_token_reports_its_source_column(
-            indent in 0usize..4,
-            token in prop_oneof![Just("1.1.1"), Just("12.3.4"), Just("2.0.7")],
-            prefix in "[a-z]{1,12}",
-            line_ending in prop_oneof![Just("\n"), Just("\r\n")],
-        ) {
-            let padding = " ".repeat(indent);
-            // The clause carries text before its first token so a mapping that
-            // assumed the token opened the line cannot pass, and the line
-            // ending varies because CRLF shifts nothing but the trailing byte
-            // of each line the locator walks.
-            let source = format!(
-                concat!(
-                    "Intro.{line_ending}{line_ending}",
-                    "Requires {prefix} {token}{line_ending}",
-                    "{padding}and {token}.{line_ending}",
-                ),
-                prefix = prefix.as_str(),
-                token = token,
-                padding = padding,
-                line_ending = line_ending,
-            );
-            let text = wrapped_text(&source);
-            let start = second_occurrence(&text.value, token)
-                .expect("the generated clause should repeat its token");
-            let location = source_location_at(&text, Some(&source), start..start + token.len())
-                .expect("a token inside the node's span should have a location");
-            prop_assert_eq!(location.line, 4);
-            prop_assert_eq!(location.column, indent + 5);
-        }
-    }
-}
+#[path = "source_location_tests.rs"]
+mod tests;

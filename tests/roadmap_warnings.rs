@@ -177,3 +177,77 @@ fn complete_and_export_do_not_report_anchorless_warnings() -> TestResult {
     }
     Ok(())
 }
+
+/// Roadmap whose task body repeats an anchorless clause with an entity-encoded
+/// keyword in the second clause.
+const DECODED_ENTITY_TARGET: &str = concat!(
+    "# Example\n\n",
+    "## 1. Phase one\n\n",
+    "### 1.1. Step one\n\n",
+    "- [ ] 1.1.1. First task.\n",
+    "- [ ] 1.1.2. Second task.\n\n",
+    "  - Requ&#105;res none. Requires none.\n",
+);
+
+/// Roadmap whose task body prefixes the keyword with a multibyte character.
+const MULTIBYTE_TARGET: &str = concat!(
+    "# Example\n\n",
+    "## 1. Phase one\n\n",
+    "### 1.1. Step one\n\n",
+    "- [ ] 1.1.1. First task.\n",
+    "- [ ] 1.1.2. Second task.\n\n",
+    "  - α Requires none.\n",
+);
+
+/// Warning message shared by the decoded-text coordinate regressions.
+const ANCHORLESS_MESSAGE: &str = "`Requires` clause has no recognizable dependency anchors";
+
+/// Append a phase to `target` and return its normalized warning lines.
+fn append_warning_lines(target: &str) -> TestResult<String> {
+    let workspace = create_workspace()?;
+    workspace.write_target(target)?;
+    workspace.write_fragment(APPENDED_PHASE)?;
+    let outcome = run_from_args([
+        "mapsplice",
+        "append",
+        workspace.target.as_str(),
+        workspace.fragment.as_str(),
+    ])?;
+    let root = workspace
+        .target
+        .parent()
+        .ok_or("workspace target path should have a parent directory")?;
+    Ok(format_warnings(&outcome.warnings, root))
+}
+
+#[test]
+fn entity_encoded_clause_reports_its_own_source_columns() -> TestResult {
+    let rendered = append_warning_lines(DECODED_ENTITY_TARGET)?;
+    let expected = format!(
+        "<workspace>/target.md:10:5: warning: task 1.1.2: \
+         {ANCHORLESS_MESSAGE}\n<workspace>/target.md:10:25: warning: task 1.1.2: \
+         {ANCHORLESS_MESSAGE}"
+    );
+    if rendered != expected {
+        return Err(format!(
+            "both clauses should point at their own keyword columns: expected {expected:?}, got \
+             {rendered:?}"
+        )
+        .into());
+    }
+    Ok(())
+}
+
+#[test]
+fn multibyte_prefix_reports_byte_column() -> TestResult {
+    let rendered = append_warning_lines(MULTIBYTE_TARGET)?;
+    let expected = format!("<workspace>/target.md:10:8: warning: task 1.1.2: {ANCHORLESS_MESSAGE}");
+    if rendered != expected {
+        return Err(format!(
+            "the keyword column should count the bytes of α: expected {expected:?}, got \
+             {rendered:?}"
+        )
+        .into());
+    }
+    Ok(())
+}

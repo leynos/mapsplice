@@ -1,11 +1,9 @@
 //! Bounded exhaustive enumeration and property coverage for anchorless clauses.
 //!
-//! The oracle here depends only on `next_anchor_candidate` and
-//! `classify_dependency_reference` and must not reimplement clause rules. It
-//! treats the production classifier as a trusted black box and derives the
-//! expected anchorless keywords from a metamorphic relation: replacing a
-//! keyword occurrence with eight `;` bytes must leave every recognized token
-//! untouched exactly when that keyword owns no recognized token.
+//! The oracle depends only on `next_anchor_candidate` and
+//! `classify_dependency_reference` and treats the classifier as a trusted black
+//! box: replacing a keyword with eight `;` bytes must remove exactly the
+//! recognized tokens it owns, and change nothing else.
 
 use std::{cell::Cell, ops::Range};
 
@@ -44,19 +42,13 @@ const LEXEMES: [&str; 12] = [
 /// Longest lexeme sequence enumerated exhaustively.
 const MAX_EXHAUSTIVE_LEN: usize = 5;
 
-/// Number of strings in the bounded enumeration.
-///
-/// This is `sum(12^len for len in 1..=5)`.
+/// Number of strings in the bounded enumeration (`sum(12^len for len in 1..=5)`).
 const EXHAUSTIVE_COUNT: usize = 271_452;
 
 /// Minimum count of enumerated strings expected to contain a keyword.
 const MIN_STRINGS_WITH_KEYWORD: usize = 10_000;
 
-/// Replacement for a neutralized keyword occurrence.
-///
-/// The keyword is eight ASCII bytes, so eight `;` bytes preserve every later
-/// byte offset and terminate any dependency clause that could cross the
-/// occurrence.
+/// Eight `;` bytes replace the keyword, preserving offsets and terminating clauses.
 const NEUTRALIZED: &str = ";;;;;;;;";
 
 /// Convert inclusive start and exclusive end pairs into ranges.
@@ -64,24 +56,28 @@ fn ranges(pairs: &[(usize, usize)]) -> Vec<Range<usize>> {
     pairs.iter().map(|&(start, end)| start..end).collect()
 }
 
-/// Return the token ranges the production classifier recognizes in `value`.
-///
-/// Recognized tokens are those `classify_dependency_reference` does not reject
-/// as `NotDependencyReference`, so they cover valid, malformed, and non-local
-/// tokens alike.
-fn recognized(value: &str) -> Vec<Range<usize>> {
-    let mut ranges_found = Vec::new();
+/// Return recognized token ranges and classifications from the classifier.
+fn recognized(value: &str) -> Vec<(Range<usize>, DependencyReferenceClassification)> {
+    let mut found = Vec::new();
     let mut index = 0;
     while let Some((start, end)) = next_anchor_candidate(value, index) {
-        if !matches!(
-            classify_dependency_reference(value, start, end),
-            DependencyReferenceClassification::NotDependencyReference
-        ) {
-            ranges_found.push(start..end);
+        let classification = classify_dependency_reference(value, start, end);
+        if classification != DependencyReferenceClassification::NotDependencyReference {
+            found.push((start..end, classification));
         }
         index = end;
     }
-    ranges_found
+    found
+}
+
+/// Return the keyword byte offset that owns a recognized classification.
+fn owner_offset(classification: DependencyReferenceClassification) -> Option<usize> {
+    match classification {
+        DependencyReferenceClassification::Reference { keyword, .. }
+        | DependencyReferenceClassification::InvalidDependencyToken { keyword }
+        | DependencyReferenceClassification::NonlocalReference { keyword } => Some(keyword),
+        DependencyReferenceClassification::NotDependencyReference => None,
+    }
 }
 
 /// Return boundary-checked occurrences of the keyword via plain search.
@@ -120,38 +116,51 @@ fn neutralize(value: &str, keyword: &Range<usize>) -> String {
 
 /// Return anchorless keywords predicted by the metamorphic oracle.
 ///
-/// A keyword owns a recognized token when neutralizing it removes a token from
-/// `recognized(value)`. Because `NEUTRALIZED` starts with a terminator, any
-/// removed token must start after the keyword and end within `value`, which
-/// pins the one-directional ownership claim `L-neutralize`.
+/// `L-neutralize` checks both directions with classifications: tokens owned by
+/// `keyword` disappear, and every other token keeps its range and
+/// classification. Neutralizing keeps the keyword length, so offsets do not
+/// shift.
 fn oracle_anchorless(value: &str) -> Vec<Range<usize>> {
+    let keywords = keyword_occurrences(value);
     let recognized_before = recognized(value);
-    keyword_occurrences(value)
+    for (range, classification) in &recognized_before {
+        let owner = owner_offset(*classification).expect("recognized token should have an owner");
+        assert!(
+            keywords.iter().any(|keyword| keyword.start == owner),
+            "recognized token {range:?} in {value:?} names owner offset {owner}, which is not a \
+             keyword occurrence"
+        );
+    }
+    keywords
         .into_iter()
         .filter(|keyword| {
-            let after = neutralize(value, keyword);
-            let recognized_after = recognized(&after);
-            if recognized_after == recognized_before {
-                return true;
-            }
-            for removed in recognized_before
+            let expected_after: Vec<_> = recognized_before
                 .iter()
-                .filter(|range| !recognized_after.contains(range))
-            {
-                assert!(
-                    removed.start > keyword.end,
-                    "neutralizing {keyword:?} in {value:?} removed token {removed:?}, which does \
-                     not start after the keyword"
-                );
+                .filter(|(_, classification)| owner_offset(*classification) != Some(keyword.start))
+                .cloned()
+                .collect();
+            for (removed, classification) in &recognized_before {
+                if owner_offset(*classification) == Some(keyword.start) {
+                    assert!(
+                        removed.start > keyword.end,
+                        "neutralizing {keyword:?} in {value:?} removed token {removed:?} owned by \
+                         it, which does not start after the keyword"
+                    );
+                }
             }
-            false
+            let after = neutralize(value, keyword);
+            assert_eq!(
+                recognized(&after),
+                expected_after,
+                "neutralizing {keyword:?} in {value:?} should remove exactly the tokens it owns \
+                 and keep every other token and its classification"
+            );
+            expected_after.len() == recognized_before.len()
         })
         .collect()
 }
 
-/// Return whether a string has keywords accounted for only by a non-local
-/// reference: at least one keyword, no recorded candidate, and no anchorless
-/// keyword.
+/// Return whether keywords are accounted for only by a non-local reference.
 fn is_nonlocal_only(
     keywords: &[Range<usize>],
     recorded: &[DependencyCandidate],
@@ -279,16 +288,11 @@ fn lexeme_sequence_strategy() -> impl Strategy<Value = Vec<&'static str>> {
     prop::collection::vec(select(LEXEMES.to_vec()), 0..=24)
 }
 
-/// Draw a lexeme sequence with one of four structured shapes:
+/// Draw an arbitrary prefix plus one of three weighted suffix shapes.
 ///
-/// - `0`: arbitrary sequence (covers malformed tokens, section sigils, and keyword-free inputs);
-/// - `1`: arbitrary prefix plus ` Requires 1.2` (guaranteed anchored);
-/// - `2`: arbitrary prefix plus ` Requires none.` (guaranteed anchorless);
-/// - `3`: arbitrary prefix plus ` Requires RFC 1.2` (guaranteed non-local only).
-///
-/// The pure uniform draw virtually never produces the last three shapes at
-/// this length, so the strategy weights them explicitly rather than leaving
-/// the counters vacuous.
+/// Arm `0` is empty; `1` appends ` Requires 1.2`, `2` appends ` Requires none.`,
+/// and `3` appends ` Requires RFC 1.2`. The weighted suffix keeps the anchored,
+/// anchorless, and non-local-only counters non-vacuous.
 fn structured_sequence_strategy() -> impl Strategy<Value = Vec<&'static str>> {
     (
         0u8..4,

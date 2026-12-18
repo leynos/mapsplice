@@ -159,13 +159,14 @@ fn record_group_candidates(
     flattened: &str,
     segments: &[TextSegment],
 ) {
-    let recorded = dependency_candidates(flattened);
-    for candidate in &recorded {
+    let mut recorded = Vec::new();
+    for candidate in dependency_candidates(flattened) {
         let Some((segment_index, local_range)) = candidate_text_segment(&candidate.range, segments)
         else {
             continue;
         };
-        visitor.record_candidate(candidate, segment_index, local_range);
+        visitor.record_candidate(&candidate, segment_index, local_range);
+        recorded.push(candidate);
     }
     let anchorless = anchorless_dependency_keywords(flattened, &recorded);
     visitor.record_anchorless_keywords(&anchorless, segments);
@@ -357,3 +358,7 @@ fn visit_single_text(text: &mut Text, mode: &mut DependencyVisitMode<'_>) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "dependency_visitor_tests.rs"]
+mod tests;

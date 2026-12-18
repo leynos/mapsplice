@@ -113,9 +113,10 @@ independent metamorphic oracle and registered as `ANCHORLESS-SAMPLED` in the
 manifest.
 
 **The mdast adapter is not verified.** The kernel takes byte offsets; the
-Markdown parser supplies [`Position`] values. Mapping a parser's byte column to
-a scalar column happens in `src/roadmap/source_location.rs`, and the parser's
-own offset consistency is an external contract. Neither is proved here.
+Markdown parser supplies [`Position`] values. Locating a decoded `Text::value`
+offset back in the raw source, and reporting its byte column, happens in
+`src/roadmap/source_location.rs`; the parser's own offset consistency is an
+external contract. Neither is proved here.
 
 The list classifier consumes domain-owned `BlockEvent`s built by
 `src/roadmap/parse/block_events.rs`. That adapter validates event order,
@@ -156,9 +157,11 @@ proof from a missing test.
   `src/roadmap/render_preservation.rs` scans `str::lines()`, which treats LF
   and CRLF as line endings but not a bare CR. The two policies are not proved
   equivalent; the CR-only append regression pins the end-to-end behaviour.
-- **Scalar columns.** `src/roadmap/source_location.rs` derives scalar columns
-  from a parser byte column. The kernel's `ByteSpan` measures bytes only and
-  provides no scalar width.
+- **Decoded-text coordinates.** `src/roadmap/source_location.rs` maps a byte
+  offset inside the decoded `Text::value` back across character references,
+  backslash escapes, and removed whitespace, then folds byte columns and tab
+  stops over the raw source. The kernel's `ByteSpan` does not perform this
+  mapping.
 - **Numbered-detail recognition in body Markdown.**
   `src/roadmap/numbered_detail.rs` still reads the decoded `Text::value` for
   checkbox details inside task and sub-task bodies, while structural
@@ -180,9 +183,10 @@ that does not exist.
 
 **Type-face width is a real distinction, not a comment.** Markdown 1.0.0 reports
 `Position` offsets and columns in bytes; `src/roadmap/source_location.rs`
-derives scalar columns for diagnostics. The anchor kernel reads only byte
-ranges, and the contract test `tests/markdown_contract.rs` pins the parser's
-byte offsets, decoding, grouping and CRLF behaviour.
+reports byte columns for diagnostics by mapping decoded `Text::value` offsets
+back to the raw source. The anchor kernel reads only byte ranges, and the
+contract test `tests/markdown_contract.rs` pins the parser's byte offsets,
+decoding, grouping and CRLF behaviour.
 
 In-place replacement adds a premise rather than a second kernel.
 `RenumberPlan::resolve` folds an operation-granted continuity alias into the
@@ -343,10 +347,10 @@ for writing cannot fail with `ETXTBSY`.
   they are not counted as proofs of unrelated algorithms.
 
 - Byte offsets and Unicode scalar indices are distinct concerns. `ByteSpan`
-  measures UTF-8 byte offsets; markdown 1.0.0 reports byte columns, while
-  `src/roadmap/source_location.rs` derives scalar columns for its own
-  reporting. The kernel never treats `str::len()` as a display or scalar width,
-  and no claim here conflates the two.
+  measures UTF-8 byte offsets; markdown 1.0.0 reports byte columns, and
+  `src/roadmap/source_location.rs` reports byte columns for diagnostics. The
+  kernel never treats `str::len()` as a display or scalar width, and no claim
+  here conflates the two.
 - Filesystem and I/O assumptions are outside every proof boundary. Both kernels
   are pure, so the proofs say nothing about reading a roadmap, writing output,
   or the in-place write path. Those are covered by the golden and CLI tests.

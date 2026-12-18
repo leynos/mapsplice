@@ -240,6 +240,13 @@ Feature: Mapsplice roadmap editing
     And stderr mentions the phase versus task mismatch
     And stderr contains no warning lines
 
+  Scenario: Missing anchor with an anchor-free clause reports only the error
+    Given the target roadmap with an anchor-free Requires clause in task 1.1.2
+    When I try to delete missing phase 99
+    Then the command fails
+    And stderr mentions that anchor 99 was not found
+    And stderr contains no warning lines
+
   Scenario: Completing a task does not diagnose anchor-free clauses
     Given the target roadmap with an anchor-free Requires clause in task 1.1.2
     When I complete task 1.1.1 in place with the done marker

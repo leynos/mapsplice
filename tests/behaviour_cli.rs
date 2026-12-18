@@ -340,6 +340,17 @@ fn level_mismatch_reports_only_error(
 
 #[scenario(
     path = "tests/features/mapsplice.feature",
+    name = "Missing anchor with an anchor-free clause reports only the error"
+)]
+fn missing_anchor_reports_only_error(
+    cli_state: CliFixture,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let _ = cli_state?;
+    Ok(())
+}
+
+#[scenario(
+    path = "tests/features/mapsplice.feature",
     name = "Completing a task does not diagnose anchor-free clauses"
 )]
 fn completing_task_does_not_diagnose_anchorless(

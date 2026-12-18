@@ -234,6 +234,9 @@ counts slightly (`src/lib.rs` 370, `src/roadmap/ops/mod.rs` 376,
 Each category is enforced independently; spare capacity in one category does
 not offset an overrun in another.
 
+At delivery the file and code budgets were exceeded; the measured exception and
+its rationale are recorded in D20 and reported on PR #242.
+
 ## Risks
 
 - Risk: the warning fires on prose that legitimately starts with the word
@@ -339,6 +342,14 @@ not offset an overrun in another.
 - [x] (2026-12-18 05:40Z) `EP-M5` documentation, ADR, and roadmap closure.
   check-fmt, markdownlint, nixie, spelling, lint, typecheck, and test gates
   passed (1443 tests, 16 doctests; 5s, 4s, 7s, 7s, 15s, 4s, and 73s).
+- [x] (2026-12-18 06:29Z) PR #242 completeness-assessment repairs completed:
+  decoded-text warning coordinates, grouped-candidate ownership, the
+  missing-anchor failure-silence scenario, the classification oracle, and the
+  D20 tolerance rebaseline. lint, typecheck, test, markdownlint, nixie, and
+  spelling passed (1,451 nextest tests, 1 trybuild contract, 21 doctests with
+  16 passed and 5 ignored; 126s, 29s, 579s, 5s, 7s, and 8s); the
+  source-location test module moved to `src/roadmap/source_location_tests.rs`
+  to stay under the 400-line file limit.
 
 ## Surprises & discoveries
 
@@ -552,6 +563,44 @@ Observations from `EP-M5` (2026-12-18):
 - Observation: `make spelling` passed without changing `typos.toml`; the new
   prose used no exceptions. Impact: no spelling file change to commit.
 
+Observations from PR #242 completeness-assessment repairs (2026-12-18):
+
+- Observation: Markdown 1.0.0 `Text::value` is decoded (`Requ&#105;res` becomes
+  `Requires`; `\*` becomes `*`; `&NotEqualTilde;` expands to two scalars), soft
+  line endings keep their raw CR/LF bytes, continuation indentation and
+  trailing whitespace are stripped, and heading titles are suffix-stripped
+  without advancing `position.start`. Evidence: a temporary parser probe and
+  the new `source_location` unit cases. Impact: `source_location_at` aligns the
+  decoded value back to suffix starts of the raw span instead of matching the
+  literal token text, and folds byte columns and four-column tab stops.
+- Observation: the previous `source_location_at` fallback counted Unicode
+  scalars and its literal occurrence search could point the first of two
+  `Requires` keywords at the second when the first was entity-encoded. Impact:
+  `docs/verification.md`, `tests/data/verification_ledger/real.md`, and
+  `source_span_kernel.macro.rs` now state byte-column diagnostics, and
+  decoded/multibyte regressions pin the columns.
+- Observation: `record_group_candidates` skipped candidates spanning two text
+  nodes when recording rewrites but still passed them to
+  `anchorless_dependency_keywords`; the plan's `V(t)` records only candidates
+  the visitor can rewrite. Synthetic adjacent text nodes expose the case
+  because parsed Markdown does not produce adjacent text nodes without a break.
+  Impact: only recorded candidates now suppress the warning, with a unit
+  regression in `dependency_visitor_tests.rs`.
+- Observation: `rstest-bdd` scenarios in `tests/features/mapsplice.feature`
+  are bound explicitly in `tests/behaviour_cli.rs`; adding a feature scenario
+  without a binding leaves it unrun. Impact: the missing-anchor failure-silence
+  scenario has its own bound test and passes.
+- Observation: the PR #242 assessment found the file and code tolerances
+  exceeded; D20 records the delivery rebaseline and the measured counts rather
+  than deleting required coverage. Impact: no scope or interface change; the
+  report goes on PR #242.
+- Observation: the strengthened oracle compares `(range, classification)`
+  pairs and both directions of `L-neutralize`; seeded fault (a) is now a
+  distinct report-every-keyword mutation and the enumeration rejects it on
+  `Requires Requires 1.2`, while fault (c) also fails the named witness
+  `Requires;Requires 1.2`. Impact: the earlier mistaken duplicate fault (a)
+  transcript is replaced in `Artefacts and notes`.
+
 ## Decision log
 
 - D1. Decision: a *dependency keyword occurrence* is an occurrence of the
@@ -758,6 +807,23 @@ Observations from `EP-M5` (2026-12-18):
   If another ADR lands on `main` first, renumber before merge and update
   inbound links. Date/Author: 2026-12-17, planning agent; updated 2026-12-18
   after the `6a532b9` rebase.
+- D20. Decision: rebaseline the size tolerances at delivery instead of deleting
+  required coverage or leaving the plan unclosed. Measured from `6a532b9` with
+  the command in `Tolerances` (including the new tracked test modules): 66
+  non-ExecPlan files against a budget of 52; 3,511 net code lines against
+  1,400; 737 net lines under `src/` outside `*_tests.rs` against 450; 53 net
+  configuration lines against 60 and 384 net documentation lines against 500,
+  both within budget. The overrun is required evidence, not scope growth: the
+  repository's 400-line file limit forces new test modules into new files, and
+  the PR #242 completeness assessment added decoded-text coordinate mapping,
+  the split-node regression, the missing-anchor scenario, and the
+  classification oracle. Reducing files or lines would remove coverage the
+  approved verification plan requires. Rationale: follow the
+  delivery-rebaseline precedent of issue-228 D7 and issue-295 D4 — record the
+  measured scope and report it on PR #242 rather than silently widening the
+  budget. No dependency, interface, or architecture boundary changes.
+  Date/Author: 2026-12-18, implementation agent after the PR #242 completeness
+  assessment.
 
 ## Outcomes & retrospective
 
@@ -772,9 +838,13 @@ anchors stays silent until roadmap item 1.2.4.
 
 All five milestones passed their gates: `EP-M1`–`EP-M4` ran check-fmt, lint,
 typecheck, and test; `EP-M5` also ran markdownlint, nixie, and spelling. The
-final suite is 1443 tests and 16 doctests. The manifest registers the sampled
-claim `ANCHORLESS-SAMPLED` with its three witnesses, and the witness-rename
-check confirmed the gate rejects a missing witness.
+completeness-assessment repairs on PR #242 added decoded-text warning
+coordinates, grouped-candidate ownership, the missing-anchor failure-silence
+scenario, and the strengthened oracle; the final suite is 1,451 nextest tests
+plus one compile-time contract, and 21 doctests (16 passed, 5 ignored). The
+manifest registers the sampled claim `ANCHORLESS-SAMPLED` with its three
+witnesses, and the witness-rename check confirmed the gate rejects a missing
+witness.
 
 What worked: deriving ownership from the same classifier the rewriter calls,
 collecting anchorless keywords inside the rewrite pass, and mapping them to
@@ -872,18 +942,20 @@ used by rewriting and by JSON export collection. `visit_dependency_nodes`
 groups adjacent `Text`, `Break`, and `FootnoteReference` nodes, flattens each
 group with `flatten_text_group` (a `Break` or footnote reference becomes one
 space), and records only candidates lying wholly inside one text node
-(`candidate_text_segment`). A single text node takes the fast path
-`visit_single_text`, which calls `rewrite_text_value` in `Rewrite` mode.
-Containers are descended by `visit_container_node`,
-`visit_inline_container_node`, and `visit_mdx_container_node`; inline code,
-fenced code, HTML, link destinations, and footnote definitions are leaves and
-are never scanned. The visit modes are `DependencyVisitMode::Rewrite` and
-`DependencyVisitMode::Collect`; `Collect` skips checked items, `Rewrite` does
-not. Replacements in a group are applied after all candidates are recorded
-(`apply_replacements`). `source_location_at` (`src/roadmap/source_location.rs`)
-maps a byte range in a text node to a one-based
-`SourceLocation { line, column }`, matching the n-th occurrence of the token
-text inside the node's own source span.
+(`candidate_text_segment`); the anchorless check receives only those recorded
+candidates. A single text node takes the fast path `visit_single_text`, which
+calls `rewrite_text_value` in `Rewrite` mode. Containers are descended by
+`visit_container_node`, `visit_inline_container_node`, and
+`visit_mdx_container_node`; inline code, fenced code, HTML, link destinations,
+and footnote definitions are leaves and are never scanned. The visit modes are
+`DependencyVisitMode::Rewrite` and `DependencyVisitMode::Collect`; `Collect`
+skips checked items, `Rewrite` does not. Replacements in a group are applied
+after all candidates are recorded (`apply_replacements`). `source_location_at`
+(`src/roadmap/source_location.rs`) maps a decoded byte range in a text node to
+one-based byte-column `SourceLocation { line, column }` coordinates by aligning
+decoded text back to the node's raw source span, including character
+references, backslash escapes, stripped indentation, and suffix-stripped
+headings, and expanding tabs at four-column tab stops.
 
 ### Tests, proofs, and gates available
 
@@ -900,7 +972,7 @@ text inside the node's own source span.
   failure cases. `SuccessOutput` now includes `InPlaceIdempotent`, whose second
   run must be a silent no-op. No fixture pins standard error today.
 - Behavioural tests: `rstest-bdd` 0.6.0. Feature file
-  `tests/features/mapsplice.feature` (27 scenarios), bound in
+  `tests/features/mapsplice.feature` (35 scenarios), bound in
   `tests/behaviour_cli.rs`, with steps in `tests/steps/` (`cli_steps.rs`,
   `complete_steps.rs`, `export_steps.rs`, `replace_continuity_steps.rs`).
   `CliState::run` in `tests/steps/cli_steps.rs` captures `stdout`, `stderr`, and
@@ -1144,23 +1216,25 @@ exists (the `Result` is `Err`).
   extends coverage to longer strings with shrinking. The oracle treats the
   production classifier as a trusted black box (`AXIOM-scanner`) and copies
   none of the grammar, so it cannot drift from the scanner. Oracle: in the test,
-  `recognized(value)` is the set of token ranges from `next_anchor_candidate`
-  whose `classify_dependency_reference` result is not `NotDependencyReference`
-  (so it covers valid, malformed, and non-local tokens).
-  `oracle_anchorless(value)` returns the keyword ranges `k` (found by a plain
-  boundary-checked substring search in the test) for which
-  `recognized(neutralize(value, k))` equals `recognized(value)`; for each
-  accounted-for `k` it also asserts that only tokens after `k` were removed
-  (`L-neutralize`). Domain: the twelve lexemes `Requires`, `PreRequires`, ` `,
-  `:`, `.`, `;`, `-`, `§`, `none`, `RFC`, `1.2`, `1.4.0`. (`requires`, `\n`,
-  `ADR`, `archive work`, and `depends on <Alias>` are covered by the table; a
-  line ending is a space at text level, and `ADR` exercises the same branch as
-  `RFC`.) Exhaustive enumeration covers every sequence of one to five lexemes:
-  12 + 144 + 1,728 + 20,736 + 248,832 = 271,452 strings. The property draws
-  sequences of up to 24 lexemes for 256 cases. Artefact:
-  `src/roadmap/ops/anchorless_enumeration_tests.rs` (a `#[cfg(test)]` module
-  beside `dependency_text_tests.rs`, with a `//!` comment stating that the
-  oracle depends only on `next_anchor_candidate` and
+  `recognized(value)` is the set of `(range, classification)` pairs from
+  `next_anchor_candidate` whose `classify_dependency_reference` result is not
+  `NotDependencyReference` (so it covers valid, malformed, and non-local
+  tokens). `oracle_anchorless(value)` returns the keyword ranges `k` (found by
+  a plain boundary-checked substring search in the test) for which neutralizing
+  `k` leaves exactly the recognized entries whose classification does not name
+  `k`. For each keyword it asserts both directions (`L-neutralize`): every
+  token owned by `k` disappears and starts after `k`, and every other token
+  keeps its range and classification; it also asserts every recognized owner
+  offset is a keyword occurrence (`L-owner-total`). Domain: the twelve lexemes
+  `Requires`, `PreRequires`, ` `, `:`, `.`, `;`, `-`, `§`, `none`, `RFC`, `1.2`,
+  `1.4.0`. (`requires`, `\n`, `ADR`, `archive work`, and `depends on <Alias>`
+  are covered by the table; a line ending is a space at text level, and `ADR`
+  exercises the same branch as `RFC`.) Exhaustive enumeration covers every
+  sequence of one to five lexemes: 12 + 144 + 1,728 + 20,736 + 248,832 =
+  271,452 strings. The property draws sequences of up to 24 lexemes for 256
+  cases. Artefact: `src/roadmap/ops/anchorless_enumeration_tests.rs` (a
+  `#[cfg(test)]` module beside `dependency_text_tests.rs`, with a `//!` comment
+  stating that the oracle depends only on `next_anchor_candidate` and
   `classify_dependency_reference` and must not reimplement clause rules).
   Evidence: red against the stub (which returns no anchorless keywords), green
   after; the test prints and asserts the string count. Non-vacuity: the
@@ -1175,8 +1249,10 @@ exists (the `Result` is `Err`).
   and reverted: (a) report every keyword occurrence; (b) skip the boundary test
   in `dependency_keywords`; (c) treat a keyword as anchored when *any*
   candidate exists in the string; (d) ignore non-local references when
-  computing owners. Each must be rejected by the enumeration (fault (c) by
-  `Requires;Requires 1.2`, fault (d) by `Requires RFC 1.2`); transcripts go in
+  computing owners. Each must be rejected: faults (a), (b), and (d) by the
+  enumeration (`Requires Requires 1.2`, `RequiresRequires`, and
+  `Requires RFC 1.2` respectively), and fault (c) by the enumeration and the
+  named witness `Requires;Requires 1.2`; transcripts go in
   `Artefacts and notes`.
 - Obligation: `INV-exact` across text groups (`V(t)` versus `C(t)`) and
   `INV-owner-label`. Method: named `rstest` cases through
@@ -1187,24 +1263,34 @@ exists (the `Result` is `Err`).
   rewriter visits (preamble; phase title, body, trailing; step title, body,
   trailing; task summary, continuation, body bullet; sub-task summary, body; a
   table cell; a fragment task inserted by the operation). Artefact:
-  `src/roadmap/ops/rewrite_anchorless_tests.rs`, including `region_owners`.
-  Evidence: red against the stub, green after; each region yields exactly one
-  `AnchorlessClause` with the expected owner kind, post-edit number, and
-  identity. Non-vacuity: the hard-break case rejects an implementation that
-  scans each `Text` node separately; the `Strong` case rejects one that scans
-  the paragraph's concatenated plain text; a twin document with a valid
-  `Requires` in every region yields no warnings and is rewritten, proving the
-  regions are live. `task.body` itself is drained into body children by the
-  parser, so it is not separately reachable; that is recorded, not tested.
+  `src/roadmap/ops/rewrite_anchorless_tests.rs`, including `region_owners`, and
+  `src/roadmap/ops/dependency_visitor_tests.rs`. Evidence: red against the
+  stub, green after; each region yields exactly one `AnchorlessClause` with the
+  expected owner kind, post-edit number, and identity; the split-node case
+  yields one anchorless warning and no rewrite. Non-vacuity: the hard-break
+  case rejects an implementation that scans each `Text` node separately; the
+  `Strong` case rejects one that scans the paragraph's concatenated plain text;
+  the split-node case rejects passing a candidate that spans two nodes to the
+  anchorless check; a twin document with a valid `Requires` in every region
+  yields no warnings and is rewritten, proving the regions are live.
+  `task.body` itself is drained into body children by the parser, so it is not
+  separately reachable; that is recorded, not tested.
 - Obligation: `INV-location`.
   Method: named regression cases. Domain: `Requires 1.1.9; Requires none.` where
   `1.1.9` becomes `1.1.10`; the same clause in a CRLF document;
-  `PreRequires x; Requires none.`; a fragment item. Artefact:
-  `src/roadmap/ops/rewrite_anchorless_tests.rs`. Evidence: each reported line
-  and column equals the keyword's position in its own source file. Non-vacuity:
-  a column computed from the rewritten value would be one greater in the first
-  case; counting `Requires` substrings rather than boundary-valid keywords
-  would pick the wrong occurrence in the third.
+  `PreRequires x; Requires none.`; a fragment item; an entity-encoded keyword
+  followed by a literal one (`Requ&#105;res none. Requires none.`), with each
+  keyword reporting its own source bytes; a multibyte prefix; a
+  backslash-escaped prefix; and a tab prefix. Artefacts:
+  `src/roadmap/ops/rewrite_anchorless_tests.rs`,
+  `src/roadmap/source_location.rs`, and `tests/roadmap_warnings.rs`. Evidence:
+  each reported line and column equals the keyword's position in its own source
+  file. Non-vacuity: a column computed from the rewritten value would be one
+  greater in the first case; counting `Requires` substrings rather than
+  boundary-valid keywords would pick the wrong occurrence in the third; the
+  decoded-entity case would reuse the second literal occurrence or fall back to
+  the decoded offset; scalar column folding would be short by the extra bytes
+  of the multibyte prefix.
 - Obligation: `INV-non-interference`, `INV-stream-separation`, `INV-order`,
   `REQ-pin`. Method: golden fixtures, a golden zero-warning sweep, behavioural
   scenarios, process tests, and an `insta` snapshot. Artefacts:
@@ -1931,19 +2017,22 @@ Green (same command): 61 of 61 passed; the exhaustive enumeration
 
 Seeded faults, each applied to `src/roadmap/ops/dependency_text.rs`, observed,
 and reverted (no `proptest-regressions` entries were written; all tests disable
-failure persistence):
+failure persistence). The reproduction command for each fault was
+`cargo nextest run -p mapsplice anchorless`; each exited non-zero:
 
-- (a) report every keyword occurrence (drop the boundary filter in
-  `dependency_keywords`): `cargo nextest run -p mapsplice anchorless` exited
-  100; the enumeration rejected `"RequiresRequires"`.
-- (b) skip the boundary filter in `dependency_keywords`: exited 100; the
-  enumeration rejected `"RequiresRequires"` and the table failed
-  `case_15_pre_requires_shadows_token`.
-- (c) treat a keyword as anchored when any candidate exists in the string:
-  exited 100; the enumeration rejected `"Requires;Requires 1.2"` and the table
-  failed `case_13_anchored_after_anchorless`.
-- (d) ignore non-local references when computing owners: exited 100; the
-  enumeration rejected `"Requires RFC 1.2"`.
+- (a) make `anchorless_dependency_keywords` return `dependency_keywords(value)`
+  directly, reporting every keyword occurrence: the enumeration failed for
+  `"Requires Requires 1.2"` with `left: [0..8, 9..17]` and `right: [0..8]`.
+- (b) remove the keyword-boundary filter in `dependency_keywords`: the
+  enumeration failed for `"RequiresRequires"` with `left: [0..8, 8..16]` and
+  `right: []`.
+- (c) return an empty anchorless list whenever any candidate was recorded: the
+  enumeration failed for `"Requires Requires 1.2"` with `left: []` and
+  `right: [0..8]`, and the named witness failed for `"Requires;Requires 1.2"`
+  with `left: []` and `right: [0..8]`.
+- (d) make `anchorless_dependency_keywords` ignore non-local references (empty
+  `nonlocal` list): the enumeration failed for `"Requires RFC 1.2"` with
+  `left: [0..8]` and `right: []`.
 
 ### `EP-M3` anchorless-collection transcript
 
@@ -2028,6 +2117,37 @@ The proof-boundary comment was posted to issue #161:
 The documentation gates passed in order: `make check-fmt` (5s),
 `make markdownlint` (4s), `make nixie` (7s), `make spelling` (7s), `make lint`
 (15s), `make typecheck` (4s), and `make test` (73s; 1443 tests, 16 doctests).
+
+### PR #242 completeness-assessment repairs transcript
+
+A temporary parser probe (removed before commit) confirmed markdown 1.0.0
+behaviour: `Text::value` decodes `Requ&#105;res` to `Requires` and `\*` to `*`,
+named references can expand to several scalars, soft line endings retain their
+raw bytes, continuation indentation and trailing whitespace are stripped,
+heading titles are suffix-stripped without advancing `position.start`, and
+`Position` columns are byte columns with four-column tab stops.
+
+Focused checks after the repairs (all passed):
+
+- `cargo test --lib source_location`: 6 passed, covering entity-encoded
+  keywords, a backslash-escaped prefix, a multibyte prefix (byte columns), a
+  tab prefix (expanded columns), and the wrapped-token property.
+- `cargo test --lib anchorless`: 52 passed, including the classification-aware
+  bidirectional oracle, the 271,452-string enumeration, and the region-owner
+  heading and split-node checks.
+- `cargo test --lib dependency_visitor`: 1 passed; the split-node test showed
+  the keyword warning is restored when a candidate spans two text nodes.
+- `cargo test --test roadmap_warnings`: 5 passed, including the entity-encoded
+  and multibyte-column integration regressions.
+- `cargo test --test behaviour_cli missing_anchor_reports_only_error`: 1
+  passed (34 filtered); the missing-anchor failure-silence scenario is bound in
+  `tests/behaviour_cli.rs`.
+
+Rerunning seeded faults (a)-(d) against the strengthened oracle and witness
+produced the failures recorded in `EP-M2 keyword-ownership transcript`; the
+original `src/roadmap/ops/dependency_text.rs` was restored and compared
+identical. The full gate results for the repair commit are recorded in
+`Progress`.
 
 ## Interfaces and dependencies
 
@@ -2126,6 +2246,18 @@ No runtime dependency changes.
   (`adr-0031-own-roadmap-domain-errors-in-the-domain.md`), so D19 and `EP-M5`
   renumber the planned ADR to 0032 and say to recheck `main` before merge. No
   other plan text changes.
+- 2026-12-18: PR #242 completeness assessment `EP242-COMPLETE-20261218-1`
+  (comment 7830777880) found five gaps: decoded-text warning coordinates,
+  candidate ownership passed to the anchorless check, size tolerance
+  exceptions, failure-silence evidence for a missing anchor, and
+  mutation/oracle evidence. The repairs map `Text::value` offsets back to raw
+  source bytes with byte columns and four-column tab stops, pass only recorded
+  candidates to `anchorless_dependency_keywords`, add the missing-anchor
+  behavioural scenario and its binding, strengthen the oracle to compare
+  `(range, classification)` pairs with both `L-neutralize` directions and
+  `L-owner-total`, replace the duplicate seeded fault (a), and record the
+  delivery rebaseline in D20 with the measured counts. Acceptance criteria are
+  unchanged.
 
 [^gnu]: GNU Coding Standards, section 4.4 "Formatting Error Messages",
     <https://www.gnu.org/prep/standards/html_node/Errors.html>.
