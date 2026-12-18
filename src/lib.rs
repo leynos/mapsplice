@@ -16,7 +16,8 @@ pub mod observability;
 
 mod roadmap;
 
-use camino::Utf8PathBuf;
+mod run_outcome;
+
 pub use error::{ExportError, MapspliceError, Result};
 use fs::{read_utf8, rewrite_utf8};
 use noop::replacement_is_noop;
@@ -293,41 +294,6 @@ const fn operation_from_command(command: EditCommand) -> RoadmapOperationInner {
     }
 }
 
-/// Result of running the CLI.
-#[derive(Debug, Eq, PartialEq)]
-pub struct RunOutcome {
-    /// Rewritten roadmap for standard output mode.
-    pub stdout: Option<String>,
-    /// Target rewritten in place, when requested.
-    pub written_path: Option<Utf8PathBuf>,
-}
-
-impl RunOutcome {
-    /// Wrap rendered text for a command that writes to standard output.
-    pub(crate) const fn stdout(rendered: String) -> Self {
-        Self {
-            stdout: Some(rendered),
-            written_path: None,
-        }
-    }
-
-    /// Record the target path for a successful in-place rewrite.
-    pub(crate) const fn in_place(path: Utf8PathBuf) -> Self {
-        Self {
-            stdout: None,
-            written_path: Some(path),
-        }
-    }
-
-    /// Return a successful outcome with no stdout or file mutation.
-    pub(crate) const fn silent_success() -> Self {
-        Self {
-            stdout: None,
-            written_path: None,
-        }
-    }
-}
-
 pub use cli::{CliRequest, CommandKind, ExportFormat, GlobalOptions, parse_cli_request};
 pub use observability::{
     MetricsSnapshot,
@@ -359,6 +325,7 @@ pub use roadmap::{
     parse_roadmap as parse_roadmap_text,
     render_roadmap,
 };
+pub use run_outcome::RunOutcome;
 
 #[doc(hidden)]
 pub mod doctest_support {
