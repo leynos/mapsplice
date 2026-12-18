@@ -57,13 +57,15 @@ struct ClauseCase {
 )]
 #[case::label_with_internal_whitespace(
     ClauseCase {
-        // A label may contain a space, and the masked rendering collapses it.
-        // The search must use the collapsed form too, or the marker is missed
-        // and the citation silently disappears from the clause.
-        paragraph: "Requires [^a note] 1.1.1. See source.",
-        definitions: "[^a note]: Source.",
+        // GFM rejects a literal space in a footnote label, but a character
+        // reference decodes to one, so the decoded label can hold whitespace.
+        // The masked rendering collapses it; the search must use the collapsed
+        // form too, or the marker is missed and the citation silently
+        // disappears from the clause.
+        paragraph: "Requires [^a&#32;&#32;b] 1.1.1. See source.",
+        definitions: "[^a&#32;&#32;b]: Source.",
         requires: &["1.1.1"],
-        question: Some("[^a note] See source."),
+        question: Some("[^a  b] See source."),
     }
 )]
 #[case::numeric_marker_label(
