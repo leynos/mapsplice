@@ -31,7 +31,6 @@ pub(super) enum RequiresParagraph {
 /// clause, matching the shared rewriter's scanner.
 pub(super) fn classify_paragraph(nodes: &[Node]) -> RoadmapResult<RequiresParagraph> {
     let scan = super::requires_scan::ClauseRender::new(nodes)?;
-    let trimmed = scan.rendered.trim_start();
     if opens_with_formatted_keyword(nodes)? {
         // `dependencies` rejects this form; classification only keeps the
         // paragraph from being exported as content on the way to that error.
@@ -40,14 +39,16 @@ pub(super) fn classify_paragraph(nodes: &[Node]) -> RoadmapResult<RequiresParagr
     if !opens_with_plain_keyword(nodes, "Requires") {
         return Ok(RequiresParagraph::Content);
     }
-    // The masked rendering decides where the clause ends, so a marker's own
-    // label can never be read as an anchor. The masked copy is trimmed exactly
-    // as the rendered copy, so the boundary offsets both strings identically.
-    let trimmed_mask = scan.masked.trim_start();
-    let clause_end = super::super::ops::dependency_candidates(trimmed_mask)
+    // The boundary rendering decides where the clause ends. Each marker is
+    // blanked to spaces of equal byte length, so its label can never be read as
+    // an anchor while a marker between the keyword and an anchor still counts
+    // as a separator, matching dependency collection. Both renderings are
+    // collapsed and trimmed together, so the same offsets address them.
+    let clause_end = super::super::ops::dependency_candidates(&scan.boundary)
         .last()
         .map_or("Requires".len(), |candidate| candidate.range.end);
-    let prose = trimmed
+    let prose = scan
+        .rendered
         .get(clause_end..)
         .unwrap_or_default()
         .trim_start_matches(|character: char| {

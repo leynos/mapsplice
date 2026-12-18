@@ -45,6 +45,18 @@ struct ClauseCase {
         question: Some("[^note] See source."),
     }
 )]
+#[case::citation_between_keyword_and_anchor(
+    ClauseCase {
+        // A reference with no surrounding space separates the keyword from
+        // the anchor in dependency collection, which flattens a reference to
+        // whitespace. The boundary scan blanks the marker to spaces too, so
+        // the anchor is consumed rather than left in the exported prose.
+        paragraph: "Requires[^note]1.1.1. See source.",
+        definitions: "[^note]: Source.",
+        requires: &["1.1.1"],
+        question: Some("[^note] See source."),
+    }
+)]
 #[case::repeated_marker_inside_and_after(
     ClauseCase {
         // The clause recovers its own marker and the identical marker in the
@@ -70,8 +82,8 @@ struct ClauseCase {
 #[case::numeric_marker_label(
     ClauseCase {
         // `[^1.1.1]` renders as `[^1.1.1]`, whose label looks like an anchor.
-        // The boundary is decided on the masked rendering, so the marker can be
-        // neither read as a dependency nor split, leaving stray brackets.
+        // The boundary is decided on the blanked rendering, so the marker can
+        // be neither read as a dependency nor split, leaving stray brackets.
         paragraph: "Requires [^1.1.1] explanation.",
         definitions: "[^1.1.1]: A numeric citation.",
         requires: &[],
@@ -184,11 +196,10 @@ fn a_whitespace_only_literal_is_not_a_marker(workspace: TestResult<Workspace>) -
 
 /// Citation runs must keep every marker and the exact prose after them.
 ///
-/// A sentinel that is Unicode whitespace is folded away by the rendering, which
-/// shortens the masked copy and shifts every later marker; one earlier version
-/// used `\t` for the ninth one-byte label and `U+0085` for the sixth two-byte
-/// one. Multi-byte labels are also covered, because a masked rendering that
-/// changed their byte length would slice the prose at the wrong point.
+/// Blanking a marker's bytes to spaces must keep the boundary rendering's byte
+/// length equal to the rendered one, or every later marker shifts and the prose
+/// is sliced at the wrong point. Runs of ASCII, two-byte and three/four-byte
+/// labels cover each UTF-8 width.
 #[rstest]
 #[case::nine_one_byte_labels(
     "Requires [^a] [^b] [^c] [^d] [^e] [^f] [^g] [^h] [^i] 1.1.1. See source.",

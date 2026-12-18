@@ -172,13 +172,13 @@ addendum sub-task.
 GitHub-flavoured Markdown footnote references (`[^1]`) are accepted wherever
 inline text is, and footnote definitions (`[^1]: Note.`) are accepted wherever
 a body block is, including after the last phase. A definition is citation
-material rather than roadmap content: it is preserved byte for byte by every
-rewriting command, but it contributes no export value, owns no dependency, and
-is never scanned for `Requires` anchors. A reference is transparent to the
-dependency scanner, so a citation between two anchors does not split the
-`Requires` clause around it. Recognition is by mdast node kind, so no source
-spelling can promote citation text into roadmap structure.
-`src/roadmap/footnote.rs` owns that classification for both adapters.
+material rather than roadmap content: a rewriting command preserves its bytes
+whenever it leaves the containing block untouched, but it contributes no export
+value, owns no dependency, and is never scanned for `Requires` anchors. A
+reference is transparent to the dependency scanner, so a citation between two
+anchors does not split the `Requires` clause around it. Recognition is by mdast
+node kind, so no source spelling can promote citation text into roadmap
+structure. `src/roadmap/footnote.rs` owns that classification for both adapters.
 
 Because a definition is citation source rather than content, the parser and the
 rewriting commands treat it as non-blocking and portable. A definition between

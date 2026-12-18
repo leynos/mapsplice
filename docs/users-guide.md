@@ -61,12 +61,12 @@ is accepted wherever inline text is — phase and step titles, task titles and
 bodies, entries and checkbox details — and a definition such as
 `[^1]: Background reference.` is accepted wherever a body block is, including
 after the last phase. Definitions are citation material, not roadmap content:
-every rewriting command preserves them byte for byte, the JSON export keeps the
-visible `[^marker]` in the field that cites it but emits no value for the
-definition, and neither a reference nor a definition is scanned for `Requires`
-anchors. A citation inside a `Requires` clause is visible rather than consumed
-with the clause, so `Requires 1.1.1.[^note] See source.` keeps its dependency
-and its marker.
+every rewriting command preserves a definition's bytes whenever it leaves the
+containing block untouched, the JSON export keeps the visible `[^marker]` in
+the field that cites it but emits no value for the definition, and neither a
+reference nor a definition is scanned for `Requires` anchors. A citation inside
+a `Requires` clause is visible rather than consumed with the clause, so
+`Requires 1.1.1.[^note] See source.` keeps its dependency and its marker.
 
 A definition never closes its section. One written between two task lists of
 the same step leaves both lists in that step, and a definition stored where a
