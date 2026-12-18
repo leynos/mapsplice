@@ -14,7 +14,11 @@ mod complete_wrap;
 
 mod continuity;
 
+mod dependency_containers;
+
 mod dependency_text;
+
+mod dependency_text_group;
 
 mod dependency_visitor;
 

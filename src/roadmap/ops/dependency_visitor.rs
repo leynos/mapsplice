@@ -10,7 +10,9 @@ use super::{
         model::{RenumberPlan, SourceId},
         source_location::source_location_at,
     },
+    dependency_containers::visit_container_node,
     dependency_text::{dependency_candidates, is_clause_text, rewrite_text_value},
+    dependency_text_group::{TextSegment, candidate_text_segment, flatten_text_group},
 };
 use crate::roadmap::source_location::SourceLocation;
 
@@ -123,14 +125,6 @@ const fn should_skip_checkbox(node: Option<&Node>, mode: &DependencyVisitMode<'_
     )
 }
 
-/// A source text node's span in the flattened inline sequence.
-struct TextSegment {
-    /// Position within the current sibling group.
-    index: usize,
-    /// Byte range occupied in the flattened text.
-    range: Range<usize>,
-}
-
 /// Visit adjacent text and hard-break nodes as one whitespace-normalized run.
 ///
 /// Markdown represents a hard line break as a separate node, so combining the
@@ -152,29 +146,6 @@ fn visit_text_group(nodes: &mut [Node], mode: &mut DependencyVisitMode<'_>) {
     visitor.apply_replacements();
 }
 
-/// Join a group's text into one string, noting where each text node sits.
-/// A break or footnote reference becomes one space, so `1[^n]2026` does not
-/// fuse into a token that spans nodes and is dropped.
-fn flatten_text_group(nodes: &[Node]) -> (String, Vec<TextSegment>) {
-    let mut flattened = String::new();
-    let mut segments = Vec::new();
-    for (index, node) in nodes.iter().enumerate() {
-        match node {
-            Node::Text(text) => {
-                let start = flattened.len();
-                flattened.push_str(&text.value);
-                segments.push(TextSegment {
-                    index,
-                    range: start..flattened.len(),
-                });
-            }
-            Node::Break(_) | Node::FootnoteReference(_) => flattened.push(' '),
-            _ => {}
-        }
-    }
-    (flattened, segments)
-}
-
 /// Record each dependency token that lies wholly inside one text node.
 fn record_group_candidates(
     visitor: &mut TextGroupVisitor<'_, '_, '_>,
@@ -188,20 +159,6 @@ fn record_group_candidates(
         };
         visitor.record_candidate(&candidate, segment_index, local_range);
     }
-}
-
-/// Find the text node containing a whole dependency token and its local span.
-fn candidate_text_segment(
-    candidate: &Range<usize>,
-    segments: &[TextSegment],
-) -> Option<(usize, Range<usize>)> {
-    let segment = segments.iter().find(|segment| {
-        candidate.start >= segment.range.start && candidate.end <= segment.range.end
-    })?;
-    Some((
-        segment.index,
-        candidate.start - segment.range.start..candidate.end - segment.range.start,
-    ))
 }
 
 /// Visitor state for a flattened adjacent-text group.
@@ -350,51 +307,5 @@ fn visit_single_text(text: &mut Text, mode: &mut DependencyVisitMode<'_>) {
                     }),
             );
         }
-    }
-}
-
-/// Visit children of a Markdown container while respecting excluded leaves.
-///
-/// Inline code, HTML, and link destinations are leaves and are never visited. A
-/// footnote definition is citation material, not roadmap content, so its text is
-/// never scanned or rewritten as a dependency.
-fn visit_container_node(node: &mut Node, mode: &mut DependencyVisitMode<'_>) {
-    match node {
-        Node::Root(root) => visit_dependency_nodes(&mut root.children, mode),
-        Node::Paragraph(paragraph) => visit_dependency_nodes(&mut paragraph.children, mode),
-        Node::Heading(heading) => visit_dependency_nodes(&mut heading.children, mode),
-        Node::Blockquote(blockquote) => visit_dependency_nodes(&mut blockquote.children, mode),
-        Node::List(list) => visit_dependency_nodes(&mut list.children, mode),
-        Node::ListItem(item) => visit_dependency_nodes(&mut item.children, mode),
-        Node::Table(table) => visit_dependency_nodes(&mut table.children, mode),
-        Node::TableRow(row) => visit_dependency_nodes(&mut row.children, mode),
-        Node::TableCell(cell) => visit_dependency_nodes(&mut cell.children, mode),
-        Node::FootnoteDefinition(_) | Node::Break(_) | Node::Text(_) => {}
-        _ => visit_inline_container_node(node, mode),
-    }
-}
-
-/// Visit children of an inline Markdown container.
-///
-/// Link children are visible text; destinations remain excluded.
-fn visit_inline_container_node(node: &mut Node, mode: &mut DependencyVisitMode<'_>) {
-    match node {
-        Node::Emphasis(emphasis) => visit_dependency_nodes(&mut emphasis.children, mode),
-        Node::Strong(strong) => visit_dependency_nodes(&mut strong.children, mode),
-        Node::Delete(delete) => visit_dependency_nodes(&mut delete.children, mode),
-        Node::Link(link) => visit_dependency_nodes(&mut link.children, mode),
-        Node::LinkReference(link) => visit_dependency_nodes(&mut link.children, mode),
-        _ => visit_mdx_container_node(node, mode),
-    }
-}
-
-/// Visit children of an MDX container, leaving leaf nodes unchanged.
-///
-/// The visitor never inspects JSX attributes or HTML source.
-fn visit_mdx_container_node(node: &mut Node, mode: &mut DependencyVisitMode<'_>) {
-    match node {
-        Node::MdxJsxFlowElement(element) => visit_dependency_nodes(&mut element.children, mode),
-        Node::MdxJsxTextElement(element) => visit_dependency_nodes(&mut element.children, mode),
-        _ => {}
     }
 }

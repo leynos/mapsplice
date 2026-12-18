@@ -324,7 +324,9 @@ not offset an overrun in another.
   `origin/main` at `6a532b9` after the error-split commit landed.
 - [x] (2026-12-17 21:50Z) `EP-M0` feasibility probe recorded: the base binary
   accepts all six silent clauses with exit status 0 and empty standard error.
-- [ ] `EP-M1` dependency visitor split without behaviour change.
+- [x] (2026-12-18 03:14Z) `EP-M1` dependency visitor split without behaviour
+  change. check-fmt, lint, typecheck, and test gates passed (1343 tests, 14
+  doctests; the test gate took 1491s under the shared compile queue).
 - [ ] `EP-M2` keyword-ownership kernel with unit, bounded, and property
   evidence.
 - [ ] `EP-M3` anchorless clauses collected by the rewrite pass.
@@ -434,6 +436,37 @@ Observations from the rebase onto `911558f` (2026-12-17):
   blank line between a step's last task and a task inserted after it when
   roadmap item 1.2.4 was dogfooded. Impact: recorded in `Artefacts and notes`
   with the result of rerunning on a binary built from `911558f`.
+
+Observations from `EP-M1` (2026-12-18):
+
+- Observation: `main` at `6a532b9` already contains ADR 0031
+  (`adr-0031-own-roadmap-domain-errors-in-the-domain.md`), so the planned
+  warning ADR renumbers to 0032 (D19 updated). Impact: `EP-M5` writes
+  `adr-0032-non-fatal-edit-warnings.md` and rechecks `main` before merge.
+- Observation: the golden fixture harness is `tests/golden/` (modules
+  `workspace.rs`, `runner.rs`, `assertions.rs`, `metadata_tests.rs`, `mod.rs`)
+  and the case registry is `tests/roadmap_golden/contracts.rs`. Impact: `EP-M4`
+  edits those files, not `tests/roadmap_golden/` modules.
+- Observation: the shared compile queue was heavily loaded during `EP-M1`;
+  the four gates ran sequentially and the test gate took 1491s (most of it in
+  the nested `compile_time` trybuild build). `build-limits-status` stayed
+  healthy with all four slots held. Impact: long timeouts are expected; a slow
+  gate is not a failure.
+- Observation: under `RUSTFLAGS=-D warnings`, `unfulfilled_lint_expectations`
+  is an error, so stub and red stages that introduce functions or fields only
+  read by tests need
+  `#[cfg_attr(not(test), expect(dead_code, reason = "..."))]`. The `EP-M2`
+  green stage needs the same on items wired in `EP-M3`, and `EP-M3` green
+  removes all five. Impact: stage drafts were adjusted and `EP-M2` green keeps
+  `dependency_text.rs` at 385 lines.
+- Observation: `googletest`'s `Subject` and `contains` matchers need `Copy`
+  actuals, so matcher assertions borrow the collection
+  (`assert_that!(&candidates, eq(&expected), ...)`). Impact: `EP-M2` test
+  drafts use references.
+- Observation: the main branch split domain errors to `RoadmapResult` and
+  `RoadmapError` at `6a532b9`; `MapspliceError::Io` carries `action`, `path`,
+  and `source`. Impact: `EP-M4` warning tests construct expected errors with
+  those fields.
 
 ## Decision log
 
@@ -634,11 +667,13 @@ Observations from the rebase onto `911558f` (2026-12-17):
   evidence supports and no more. Rejected option: prose only in "What is
   proved, and what is not", which the gates cannot check. Date/Author:
   2026-12-17, planning agent.
-- D19. Decision: the ADR is `docs/adrs/adr-0031-non-fatal-edit-warnings.md`.
+- D19. Decision: the ADR is `docs/adrs/adr-0032-non-fatal-edit-warnings.md`.
   Rationale: `adr-0002` is taken and the style guide allocates numbers
-  sequentially after the highest published number (0030). If another ADR lands
-  on `main` first, renumber before merge and update inbound links. Date/Author:
-  2026-12-17, planning agent.
+  sequentially after the highest published number on `main`, which is 0031
+  (`adr-0031-own-roadmap-domain-errors-in-the-domain.md`, landed at `6a532b9`).
+  If another ADR lands on `main` first, renumber before merge and update
+  inbound links. Date/Author: 2026-12-17, planning agent; updated 2026-12-18
+  after the `6a532b9` rebase.
 
 ## Outcomes & retrospective
 
@@ -1482,10 +1517,10 @@ error is empty.
 
 ### `EP-M5` documentation, ADR, and roadmap closure
 
-1. Add `docs/adrs/adr-0031-non-fatal-edit-warnings.md` (D19; about 80 lines;
+1. Add `docs/adrs/adr-0032-non-fatal-edit-warnings.md` (D19; about 80 lines;
    status `Proposed` until the pull request is approved, then `Accepted` with
    the date), using the template heading
-   `# Architectural decision record (ADR) 0031: Non-fatal edit warnings` and
+   `# Architectural decision record (ADR) 0032: Non-fatal edit warnings` and
    the section order in `docs/documentation-style-guide.md`: context
    (fail-closed tool, silent inert clauses), decision (D1, D4, D5, D6, D14,
    D16, D17), consequences (standard error may carry output on success;
@@ -1493,7 +1528,7 @@ error is empty.
    `MapspliceWarning` into its findings as `warning` severity with the same
    code), and rejected alternatives (fail the edit; tracing only; validate
    only; a separate diagnostic walk). Before merge, check that no other ADR has
-   taken 0031 on `main`; if one has, renumber and sweep inbound links.
+   taken 0032 on `main`; if one has, renumber and sweep inbound links.
 2. `docs/mapsplice-design.md`: in section 7 add a bullet "Anchorless clauses"
    stating D1–D3 and D11 normatively, that they are reported as warnings, not
    errors, and the export divergence (D12); in section 6 C6 state that warnings
@@ -1862,6 +1897,10 @@ No runtime dependency changes.
   are unchanged. Tolerances are unchanged. The error split changes domain
   results to `RoadmapResult` and `RoadmapError` but leaves the public
   `MapspliceWarning`/`RunOutcome` plan valid.
+- 2026-12-18: `main` at `6a532b9` already contains ADR 0031
+  (`adr-0031-own-roadmap-domain-errors-in-the-domain.md`), so D19 and `EP-M5`
+  renumber the planned ADR to 0032 and say to recheck `main` before merge. No
+  other plan text changes.
 
 [^gnu]: GNU Coding Standards, section 4.4 "Formatting Error Messages",
     <https://www.gnu.org/prep/standards/html_node/Errors.html>.
