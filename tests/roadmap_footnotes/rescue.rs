@@ -63,7 +63,13 @@ fn rescued_definition_keeps_its_precedence(
 ///
 /// The containing task-body list is re-rendered when a dependency anchor in it
 /// is renumbered, so the nested definition passes through the canonical
-/// renderer. Its bytes must still be unchanged: only the anchor moves.
+/// renderer. It must survive with its content intact and only the anchor moved.
+///
+/// This case deliberately does **not** assert byte preservation. Preservation
+/// is tracked per top-level block, so a definition nested inside a block that
+/// itself changes is re-rendered canonically and a non-canonical spelling would
+/// lose its spacing. `a_task_body_definition_keeps_its_bytes` pins the case
+/// that does preserve, and the nested case is tracked as a known limitation.
 #[rstest]
 fn a_nested_definition_survives_a_changed_list(workspace: TestResult<Workspace>) -> TestResult {
     let test_workspace = workspace?;
@@ -102,6 +108,45 @@ fn a_nested_definition_survives_a_changed_list(workspace: TestResult<Workspace>)
         ),
         "insert",
     )
+}
+
+/// A definition that owns its own block keeps its exact bytes.
+///
+/// Preservation is recorded per top-level block, so a definition written as its
+/// own block is untouched by a rewrite of a sibling list. The spacing here is
+/// deliberately non-canonical — three spaces after the colon, which the
+/// canonical renderer would collapse to one — so a regression that discarded the
+/// preserved source for this block would change the output.
+///
+/// The nested variant above is the contrasting case: a definition *inside* a
+/// block that changes is re-rendered, and its spacing is not preserved.
+#[rstest]
+fn a_task_body_definition_keeps_its_bytes(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task one.\n\n",
+        "  - Body bullet. Requires 1.1.2.\n\n",
+        "  [^n]:   Nested citation.\n\n",
+        "- [ ] 1.1.2. Task two.\n",
+    ))?;
+    test_workspace.write_fragment("- [ ] 9.9.9. Inserted task.\n")?;
+
+    let output = run_from_args([
+        "mapsplice",
+        "insert",
+        test_workspace.target.as_str(),
+        "1.1.1",
+        test_workspace.fragment.as_str(),
+    ])?
+    .stdout
+    .unwrap_or_default();
+
+    assert_contains(&output, "[^n]:   Nested citation.");
+    assert_contains(&output, "Requires 1.1.3.");
+    Ok(())
 }
 
 /// A phase's rescued definition must keep precedence over a later duplicate.

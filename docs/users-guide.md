@@ -76,6 +76,13 @@ definition also keeps its exact bytes when a sibling dependency reference is
 rewritten, including content the canonical renderer could not reproduce, such
 as an inline image.
 
+Byte preservation is tracked per block. A definition written as its own block
+is therefore untouched by a rewrite of a neighbouring block, but a definition
+nested inside a block that the rewrite itself changes — for example one
+indented under a body bullet whose `Requires` anchor is renumbered — is
+re-rendered canonically. Its content and its citation binding survive; only its
+spelling can normalize, such as collapsing extra spaces after the colon.
+
 Anchors on the command line map directly to those levels:
 
 - `8` targets a phase
