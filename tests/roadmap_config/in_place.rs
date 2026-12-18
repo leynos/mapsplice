@@ -27,6 +27,13 @@ fn assert_delete_default(
 }
 
 #[rstest]
+fn in_place_defaults_to_standard_output(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    let invocation = test_workspace.invocation()?;
+    assert_delete_default(&test_workspace, &invocation, false)
+}
+
+#[rstest]
 fn in_place_can_default_from_environment(workspace: TestResult<Workspace>) -> TestResult {
     let test_workspace = workspace?;
     let mut invocation = test_workspace.invocation()?;

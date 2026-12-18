@@ -17,6 +17,7 @@ use rstest::rstest;
 use support::{
     CliInvocation,
     CliOutcome,
+    TARGET_TWO_PHASES,
     TARGET_TWO_TASKS,
     TASK_FRAGMENT,
     TestResult,
@@ -60,6 +61,17 @@ fn run_insert(
         workspace.fragment.as_str(),
     ]);
     invocation.run(&arguments)
+}
+
+#[rstest]
+fn insert_after_defaults_to_insert_before(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    let invocation = test_workspace.invocation()?;
+
+    let stdout = run_insert(&test_workspace, &invocation, &[])?.into_stdout()?;
+
+    assert_contains(&stdout, "- [ ] 1.1.1. Inserted task. Requires 1.1.1.");
+    Ok(())
 }
 
 #[rstest]
@@ -207,6 +219,27 @@ fn invalid_insert_config_surfaces_configuration_error(
     assert_contains(&outcome.stderr, "mapsplice command failed");
     assert_contains(&outcome.stderr, "\"configuration\"");
     assert_contains(&outcome.stderr, "later");
+    Ok(())
+}
+
+#[rstest]
+fn invalid_global_config_surfaces_configuration_error(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_local_config("in_place = \"later\"\n")?;
+    test_workspace.write_target(TARGET_TWO_PHASES)?;
+    let mut invocation = test_workspace.invocation()?;
+    // The child reports `MapspliceError::class()` as a tracing field, which is
+    // how a process boundary exposes the typed `Configuration` variant.
+    invocation.set_env("RUST_LOG", "error");
+
+    let outcome = invocation.run(&["delete", test_workspace.target.as_str(), "1"])?;
+
+    assert_equal(&outcome.success, &false);
+    assert_contains(&outcome.stderr, "mapsplice command failed");
+    assert_contains(&outcome.stderr, "\"configuration\"");
+    assert_contains(&outcome.stderr, "must be a boolean");
     Ok(())
 }
 
