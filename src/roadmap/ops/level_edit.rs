@@ -23,7 +23,7 @@ use crate::roadmap::{
     error::RoadmapResult,
     footnote::is_footnote_definition,
     model::{MarkdownNodes, PhaseSection, StepSection, TaskEntry},
-    step_section::collect_definition_labels,
+    step_section::{collect_definition_labels, prune_replaced_definitions},
 };
 
 /// Remove one phase by number.
@@ -208,11 +208,11 @@ fn replacement_step_labels(steps: &[StepSection]) -> BTreeSet<String> {
 /// Drop rescued definitions whose labels the replacement fragment defines.
 ///
 /// The fragment is the author's replacement content, so its definition wins
-/// over the old section's copy. Keeping both would leave GFM bound to the
-/// earlier rescued copy — making the edited definition ineffective — and would
-/// accumulate another duplicate on every repeated replacement. A rescued
-/// subtree is dropped whole when any label inside it collides, because a nested
-/// definition would otherwise still render ahead of the fragment's.
+/// over the old section's copy. A rescued definition whose own label collides
+/// is dropped whole. A non-conflicting definition survives, but any nested
+/// definition the fragment replaces is removed from it; that edited subtree is
+/// re-rendered canonically because its preserved source still contains the
+/// removed definition.
 fn retain_unreplaced_definitions(
     rescued: Vec<(Node, Option<String>)>,
     replacement_labels: &BTreeSet<String>,
@@ -222,10 +222,9 @@ fn retain_unreplaced_definitions(
     }
     rescued
         .into_iter()
-        .filter(|(node, _)| {
-            let mut subtree_labels = BTreeSet::new();
-            collect_definition_labels(std::slice::from_ref(node), &mut subtree_labels);
-            subtree_labels.is_disjoint(replacement_labels)
+        .filter_map(|(node, source)| {
+            let (pruned, changed) = prune_replaced_definitions(node, replacement_labels)?;
+            Some((pruned, if changed { None } else { source }))
         })
         .collect()
 }

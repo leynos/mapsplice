@@ -85,7 +85,10 @@ the same step leaves both lists in that step. A standalone definition stored
 where a step or phase is later deleted or replaced is carried into the
 surviving section, so a citation elsewhere does not lose its source; when the
 replacement fragment defines the same label, the fragment's definition wins and
-the rescued copy is dropped. A definition inside a task body belongs to that
+the rescued copy is dropped. If the fragment replaces only a nested definition
+inside a rescued definition, the nested copy is removed and the outer
+definition survives, re-rendered canonically because its preserved bytes still
+contain the removed definition. A definition inside a task body belongs to that
 task and leaves with it when the task is deleted or replaced. An untouched
 definition also keeps its exact bytes when a sibling dependency reference is
 rewritten, including content the canonical renderer could not reproduce, such

@@ -192,7 +192,10 @@ carries its standalone definitions — body and trailing alike — into a surviv
 section, because another item may still cite them. When a replacement fragment
 defines a label that was rescued, the fragment's definition wins and the
 rescued copy is dropped, so an edited definition takes effect and repeated
-replacements do not accumulate duplicates. A dependency rewrite clears
+replacements do not accumulate duplicates. When only a nested definition inside
+a rescued definition is replaced, that nested copy is removed while the outer
+definition survives; the edited subtree is rendered canonically because its
+preserved bytes still contain the removed copy. A dependency rewrite clears
 preserved source only for blocks it actually changed, so a definition that owns
 an untouched block keeps its bytes and never reaches the canonical renderer,
 which cannot express every valid definition body. A definition nested inside a

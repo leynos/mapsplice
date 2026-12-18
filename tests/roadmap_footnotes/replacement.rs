@@ -15,13 +15,19 @@ fn assert_absent(output: &str, needle: &str) {
     );
 }
 
-/// Assert `output` carries exactly `expected` definitions for `[^1]`.
-fn assert_definition_count(output: &str, expected: usize) {
-    let count = output.matches("[^1]:").count();
+/// Assert `output` carries exactly `expected` definitions for `label`.
+fn assert_definition_count_for(output: &str, label: &str, expected: usize) {
+    let opener = format!("[{label}]:");
+    let count = output.matches(&opener).count();
     assert_eq!(
         count, expected,
-        "expected {expected} definition(s) for [^1], got {count}:\n{output}"
+        "expected {expected} definition(s) for {label}, got {count}:\n{output}"
     );
+}
+
+/// Assert `output` carries exactly `expected` definitions for `[^1]`.
+fn assert_definition_count(output: &str, expected: usize) {
+    assert_definition_count_for(output, "^1", expected);
 }
 
 /// Replacing a step lets the fragment's definition win over the rescued copy.
@@ -144,5 +150,53 @@ fn repeated_replacements_keep_one_definition_for_the_label(
     let written = test_workspace.dir.read_to_string("target.md")?;
     assert_absent(&written, "Original definition.");
     assert_absent(&written, "Second definition.");
+    Ok(())
+}
+
+/// Replacing a section keeps a non-conflicting outer definition when only a
+/// nested definition collides with the fragment.
+///
+/// The rescued `[^outer]` definition contains `[^n]`, which the fragment
+/// replaces. Dropping the whole outer subtree would orphan the surviving
+/// `[^outer]` citation, so only the nested definition is removed and the outer
+/// definition survives. Its preserved bytes are discarded because they still
+/// contain the removed nested definition, so the outer definition re-renders
+/// canonically.
+#[rstest]
+fn replacing_a_step_keeps_the_outer_definition_when_only_a_nested_label_collides(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Doomed step\n\n",
+        "- [ ] 1.1.1. Task one.[^outer]\n\n",
+        "[^outer]: Outer cites [^n].\n\n",
+        "    [^n]: Old nested definition.\n\n",
+        "### 1.2. Survivor step\n\n",
+        "- [ ] 1.2.1. Task two.[^outer]\n",
+    ))?;
+    test_workspace.write_fragment(concat!(
+        "### 9.9. Replacement step\n\n",
+        "- [ ] 9.9.1. Replacement task.[^n]\n\n",
+        "[^n]: New nested definition.\n",
+    ))?;
+
+    let output = run_from_args([
+        "mapsplice",
+        "replace",
+        test_workspace.target.as_str(),
+        "1.1",
+        test_workspace.fragment.as_str(),
+    ])?
+    .stdout
+    .unwrap_or_default();
+
+    assert_contains(&output, "[^outer]: Outer cites [^n].");
+    assert_contains(&output, "[^n]: New nested definition.");
+    assert_absent(&output, "Old nested definition.");
+    assert_definition_count_for(&output, "^n", 1);
+    assert_definition_count_for(&output, "^outer", 1);
     Ok(())
 }
