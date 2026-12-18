@@ -159,9 +159,9 @@ proof from a missing test.
   equivalent; the CR-only append regression pins the end-to-end behaviour.
 - **Decoded-text coordinates.** `src/roadmap/source_location.rs` maps a byte
   offset inside the decoded `Text::value` back across character references,
-  backslash escapes, and removed whitespace, then folds byte columns and tab
-  stops over the raw source. The kernel's `ByteSpan` does not perform this
-  mapping.
+  backslash escapes, removed whitespace, and blockquote continuation markers,
+  then folds byte columns and tab stops over the raw source. The kernel's
+  `ByteSpan` does not perform this mapping.
 - **Numbered-detail recognition in body Markdown.**
   `src/roadmap/numbered_detail.rs` still reads the decoded `Text::value` for
   checkbox details inside task and sub-task bodies, while structural

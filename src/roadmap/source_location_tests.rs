@@ -1,4 +1,4 @@
-//! Generated checks that a wrapped token reports its source coordinates.
+//! Unit checks for source-coordinate mapping across decoded and wrapped text.
 
 use markdown::{
     ParseOptions,
@@ -16,66 +16,72 @@ fn second_occurrence(value: &str, token: &str) -> Option<usize> {
     value.get(rest..)?.find(token).map(|offset| rest + offset)
 }
 
+/// Return the first text node nested under `node`.
+fn first_text(node: &Node) -> Option<&Text> {
+    match node {
+        Node::Text(text) => Some(text),
+        Node::Root(root) => root.children.iter().find_map(first_text),
+        Node::Blockquote(blockquote) => blockquote.children.iter().find_map(first_text),
+        Node::Paragraph(paragraph) => paragraph.children.iter().find_map(first_text),
+        _ => None,
+    }
+}
+
 /// Return the first text node of the document's second block.
 fn node_text(source: &str) -> Text {
     let Node::Root(root) = to_mdast(source, &ParseOptions::gfm()).expect("fixture should parse")
     else {
         panic!("fixture should parse to a root");
     };
-    let Some(Node::Paragraph(paragraph)) = root.children.get(1) else {
-        panic!("the second block should be a paragraph");
+    let Some(block) = root.children.get(1) else {
+        panic!("the second block should exist");
     };
-    let Some(Node::Text(text)) = paragraph.children.first() else {
-        panic!("the paragraph should start with text");
-    };
-    text.clone()
+    first_text(block)
+        .cloned()
+        .expect("the second block should contain text")
+}
+
+/// Return the location of every `Requires` occurrence in the second block.
+fn requires_locations(source: &str, mapping_source: Option<&str>) -> Vec<SourceLocation> {
+    let text = node_text(source);
+    let mut locations = Vec::new();
+    let mut search_start = 0usize;
+    while let Some(relative) = text
+        .value
+        .get(search_start..)
+        .and_then(|remainder| remainder.find("Requires"))
+    {
+        let start = search_start + relative;
+        let location = source_location_at(&text, mapping_source, start..start + 8)
+            .expect("a keyword in the node should have a location");
+        locations.push(location);
+        search_start = start + 8;
+    }
+    locations
 }
 
 #[test]
 fn decoded_entity_occurrences_map_to_distinct_source_columns() {
     let source = "Intro.\n\nRequ&#105;res none. Requires none.\n";
-    let text = node_text(source);
-    let first = text
-        .value
-        .find("Requires")
-        .expect("decoded text should contain the first keyword");
-    let second = second_occurrence(&text.value, "Requires")
-        .expect("decoded text should contain the second keyword");
-
-    let first_location = source_location_at(&text, Some(source), first..first + 8)
-        .expect("the first keyword should have a location");
-    let second_location = source_location_at(&text, Some(source), second..second + 8)
-        .expect("the second keyword should have a location");
-
     assert_eq!(
-        first_location,
-        SourceLocation { line: 3, column: 1 },
-        "the entity-encoded keyword should point at its own source column"
-    );
-    assert_eq!(
-        second_location,
-        SourceLocation {
-            line: 3,
-            column: 21
-        },
-        "the literal keyword should point at its own source column"
+        requires_locations(source, Some(source)),
+        vec![
+            SourceLocation { line: 3, column: 1 },
+            SourceLocation {
+                line: 3,
+                column: 21
+            }
+        ],
+        "each keyword should point at its own distinct source column"
     );
 }
 
 #[test]
 fn escaped_prefix_maps_to_its_decoded_value_position() {
     let source = "Intro.\n\n\\*Requires none.\n";
-    let text = node_text(source);
-    let keyword = text
-        .value
-        .find("Requires")
-        .expect("decoded text should contain the keyword");
-    let location = source_location_at(&text, Some(source), keyword..keyword + 8)
-        .expect("the keyword should have a location");
-
     assert_eq!(
-        location,
-        SourceLocation { line: 3, column: 3 },
+        requires_locations(source, Some(source)),
+        vec![SourceLocation { line: 3, column: 3 }],
         "the backslash escape should map the decoded prefix to its source bytes"
     );
 }
@@ -83,23 +89,15 @@ fn escaped_prefix_maps_to_its_decoded_value_position() {
 #[test]
 fn multibyte_prefix_uses_byte_columns() {
     let source = "Intro.\n\nα Requires none.\n";
-    let text = node_text(source);
-    let keyword = text
-        .value
-        .find("Requires")
-        .expect("decoded text should contain the keyword");
-    let location = source_location_at(&text, Some(source), keyword..keyword + 8)
-        .expect("the keyword should have a location");
-    let fallback = source_location_at(&text, None, keyword..keyword + 8)
-        .expect("the keyword should have a fallback location");
-
+    let locations = requires_locations(source, Some(source));
+    let fallback = requires_locations(source, None);
     assert_eq!(
-        location,
-        SourceLocation { line: 3, column: 4 },
+        locations,
+        vec![SourceLocation { line: 3, column: 4 }],
         "the column should count the two UTF-8 bytes of α before the keyword"
     );
     assert_eq!(
-        fallback, location,
+        fallback, locations,
         "the fallback should count bytes in the decoded value as well"
     );
 }
@@ -107,19 +105,29 @@ fn multibyte_prefix_uses_byte_columns() {
 #[test]
 fn tab_prefix_uses_markdown_expanded_columns() {
     let source = "Intro.\n\nA\tRequires none.\n";
-    let text = node_text(source);
-    let keyword = text
-        .value
-        .find("Requires")
-        .expect("decoded text should contain the keyword");
-    let location = source_location_at(&text, Some(source), keyword..keyword + 8)
-        .expect("the keyword should have a location");
-
     assert_eq!(
-        location,
-        SourceLocation { line: 3, column: 5 },
+        requires_locations(source, Some(source)),
+        vec![SourceLocation { line: 3, column: 5 }],
         "a tab should advance to the next four-byte tab stop"
     );
+}
+
+#[test]
+fn blockquote_continuation_markers_map_to_source_columns() {
+    let cases = [
+        ("Intro.\n\n> Requires none.\n> Requires none.\n", 3),
+        ("Intro.\n\n> > Requires none.\n> > Requires none.\n", 5),
+    ];
+    for (source, column) in cases {
+        assert_eq!(
+            requires_locations(source, Some(source)),
+            vec![
+                SourceLocation { line: 3, column },
+                SourceLocation { line: 4, column }
+            ],
+            "both blockquote keywords should follow their source prefixes: {source:?}"
+        );
+    }
 }
 
 proptest! {

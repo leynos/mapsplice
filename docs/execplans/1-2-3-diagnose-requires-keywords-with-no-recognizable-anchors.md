@@ -350,6 +350,13 @@ its rationale are recorded in D20 and reported on PR #242.
   16 passed and 5 ignored; 126s, 29s, 579s, 5s, 7s, and 8s); the
   source-location test module moved to `src/roadmap/source_location_tests.rs`
   to stay under the 400-line file limit.
+- [x] (2026-12-18 18:36Z) Second PR #242 assessment repair completed after
+  `EP242-COMPLETE-20261218-2` found multiline blockquote coordinates: decoded
+  offsets now skip blockquote continuation markers, `ReferenceKind` reduces
+  CodeScene complexity, and warning-column tests are parameterized. check-fmt,
+  lint, typecheck, test, markdownlint, nixie, and spelling passed (1,453
+  nextest tests, 16 doctests passed and 5 ignored; lint and test reran once
+  after the harness killed them during long compile-queue waits).
 
 ## Surprises & discoveries
 
@@ -600,6 +607,17 @@ Observations from PR #242 completeness-assessment repairs (2026-12-18):
   `Requires Requires 1.2`, while fault (c) also fails the named witness
   `Requires;Requires 1.2`. Impact: the earlier mistaken duplicate fault (a)
   transcript is replaced in `Artefacts and notes`.
+- Observation: local `cs delta 6a532b9 2e2d200` reported a new Complex Method
+  finding for `character_reference` (cyclomatic complexity 11 over the 9
+  threshold). Impact: `ReferenceKind` now owns classification, validation,
+  length limit, and decoding, so `character_reference` only locates and decodes
+  the span; the local delta has no new issue at this head.
+- Observation: the second PR #242 assessment reply (`EP242-COMPLETE-20261218-2`)
+  found that a multiline blockquote text node's raw span still contains the
+  continuation `>` markers. Impact: `source_location_at` now skips blockquote
+  markers and surrounding stripped whitespace at continuation line starts while
+  mapping decoded offsets back to raw bytes; unit and integration regressions
+  pin both keyword columns in a multiline blockquote.
 
 ## Decision log
 
@@ -810,8 +828,8 @@ Observations from PR #242 completeness-assessment repairs (2026-12-18):
 - D20. Decision: rebaseline the size tolerances at delivery instead of deleting
   required coverage or leaving the plan unclosed. Measured from `6a532b9` with
   the command in `Tolerances` (including the new tracked test modules): 66
-  non-ExecPlan files against a budget of 52; 3,511 net code lines against
-  1,400; 737 net lines under `src/` outside `*_tests.rs` against 450; 53 net
+  non-ExecPlan files against a budget of 52; 3,601 net code lines against
+  1,400; 798 net lines under `src/` outside `*_tests.rs` against 450; 53 net
   configuration lines against 60 and 384 net documentation lines against 500,
   both within budget. The overrun is required evidence, not scope growth: the
   repository's 400-line file limit forces new test modules into new files, and
@@ -840,11 +858,11 @@ All five milestones passed their gates: `EP-M1`–`EP-M4` ran check-fmt, lint,
 typecheck, and test; `EP-M5` also ran markdownlint, nixie, and spelling. The
 completeness-assessment repairs on PR #242 added decoded-text warning
 coordinates, grouped-candidate ownership, the missing-anchor failure-silence
-scenario, and the strengthened oracle; the final suite is 1,451 nextest tests
-plus one compile-time contract, and 21 doctests (16 passed, 5 ignored). The
-manifest registers the sampled claim `ANCHORLESS-SAMPLED` with its three
-witnesses, and the witness-rename check confirmed the gate rejects a missing
-witness.
+scenario, the strengthened oracle, and blockquote continuation coordinates; the
+final suite is 1,453 nextest tests plus one compile-time contract, and 21
+doctests (16 passed, 5 ignored). The manifest registers the sampled claim
+`ANCHORLESS-SAMPLED` with its three witnesses, and the witness-rename check
+confirmed the gate rejects a missing witness.
 
 What worked: deriving ownership from the same classifier the rewriter calls,
 collecting anchorless keywords inside the rewrite pass, and mapping them to
@@ -1281,8 +1299,8 @@ exists (the `Result` is `Err`).
   `PreRequires x; Requires none.`; a fragment item; an entity-encoded keyword
   followed by a literal one (`Requ&#105;res none. Requires none.`), with each
   keyword reporting its own source bytes; a multibyte prefix; a
-  backslash-escaped prefix; and a tab prefix. Artefacts:
-  `src/roadmap/ops/rewrite_anchorless_tests.rs`,
+  backslash-escaped prefix; a tab prefix; and a multiline blockquote with two
+  clauses. Artefacts: `src/roadmap/ops/rewrite_anchorless_tests.rs`,
   `src/roadmap/source_location.rs`, and `tests/roadmap_warnings.rs`. Evidence:
   each reported line and column equals the keyword's position in its own source
   file. Non-vacuity: a column computed from the rewritten value would be one
@@ -1290,7 +1308,9 @@ exists (the `Result` is `Err`).
   boundary-valid keywords would pick the wrong occurrence in the third; the
   decoded-entity case would reuse the second literal occurrence or fall back to
   the decoded offset; scalar column folding would be short by the extra bytes
-  of the multibyte prefix.
+  of the multibyte prefix; and a locator that does not skip blockquote
+  continuation markers reports the second clause at column 1 instead of its
+  source column.
 - Obligation: `INV-non-interference`, `INV-stream-separation`, `INV-order`,
   `REQ-pin`. Method: golden fixtures, a golden zero-warning sweep, behavioural
   scenarios, process tests, and an `insta` snapshot. Artefacts:
@@ -2129,16 +2149,17 @@ heading titles are suffix-stripped without advancing `position.start`, and
 
 Focused checks after the repairs (all passed):
 
-- `cargo test --lib source_location`: 6 passed, covering entity-encoded
-  keywords, a backslash-escaped prefix, a multibyte prefix (byte columns), a
-  tab prefix (expanded columns), and the wrapped-token property.
+- `cargo test --lib source_location`: 7 passed (including the export reference
+  location test), covering entity-encoded keywords, a backslash-escaped prefix,
+  a multibyte prefix (byte columns), a tab prefix (expanded columns),
+  blockquote continuation markers, and the wrapped-token property.
 - `cargo test --lib anchorless`: 52 passed, including the classification-aware
   bidirectional oracle, the 271,452-string enumeration, and the region-owner
   heading and split-node checks.
 - `cargo test --lib dependency_visitor`: 1 passed; the split-node test showed
   the keyword warning is restored when a candidate spans two text nodes.
-- `cargo test --test roadmap_warnings`: 5 passed, including the entity-encoded
-  and multibyte-column integration regressions.
+- `cargo test --test roadmap_warnings`: 6 passed, including the entity-encoded,
+  blockquote, and multibyte-column integration regressions.
 - `cargo test --test behaviour_cli missing_anchor_reports_only_error`: 1
   passed (34 filtered); the missing-anchor failure-silence scenario is bound in
   `tests/behaviour_cli.rs`.
@@ -2257,6 +2278,14 @@ No runtime dependency changes.
   `(range, classification)` pairs with both `L-neutralize` directions and
   `L-owner-total`, replace the duplicate seeded fault (a), and record the
   delivery rebaseline in D20 with the measured counts. Acceptance criteria are
+  unchanged.
+- 2026-12-18: the second PR #242 assessment reply
+  (`EP242-COMPLETE-20261218-2`, comment 7832740777) found one remaining
+  coordinate defect: continuation blockquote markers inside a multiline text
+  node's raw span shifted the second warning to column 1. The repair skips
+  blockquote markers at continuation line starts and adds unit and integration
+  regressions; local CodeScene also flagged `character_reference` complexity,
+  which was reduced by extracting `ReferenceKind`. Acceptance criteria are
   unchanged.
 
 [^gnu]: GNU Coding Standards, section 4.4 "Formatting Error Messages",

@@ -10,6 +10,7 @@ mod workspace_support;
 
 use camino::Utf8Path;
 use mapsplice::{MapspliceWarning, run_from_args};
+use rstest::rstest;
 use workspace_support::{TestResult, create_workspace};
 
 /// Document carrying an anchorless clause in every dependency region.
@@ -199,6 +200,17 @@ const MULTIBYTE_TARGET: &str = concat!(
     "  - α Requires none.\n",
 );
 
+/// Roadmap whose task body is a multiline blockquote with two clauses.
+const BLOCKQUOTE_TARGET: &str = concat!(
+    "# Example\n\n",
+    "## 1. Phase one\n\n",
+    "### 1.1. Step one\n\n",
+    "- [ ] 1.1.1. First task.\n",
+    "- [ ] 1.1.2. Second task.\n\n",
+    "  > Requires none.\n",
+    "  > Requires none.\n",
+);
+
 /// Warning message shared by the decoded-text coordinate regressions.
 const ANCHORLESS_MESSAGE: &str = "`Requires` clause has no recognizable dependency anchors";
 
@@ -220,14 +232,23 @@ fn append_warning_lines(target: &str) -> TestResult<String> {
     Ok(format_warnings(&outcome.warnings, root))
 }
 
-#[test]
-fn entity_encoded_clause_reports_its_own_source_columns() -> TestResult {
-    let rendered = append_warning_lines(DECODED_ENTITY_TARGET)?;
-    let expected = format!(
-        "<workspace>/target.md:10:5: warning: task 1.1.2: \
-         {ANCHORLESS_MESSAGE}\n<workspace>/target.md:10:25: warning: task 1.1.2: \
-         {ANCHORLESS_MESSAGE}"
-    );
+#[rstest]
+#[case::entity_encoded(DECODED_ENTITY_TARGET, [(10, 5), (10, 25)])]
+#[case::blockquote(BLOCKQUOTE_TARGET, [(10, 5), (11, 5)])]
+fn decoded_clauses_report_their_own_source_columns(
+    #[case] target: &str,
+    #[case] positions: [(usize, usize); 2],
+) -> TestResult {
+    let rendered = append_warning_lines(target)?;
+    let expected = positions
+        .iter()
+        .map(|&(line, column)| {
+            format!(
+                "<workspace>/target.md:{line}:{column}: warning: task 1.1.2: {ANCHORLESS_MESSAGE}"
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
     if rendered != expected {
         return Err(format!(
             "both clauses should point at their own keyword columns: expected {expected:?}, got \

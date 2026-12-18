@@ -121,6 +121,8 @@ struct Aligner<'a> {
     raw: &'a [u8],
     /// Source offset recorded for each decoded value byte.
     offsets: Vec<usize>,
+    /// Whether the raw cursor is at the start of a continuation line.
+    is_line_start: bool,
 }
 
 impl<'a> Aligner<'a> {
@@ -130,12 +132,19 @@ impl<'a> Aligner<'a> {
             node_source,
             raw: node_source.as_bytes(),
             offsets: Vec::with_capacity(capacity),
+            is_line_start: false,
         }
     }
 
-    /// Consume one character reference, backslash escape, literal byte, or
-    /// stripped space from the raw source.
+    /// Consume one blockquote marker, character reference, backslash escape,
+    /// literal byte, or stripped space from the raw source.
     fn step(&mut self, raw_index: usize, decoded_remaining: &[u8]) -> Option<AlignmentStep> {
+        if self.is_line_start && self.raw.get(raw_index) == Some(&b'>') {
+            return Some(AlignmentStep {
+                raw_next: raw_index + 1,
+                value_next: 0,
+            });
+        }
         if let Some(step) = self.consume_character_reference(raw_index, decoded_remaining) {
             return Some(step);
         }
@@ -145,6 +154,14 @@ impl<'a> Aligner<'a> {
             return Some(step);
         }
         self.literal_or_space(raw_index, raw_byte, value_byte)
+    }
+
+    /// Update the line-start state after a step that consumed a decoded byte.
+    fn record_consumed(&mut self, raw_start: usize, step: &AlignmentStep) {
+        if step.value_next == 0 {
+            return;
+        }
+        self.is_line_start = matches!(self.raw.get(raw_start).copied(), Some(b'\n' | b'\r'));
     }
 
     /// Match a character reference at `raw_index` and record each decoded
@@ -224,6 +241,7 @@ fn align_value_from(node_source: &str, value: &str, start: usize) -> Option<Vec<
     while value_index < decoded.len() {
         let remaining = decoded.get(value_index..)?;
         let step = aligner.step(raw_index, remaining)?;
+        aligner.record_consumed(raw_index, &step);
         raw_index = step.raw_next;
         value_index += step.value_next;
     }
@@ -234,44 +252,87 @@ fn align_value_from(node_source: &str, value: &str, start: usize) -> Option<Vec<
         .then_some(aligner.offsets)
 }
 
+/// Form of a Markdown character reference.
+#[derive(Clone, Copy)]
+enum ReferenceKind {
+    /// Named reference such as `&amp;`.
+    Named,
+    /// Decimal numeric reference such as `&#105;`.
+    Decimal,
+    /// Hexadecimal numeric reference such as `&#x69;`.
+    Hex,
+}
+
+impl ReferenceKind {
+    /// Classify the bytes following `&` and return the value start offset.
+    fn from_bytes(bytes: &[u8]) -> Option<(Self, usize)> {
+        let marker = bytes.get(1).copied()?;
+        if marker != b'#' {
+            return Some((Self::Named, 1));
+        }
+        let sign = bytes.get(2).copied()?;
+        if sign == b'x' || sign == b'X' {
+            return Some((Self::Hex, 3));
+        }
+        Some((Self::Decimal, 2))
+    }
+
+    /// Maximum number of value bytes allowed by this reference form.
+    const fn max_length(self) -> usize {
+        match self {
+            Self::Named => 31,
+            Self::Decimal => 7,
+            Self::Hex => 6,
+        }
+    }
+
+    /// Return whether `byte` is valid in this reference form's value.
+    const fn is_value_byte(self, byte: u8) -> bool {
+        match self {
+            Self::Named => byte.is_ascii_alphanumeric(),
+            Self::Decimal => byte.is_ascii_digit(),
+            Self::Hex => byte.is_ascii_hexdigit(),
+        }
+    }
+
+    /// Decode the reference value.
+    fn decode(self, value: &str) -> Option<String> {
+        match self {
+            Self::Named => decode_named(value, true),
+            Self::Decimal => Some(decode_numeric(value, 10)),
+            Self::Hex => Some(decode_numeric(value, 16)),
+        }
+    }
+}
+
 /// Decode one Markdown character reference at the start of `source`.
 fn character_reference(source: &str) -> Option<(String, usize)> {
     let bytes = source.as_bytes();
     if bytes.first() != Some(&b'&') {
         return None;
     }
-    let (marker, value_start, max_length) = match bytes.get(1).copied() {
-        Some(b'#') => match bytes.get(2).copied() {
-            Some(b'x' | b'X') => (b'x', 3usize, 6usize),
-            _ => (b'#', 2usize, 7usize),
-        },
-        _ => (b'&', 1usize, 31usize),
-    };
-    let mut value_end = value_start;
-    while value_end - value_start < max_length {
-        let Some(byte) = bytes.get(value_end).copied() else {
+    let (kind, value_start) = ReferenceKind::from_bytes(bytes)?;
+    let value_end = scan_reference_value(bytes, value_start, kind)?;
+    let value = source.get(value_start..value_end)?;
+    Some((kind.decode(value)?, value_end + 1))
+}
+
+/// Find the end of a reference value and require a closing semicolon.
+fn scan_reference_value(bytes: &[u8], start: usize, kind: ReferenceKind) -> Option<usize> {
+    let mut end = start;
+    while end - start < kind.max_length() {
+        let Some(byte) = bytes.get(end).copied() else {
             break;
         };
-        let is_value = match marker {
-            b'x' => byte.is_ascii_hexdigit(),
-            b'#' => byte.is_ascii_digit(),
-            _ => byte.is_ascii_alphanumeric(),
-        };
-        if !is_value {
+        if !kind.is_value_byte(byte) {
             break;
         }
-        value_end += 1;
+        end += 1;
     }
-    if value_end == value_start || bytes.get(value_end) != Some(&b';') {
+    if end == start || bytes.get(end) != Some(&b';') {
         return None;
     }
-    let value = source.get(value_start..value_end)?;
-    let decoded = match marker {
-        b'x' => decode_numeric(value, 16),
-        b'#' => decode_numeric(value, 10),
-        _ => decode_named(value, true)?,
-    };
-    Some((decoded, value_end + 1))
+    Some(end)
 }
 
 /// Advance a start point over a raw prefix, counting line breaks and bytes.
