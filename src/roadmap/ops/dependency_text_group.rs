@@ -2,7 +2,7 @@
 //!
 //! Markdown represents a hard line break as its own node, so the dependency
 //! visitor joins a run of text, break, and footnote-reference nodes into one
-//! whitespace-normalised string before scanning it. This module owns that
+//! whitespace-normalized string before scanning it. This module owns that
 //! flattening and the mapping of flattened byte ranges back to the text node
 //! that contains them.
 

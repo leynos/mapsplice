@@ -11,6 +11,9 @@ use crate::roadmap::{
     model::SourceId,
 };
 
+/// Dependency keyword that introduces a dependency clause.
+const DEPENDENCY_KEYWORD: &str = "Requires";
+
 /// Return whether a node belongs to a dependency-clause text run.
 ///
 /// Text and hard breaks join directly. A footnote reference adds no text but is
@@ -26,11 +29,36 @@ pub(super) const fn is_clause_text(node: Option<&Node>) -> bool {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum DependencyReferenceClassification {
     /// Valid anchor appearing in a dependency clause.
-    Reference(RoadmapAnchor),
+    Reference {
+        /// Parsed dependency anchor.
+        anchor: RoadmapAnchor,
+        /// Byte offset of the owning keyword in the scanned value.
+        keyword: usize,
+    },
     /// Dependency token that cannot be parsed as a valid anchor.
-    InvalidDependencyToken,
+    InvalidDependencyToken {
+        /// Byte offset of the owning keyword in the scanned value.
+        keyword: usize,
+    },
+    /// Anchor-shaped token in a well-formed clause that cites another
+    /// document or project.
+    NonlocalReference {
+        /// Byte offset of the owning keyword in the scanned value.
+        keyword: usize,
+    },
     /// Candidate outside a supported dependency context.
     NotDependencyReference,
+}
+
+/// Verdict for the text separating a keyword from an anchor candidate.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ClauseSeparator {
+    /// Whitespace or colon with no terminator and no non-local citation cue.
+    Local,
+    /// Well-formed separator that names a non-local document or project cue.
+    Nonlocal,
+    /// No separator, or a clause terminator intervenes.
+    NotClause,
 }
 
 /// Dependency-reference rewrite details for one text value.
@@ -55,26 +83,75 @@ pub(crate) struct DependencyCandidate {
     pub(crate) range: Range<usize>,
     /// Parsed anchor, or `None` when the token is malformed.
     pub(crate) anchor: Option<RoadmapAnchor>,
+    /// Byte range of the owning keyword in the scanned text.
+    pub(crate) keyword: Range<usize>,
 }
 
 /// Find valid anchors and malformed anchor-like tokens in dependency clauses.
 pub(crate) fn dependency_candidates(value: &str) -> Vec<DependencyCandidate> {
     let mut candidates = Vec::new();
-    let mut index = 0;
-    while let Some((start, end)) = next_anchor_candidate(value, index) {
-        if let Some(anchor) = match classify_dependency_reference(value, start, end) {
-            DependencyReferenceClassification::Reference(anchor) => Some(Some(anchor)),
-            DependencyReferenceClassification::InvalidDependencyToken => Some(None),
-            DependencyReferenceClassification::NotDependencyReference => None,
-        } {
-            candidates.push(DependencyCandidate {
-                range: start..end,
-                anchor,
-            });
-        }
-        index = end;
-    }
+    scan_dependency_tokens(value, |range, classification| {
+        let (anchor, keyword) = match classification {
+            DependencyReferenceClassification::Reference { anchor, keyword } => {
+                (Some(anchor), keyword)
+            }
+            DependencyReferenceClassification::InvalidDependencyToken { keyword } => {
+                (None, keyword)
+            }
+            DependencyReferenceClassification::NonlocalReference { .. }
+            | DependencyReferenceClassification::NotDependencyReference => return,
+        };
+        candidates.push(DependencyCandidate {
+            range,
+            anchor,
+            keyword: keyword..keyword + DEPENDENCY_KEYWORD.len(),
+        });
+    });
     candidates
+}
+
+/// Find every boundary-delimited dependency keyword occurrence in a text value.
+#[cfg_attr(not(test), expect(dead_code, reason = "wired in EP-M3"))]
+pub(crate) fn dependency_keywords(value: &str) -> Vec<Range<usize>> {
+    value
+        .match_indices(DEPENDENCY_KEYWORD)
+        .filter(|&(position, _)| is_keyword_boundary(value, position, DEPENDENCY_KEYWORD.len()))
+        .map(|(position, _)| position..position + DEPENDENCY_KEYWORD.len())
+        .collect()
+}
+
+/// Find the keyword occurrences that own a non-local document or project citation.
+#[cfg_attr(not(test), expect(dead_code, reason = "wired in EP-M3"))]
+pub(crate) fn nonlocal_reference_owners(value: &str) -> Vec<Range<usize>> {
+    let mut owners = Vec::new();
+    scan_dependency_tokens(value, |_, classification| {
+        if let DependencyReferenceClassification::NonlocalReference { keyword } = classification {
+            let range = keyword..keyword + DEPENDENCY_KEYWORD.len();
+            if !owners.contains(&range) {
+                owners.push(range);
+            }
+        }
+    });
+    owners.sort_by_key(|range| range.start);
+    owners
+}
+
+/// Find keyword occurrences that own no recognized dependency token.
+#[cfg_attr(not(test), expect(dead_code, reason = "wired in EP-M3"))]
+pub(crate) fn anchorless_dependency_keywords(
+    value: &str,
+    recorded: &[DependencyCandidate],
+) -> Vec<Range<usize>> {
+    let nonlocal = nonlocal_reference_owners(value);
+    dependency_keywords(value)
+        .into_iter()
+        .filter(|keyword| {
+            !recorded
+                .iter()
+                .any(|candidate| candidate.keyword == *keyword)
+                && !nonlocal.contains(keyword)
+        })
+        .collect()
 }
 
 /// Rewrite anchor candidates within a text value and report rewrite details.
@@ -118,26 +195,52 @@ pub(super) fn rewrite_text_value(
     }
 }
 
+/// Visit every anchor-shaped candidate with its dependency classification.
+fn scan_dependency_tokens(
+    value: &str,
+    mut visit: impl FnMut(Range<usize>, DependencyReferenceClassification),
+) {
+    let mut index = 0;
+    while let Some((start, end)) = next_anchor_candidate(value, index) {
+        visit(start..end, classify_dependency_reference(value, start, end));
+        index = end;
+    }
+}
+
 /// Classify an anchor-shaped candidate by dependency context and anchor validity.
 fn classify_dependency_reference(
     value: &str,
     start: usize,
     end: usize,
 ) -> DependencyReferenceClassification {
-    if !has_anchor_candidate_boundaries(value, start, end)
-        || !is_dependency_candidate_context(value, start)
-    {
+    if !has_anchor_candidate_boundaries(value, start, end) || has_section_sigil(value, start) {
         return DependencyReferenceClassification::NotDependencyReference;
     }
-
-    let Some(candidate) = value.get(start..end) else {
+    let Some(keyword) = owning_keyword_before(value, start) else {
         return DependencyReferenceClassification::NotDependencyReference;
     };
+    let separator = clause_separator(value, keyword + DEPENDENCY_KEYWORD.len(), start);
+    match separator {
+        ClauseSeparator::NotClause => DependencyReferenceClassification::NotDependencyReference,
+        ClauseSeparator::Nonlocal => {
+            DependencyReferenceClassification::NonlocalReference { keyword }
+        }
+        ClauseSeparator::Local => value.get(start..end).map_or(
+            DependencyReferenceClassification::NotDependencyReference,
+            |candidate| {
+                parse_anchor(candidate).map_or(
+                    DependencyReferenceClassification::InvalidDependencyToken { keyword },
+                    |anchor| DependencyReferenceClassification::Reference { anchor, keyword },
+                )
+            },
+        ),
+    }
+}
 
-    parse_anchor(candidate).map_or(
-        DependencyReferenceClassification::InvalidDependencyToken,
-        DependencyReferenceClassification::Reference,
-    )
+/// Return the latest keyword before a candidate when it is boundary-delimited.
+fn owning_keyword_before(value: &str, start: usize) -> Option<usize> {
+    let position = latest_keyword_before(value, start, DEPENDENCY_KEYWORD)?;
+    is_keyword_boundary(value, position, DEPENDENCY_KEYWORD.len()).then_some(position)
 }
 
 /// Return whether the candidate span has standalone anchor boundaries.
@@ -147,21 +250,6 @@ fn has_anchor_candidate_boundaries(value: &str, start: usize, end: usize) -> boo
         .get(start)
         .is_some_and(|byte| is_anchor_start(bytes, start, *byte))
         && is_anchor_end(bytes, end)
-}
-
-/// Return whether the candidate is in a dependency context, not a section reference.
-fn is_dependency_candidate_context(value: &str, start: usize) -> bool {
-    !has_section_sigil(value, start) && is_dependency_anchor(value, start)
-}
-
-/// Return whether the candidate appears in a supported dependency clause.
-fn is_dependency_anchor(value: &str, start: usize) -> bool {
-    ["Requires"].into_iter().any(|keyword| {
-        latest_keyword_before(value, start, keyword).is_some_and(|position| {
-            is_keyword_boundary(value, position, keyword.len())
-                && has_dependency_clause_separator(value, position + keyword.len(), start)
-        })
-    })
 }
 
 /// Return whether the candidate is immediately preceded by a section sigil.
@@ -192,15 +280,22 @@ fn is_keyword_boundary(value: &str, position: usize, length: usize) -> bool {
             .is_some_and(u8::is_ascii_alphanumeric)
 }
 
-/// Return whether text between keyword and anchor still looks like a clause.
-fn has_dependency_clause_separator(value: &str, after_keyword: usize, anchor_start: usize) -> bool {
-    value
-        .get(after_keyword..anchor_start)
-        .is_some_and(|between| {
-            !has_dependency_clause_terminator(between)
-                && !is_nonlocal_reference_context(between)
-                && (between.contains(':') || between.chars().any(char::is_whitespace))
-        })
+/// Classify the text between a keyword and an anchor candidate as a separator.
+fn clause_separator(value: &str, after_keyword: usize, anchor_start: usize) -> ClauseSeparator {
+    let Some(between) = value.get(after_keyword..anchor_start) else {
+        return ClauseSeparator::NotClause;
+    };
+    if has_dependency_clause_terminator(between) {
+        return ClauseSeparator::NotClause;
+    }
+    if !between.contains(':') && !between.chars().any(char::is_whitespace) {
+        return ClauseSeparator::NotClause;
+    }
+    if is_nonlocal_reference_context(between) {
+        ClauseSeparator::Nonlocal
+    } else {
+        ClauseSeparator::Local
+    }
 }
 
 /// Return whether text contains a dependency-clause terminator.
@@ -278,3 +373,11 @@ fn has_dot_digit(bytes: &[u8], dot_index: usize) -> bool {
 #[cfg(test)]
 #[path = "dependency_text_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "dependency_keyword_tests.rs"]
+mod dependency_keyword_tests;
+
+#[cfg(test)]
+#[path = "anchorless_enumeration_tests.rs"]
+mod anchorless_enumeration_tests;

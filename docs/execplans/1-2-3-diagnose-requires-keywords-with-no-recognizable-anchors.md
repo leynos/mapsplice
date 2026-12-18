@@ -327,8 +327,9 @@ not offset an overrun in another.
 - [x] (2026-12-18 03:14Z) `EP-M1` dependency visitor split without behaviour
   change. check-fmt, lint, typecheck, and test gates passed (1343 tests, 14
   doctests; the test gate took 1491s under the shared compile queue).
-- [ ] `EP-M2` keyword-ownership kernel with unit, bounded, and property
-  evidence.
+- [x] (2026-12-18 04:24Z) `EP-M2` keyword-ownership kernel with unit, bounded,
+  and property evidence. check-fmt, lint, typecheck, and test gates passed
+  (1404 tests, 14 doctests; the four gates took 4s, 24s, 3s, and 125s).
 - [ ] `EP-M3` anchorless clauses collected by the rewrite pass.
 - [ ] `EP-M4` warnings surfaced through `RunOutcome` and standard error.
 - [ ] `EP-M5` documentation, ADR, and roadmap closure.
@@ -453,16 +454,25 @@ Observations from `EP-M1` (2026-12-18):
   healthy with all four slots held. Impact: long timeouts are expected; a slow
   gate is not a failure.
 - Observation: under `RUSTFLAGS=-D warnings`, `unfulfilled_lint_expectations`
-  is an error, so stub and red stages that introduce functions or fields only
-  read by tests need
-  `#[cfg_attr(not(test), expect(dead_code, reason = "..."))]`. The `EP-M2`
-  green stage needs the same on items wired in `EP-M3`, and `EP-M3` green
-  removes all five. Impact: stage drafts were adjusted and `EP-M2` green keeps
-  `dependency_text.rs` at 385 lines.
+  is an error. Free functions that only tests call need
+  `#[cfg_attr(not(test), expect(dead_code, reason = "..."))]`, but a field
+  constructed in non-test code and only read by tests is considered used by the
+  compiler (its derived `Debug`/`PartialEq` impls read it), so an expectation
+  on such a field is unfulfilled. Impact: `EP-M2` green keeps the attribute on
+  the three functions (removed by `EP-M3` green) and drops it from the two
+  fields; the `EP-M3` `AnchorlessClause::identity` and `EditReport::anchorless`
+  fields need no expectation either.
 - Observation: `googletest`'s `Subject` and `contains` matchers need `Copy`
   actuals, so matcher assertions borrow the collection
   (`assert_that!(&candidates, eq(&expected), ...)`). Impact: `EP-M2` test
   drafts use references.
+- Observation: Whitaker's `conditional_max_n_branches` rejects an `if`
+  condition with three branches (it flagged
+  `!keywords.is_empty() && recorded.is_empty() && unowned.is_empty()` in
+  `anchorless_enumeration_tests.rs`), and Clippy's
+  `type_clippy::type_complexity` rejects a three-element tuple slice in an
+  `rstest` parameter. Impact: a `is_nonlocal_only` predicate and an `OwnerRow`
+  type alias were extracted.
 - Observation: the main branch split domain errors to `RoadmapResult` and
   `RoadmapError` at `6a532b9`; `MapspliceError::Io` carries `action`, `path`,
   and `source`. Impact: `EP-M4` warning tests construct expected errors with
@@ -1803,6 +1813,39 @@ The edit succeeded, phase 2 was removed, and every silent clause survived
 byte-for-byte with no diagnostic. (An initial probe target lacking phase 2
 failed with `anchor_not_found` for anchor `2`; adding the deletable phase made
 the probe target valid for the specified command.)
+
+### `EP-M2` keyword-ownership transcript
+
+Stub: the first `make typecheck` failed with an unfulfilled
+`#[expect(dead_code)]` on `DependencyCandidate::keyword` (the field is
+constructed and read by the derived `Debug` and `PartialEq`), so the
+expectation was removed; the stub then passed `make typecheck` and `make test`
+(`rc=0`, 1343 tests, duration 1339s).
+
+Red (`cargo nextest run -p mapsplice dependency_keyword anchorless`): 18 of 61
+tests failed, all on assertion messages such as
+`anchorless keywords for "Requires v1.2"` returning an empty list and candidate
+owners reporting `0..0`.
+
+Green (same command): 61 of 61 passed; the exhaustive enumeration
+(`anchorless_enumeration_matches_metamorphic_oracle`, 1.42s) asserted
+`EXHAUSTIVE_COUNT == 271_452` strings.
+
+Seeded faults, each applied to `src/roadmap/ops/dependency_text.rs`, observed,
+and reverted (no `proptest-regressions` entries were written; all tests disable
+failure persistence):
+
+- (a) report every keyword occurrence (drop the boundary filter in
+  `dependency_keywords`): `cargo nextest run -p mapsplice anchorless` exited
+  100; the enumeration rejected `"RequiresRequires"`.
+- (b) skip the boundary filter in `dependency_keywords`: exited 100; the
+  enumeration rejected `"RequiresRequires"` and the table failed
+  `case_15_pre_requires_shadows_token`.
+- (c) treat a keyword as anchored when any candidate exists in the string:
+  exited 100; the enumeration rejected `"Requires;Requires 1.2"` and the table
+  failed `case_13_anchored_after_anchorless`.
+- (d) ignore non-local references when computing owners: exited 100; the
+  enumeration rejected `"Requires RFC 1.2"`.
 
 ## Interfaces and dependencies
 
