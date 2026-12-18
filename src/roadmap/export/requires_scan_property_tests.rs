@@ -1,10 +1,10 @@
-//! Generated checks for the clause scanner's masking invariants.
+//! Generated checks for the clause scanner's boundary and offset invariants.
 //!
-//! The clause boundary is measured in the masked rendering and applied to the
-//! real one, so the two renderings must stay byte-identical in length for any
-//! label. These properties generate labels across every UTF-8 width and assert
-//! that no masking choice can break that equality, and that marker selection
-//! tracks position rather than sentinel identity.
+//! The clause boundary is measured in the boundary rendering and applied to the
+//! real one, so the two must stay byte-identical in length for any label.
+//! These properties generate labels across every UTF-8 width and assert that
+//! blanking a marker's span cannot break that equality, and that marker
+//! selection tracks position rather than marker spelling.
 
 use markdown::mdast::{FootnoteReference, Node};
 use proptest::prelude::*;
@@ -22,10 +22,9 @@ const MIXED: usize = WIDTHS.len();
 
 /// Return the label stem for reference `index` under a width choice.
 ///
-/// Choices `0..WIDTHS.len()` pin every label to one width, so each sentinel
-/// table is exercised at *every* table index, including the wraparound past its
-/// 24 entries. [`MIXED`] rotates the widths instead, keeping a run whose labels
-/// differ as an additional case.
+/// Choices `0..WIDTHS.len()` pin every label to one width, so every UTF-8
+/// width is exercised on its own. [`MIXED`] rotates the widths instead, keeping
+/// a run whose labels differ as an additional case.
 fn stem(choice: usize, index: usize) -> &'static str {
     let width = if choice < WIDTHS.len() {
         choice
@@ -37,10 +36,10 @@ fn stem(choice: usize, index: usize) -> &'static str {
 
 /// Build the inline nodes for a run of references separated by spaces.
 ///
-/// Every label is `stem + index`, so a run of more than 24 references walks a
-/// whole sentinel table and then reuses it, which is the case a whitespace or
-/// width-changing entry breaks. An earlier version used an ASCII-only label,
-/// so the two-byte table was never reached at all.
+/// Every label is `stem + index`, so a long run covers many labels at each
+/// width, which is the case a width-changing replacement would break. An
+/// earlier version used an ASCII-only label, so the two-byte and wider labels
+/// were never reached at all.
 fn references(count: usize, choice: usize) -> Vec<Node> {
     let mut nodes = Vec::new();
     for index in 0..count {
@@ -60,12 +59,11 @@ fn references(count: usize, choice: usize) -> Vec<Node> {
     nodes
 }
 
-/// Return each marker's constructed start offset in the masked rendering.
+/// Return each marker's constructed start offset in the collapsed rendering.
 ///
-/// The fixture is `[^label0] [^label1] ...`, and masking preserves byte length,
-/// so a position in the masked rendering is the same byte offset in the
-/// rendered one. Recording positions here, rather than asking the
-/// implementation, is what makes the expectations independent of its answer.
+/// The fixture is `[^label0] [^label1] ...`. Recording positions here, rather
+/// than asking the implementation, is what makes the expectations independent
+/// of its answer.
 fn marker_positions(count: usize, choice: usize) -> Vec<(usize, String)> {
     let mut positions = Vec::new();
     let mut cursor = 0;
@@ -80,26 +78,36 @@ fn marker_positions(count: usize, choice: usize) -> Vec<(usize, String)> {
 }
 
 proptest! {
-    /// Masking must preserve the rendered byte length for every table index.
+    /// Blanking a marker's span must preserve the rendered byte length for
+    /// every label width.
     ///
-    /// A sentinel that is whitespace, or that changes width, shortens or
-    /// lengthens the masked copy and shifts every boundary derived from it.
-    /// The width choice is independent of the reference index, so a uniform run
-    /// reaches every table index at every width, including wraparound, and the
-    /// mixed run keeps mixed-width labels covered as well.
+    /// A replacement that changes width shortens or lengthens the boundary copy
+    /// and shifts every boundary derived from it. The width choice is
+    /// independent of the reference index, so a uniform run covers each width
+    /// on its own, and the mixed run keeps mixed-width labels covered as well.
     #[test]
-    fn masking_preserves_byte_length_across_the_table(
+    fn blanking_preserves_byte_length_across_label_widths(
         choice in 0usize..=MIXED,
         count in 1usize..60,
     ) {
         let nodes = references(count, choice);
         let render = ClauseRender::new(&nodes).expect("a reference run must render");
         prop_assert_eq!(
-            render.masked.len(),
+            render.boundary.len(),
             render.rendered.len(),
-            "masked and rendered lengths must agree for {} references at choice {}",
+            "boundary and rendered lengths must agree for {} references at choice {}",
             count,
             choice
+        );
+        prop_assert!(
+            render
+                .boundary
+                .chars()
+                .all(|character| character == ' '),
+            "boundary must blank every marker for {} references at choice {}: {:?}",
+            count,
+            choice,
+            render.boundary
         );
     }
 
@@ -118,14 +126,13 @@ proptest! {
     ) {
         let nodes = references(count, choice);
         let render = ClauseRender::new(&nodes).expect("a reference run must render");
-        let masked = render.masked.trim_start();
-        let len = masked.len();
+        let len = render.boundary.len();
 
         let positions = marker_positions(count, choice);
         prop_assert_eq!(
             positions.last().map(|(start, marker)| start + marker.len()),
             Some(len),
-            "the constructed layout must span the whole masked rendering"
+            "the constructed layout must span the whole boundary rendering"
         );
 
         // The boundary is generated as an absolute offset and clamped; the lint

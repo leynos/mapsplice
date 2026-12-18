@@ -95,22 +95,24 @@ boundary, and roadmap domain modules:
   escaped literal `\*\*Requires\*\*` prose stays content. The clause-end scan
   does not read the rendered text directly:
   `src/roadmap/export/requires_scan.rs` owns `ClauseRender`, which renders the
-  paragraph twice, once as the export will emit it and once with every footnote
-  reference masked by sentinel characters of equal UTF-8 width. Both renderings
-  have identical byte length, so the anchor scan runs over the masked copy
-  while every offset remains valid in the real one. Masking stops a marker's
-  own label from being read as an anchor, and each reference's position in the
-  rendered copy is recorded by the renderer, so a citation written inside a
-  clause stays visible in the exported value instead of being consumed with the
-  dependency. `src/export_command/mod.rs` executes the read-only export,
-  reading the source and committed export files without writing. The reader is
-  injected as a private `ReadUtf8Fn`, so the orchestration is testable without
-  a temporary filesystem. `run_export` is the instrumented command boundary: it
-  records one export attempt and exactly one outcome in the process-local
-  counters. Its `export_request` query performs the work without touching
-  counters and without opening a span of its own, so a caller that only needs
-  the rendered result cannot alter the recorded metrics. The spans owned by its
-  callees, `parse_roadmap` and the injected reader, are unchanged.
+  paragraph as the export will emit it and derives a boundary rendering by
+  replacing each rendered footnote marker with spaces of the same byte length.
+  Both strings have identical byte length, so the anchor scan runs over the
+  boundary copy while every offset remains valid in the real one. Blanking
+  stops a marker's own label from being read as an anchor and makes a marker
+  act as whitespace, matching dependency collection's treatment of a reference;
+  each reference's position in the rendered copy is recorded by the renderer,
+  so a citation written inside a clause stays visible in the exported value
+  instead of being consumed with the dependency. `src/export_command/mod.rs`
+  executes the read-only export, reading the source and committed export files
+  without writing. The reader is injected as a private `ReadUtf8Fn`, so the
+  orchestration is testable without a temporary filesystem. `run_export` is the
+  instrumented command boundary: it records one export attempt and exactly one
+  outcome in the process-local counters. Its `export_request` query performs
+  the work without touching counters and without opening a span of its own, so
+  a caller that only needs the rendered result cannot alter the recorded
+  metrics. The spans owned by its callees, `parse_roadmap` and the injected
+  reader, are unchanged.
 
   The outcome is derived from the returned result, so every return path records
   exactly one. `export_emitted` counts a render without `--check`;
@@ -233,17 +235,17 @@ same one the tests pin: no surviving citation may resolve to different text
 than it did before the edit.
 
 Clause scanning lives in `src/roadmap/export/requires_scan.rs`. `ClauseRender`
-holds a paragraph rendered twice — once as the export emits it and once with
-every footnote label replaced by sentinels of equal UTF-8 byte length — so a
-clause boundary measured in the masked copy addresses the same bytes in the
-real one. The renderer reports each footnote marker's byte offset as it emits
+renders the paragraph as the export emits it and derives a boundary rendering
+by replacing each rendered footnote marker with spaces of equal UTF-8 byte
+length, so a clause boundary measured in the boundary copy addresses the same
+bytes in the real one. Dependency collection treats a footnote reference as
+whitespace, and blanking reproduces that: a marker's label can never be read as
+an anchor, and a marker between `Requires` and an anchor counts as a clause
+separator. The renderer reports each footnote marker's byte offset as it emits
 it, and `markers_before` selects the markers whose offset precedes the clause
-boundary. Membership is therefore structural: prose that spells a masked marker
-literally, or a prose character that looks like a sentinel, is never mistaken
-for a citation, and a repeated citation stays repeated. Sentinel tables are per
-UTF-8 width and must contain no Unicode whitespace, because
-`collapse_whitespace` would fold a whitespace sentinel away and break the
-byte-length equality.
+boundary. Membership is therefore structural: prose that spells a marker
+literally, or a literal character that looks like one, is never mistaken for a
+citation, and a repeated citation stays repeated.
 
 ## 3. Public library APIs
 

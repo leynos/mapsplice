@@ -380,8 +380,8 @@ mod drift;
 mod external;
 #[path = "roadmap_export/footnote_clauses.rs"]
 mod footnote_clauses;
-#[path = "roadmap_export/footnote_sentinels.rs"]
-mod footnote_sentinels;
+#[path = "roadmap_export/footnote_marker_positions.rs"]
+mod footnote_marker_positions;
 #[path = "roadmap_export/footnotes.rs"]
 mod footnotes;
 #[path = "roadmap_export/references.rs"]
