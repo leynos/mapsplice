@@ -330,7 +330,9 @@ not offset an overrun in another.
 - [x] (2026-12-18 04:24Z) `EP-M2` keyword-ownership kernel with unit, bounded,
   and property evidence. check-fmt, lint, typecheck, and test gates passed
   (1404 tests, 14 doctests; the four gates took 4s, 24s, 3s, and 125s).
-- [ ] `EP-M3` anchorless clauses collected by the rewrite pass.
+- [x] (2026-12-18 04:50Z) `EP-M3` anchorless clauses collected by the rewrite
+  pass. check-fmt, lint, typecheck, and test gates passed (1404 tests, 14
+  doctests; the gates took 4s, 55s, 26s, and 192s).
 - [ ] `EP-M4` warnings surfaced through `RunOutcome` and standard error.
 - [ ] `EP-M5` documentation, ADR, and roadmap closure.
 
@@ -455,13 +457,14 @@ Observations from `EP-M1` (2026-12-18):
   gate is not a failure.
 - Observation: under `RUSTFLAGS=-D warnings`, `unfulfilled_lint_expectations`
   is an error. Free functions that only tests call need
-  `#[cfg_attr(not(test), expect(dead_code, reason = "..."))]`, but a field
-  constructed in non-test code and only read by tests is considered used by the
-  compiler (its derived `Debug`/`PartialEq` impls read it), so an expectation
-  on such a field is unfulfilled. Impact: `EP-M2` green keeps the attribute on
-  the three functions (removed by `EP-M3` green) and drops it from the two
-  fields; the `EP-M3` `AnchorlessClause::identity` and `EditReport::anchorless`
-  fields need no expectation either.
+  `#[cfg_attr(not(test), expect(dead_code, reason = "..."))]`. Rust's dead-code
+  analysis ignores `Debug` derive reads (`EditReport::anchorless` warns until
+  `EP-M4` reads it, so `EP-M3` green keeps the attribute there), while fields
+  read by derived `PartialEq`/`Eq` impls (`DependencyCandidate::keyword` in
+  `EP-M2`, `AnchorlessClause::identity` in `EP-M3`) do not warn. Impact:
+  `EP-M2` green drops the attribute from the two `EP-M2` fields and keeps it on
+  the three functions; `EP-M3` green keeps it only on `EditReport::anchorless`,
+  and `EP-M4` removes it.
 - Observation: `googletest`'s `Subject` and `contains` matchers need `Copy`
   actuals, so matcher assertions borrow the collection
   (`assert_that!(&candidates, eq(&expected), ...)`). Impact: `EP-M2` test
@@ -469,14 +472,30 @@ Observations from `EP-M1` (2026-12-18):
 - Observation: Whitaker's `conditional_max_n_branches` rejects an `if`
   condition with three branches (it flagged
   `!keywords.is_empty() && recorded.is_empty() && unowned.is_empty()` in
-  `anchorless_enumeration_tests.rs`), and Clippy's
-  `type_clippy::type_complexity` rejects a three-element tuple slice in an
-  `rstest` parameter. Impact: a `is_nonlocal_only` predicate and an `OwnerRow`
-  type alias were extracted.
+  `anchorless_enumeration_tests.rs`), and Clippy's `type_complexity` rejects a
+  three-element tuple slice in an `rstest` parameter. Impact: a
+  `is_nonlocal_only` predicate and an `OwnerRow` type alias were extracted.
 - Observation: the main branch split domain errors to `RoadmapResult` and
   `RoadmapError` at `6a532b9`; `MapspliceError::Io` carries `action`, `path`,
   and `source`. Impact: `EP-M4` warning tests construct expected errors with
   those fields.
+
+Observations from `EP-M3` (2026-12-18):
+
+- Observation: the roadmap parser assigns a top-level block that follows a
+  step's tasks to that step's trailing even when no further step exists (the
+  final `Phase trailing Requires none.` block of the region fixture landed on
+  step 1.1's trailing). Impact: `parse_region_roadmap` in
+  `rewrite_anchorless_tests.rs` moves the last step's trailing block onto the
+  phase to exercise phase trailing; the production parser is unchanged.
+- Observation: `EditReport::anchorless` warns `field is never read` outside
+  test builds until `EP-M4` reads it, because `Debug` derives are ignored by
+  dead-code analysis; `EP-M3` green keeps the `not(test)` expectation there and
+  `EP-M4` green removes it.
+- Observation: Clippy's `excessive_nesting` rejects a closure holding a
+  `let ... else` inside `and_then` in `record_anchorless_keywords`; extracting
+  `keyword_location` as a free function keeps the visitor under the nesting
+  threshold.
 
 ## Decision log
 
@@ -1846,6 +1865,21 @@ failure persistence):
   failed `case_13_anchored_after_anchorless`.
 - (d) ignore non-local references when computing owners: exited 100; the
   enumeration rejected `"Requires RFC 1.2"`.
+
+### `EP-M3` anchorless-collection transcript
+
+Stub: `edit_report.rs` added with `AnchorlessClause` and `EditReport`;
+`apply_command_with_report` returned `EditReport` with an empty `anchorless`
+list; `cargo nextest run -p mapsplice` passed 1404 of 1404 tests.
+
+Red (`cargo nextest run -p mapsplice rewrite_anchorless`): 9 of 11 tests failed
+on empty anchorless lists; the two passing cases were the twin-document
+zero-warning rewrite and the hard-break anchored clause, which the stub already
+satisfies. Green (same command): 11 of 11 passed. The full suite then passed
+1415 tests and 14 doctests; lint, typecheck, and test gates passed after
+extracting `keyword_location` (Clippy `excessive_nesting`) and keeping the
+`not(test)` expectation on `EditReport::anchorless` (dead-code analysis ignores
+`Debug` derives; `EP-M4` removes the attribute once it reads the field).
 
 ## Interfaces and dependencies
 

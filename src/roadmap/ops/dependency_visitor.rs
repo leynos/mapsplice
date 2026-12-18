@@ -11,7 +11,12 @@ use super::{
         source_location::source_location_at,
     },
     dependency_containers::visit_container_node,
-    dependency_text::{dependency_candidates, is_clause_text, rewrite_text_value},
+    dependency_text::{
+        anchorless_dependency_keywords,
+        dependency_candidates,
+        is_clause_text,
+        rewrite_text_value,
+    },
     dependency_text_group::{TextSegment, candidate_text_segment, flatten_text_group},
 };
 use crate::roadmap::source_location::SourceLocation;
@@ -41,6 +46,8 @@ pub(crate) enum DependencyVisitMode<'a> {
         unresolved: &'a mut Vec<RoadmapAnchor>,
         /// Location of the first unresolved reference.
         unresolved_location: &'a mut Option<SourceLocation>,
+        /// Source locations of anchorless keywords found in this rewrite pass.
+        anchorless: &'a mut Vec<Option<SourceLocation>>,
     },
     /// Collect candidates and text-node source positions without mutation.
     Collect {
@@ -152,13 +159,16 @@ fn record_group_candidates(
     flattened: &str,
     segments: &[TextSegment],
 ) {
-    for candidate in dependency_candidates(flattened) {
+    let recorded = dependency_candidates(flattened);
+    for candidate in &recorded {
         let Some((segment_index, local_range)) = candidate_text_segment(&candidate.range, segments)
         else {
             continue;
         };
-        visitor.record_candidate(&candidate, segment_index, local_range);
+        visitor.record_candidate(candidate, segment_index, local_range);
     }
+    let anchorless = anchorless_dependency_keywords(flattened, &recorded);
+    visitor.record_anchorless_keywords(&anchorless, segments);
 }
 
 /// Visitor state for a flattened adjacent-text group.
@@ -247,6 +257,23 @@ impl TextGroupVisitor<'_, '_, '_> {
         }
     }
 
+    /// Record source locations for anchorless keywords in a flattened group.
+    fn record_anchorless_keywords(&mut self, keywords: &[Range<usize>], segments: &[TextSegment]) {
+        let DependencyVisitMode::Rewrite {
+            anchorless,
+            source_text,
+            ..
+        } = self.mode
+        else {
+            return;
+        };
+        let document = *source_text;
+        let nodes: &[Node] = self.nodes;
+        for keyword in keywords {
+            anchorless.push(keyword_location(nodes, document, keyword, segments));
+        }
+    }
+
     /// Apply collected replacements from right to left in each source segment.
     fn apply_replacements(&mut self) {
         for (index, ranges) in self.replacements.iter_mut().enumerate() {
@@ -255,6 +282,20 @@ impl TextGroupVisitor<'_, '_, '_> {
             }
         }
     }
+}
+
+/// Locate an anchorless keyword in the text node that holds its range.
+fn keyword_location(
+    nodes: &[Node],
+    document: Option<&str>,
+    keyword: &Range<usize>,
+    segments: &[TextSegment],
+) -> Option<SourceLocation> {
+    let (segment_index, local_range) = candidate_text_segment(keyword, segments)?;
+    let Node::Text(text) = nodes.get(segment_index)? else {
+        return None;
+    };
+    source_location_at(text, document, local_range)
 }
 
 /// Apply one text node's replacements from right to left.
@@ -280,6 +321,7 @@ fn visit_single_text(text: &mut Text, mode: &mut DependencyVisitMode<'_>) {
             rewrite_count,
             unresolved,
             unresolved_location,
+            anchorless,
         } => {
             let report = rewrite_text_value(&text.value, *source, plan);
             // A recorded range exists exactly when the report found an
@@ -289,6 +331,12 @@ fn visit_single_text(text: &mut Text, mode: &mut DependencyVisitMode<'_>) {
             {
                 **unresolved_location = source_location_at(text, *source_text, range);
             }
+            anchorless.extend(
+                report
+                    .anchorless_keywords
+                    .iter()
+                    .map(|range| source_location_at(text, *source_text, range.clone())),
+            );
             unresolved.extend(report.unresolved);
             text.value = report.value;
             **rewrite_count += report.rewrite_count;

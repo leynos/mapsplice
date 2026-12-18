@@ -74,6 +74,8 @@ pub(super) struct DependencyRewriteReport {
     /// The rewritten value shifts every later offset, so reporters that map a
     /// diagnostic back to source coordinates need this original range.
     pub(super) first_unresolved_range: Option<Range<usize>>,
+    /// Byte ranges of anchorless keywords in the original value.
+    pub(super) anchorless_keywords: Vec<Range<usize>>,
 }
 
 /// One anchor-like token in a dependency clause.
@@ -111,7 +113,6 @@ pub(crate) fn dependency_candidates(value: &str) -> Vec<DependencyCandidate> {
 }
 
 /// Find every boundary-delimited dependency keyword occurrence in a text value.
-#[cfg_attr(not(test), expect(dead_code, reason = "wired in EP-M3"))]
 pub(crate) fn dependency_keywords(value: &str) -> Vec<Range<usize>> {
     value
         .match_indices(DEPENDENCY_KEYWORD)
@@ -121,7 +122,6 @@ pub(crate) fn dependency_keywords(value: &str) -> Vec<Range<usize>> {
 }
 
 /// Find the keyword occurrences that own a non-local document or project citation.
-#[cfg_attr(not(test), expect(dead_code, reason = "wired in EP-M3"))]
 pub(crate) fn nonlocal_reference_owners(value: &str) -> Vec<Range<usize>> {
     let mut owners = Vec::new();
     scan_dependency_tokens(value, |_, classification| {
@@ -137,7 +137,6 @@ pub(crate) fn nonlocal_reference_owners(value: &str) -> Vec<Range<usize>> {
 }
 
 /// Find keyword occurrences that own no recognized dependency token.
-#[cfg_attr(not(test), expect(dead_code, reason = "wired in EP-M3"))]
 pub(crate) fn anchorless_dependency_keywords(
     value: &str,
     recorded: &[DependencyCandidate],
@@ -165,8 +164,10 @@ pub(super) fn rewrite_text_value(
     let mut unresolved = Vec::new();
     let mut first_unresolved_range = None;
     let mut index = 0;
+    let recorded = dependency_candidates(value);
+    let anchorless_keywords = anchorless_dependency_keywords(value, &recorded);
 
-    for candidate in dependency_candidates(value) {
+    for candidate in recorded {
         let start = candidate.range.start;
         let end = candidate.range.end;
         result.push_str(value.get(index..start).unwrap_or_default());
@@ -192,6 +193,7 @@ pub(super) fn rewrite_text_value(
         rewrite_count,
         unresolved,
         first_unresolved_range,
+        anchorless_keywords,
     }
 }
 

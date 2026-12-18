@@ -205,8 +205,9 @@ pub fn run_request(request: CliRequest) -> Result<RunOutcome> {
     let mut roadmap = parse_roadmap_inner(&target_text)?;
     let fragment = load_fragment(&request)?;
 
-    let (dependency_rewrites, mut preservation_report) =
-        apply_command_with_report(&mut roadmap, operation, fragment)?;
+    let edit_report = apply_command_with_report(&mut roadmap, operation, fragment)?;
+    let dependency_rewrites = edit_report.dependency_rewrites;
+    let mut preservation_report = edit_report.preservation;
     let (rendered, render_report) = render_roadmap_with_report(&roadmap)?;
     if replacement_is_noop(&operation, &target_text, &rendered) {
         observability::record_dependency_rewrites(dependency_rewrites);
