@@ -204,7 +204,9 @@ value differs from a supplied snapshot. The earlier `clear_original_blocks`
 helper was removed: it discarded source for every node unconditionally. A
 rewrite must instead clear preserved source only for the nodes it actually
 changed, which is what lets an untouched footnote definition keep its exact
-bytes when a sibling anchor is renumbered.
+bytes when a sibling anchor is renumbered. Preservation is recorded per
+top-level block, so a definition *nested* inside a block that itself changes is
+re-rendered canonically along with that block; see issue #320.
 
 Footnote definitions are citation source rather than roadmap content, so they
 are subject to their own preservation rule.
