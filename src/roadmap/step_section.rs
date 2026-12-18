@@ -122,6 +122,44 @@ pub(crate) fn collect_definition_labels(nodes: &[Node], labels: &mut BTreeSet<St
     }
 }
 
+/// Remove definitions whose labels the replacement fragment defines.
+///
+/// Returns `None` when `node` itself is a definition the fragment replaces,
+/// because the fragment's copy wins. Otherwise returns the surviving node and
+/// whether a nested definition was removed; callers must discard preserved
+/// source bytes when that flag is set, because the source still contains the
+/// removed definition. A non-conflicting outer definition survives even when
+/// one of its nested definitions is replaced.
+pub(crate) fn prune_replaced_definitions(
+    node: Node,
+    replacement_labels: &BTreeSet<String>,
+) -> Option<(Node, bool)> {
+    if definition_label(&node).is_some_and(|label| replacement_labels.contains(label)) {
+        return None;
+    }
+    Some(remove_replaced_children(node, replacement_labels))
+}
+
+/// Recursively strip replaced definitions from a node's descendants.
+fn remove_replaced_children(mut node: Node, replacement_labels: &BTreeSet<String>) -> (Node, bool) {
+    let Some(children) = child_nodes_mut(&mut node) else {
+        return (node, false);
+    };
+    let mut retained = Vec::with_capacity(children.len());
+    let mut changed = false;
+    for child in std::mem::take(children) {
+        match prune_replaced_definitions(child, replacement_labels) {
+            Some((retained_child, child_changed)) => {
+                changed |= child_changed;
+                retained.push(retained_child);
+            }
+            None => changed = true,
+        }
+    }
+    *children = retained;
+    (node, changed)
+}
+
 /// Return a node's child nodes, for every container a definition can nest in.
 ///
 /// This deliberately differs from `export::requires::node_children`, which
@@ -152,6 +190,30 @@ fn child_nodes(node: &Node) -> Option<&[Node]> {
         // A definition may itself contain definitions, so the scan has to
         // descend into it rather than stopping at its outer label.
         Node::FootnoteDefinition(value) => Some(&value.children),
+        _ => None,
+    }
+}
+
+/// Return a node's mutable children for the containers [`child_nodes`] walks.
+const fn child_nodes_mut(node: &mut Node) -> Option<&mut Vec<Node>> {
+    match node {
+        Node::Root(value) => Some(&mut value.children),
+        Node::Paragraph(value) => Some(&mut value.children),
+        Node::Heading(value) => Some(&mut value.children),
+        Node::Blockquote(value) => Some(&mut value.children),
+        Node::List(value) => Some(&mut value.children),
+        Node::ListItem(value) => Some(&mut value.children),
+        Node::Emphasis(value) => Some(&mut value.children),
+        Node::Strong(value) => Some(&mut value.children),
+        Node::Delete(value) => Some(&mut value.children),
+        Node::Link(value) => Some(&mut value.children),
+        Node::LinkReference(value) => Some(&mut value.children),
+        Node::Table(value) => Some(&mut value.children),
+        Node::TableRow(value) => Some(&mut value.children),
+        Node::TableCell(value) => Some(&mut value.children),
+        Node::MdxJsxFlowElement(value) => Some(&mut value.children),
+        Node::MdxJsxTextElement(value) => Some(&mut value.children),
+        Node::FootnoteDefinition(value) => Some(&mut value.children),
         _ => None,
     }
 }

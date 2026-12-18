@@ -191,13 +191,18 @@ terminating the step. `src/roadmap/ops/level_edit.rs` rescues definitions from
 a deleted or replaced step or phase: `take_definitions_with_source` and
 `take_step_definitions` collect them in render order, `place_phase_definitions`
 / `place_rescued_definitions` re-seat them ahead of the surviving section's own
-definitions, and `retain_unreplaced_definitions` drops any rescued copy whose
-label the replacement fragment defines so the fragment's definition wins.
-Because GFM binds a citation to the *first* definition carrying its label, a
-definition whose normalized label is already defined by a task or sub-task body
-stays in `trailing`, where it renders after the task list and cannot displace
-that binding; every later definition sharing a retained subtree's label stays
-behind it for the same reason.
+definitions, and `retain_unreplaced_definitions` passes each rescued node
+through `prune_replaced_definitions` in `src/roadmap/step_section.rs`. That
+helper drops a rescued definition whose own label the replacement fragment
+defines and removes colliding nested definitions from a surviving outer
+definition, so the fragment's definition wins while a non-conflicting outer
+definition stays. An outer definition edited this way loses its preserved bytes
+and renders canonically, because the bytes still contain the removed nested
+definition. Because GFM binds a citation to the *first* definition carrying its
+label, a definition whose normalized label is already defined by a task or
+sub-task body stays in `trailing`, where it renders after the task list and
+cannot displace that binding; every later definition sharing a retained
+subtree's label stays behind it for the same reason.
 
 Placement follows source order, not convenience. A phase now at the removed
 slot came *after* the removed one, so its rescued definitions are prepended to
