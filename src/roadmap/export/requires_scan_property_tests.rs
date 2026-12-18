@@ -158,19 +158,24 @@ proptest! {
     /// each offset on the character it addressed.
     ///
     /// `ClauseRender` maps every marker's raw offset through
-    /// `collapse_with_offsets`; leading whitespace, newlines and runs of spaces
-    /// must fold to one space without shifting a marker's opening bracket.
+    /// `collapse_with_offsets`; leading whitespace, newlines, runs of spaces and
+    /// non-ASCII whitespace must fold to one space without shifting a marker's
+    /// opening bracket. Multi-byte words ensure a byte offset cannot be
+    /// mistaken for a character index.
     #[test]
     fn collapse_with_offsets_matches_plain_collapse(
         segments in prop::collection::vec(
             (
-                "[a-z]{1,4}",
+                "[a-zé中😀]{1,4}",
                 prop_oneof![
                     Just(" ".to_owned()),
                     Just("\t".to_owned()),
                     Just("\n".to_owned()),
                     Just("  ".to_owned()),
                     Just(" \t\n ".to_owned()),
+                    Just("\u{a0}".to_owned()),
+                    Just("\u{2003}".to_owned()),
+                    Just(" \u{a0}\u{2003} ".to_owned()),
                 ],
             ),
             1..=9,

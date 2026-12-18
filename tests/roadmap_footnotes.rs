@@ -13,6 +13,8 @@
 mod assertions;
 #[path = "roadmap_footnotes/definition_moves.rs"]
 mod definition_moves;
+#[path = "roadmap_footnotes/replacement.rs"]
+mod replacement;
 #[path = "roadmap_footnotes/rescue.rs"]
 mod rescue;
 #[path = "roadmap_footnotes/rescue_properties.rs"]
@@ -72,6 +74,20 @@ const ADDRESSED_TASK_CITATIONS: &[&str] = &[
     "A cited body sentence.[^2] Another cited point.[^task]",
     "  [^task]: A definition owned by the task.",
 ];
+
+/// Assert `first` appears before `second` in a command's output.
+fn assert_appears_before(output: &str, first: &str, second: &str) -> TestResult {
+    let first_at = output
+        .find(first)
+        .ok_or_else(|| format!("missing {first:?} in output:\n{output}"))?;
+    let second_at = output
+        .find(second)
+        .ok_or_else(|| format!("missing {second:?} in output:\n{output}"))?;
+    if first_at >= second_at {
+        return Err(format!("{first:?} must precede {second:?}, got:\n{output}").into());
+    }
+    Ok(())
+}
 
 /// Assert a set of citations survives in the named command's standard output.
 ///

@@ -132,15 +132,3 @@ fn a_literal_marker_spelling_does_not_duplicate_a_citation(
     )?;
     Ok(())
 }
-
-/// Return the exported question of the first step.
-fn step_question(exported: &str) -> TestResult<String> {
-    let document = parse_export(exported)?;
-    members(&document, "phases")
-        .first()
-        .and_then(|phase| members(phase, "steps").first())
-        .and_then(|step| step.get("question"))
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_owned)
-        .ok_or_else(|| "the step should have a question".into())
-}
