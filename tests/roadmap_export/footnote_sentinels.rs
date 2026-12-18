@@ -1,9 +1,12 @@
-//! Citation markers whose position depends on sentinel reuse.
+//! Citation markers whose position depends on sentinel masking.
 //!
-//! The clause scanner locates each marker by scanning the masked rendering in
-//! document order. These cases pin the ways that scan can go wrong: a sentinel
-//! character reused by a later reference, and a literal character in prose that
-//! looks like a sentinel from the two-byte or the three-byte table.
+//! The clause scanner masks each reference with a sentinel-shaped marker so a
+//! label can never be read as an anchor. A marker's clause membership must come
+//! from its rendered position, not from searching the masked text for that
+//! marker's spelling: these cases pin a sentinel character reused by a later
+//! reference, a literal character in prose that looks like a sentinel from the
+//! two-byte or the three-byte table, and prose that spells a whole masked
+//! marker.
 
 use super::*;
 
@@ -90,6 +93,47 @@ fn a_literal_sentinel_does_not_duplicate_a_citation(
         &question.matches(marker).count(),
         &1,
         "the citation must appear exactly once despite the literal look-alike",
+    )?;
+    Ok(())
+}
+
+/// Prose that spells a whole masked marker must not duplicate a citation.
+///
+/// `[^一]` masks to `[^\u{e000}]`. An escaped `\[^&#xE000;]` in prose renders as
+/// the same marker, so a scan that looks for a masked marker's text locks onto
+/// the prose before the anchor and prints the trailing citation twice.
+/// Positions come from the renderer, so the prose literal is not a candidate at
+/// all.
+#[rstest]
+fn a_literal_whole_masked_marker_does_not_duplicate_a_citation(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "Requires \\[^&#xE000;] 1.1.1. See [^一].\n\n",
+        "[^一]: Source.\n\n",
+        "- [ ] 1.1.1. Task.\n",
+    ))?;
+
+    let exported = export(&test_workspace)?;
+    let document = parse_export(&exported)?;
+    let step = members(&document, "phases")
+        .first()
+        .and_then(|phase| members(phase, "steps").first())
+        .ok_or("the export should contain the step")?;
+
+    require_equal(
+        &step.get("requires"),
+        &Some(&serde_json::json!(["1.1.1"])),
+        "the anchor must still be exported as a dependency",
+    )?;
+    require_equal(
+        &step.get("question"),
+        &Some(&serde_json::json!("See [^一].")),
+        "the prose keeps its literal and the trailing citation appears once",
     )?;
     Ok(())
 }

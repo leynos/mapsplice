@@ -59,9 +59,8 @@ struct ClauseCase {
     ClauseCase {
         // GFM rejects a literal space in a footnote label, but a character
         // reference decodes to one, so the decoded label can hold whitespace.
-        // The masked rendering collapses it; the search must use the collapsed
-        // form too, or the marker is missed and the citation silently
-        // disappears from the clause.
+        // Collapsing shortens the label; the marker's offset must still map to
+        // the collapsed marker, or the citation disappears from the clause.
         paragraph: "Requires [^a&#32;&#32;b] 1.1.1. See source.",
         definitions: "[^a&#32;&#32;b]: Source.",
         requires: &["1.1.1"],
@@ -157,9 +156,9 @@ fn a_literal_opener_does_not_hide_a_marker(workspace: TestResult<Workspace>) -> 
 
 /// A whitespace-only literal marker must not be counted as a citation.
 ///
-/// `[^ ]` renders as those four bytes, and it is not a reference. Counting it
-/// as a masked marker would shift the marker list, so a real `[^note]` after it
-/// would be emitted twice.
+/// `[^ ]` renders as those four bytes, and it is not a reference. Only markers
+/// the renderer reported are candidates, so the real `[^note]` after it stays
+/// a single citation in the prose.
 #[rstest]
 fn a_whitespace_only_literal_is_not_a_marker(workspace: TestResult<Workspace>) -> TestResult {
     let test_workspace = workspace?;

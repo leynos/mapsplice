@@ -9,7 +9,10 @@
 use markdown::mdast::{FootnoteReference, Node};
 use proptest::prelude::*;
 
-use super::requires_scan::ClauseRender;
+use super::{
+    requires_scan::{ClauseRender, collapse_with_offsets},
+    text::collapse_whitespace,
+};
 
 /// One representative character per UTF-8 width: 1, 2, 3 and 4 bytes.
 const WIDTHS: [&str; 4] = ["r", "\u{e9}", "\u{4e00}", "\u{1f600}"];
@@ -115,7 +118,7 @@ proptest! {
     ) {
         let nodes = references(count, choice);
         let render = ClauseRender::new(&nodes).expect("a reference run must render");
-        let masked = render.trimmed_masked();
+        let masked = render.masked.trim_start();
         let len = masked.len();
 
         let positions = marker_positions(count, choice);
@@ -128,8 +131,8 @@ proptest! {
         // The boundary is generated as an absolute offset and clamped; the lint
         // suite forbids both float arithmetic and integer division.
         let end = offset.min(len);
-        // A marker is located as its whole masked `[^…]` run, so the position
-        // that decides membership is the marker's own opening bracket.
+        // The renderer reports each marker's opening bracket, so the position
+        // that decides membership is where that bracket lands after collapse.
         let expected: Vec<String> = positions
             .iter()
             .filter(|(position, _)| *position < end)
@@ -142,5 +145,50 @@ proptest! {
             end,
             len
         );
+    }
+
+    /// Collapsing whitespace with offsets must match plain collapse and keep
+    /// each offset on the character it addressed.
+    ///
+    /// `ClauseRender` maps every marker's raw offset through
+    /// `collapse_with_offsets`; leading whitespace, newlines and runs of spaces
+    /// must fold to one space without shifting a marker's opening bracket.
+    #[test]
+    fn collapse_with_offsets_matches_plain_collapse(
+        segments in prop::collection::vec(
+            (
+                "[a-z]{1,4}",
+                prop_oneof![
+                    Just(" ".to_owned()),
+                    Just("\t".to_owned()),
+                    Just("\n".to_owned()),
+                    Just("  ".to_owned()),
+                    Just(" \t\n ".to_owned()),
+                ],
+            ),
+            1..=9,
+        ),
+    ) {
+        let mut raw = String::new();
+        let mut offsets = Vec::with_capacity(segments.len());
+        for (word, gap) in &segments {
+            raw.push_str(gap);
+            offsets.push(raw.len());
+            raw.push_str(word);
+        }
+        let (collapsed, positions) = collapse_with_offsets(&raw, &offsets);
+        prop_assert_eq!(&collapsed, &collapse_whitespace(&raw));
+
+        let words: Vec<&str> = segments.iter().map(|(word, _)| word.as_str()).collect();
+        let expected_text = words.join(" ");
+        prop_assert_eq!(&collapsed, &expected_text);
+
+        let mut expected_positions = Vec::with_capacity(words.len());
+        let mut cursor = 0;
+        for entry in &words {
+            expected_positions.push(cursor);
+            cursor += entry.len() + 1;
+        }
+        prop_assert_eq!(positions, expected_positions);
     }
 }
