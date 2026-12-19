@@ -25,6 +25,12 @@ struct RescueCase<'a> {
     exact: Option<ExactExpectation<'a>>,
 }
 
+/// Run each rescue fixture and assert exact output, surviving substrings, and
+/// required ordering.
+///
+/// The `place_phase_definitions` preamble fallback is covered directly by the
+/// `footnote_rules::rescue` unit tests: the CLI rejects deleting the only
+/// phase because a roadmap must retain at least one numbered phase.
 #[rstest]
 #[case::rescued_definition_stays_before_trailing_survivor(RescueCase {
     target: concat!(
@@ -234,5 +240,28 @@ fn rescue_cases_preserve_definition_bytes_and_precedence(
     for &(first, second) in case.ordered {
         assert_appears_before(&output, ExpectedOrder { first, second })?;
     }
+    Ok(())
+}
+
+/// Deleting the only phase is rejected because a roadmap requires a phase.
+///
+/// The rescued-definition preamble fallback therefore cannot be exercised
+/// through a successful CLI deletion; the direct unit tests in
+/// `footnote_rules::rescue` cover that branch.
+#[rstest]
+fn deleting_the_only_phase_is_rejected(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task one.[^1]\n\n",
+        "[^1]:   Preamble definition.\n",
+    ))?;
+    let error = run_from_args(["mapsplice", "delete", test_workspace.target.as_str(), "1"])
+        .err()
+        .ok_or("deleting the only phase must be rejected")?;
+
+    assert_contains(&error.to_string(), "at least one numbered phase");
     Ok(())
 }

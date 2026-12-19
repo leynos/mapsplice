@@ -1,9 +1,10 @@
 //! Step definition moves preserve GFM first-definition-wins precedence.
 //!
 //! When a step contains trailing footnote definitions before another task
-//! list, definitions without a conflicting task label move ahead of the tasks.
-//! These cases pin the labels that must keep a definition in `trailing` so a
-//! moved duplicate never renders ahead of the definition that owns a citation.
+//! list, definitions without a conflicting task label move ahead of the tasks,
+//! while conflicting labels stay in `trailing`. A mixed subtree is split by
+//! label so a moved duplicate never renders ahead of the definition that owns a
+//! citation. These cases pin each label's ordering rule.
 
 use super::*;
 
@@ -24,180 +25,150 @@ fn insert_before_first_task(workspace: TestResult<Workspace>, target: &str) -> T
     Ok(output)
 }
 
-/// A retained definition keeps a later duplicate of its outer label behind it.
-///
-/// The first standalone definition declares `[^outer]` and nests `[^n]`, which
-/// clashes with the task definition. It therefore stays in `trailing`, and its
-/// outer label must join the exclusion set: otherwise the later standalone
-/// `[^outer]` moves into the body ahead of the tasks, takes the citation
-/// binding, and renders before the first definition.
-#[rstest]
-fn a_retained_definition_keeps_a_later_duplicate_in_trailing(
-    workspace: TestResult<Workspace>,
-) -> TestResult {
-    let output = insert_before_first_task(
-        workspace,
-        concat!(
-            "# Roadmap\n\n",
-            "## 1. Phase\n\n",
-            "### 1.1. Step\n\n",
-            "- [ ] 1.1.1. Task one.\n\n",
-            "  [^n]: Task definition.\n\n",
-            "[^outer]: First outer.\n\n",
-            "    [^n]: Nested clash.\n\n",
-            "[^outer]: Second outer.\n\n",
-            "- [ ] 1.1.2. Task two.[^outer]\n",
-        ),
-    )?;
+/// One moved-definition fixture and its expected output ordering.
+#[derive(Clone, Copy)]
+struct MoveOrderCase {
+    /// Target roadmap passed to the insert operation.
+    target: &'static str,
+    /// Ordered text pairs that must appear in sequence.
+    ordered: &'static [(&'static str, &'static str)],
+}
 
-    assert_appears_before(
-        &output,
-        ExpectedOrder {
-            first: "[^n]: Task definition.",
-            second: "[^outer]: First outer.",
-        },
-    )?;
-    assert_appears_before(
-        &output,
-        ExpectedOrder {
-            first: "[^outer]: First outer.",
-            second: "[^outer]: Second outer.",
-        },
-    )?;
-    assert_appears_before(
-        &output,
-        ExpectedOrder {
-            first: "Task two.[^outer]",
-            second: "[^outer]: Second outer.",
-        },
-    )?;
+/// Assert every ordered pair in `case` appears in the rendered output.
+fn assert_move_order(workspace: TestResult<Workspace>, case: MoveOrderCase) -> TestResult {
+    let output = insert_before_first_task(workspace, case.target)?;
+    for &(first, second) in case.ordered {
+        assert_appears_before(&output, ExpectedOrder { first, second })?;
+    }
     Ok(())
 }
 
-/// A sub-task definition keeps a matching standalone definition in trailing.
-///
-/// `labels_defined_by_tasks` must inspect sub-task bodies as well as task-body
-/// blocks. If it missed `[^n]` in the sub-task, the standalone `[^n]` would move
-/// into the body and render ahead of the sub-task definition, rebinding the
-/// citation.
 #[rstest]
-fn a_sub_task_definition_keeps_a_standalone_duplicate_in_trailing(
+// A movable outer definition keeps source order ahead of a later duplicate:
+// `[^outer]` moves to `body`, while its conflicting nested `[^n]` stays in
+// `trailing` after the task definition that owns the citation.
+#[case::movable_outer_definition_keeps_later_duplicate_order(MoveOrderCase {
+    target: concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task one.\n\n",
+        "  [^n]: Task definition.\n\n",
+        "[^outer]: First outer.\n\n",
+        "    [^n]: Nested clash.\n\n",
+        "[^outer]: Second outer.\n\n",
+        "- [ ] 1.1.2. Task two.[^outer]\n",
+    ),
+    ordered: &[
+        ("[^outer]: First outer.", "[^outer]: Second outer."),
+        ("[^outer]: Second outer.", "Task two.[^outer]"),
+        ("[^n]: Task definition.", "[^n]: Nested clash."),
+        ("Task two.[^outer]", "[^n]: Nested clash."),
+    ],
+})]
+// `labels_defined_by_tasks` must inspect sub-task bodies as well as task-body
+// blocks; missing `[^n]` would move the standalone duplicate into the body.
+#[case::sub_task_definition_keeps_a_standalone_duplicate_in_trailing(MoveOrderCase {
+    target: concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task one.\n\n",
+        "  - [ ] 1.1.1.1. Sub-task.\n\n",
+        "    [^n]: Sub-task definition.\n\n",
+        "[^n]: Standalone definition.\n\n",
+        "- [ ] 1.1.2. Task two.[^n]\n",
+    ),
+    ordered: &[
+        (
+            "[^n]: Sub-task definition.",
+            "[^n]: Standalone definition.",
+        ),
+        ("Task two.[^n]", "[^n]: Standalone definition."),
+    ],
+})]
+// A nested clash extracts only the conflicting definition: `[^outer]` moves to
+// `body`, while `[^n]` stays in `trailing` after the task that owns it.
+#[case::nested_definition_clash_extracts_only_the_conflicting_definition(MoveOrderCase {
+    target: concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task one.\n\n",
+        "  [^n]: Task definition.\n\n",
+        "[^outer]: Outer.\n\n",
+        "    [^n]: Nested clash.\n\n",
+        "- [ ] 1.1.2. Task two.[^outer]\n",
+    ),
+    ordered: &[
+        ("[^outer]: Outer.", "Task one."),
+        ("Task two.[^outer]", "[^n]: Nested clash."),
+        ("[^n]: Task definition.", "[^n]: Nested clash."),
+    ],
+})]
+// A nested clash keeps the earlier task definition bound for `[^n]` while
+// `[^outer]` moves into `body` so task two cites it.
+#[case::nested_clash_keeps_the_task_citation_binding(MoveOrderCase {
+    target: concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task one.[^n]\n\n",
+        "  [^n]: Earlier.\n\n",
+        "[^outer]: Outer.\n\n",
+        "    [^n]: Later.\n\n",
+        "- [ ] 1.1.2. Task two.[^outer]\n",
+    ),
+    ordered: &[
+        ("[^outer]: Outer.", "Task one.[^n]"),
+        ("[^n]: Earlier.", "[^n]: Later."),
+        ("Task two.[^outer]", "[^n]: Later."),
+    ],
+})]
+// A split subtree preserves both citations when a later task defines the
+// conflicting nested label: `[^outer]` precedes `Later outer`, and `[^n]` keeps
+// `Task source` ahead of `Nested duplicate`.
+#[case::split_subtree_preserves_both_citation_bindings(MoveOrderCase {
+    target: concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. First.[^n]\n\n",
+        "  [^n]: Task source.\n\n",
+        "[^outer]: Original outer.\n\n",
+        "    [^n]: Nested duplicate.\n\n",
+        "- [ ] 1.1.2. Second.[^outer]\n\n",
+        "  [^outer]: Later outer.\n",
+    ),
+    ordered: &[
+        ("[^outer]: Original outer.", "First.[^n]"),
+        ("[^outer]: Original outer.", "[^outer]: Later outer."),
+        ("[^n]: Task source.", "[^n]: Nested duplicate."),
+        ("Second.[^outer]", "[^n]: Nested duplicate."),
+    ],
+})]
+// A conflicting outer definition stays in `trailing`, while its free nested
+// `[^inner]` is extracted and promoted into `body` ahead of task two.
+#[case::split_subtree_promotes_a_non_conflicting_nested_definition(MoveOrderCase {
+    target: concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task one.[^outer]\n\n",
+        "  [^outer]: Task outer.\n\n",
+        "[^outer]: Standalone outer.\n\n",
+        "    [^inner]: Promoted inner.\n\n",
+        "- [ ] 1.1.2. Task two.[^inner]\n",
+    ),
+    ordered: &[
+        ("[^inner]: Promoted inner.", "Task two.[^inner]"),
+        ("[^outer]: Task outer.", "[^outer]: Standalone outer."),
+        ("Task two.[^inner]", "[^outer]: Standalone outer."),
+    ],
+})]
+fn definition_moves_preserve_citation_order(
     workspace: TestResult<Workspace>,
+    #[case] case: MoveOrderCase,
 ) -> TestResult {
-    let output = insert_before_first_task(
-        workspace,
-        concat!(
-            "# Roadmap\n\n",
-            "## 1. Phase\n\n",
-            "### 1.1. Step\n\n",
-            "- [ ] 1.1.1. Task one.\n\n",
-            "  - [ ] 1.1.1.1. Sub-task.\n\n",
-            "    [^n]: Sub-task definition.\n\n",
-            "[^n]: Standalone definition.\n\n",
-            "- [ ] 1.1.2. Task two.[^n]\n",
-        ),
-    )?;
-
-    assert_appears_before(
-        &output,
-        ExpectedOrder {
-            first: "[^n]: Sub-task definition.",
-            second: "[^n]: Standalone definition.",
-        },
-    )?;
-    assert_appears_before(
-        &output,
-        ExpectedOrder {
-            first: "Task two.[^n]",
-            second: "[^n]: Standalone definition.",
-        },
-    )?;
-    Ok(())
-}
-
-/// A nested clash inside a standalone definition keeps the whole subtree back.
-///
-/// The outer label `[^outer]` does not clash with any task label, but the
-/// `[^n]` definition nested inside it does. Moving the subtree into the body
-/// would place its nested `[^n]` before the task definition and rebind that
-/// citation, so every label in the subtree must be scanned.
-#[rstest]
-fn a_nested_definition_clash_keeps_the_subtree_in_trailing(
-    workspace: TestResult<Workspace>,
-) -> TestResult {
-    let output = insert_before_first_task(
-        workspace,
-        concat!(
-            "# Roadmap\n\n",
-            "## 1. Phase\n\n",
-            "### 1.1. Step\n\n",
-            "- [ ] 1.1.1. Task one.\n\n",
-            "  [^n]: Task definition.\n\n",
-            "[^outer]: Outer.\n\n",
-            "    [^n]: Nested clash.\n\n",
-            "- [ ] 1.1.2. Task two.[^outer]\n",
-        ),
-    )?;
-
-    assert_appears_before(
-        &output,
-        ExpectedOrder {
-            first: "[^n]: Task definition.",
-            second: "[^outer]: Outer.",
-        },
-    )?;
-    assert_appears_before(
-        &output,
-        ExpectedOrder {
-            first: "Task two.[^outer]",
-            second: "[^outer]: Outer.",
-        },
-    )?;
-    Ok(())
-}
-
-/// A nested clash keeps a citation bound to the earlier task definition.
-///
-/// The task cites `[^n]` and defines it in its own body; the standalone
-/// `[^outer]` definition nests a later `[^n]`. Keeping the subtree in trailing
-/// preserves first-definition-wins, so the earlier task definition still owns
-/// the citation.
-#[rstest]
-fn a_nested_clash_keeps_the_task_citation_binding(workspace: TestResult<Workspace>) -> TestResult {
-    let output = insert_before_first_task(
-        workspace,
-        concat!(
-            "# Roadmap\n\n",
-            "## 1. Phase\n\n",
-            "### 1.1. Step\n\n",
-            "- [ ] 1.1.1. Task one.[^n]\n\n",
-            "  [^n]: Earlier.\n\n",
-            "[^outer]: Outer.\n\n",
-            "    [^n]: Later.\n\n",
-            "- [ ] 1.1.2. Task two.[^outer]\n",
-        ),
-    )?;
-
-    assert_appears_before(
-        &output,
-        ExpectedOrder {
-            first: "[^n]: Earlier.",
-            second: "[^outer]: Outer.",
-        },
-    )?;
-    assert_appears_before(
-        &output,
-        ExpectedOrder {
-            first: "[^n]: Earlier.",
-            second: "[^n]: Later.",
-        },
-    )?;
-    assert_appears_before(
-        &output,
-        ExpectedOrder {
-            first: "Task two.[^outer]",
-            second: "[^outer]: Outer.",
-        },
-    )?;
-    Ok(())
+    assert_move_order(workspace, case)
 }

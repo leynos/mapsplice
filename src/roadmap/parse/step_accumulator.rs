@@ -7,6 +7,7 @@ use crate::roadmap::{
     StepNumber,
     error::{RoadmapError, RoadmapResult},
     footnote::is_footnote_definition,
+    footnote_rules::move_definitions_to_body,
     model::{ItemIdentity, MarkdownNodes, SourceId, StepSection},
     source_preservation::original_position_source,
 };
@@ -83,7 +84,7 @@ impl<'source> StepAccumulator<'source> {
         // A footnote definition that preceded this list is citation source, not
         // content: move it before the tasks so a definition written between two
         // lists neither blocks the second list nor jumps after it on render.
-        current.move_definitions_to_body();
+        move_definitions_to_body(current);
 
         let mut tasks = parse_task_list(list, self.source, self.source_text)?;
         validate_tasks_belong_to_step(current.number, &tasks, list)?;
