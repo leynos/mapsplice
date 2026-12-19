@@ -177,17 +177,31 @@ fn definition_moves_preserve_citation_order(
 fn assert_html_binding(output: &str, label: &str, expected: &str, forbidden: &str) -> TestResult {
     let html = markdown::to_html_with_options(output, &markdown::Options::gfm())
         .map_err(|error| format!("rendered output must parse as GFM: {error:?}"))?;
-    let item = format!("user-content-fn-{label}");
-    if !html.contains(&item) || !html.contains(expected) {
+    let marker = format!("<li id=\"user-content-fn-{label}\">");
+    let Some((_, after_marker)) = html.split_once(&marker) else {
         return Err(format!(
-            "the [^{label}] citation must bind to {expected}\nHTML:\n{html}\noutput:\n{output}"
+            "rendered HTML lacks a footnote item for [^{label}]\nHTML:\n{html}\noutput:\n{output}"
+        )
+        .into());
+    };
+    let Some((item, _)) = after_marker.split_once("</li>") else {
+        return Err(format!(
+            "rendered footnote item for [^{label}] is \
+             unterminated\nHTML:\n{html}\noutput:\n{output}"
+        )
+        .into());
+    };
+    if !item.contains(expected) {
+        return Err(format!(
+            "the [^{label}] footnote item must contain \
+             {expected}\nitem:\n{item}\nHTML:\n{html}\noutput:\n{output}"
         )
         .into());
     }
-    if html.contains(forbidden) {
+    if item.contains(forbidden) {
         return Err(format!(
-            "the [^{label}] citation must not bind to \
-             {forbidden}\nHTML:\n{html}\noutput:\n{output}"
+            "the [^{label}] footnote item must not contain \
+             {forbidden}\nitem:\n{item}\nHTML:\n{html}\noutput:\n{output}"
         )
         .into());
     }
