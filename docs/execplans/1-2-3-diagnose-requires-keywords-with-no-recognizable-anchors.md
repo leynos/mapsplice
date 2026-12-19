@@ -419,6 +419,21 @@ its rationale are recorded in D20 and reported on PR #242.
   doctests with 16 passed and 5 ignored), markdownlint (46s), nixie (48s), and
   spelling (74s). Local `cs delta 6a532b9` is clear of introduced issues. D20
   re-measurement is recorded in D20.
+- [x] (2026-12-19) Follow-up assessment repair completed after
+  `EP242-COMPLETE-20261219-8` found container-indented blockquote markers and a
+  stale test count. `src/roadmap/source_location_alignment.rs` now branches
+  over literal and marker-stripped continuation starts and backtracks until the
+  full decoded value aligns, so blockquote markers inside list-task bodies map
+  to their source columns; the literal-marker test is retained and a parsed
+  task-body regression asserts columns 7 on lines 3 and 4. Outcomes reports
+  1,463 nextest tests, D20 is re-measured, and ADR 0032 is
+  `Accepted on 2026-12-19` after rechecking that `main` still has ADR 0031 as
+  the highest number. Full gates passed: check-fmt (27s), lint (2,283s;
+  verification ledger/manifest, domain purity, `cargo doc`, Clippy, Whitaker,
+  yamllint, actionlint), typecheck (66s), test (1,733s; 1,463 nextest tests
+  passed, 0 skipped; compile_time 1 passed with 7 fixtures; 21 doctests with 16
+  passed and 5 ignored), markdownlint (21s), nixie (23s), and spelling (25s).
+  Local `cs delta 6a532b9` is clear of introduced issues.
 
 ## Surprises & discoveries
 
@@ -908,8 +923,8 @@ Observations from PR #242 completeness-assessment repairs (2026-12-18):
 - D20. Decision: rebaseline the size tolerances at delivery instead of deleting
   required coverage or leaving the plan unclosed. Measured from `6a532b9` with
   the command in `Tolerances` (including the new tracked test modules): 74
-  non-ExecPlan files against a budget of 52; 4,359 net code lines against
-  1,400; 1,097 net lines under `src/` outside `*_tests.rs` against 450; 53 net
+  non-ExecPlan files against a budget of 52; 4,449 net code lines against
+  1,400; 1,157 net lines under `src/` outside `*_tests.rs` against 450; 53 net
   configuration lines against 60 and 398 net documentation lines against 500,
   both within budget. The overrun is required evidence, not scope growth: the
   repository's 400-line file limit forces new test modules and extracted
@@ -918,16 +933,19 @@ Observations from PR #242 completeness-assessment repairs (2026-12-18):
   the missing-anchor scenario, and the classification oracle; the fourth
   assessment repair added batched per-node alignment and the 10,000-clause
   scaling regression; the compile-time review added the two non-exhaustive
-  contract fixtures; and the formal review added the stdout-flush and
+  contract fixtures; the formal review added the stdout-flush and
   literal-marker regressions together with their documentation, plus the
   property-test module split that keeps `anchorless_enumeration_tests.rs` under
-  the 400-line limit after the `concat!()` diagnostics. Reducing files or lines
-  would remove coverage the approved verification plan requires. Rationale:
-  follow the delivery-rebaseline precedent of issue-228 D7 and issue-295 D4 —
-  record the measured scope and report it on PR #242 rather than silently
-  widening the budget. No dependency or external interface boundary changes.
-  Date/Author: 2026-12-18, implementation agent after the PR #242 completeness
-  assessment; counts updated 2026-12-19 after the formal review repair.
+  the 400-line limit after the `concat!()` diagnostics; and the follow-up
+  assessment repair replaced the physical-indentation blockquote-marker check
+  with continuation-prefix alternatives and added the parsed task-body
+  regression. Reducing files or lines would remove coverage the approved
+  verification plan requires. Rationale: follow the delivery-rebaseline
+  precedent of issue-228 D7 and issue-295 D4 — record the measured scope and
+  report it on PR #242 rather than silently widening the budget. No dependency
+  or external interface boundary changes. Date/Author: 2026-12-18,
+  implementation agent after the PR #242 completeness assessment; counts
+  updated 2026-12-19 after the formal review and follow-up assessment repairs.
 
 ## Outcomes & retrospective
 
@@ -944,10 +962,11 @@ All five milestones passed their gates: `EP-M1`–`EP-M4` ran check-fmt, lint,
 typecheck, and test; `EP-M5` also ran markdownlint, nixie, and spelling. The
 completeness-assessment repairs on PR #242 added decoded-text warning
 coordinates, grouped-candidate ownership, the missing-anchor failure-silence
-scenario, the strengthened oracle, blockquote continuation coordinates, and
-stripped continuation-whitespace coordinates; the final suite is 1,458 nextest
-tests plus one compile-time contract, and 21 doctests (16 passed, 5 ignored).
-The manifest registers the sampled claim `ANCHORLESS-SAMPLED` with its three
+scenario, the strengthened oracle, blockquote continuation coordinates,
+stripped continuation-whitespace coordinates, and container-aware blockquote
+markers inside indented task bodies; the final suite is 1,463 nextest tests
+plus one compile-time contract, and 21 doctests (16 passed, 5 ignored). The
+manifest registers the sampled claim `ANCHORLESS-SAMPLED` with its three
 witnesses, and the witness-rename check confirmed the gate rejects a missing
 witness.
 

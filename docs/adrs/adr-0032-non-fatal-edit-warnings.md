@@ -2,11 +2,11 @@
 
 ## Status
 
-Proposed.
+Accepted on 2026-12-19.
 
 ## Date
 
-2026-12-18.
+2026-12-19.
 
 ## Context and problem statement
 

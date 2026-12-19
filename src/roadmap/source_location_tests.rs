@@ -43,22 +43,31 @@ fn node_text(source: &str) -> Text {
         .expect("the second block should contain text")
 }
 
-/// Return the byte ranges of every occurrence of `token` in `value`.
-fn token_ranges(value: &str, token: &str) -> Vec<Range<usize>> {
-    value
-        .match_indices(token)
-        .map(|(start, _)| start..start + token.len())
+/// Return the first text node containing `Requires`, at any nesting depth.
+fn requires_text(node: &Node) -> Option<&Text> {
+    match node {
+        Node::Text(text) if text.value.contains("Requires") => Some(text),
+        _ => node.children()?.iter().find_map(requires_text),
+    }
+}
+
+/// Return the source location of every `Requires` occurrence in `text`.
+fn locations_for_text(text: &Text, mapping_source: Option<&str>) -> Vec<SourceLocation> {
+    let ranges: Vec<_> = text
+        .value
+        .match_indices("Requires")
+        .map(|(start, _)| start..start + "Requires".len())
+        .collect();
+    source_locations_at(text, mapping_source, &ranges)
+        .into_iter()
+        .map(|location| location.expect("a keyword in the node should have a location"))
         .collect()
 }
 
 /// Return the location of every `Requires` occurrence in the second block.
 fn requires_locations(source: &str, mapping_source: Option<&str>) -> Vec<SourceLocation> {
     let text = node_text(source);
-    let ranges = token_ranges(&text.value, "Requires");
-    source_locations_at(&text, mapping_source, &ranges)
-        .into_iter()
-        .map(|location| location.expect("a keyword in the node should have a location"))
-        .collect()
+    locations_for_text(&text, mapping_source)
 }
 
 /// Map one byte range through the batched locator.
@@ -213,6 +222,27 @@ fn indented_literal_marker_maps_to_source_column() {
         requires_locations(source, Some(source)),
         vec![SourceLocation { line: 4, column: 7 }],
         "an indented literal > should stay in the decoded value and map to its source column"
+    );
+}
+
+#[test]
+fn blockquote_markers_in_indented_task_body_map_to_source_columns() {
+    let source = concat!(
+        "- [ ] 1.1.2. Second task.\n",
+        "\n",
+        "    > Requires none.\n",
+        "    > Requires none.\n",
+    );
+    let document = to_mdast(source, &ParseOptions::gfm()).expect("fixture should parse");
+    let text =
+        requires_text(&document).expect("the parsed fixture should contain a Requires text node");
+    assert_eq!(
+        locations_for_text(text, Some(source)),
+        vec![
+            SourceLocation { line: 3, column: 7 },
+            SourceLocation { line: 4, column: 7 },
+        ],
+        "blockquote markers indented by a list container should map to their source columns"
     );
 }
 

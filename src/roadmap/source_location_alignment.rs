@@ -33,6 +33,23 @@ struct AlignmentStep {
     value_next: usize,
 }
 
+/// One position in the raw source and decoded value during alignment.
+#[derive(Clone, Copy)]
+struct Cursor {
+    /// Raw byte index in the node source.
+    raw: usize,
+    /// Decoded value byte index.
+    value: usize,
+}
+
+/// Saved alignment state for retrying a continuation line without a prefix.
+struct Branch {
+    /// Cursor position where the alternative content starts.
+    cursor: Cursor,
+    /// Length of the offsets vector before the line was consumed.
+    offsets_len: usize,
+}
+
 /// Decoder state that aligns one raw node span with its decoded value.
 struct Aligner<'a> {
     /// Raw source span of the Markdown text node.
@@ -56,74 +73,98 @@ impl<'a> Aligner<'a> {
         }
     }
 
-    /// Consume one blockquote marker, character reference, backslash escape,
-    /// literal byte, or stripped space from the raw source.
-    fn step(&mut self, raw_index: usize, decoded_remaining: &[u8]) -> Option<AlignmentStep> {
-        let start_index = if self.is_line_start {
-            self.skip_continuation_prefix(raw_index, decoded_remaining)
-        } else {
-            raw_index
-        };
-        if let Some(step) = self.consume_character_reference(start_index, decoded_remaining) {
+    /// Consume one character reference, backslash escape, literal byte, or
+    /// stripped space from the raw source.
+    fn consume_step(
+        &mut self,
+        raw_index: usize,
+        decoded_remaining: &[u8],
+    ) -> Option<AlignmentStep> {
+        if let Some(step) = self.consume_character_reference(raw_index, decoded_remaining) {
             return Some(step);
         }
-        let raw_byte = self.raw.get(start_index).copied()?;
+        let raw_byte = self.raw.get(raw_index).copied()?;
         let value_byte = decoded_remaining.first().copied()?;
-        if let Some(step) = self.consume_backslash_escape(start_index, value_byte) {
+        if let Some(step) = self.consume_backslash_escape(raw_index, value_byte) {
             return Some(step);
         }
-        self.literal_or_space(start_index, raw_byte, value_byte)
+        self.literal_or_space(raw_index, raw_byte, value_byte)
     }
 
-    /// Skip stripped indentation and blockquote markers at a continuation line
-    /// start, stopping before raw whitespace that appears in the decoded value.
-    fn skip_continuation_prefix(&self, mut raw_index: usize, decoded_remaining: &[u8]) -> usize {
-        let mut saw_marker = false;
+    /// Return every possible content start after stripping a continuation prefix.
+    ///
+    /// A `>` at a continuation line start may be a stripped blockquote marker
+    /// or literal text: only the surrounding container indentation determines
+    /// which, and that is absent from the raw node span. The caller therefore
+    /// tries the literal position before each marker-stripped alternative. The
+    /// full value alignment decides which candidate matches the parser.
+    fn continuation_prefix_candidates(
+        &self,
+        mut raw_index: usize,
+        decoded_remaining: &[u8],
+    ) -> Vec<usize> {
+        let mut candidates = Vec::new();
         while let Some(byte) = self.raw.get(raw_index).copied() {
-            let is_prefix = match byte {
-                b'>' => saw_marker || self.allows_blockquote_marker(raw_index),
-                b' ' | b'\t' => !self.retains_whitespace(raw_index, decoded_remaining),
-                _ => false,
-            };
-            if !is_prefix {
+            if byte == b'>' {
+                candidates.push(raw_index);
+                raw_index += 1;
+            } else if matches!(byte, b' ' | b'\t')
+                && !self.retains_whitespace(raw_index, decoded_remaining)
+            {
+                raw_index += 1;
+            } else {
                 break;
             }
-            if byte == b'>' {
-                saw_marker = true;
-            }
-            raw_index += 1;
         }
-        raw_index
+        candidates.push(raw_index);
+        candidates
     }
 
-    /// Return whether the `>` at `raw_index` can open a blockquote marker.
-    ///
-    /// The parser strips a `>` at a continuation line start only when it is
-    /// indented by at most three columns. A deeper indented paragraph
-    /// continuation keeps its `>` as literal decoded text.
-    fn allows_blockquote_marker(&self, raw_index: usize) -> bool {
-        let line_start = self
-            .raw
-            .get(..raw_index)
-            .and_then(|prefix| {
-                prefix
-                    .iter()
-                    .rposition(|&byte| byte == b'\n' || byte == b'\r')
-            })
-            .map_or(0, |newline| newline + 1);
-        let mut width = 0usize;
-        for &byte in self.raw.get(line_start..raw_index).unwrap_or_default() {
-            if byte != b' ' {
-                // A tab advances to column 4, and any other byte is not
-                // indentation.
-                return false;
-            }
-            width += 1;
-            if width > 3 {
-                return false;
-            }
+    /// Branch the cursor over continuation prefixes when at a line start.
+    fn prepare_line_start(
+        &mut self,
+        branches: &mut Vec<Branch>,
+        cursor: &mut Cursor,
+        decoded_remaining: &[u8],
+    ) {
+        if !self.is_line_start {
+            return;
         }
+        let candidates = self.continuation_prefix_candidates(cursor.raw, decoded_remaining);
+        let offsets_len = self.offsets.len();
+        for &candidate in candidates.iter().skip(1).rev() {
+            branches.push(Branch {
+                cursor: Cursor {
+                    raw: candidate,
+                    value: cursor.value,
+                },
+                offsets_len,
+            });
+        }
+        if let Some(&candidate) = candidates.first() {
+            cursor.raw = candidate;
+        }
+        self.is_line_start = false;
+    }
+
+    /// Restore the latest alternative continuation prefix, if one exists.
+    fn restore_branch(&mut self, branches: &mut Vec<Branch>, cursor: &mut Cursor) -> bool {
+        let Some(branch) = branches.pop() else {
+            return false;
+        };
+        self.offsets.truncate(branch.offsets_len);
+        *cursor = branch.cursor;
+        self.is_line_start = false;
         true
+    }
+
+    /// Return the offsets when only whitespace remains in the raw source.
+    fn finish(&self, raw_index: usize) -> Option<Vec<usize>> {
+        let remainder = self.raw.get(raw_index..)?;
+        if remainder.iter().all(u8::is_ascii_whitespace) {
+            return Some(self.offsets.clone());
+        }
+        None
     }
 
     /// Return whether raw whitespace at `raw_index` survives as decoded content.
@@ -222,20 +263,39 @@ impl<'a> Aligner<'a> {
 fn align_value_from(node_source: &str, value: &str, start: usize) -> Option<Vec<usize>> {
     let decoded = value.as_bytes();
     let mut aligner = Aligner::new(node_source, decoded.len());
-    let mut raw_index = start;
-    let mut value_index = 0usize;
-    while value_index < decoded.len() {
-        let remaining = decoded.get(value_index..)?;
-        let step = aligner.step(raw_index, remaining)?;
-        aligner.record_consumed(&step);
-        raw_index = step.raw_next;
-        value_index += step.value_next;
+    let mut cursor = Cursor {
+        raw: start,
+        value: 0,
+    };
+    let mut branches = Vec::new();
+    loop {
+        if cursor.value == decoded.len() {
+            if let Some(offsets) = aligner.finish(cursor.raw) {
+                return Some(offsets);
+            }
+        } else if let Some(step) = advance(&mut aligner, &mut branches, &mut cursor, decoded) {
+            aligner.record_consumed(&step);
+            cursor.raw = step.raw_next;
+            cursor.value += step.value_next;
+            continue;
+        }
+        aligner
+            .restore_branch(&mut branches, &mut cursor)
+            .then_some(())?;
     }
-    let remainder = aligner.raw.get(raw_index..)?;
-    remainder
-        .iter()
-        .all(u8::is_ascii_whitespace)
-        .then_some(aligner.offsets)
+}
+
+/// Consume one decoded step from `cursor`, or return `None` when it cannot
+/// continue and a saved branch should be tried instead.
+fn advance(
+    aligner: &mut Aligner<'_>,
+    branches: &mut Vec<Branch>,
+    cursor: &mut Cursor,
+    decoded: &[u8],
+) -> Option<AlignmentStep> {
+    let remaining = decoded.get(cursor.value..)?;
+    aligner.prepare_line_start(branches, cursor, remaining);
+    aligner.consume_step(cursor.raw, remaining)
 }
 
 /// Form of a Markdown character reference.
