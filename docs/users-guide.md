@@ -83,16 +83,20 @@ a `Requires` clause is visible rather than consumed with the clause, so
 A definition never closes its section. One written between two task lists of
 the same step leaves both lists in that step. A standalone definition stored
 where a step or phase is later deleted or replaced is carried into the
-surviving section, so a citation elsewhere does not lose its source; when the
+surviving section, so a citation elsewhere does not lose its source. When the
 replacement fragment defines the same label, the fragment's definition wins and
-the rescued copy is dropped. If the fragment replaces only a nested definition
-inside a rescued definition, the nested copy is removed and the outer
-definition survives, re-rendered canonically because its preserved bytes still
-contain the removed definition. A definition inside a task body belongs to that
-task and leaves with it when the task is deleted or replaced. An untouched
-definition also keeps its exact bytes when a sibling dependency reference is
-rewritten, including content the canonical renderer could not reproduce, such
-as an inline image.
+the rescued copy is dropped; any nested definition inside the dropped copy
+whose own label does not collide is kept as a standalone definition, so a
+citation to it keeps its source. If the fragment replaces only a nested
+definition inside a rescued outer definition, the nested copy is removed and
+the outer definition survives; any non-conflicting definition nested deeper
+inside the removed copy is likewise kept standalone. An affected subtree is
+re-rendered canonically because its preserved bytes still contain the removed
+definition. A definition inside a task body belongs to that task and leaves
+with it when the task is deleted or replaced. An untouched definition also
+keeps its exact bytes when a sibling dependency reference is rewritten,
+including content the canonical renderer could not reproduce, such as an inline
+image.
 
 Byte preservation is tracked per block. A definition written as its own block
 is therefore untouched by a rewrite of a neighbouring block, but a definition

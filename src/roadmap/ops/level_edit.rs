@@ -209,10 +209,12 @@ fn replacement_step_labels(steps: &[StepSection]) -> BTreeSet<String> {
 ///
 /// The fragment is the author's replacement content, so its definition wins
 /// over the old section's copy. A rescued definition whose own label collides
-/// is dropped whole. A non-conflicting definition survives, but any nested
-/// definition the fragment replaces is removed from it; that edited subtree is
-/// re-rendered canonically because its preserved source still contains the
-/// removed definition.
+/// is dropped, but non-conflicting definitions nested inside it are promoted
+/// as standalone definitions so surviving citations keep their source. A
+/// non-conflicting definition survives, but any nested definition the fragment
+/// replaces is removed from it, again promoting any non-conflicting definitions
+/// nested inside the replaced one. An edited subtree is re-rendered canonically
+/// because its preserved source still contains the removed definition.
 fn retain_unreplaced_definitions(
     rescued: Vec<(Node, Option<String>)>,
     replacement_labels: &BTreeSet<String>,
@@ -222,9 +224,12 @@ fn retain_unreplaced_definitions(
     }
     rescued
         .into_iter()
-        .filter_map(|(node, source)| {
-            let (pruned, changed) = prune_replaced_definitions(node, replacement_labels)?;
-            Some((pruned, if changed { None } else { source }))
+        .flat_map(|(node, source)| {
+            let (retained, changed) = prune_replaced_definitions(node, replacement_labels);
+            let retained_source = if changed { None } else { source };
+            retained
+                .into_iter()
+                .map(move |retained_node| (retained_node, retained_source.clone()))
         })
         .collect()
 }
