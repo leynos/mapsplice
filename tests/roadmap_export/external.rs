@@ -230,6 +230,14 @@ fn a_section_pointer_to_a_document_is_ignored(workspace: TestResult<Workspace>) 
     "  - Requires 1.1.1 and RFC-1.1.3 and ADR-1.1.4.\n",
     "and RFC-1.1.3 and ADR-1.1.4."
 )]
+#[case::parenthesized_spaced(
+    "  - Requires 1.1.1 and (RFC 1.1.3) and (ADR 1.1.4).\n",
+    "and (RFC 1.1.3) and (ADR 1.1.4)."
+)]
+#[case::parenthesized_hyphenated(
+    "  - Requires 1.1.1 and (RFC-1.1.3) and (ADR-1.1.4).\n",
+    "and (RFC-1.1.3) and (ADR-1.1.4)."
+)]
 fn a_dotted_citation_is_not_exported_as_a_document_prefix(
     workspace: TestResult<Workspace>,
     #[case] clause: &str,

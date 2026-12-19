@@ -85,12 +85,18 @@ fn insert_preserves_an_external_reference_while_renumbering_anchors(
 /// The dotted numbers are citations, not document numbers or local anchors, so
 /// only the roadmap anchor beside them may be renumbered.
 #[rstest]
-#[case::spaced("RFC 1.1.3 and ADR 1.1.4")]
-#[case::hyphenated("RFC-1.1.3 and ADR-1.1.4")]
+#[case::spaced("RFC 1.1.3 and ADR 1.1.4", "RFC 1.1.3 and ADR 1.1.4")]
+#[case::hyphenated("RFC-1.1.3 and ADR-1.1.4", "RFC-1.1.3 and ADR-1.1.4")]
+#[case::parenthesized_spaced("(RFC 1.1.3) and (ADR 1.1.4)", "\\(RFC 1.1.3\\) and \\(ADR 1.1.4\\)")]
+#[case::parenthesized_hyphenated(
+    "(RFC-1.1.3) and (ADR-1.1.4)",
+    "\\(RFC-1.1.3\\) and \\(ADR-1.1.4\\)"
+)]
 #[serial_test::serial(observability_metrics)]
 fn delete_preserves_dotted_rfc_and_adr_citations(
     workspace: TestResult<Workspace>,
     #[case] citations: &str,
+    #[case] expected_citations: &str,
 ) -> TestResult {
     let test_workspace = workspace?;
     test_workspace.write_target(&format!(
@@ -112,7 +118,7 @@ fn delete_preserves_dotted_rfc_and_adr_citations(
 
     assert_contains(
         &stdout,
-        &format!("- [ ] 1.1.1. Consumer. Requires 1.1.1 and {citations}."),
+        &format!("- [ ] 1.1.1. Consumer. Requires 1.1.1 and {expected_citations}."),
     );
     Ok(())
 }

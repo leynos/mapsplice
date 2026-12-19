@@ -245,15 +245,20 @@ impl ReferenceContext<'_> {
     ///
     /// The hyphenated cues cover dotted citations such as `RFC-1.1.3`, whose
     /// document prefix is not a complete document number but whose numeric
-    /// suffix must still stay out of local renumbering.
+    /// suffix must still stay out of local renumbering. Punctuation around
+    /// the cue, such as the opening parenthesis in `(RFC-2.1.1)`, does not
+    /// remove its documentary meaning.
     fn is_nonlocal(self) -> bool {
         if self.has_project_qualified_prefix() {
             return true;
         }
-        if matches!(
-            self.0.split_whitespace().next_back(),
-            Some("RFC" | "ADR" | "RFC-" | "ADR-")
-        ) {
+        if self
+            .0
+            .split_whitespace()
+            .next_back()
+            .map(normalize_context_token)
+            .is_some_and(|token| matches!(token, "RFC" | "ADR" | "RFC-" | "ADR-"))
+        {
             return true;
         }
         if self.has_document_reference_prefix() {

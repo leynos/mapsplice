@@ -354,24 +354,25 @@ contract behind C3.
   or `and`: the suffix in `RFC-0002,task-2.1.1` is prose, while an intervening
   word ends that context and the base anchor scanner applies; standalone
   `task-2.1.1` remains a base-scanning case. Punctuation around a reference,
-  such as `(RFC-0002 G-2.1.1)`, does not hide that documentary context.
-  External references may appear anywhere in the clause, including with prose
-  around them and across a hard line break, which the scanner flattens before
-  matching. They are lexical: they never resolve against the roadmap, never
-  take part in renumbering, and no rewrite edits their text. Rewriting a parent
-  summary re-renders it, so whitespace inside a reference can normalize (a CRLF
-  hard break becomes a single space) exactly as it does for any other text; the
-  reference's characters, padding and internal references are never altered.
-  The JSON export records them separately in `design_document_requires`,
-  normalizing the document to the hyphenated form while keeping source padding
-  and echoing references as written. A range of internal references (`H4-H5`)
-  is rejected by export and by rewriting with a source location rather than
-  guessed at. Anchor scanning and validation are unchanged, so the clause
-  scanner consumes a whole external reference before considering anchors and a
-  bare zero-padded number still fails as a malformed anchor.
-  [ADR 0006](adrs/adr-0006-external-design-document-requirements.md) records
-  why external references are recognized in one interleaved scan and recorded
-  in a separate `design_document_requires` array.
+  such as `(RFC-0002 G-2.1.1)`, does not hide that documentary context, and
+  parenthesized dotted citations such as `(RFC 1.1.3)` and `(ADR-1.1.4)` also
+  stay prose. External references may appear anywhere in the clause, including
+  with prose around them and across a hard line break, which the scanner
+  flattens before matching. They are lexical: they never resolve against the
+  roadmap, never take part in renumbering, and no rewrite edits their text.
+  Rewriting a parent summary re-renders it, so whitespace inside a reference
+  can normalize (a CRLF hard break becomes a single space) exactly as it does
+  for any other text; the reference's characters, padding and internal
+  references are never altered. The JSON export records them separately in
+  `design_document_requires`, normalizing the document to the hyphenated form
+  while keeping source padding and echoing references as written. A range of
+  internal references (`H4-H5`) is rejected by export and by rewriting with a
+  source location rather than guessed at. Anchor scanning and validation are
+  unchanged, so the clause scanner consumes a whole external reference before
+  considering anchors and a bare zero-padded number still fails as a malformed
+  anchor. [ADR 0006](adrs/adr-0006-external-design-document-requirements.md)
+  records why external references are recognized in one interleaved scan and
+  recorded in a separate `design_document_requires` array.
 - **Clause positions.** A `Requires` clause is recognized in three source
   positions, and all three carry the same rewrite and dangling-dependency
   guarantees:

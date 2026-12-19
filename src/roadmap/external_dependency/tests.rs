@@ -161,6 +161,10 @@ fn project_qualifier_has_a_bounded_selector_scope(#[case] context: &str, #[case]
 // suffix, which must stay nonlocal just like the spaced form.
 #[case::rfc_hyphen("Requires 2.1 and RFC-", true)]
 #[case::adr_hyphen("Requires 2.1 and ADR-", true)]
+#[case::rfc_parenthesized("Requires 2.1 and (RFC ", true)]
+#[case::adr_parenthesized("Requires 2.1 and (ADR ", true)]
+#[case::rfc_hyphen_parenthesized("Requires 2.1 and (RFC-", true)]
+#[case::adr_hyphen_parenthesized("Requires 2.1 and [ADR-", true)]
 // A dotted internal reference leaves a `G-` prefix before its numeric suffix.
 #[case::rfc_dotted_reference("Requires 2.1 and RFC-0002 G-", true)]
 #[case::rfc_spaced_dotted_reference("Requires 2.1 and RFC 0002 G-", true)]

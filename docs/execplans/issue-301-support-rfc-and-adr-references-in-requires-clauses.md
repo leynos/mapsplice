@@ -447,6 +447,11 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   now strip surrounding punctuation while keeping a meaningful hyphen, matching
   the lexer boundary; documented and covered by unit, lexer, export, and
   rewrite regressions.
+- [x] (2026-12-19) Follow-up on `de5b29f` found the direct dotted-citation cue
+  still compared the preceding token verbatim, so `(RFC-2.1.1)` escaped
+  protection. The citation cue now normalizes surrounding punctuation too;
+  documented and covered by unit, export, and rewrite regressions for
+  parenthesized spaced and hyphenated RFC/ADR citations.
 - [ ] Remaining: re-run the seven gates and hosted CI on the new head, obtain
   clear ExecPlan, original-issue, and proof assessments, then mark ready and
   merge.
@@ -967,3 +972,9 @@ merge.
   now strips surrounding punctuation while preserving meaningful hyphens,
   matching the lexer boundary; documented and covered by unit, lexer, export,
   and rewrite regressions.
+
+- 2026-12-19: Reassessed after the follow-up on `de5b29f` found the direct
+  citation cue still compared tokens verbatim, so `(RFC-2.1.1)` escaped
+  protection. The citation cue now normalizes surrounding punctuation too;
+  documented and covered by unit, export, and rewrite regressions for
+  parenthesized spaced and hyphenated RFC/ADR citations.
