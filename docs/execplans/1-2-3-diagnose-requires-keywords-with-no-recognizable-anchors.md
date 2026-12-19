@@ -357,6 +357,16 @@ its rationale are recorded in D20 and reported on PR #242.
   lint, typecheck, test, markdownlint, nixie, and spelling passed (1,453
   nextest tests, 16 doctests passed and 5 ignored; lint and test reran once
   after the harness killed them during long compile-queue waits).
+- [x] (2026-12-18 19:50Z) Third PR #242 assessment repair completed after
+  `EP242-COMPLETE-20261218-3` found stripped continuation whitespace matching a
+  decoded space reference: continuation prefixes now skip markers and stripped
+  spaces together. Focused `source_location` unit tests (8, including the new
+  stripped-whitespace regression) and `roadmap_warnings` integration tests (7)
+  pass. check-fmt (7s), lint (1,753s), typecheck (400s), test (3,130s; 1,455
+  nextest tests, 16 doctests passed and 5 ignored), markdownlint (6s; 95 files,
+  0 issues), nixie (8s), and spelling (8s) pass; local `cs delta 6a532b9` is
+  clear of introduced issues. D20 was re-measured after this repair (66 files,
+  3,715 code lines, 830 `src/` lines, 53 configuration, 384 documentation).
 
 ## Surprises & discoveries
 
@@ -618,6 +628,14 @@ Observations from PR #242 completeness-assessment repairs (2026-12-18):
   markers and surrounding stripped whitespace at continuation line starts while
   mapping decoded offsets back to raw bytes; unit and integration regressions
   pin both keyword columns in a multiline blockquote.
+- Observation: the third PR #242 assessment reply (`EP242-COMPLETE-20261218-3`)
+  found that stripped continuation whitespace matched a decoded space produced
+  by a following character reference (`> &#32;Requires`) and shifted the second
+  warning. Impact: continuation prefixes now skip `>` markers and
+  parser-stripped spaces and tabs at line starts without consuming raw
+  whitespace that survives in the decoded value; unit and integration
+  regressions pin `&#32;` after a blockquote prefix, tab-prefixed
+  continuations, and the indented warning case.
 
 ## Decision log
 
@@ -828,8 +846,8 @@ Observations from PR #242 completeness-assessment repairs (2026-12-18):
 - D20. Decision: rebaseline the size tolerances at delivery instead of deleting
   required coverage or leaving the plan unclosed. Measured from `6a532b9` with
   the command in `Tolerances` (including the new tracked test modules): 66
-  non-ExecPlan files against a budget of 52; 3,601 net code lines against
-  1,400; 798 net lines under `src/` outside `*_tests.rs` against 450; 53 net
+  non-ExecPlan files against a budget of 52; 3,715 net code lines against
+  1,400; 830 net lines under `src/` outside `*_tests.rs` against 450; 53 net
   configuration lines against 60 and 384 net documentation lines against 500,
   both within budget. The overrun is required evidence, not scope growth: the
   repository's 400-line file limit forces new test modules into new files, and
@@ -858,11 +876,12 @@ All five milestones passed their gates: `EP-M1`–`EP-M4` ran check-fmt, lint,
 typecheck, and test; `EP-M5` also ran markdownlint, nixie, and spelling. The
 completeness-assessment repairs on PR #242 added decoded-text warning
 coordinates, grouped-candidate ownership, the missing-anchor failure-silence
-scenario, the strengthened oracle, and blockquote continuation coordinates; the
-final suite is 1,453 nextest tests plus one compile-time contract, and 21
-doctests (16 passed, 5 ignored). The manifest registers the sampled claim
-`ANCHORLESS-SAMPLED` with its three witnesses, and the witness-rename check
-confirmed the gate rejects a missing witness.
+scenario, the strengthened oracle, blockquote continuation coordinates, and
+stripped continuation-whitespace coordinates; the final suite is 1,455 nextest
+tests plus one compile-time contract, and 21 doctests (16 passed, 5 ignored).
+The manifest registers the sampled claim `ANCHORLESS-SAMPLED` with its three
+witnesses, and the witness-rename check confirmed the gate rejects a missing
+witness.
 
 What worked: deriving ownership from the same classifier the rewriter calls,
 collecting anchorless keywords inside the rewrite pass, and mapping them to
@@ -1299,8 +1318,10 @@ exists (the `Result` is `Err`).
   `PreRequires x; Requires none.`; a fragment item; an entity-encoded keyword
   followed by a literal one (`Requ&#105;res none. Requires none.`), with each
   keyword reporting its own source bytes; a multibyte prefix; a
-  backslash-escaped prefix; a tab prefix; and a multiline blockquote with two
-  clauses. Artefacts: `src/roadmap/ops/rewrite_anchorless_tests.rs`,
+  backslash-escaped prefix; a tab prefix; a multiline blockquote with two
+  clauses; and a blockquote continuation whose decoded space comes from a
+  character reference after stripped whitespace. Artefacts:
+  `src/roadmap/ops/rewrite_anchorless_tests.rs`,
   `src/roadmap/source_location.rs`, and `tests/roadmap_warnings.rs`. Evidence:
   each reported line and column equals the keyword's position in its own source
   file. Non-vacuity: a column computed from the rewritten value would be one
@@ -1308,9 +1329,10 @@ exists (the `Result` is `Err`).
   boundary-valid keywords would pick the wrong occurrence in the third; the
   decoded-entity case would reuse the second literal occurrence or fall back to
   the decoded offset; scalar column folding would be short by the extra bytes
-  of the multibyte prefix; and a locator that does not skip blockquote
-  continuation markers reports the second clause at column 1 instead of its
-  source column.
+  of the multibyte prefix; a locator that does not skip blockquote continuation
+  markers reports the second clause at column 1 instead of its source column;
+  and matching stripped whitespace before a decoded reference shifts the second
+  entity case by six columns.
 - Obligation: `INV-non-interference`, `INV-stream-separation`, `INV-order`,
   `REQ-pin`. Method: golden fixtures, a golden zero-warning sweep, behavioural
   scenarios, process tests, and an `insta` snapshot. Artefacts:
@@ -2158,8 +2180,8 @@ Focused checks after the repairs (all passed):
   heading and split-node checks.
 - `cargo test --lib dependency_visitor`: 1 passed; the split-node test showed
   the keyword warning is restored when a candidate spans two text nodes.
-- `cargo test --test roadmap_warnings`: 6 passed, including the entity-encoded,
-  blockquote, and multibyte-column integration regressions.
+- `cargo test --test roadmap_warnings`: 7 passed, including the entity-encoded,
+  blockquote, blockquote-entity, and multibyte-column integration regressions.
 - `cargo test --test behaviour_cli missing_anchor_reports_only_error`: 1
   passed (34 filtered); the missing-anchor failure-silence scenario is bound in
   `tests/behaviour_cli.rs`.
@@ -2287,6 +2309,14 @@ No runtime dependency changes.
   regressions; local CodeScene also flagged `character_reference` complexity,
   which was reduced by extracting `ReferenceKind`. Acceptance criteria are
   unchanged.
+- 2026-12-18: the third PR #242 assessment reply
+  (`EP242-COMPLETE-20261218-3`, comment 7849968943) found one remaining
+  coordinate defect: stripped continuation whitespace could match a decoded
+  space from a following character reference (`> &#32;Requires`). Continuation
+  prefixes now skip `>` markers and parser-stripped spaces and tabs together,
+  leaving decoded whitespace references as content; unit and integration
+  regressions cover the case and tab-prefixed continuations. Acceptance
+  criteria are unchanged.
 
 [^gnu]: GNU Coding Standards, section 4.4 "Formatting Error Messages",
     <https://www.gnu.org/prep/standards/html_node/Errors.html>.

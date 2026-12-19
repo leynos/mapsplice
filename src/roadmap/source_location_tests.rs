@@ -115,17 +115,87 @@ fn tab_prefix_uses_markdown_expanded_columns() {
 #[test]
 fn blockquote_continuation_markers_map_to_source_columns() {
     let cases = [
-        ("Intro.\n\n> Requires none.\n> Requires none.\n", 3),
-        ("Intro.\n\n> > Requires none.\n> > Requires none.\n", 5),
+        (
+            "Intro.\n\n> Requires none.\n> Requires none.\n",
+            [
+                SourceLocation { line: 3, column: 3 },
+                SourceLocation { line: 4, column: 3 },
+            ],
+        ),
+        (
+            "Intro.\n\n> > Requires none.\n> > Requires none.\n",
+            [
+                SourceLocation { line: 3, column: 5 },
+                SourceLocation { line: 4, column: 5 },
+            ],
+        ),
+        (
+            "Intro.\n\n> Requires none.\n> &#32;Requires none.\n",
+            [
+                SourceLocation { line: 3, column: 3 },
+                SourceLocation { line: 4, column: 8 },
+            ],
+        ),
+        (
+            "Intro.\n\n> > Requires none.\n> > &#32;Requires none.\n",
+            [
+                SourceLocation { line: 3, column: 5 },
+                SourceLocation {
+                    line: 4,
+                    column: 10,
+                },
+            ],
+        ),
+        (
+            "Intro.\n\nRequires none.\n  &#32;Requires none.\n",
+            [
+                SourceLocation { line: 3, column: 1 },
+                SourceLocation { line: 4, column: 8 },
+            ],
+        ),
     ];
-    for (source, column) in cases {
+    for (source, expected) in cases {
         assert_eq!(
             requires_locations(source, Some(source)),
-            vec![
-                SourceLocation { line: 3, column },
-                SourceLocation { line: 4, column }
+            expected,
+            "both keywords should follow their source prefixes: {source:?}"
+        );
+    }
+}
+
+#[test]
+fn stripped_continuation_whitespace_precedes_decoded_references() {
+    let cases = [
+        (
+            "Intro.\n\n> Requires none.\n>\tRequires none.\n",
+            [
+                SourceLocation { line: 3, column: 3 },
+                SourceLocation { line: 4, column: 5 },
             ],
-            "both blockquote keywords should follow their source prefixes: {source:?}"
+        ),
+        (
+            "Intro.\n\n> Requires none.\n>\t&#9;Requires none.\n",
+            [
+                SourceLocation { line: 3, column: 3 },
+                SourceLocation { line: 4, column: 9 },
+            ],
+        ),
+        (
+            "Intro.\n\n> Requires none.\n> \t&#32;Requires none.\n",
+            [
+                SourceLocation { line: 3, column: 3 },
+                SourceLocation {
+                    line: 4,
+                    column: 10,
+                },
+            ],
+        ),
+    ];
+    for (source, expected) in cases {
+        assert_eq!(
+            requires_locations(source, Some(source)),
+            expected,
+            "raw tab prefixes should not consume decoded references: {source:?}"
         );
     }
 }

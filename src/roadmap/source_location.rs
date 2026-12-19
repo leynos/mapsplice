@@ -139,29 +139,61 @@ impl<'a> Aligner<'a> {
     /// Consume one blockquote marker, character reference, backslash escape,
     /// literal byte, or stripped space from the raw source.
     fn step(&mut self, raw_index: usize, decoded_remaining: &[u8]) -> Option<AlignmentStep> {
-        if self.is_line_start && self.raw.get(raw_index) == Some(&b'>') {
-            return Some(AlignmentStep {
-                raw_next: raw_index + 1,
-                value_next: 0,
-            });
-        }
-        if let Some(step) = self.consume_character_reference(raw_index, decoded_remaining) {
+        let start_index = if self.is_line_start {
+            self.skip_continuation_prefix(raw_index, decoded_remaining)
+        } else {
+            raw_index
+        };
+        if let Some(step) = self.consume_character_reference(start_index, decoded_remaining) {
             return Some(step);
         }
-        let raw_byte = self.raw.get(raw_index).copied()?;
+        let raw_byte = self.raw.get(start_index).copied()?;
         let value_byte = decoded_remaining.first().copied()?;
-        if let Some(step) = self.consume_backslash_escape(raw_index, value_byte) {
+        if let Some(step) = self.consume_backslash_escape(start_index, value_byte) {
             return Some(step);
         }
-        self.literal_or_space(raw_index, raw_byte, value_byte)
+        self.literal_or_space(start_index, raw_byte, value_byte)
+    }
+
+    /// Skip stripped indentation and blockquote markers at a continuation line
+    /// start, stopping before raw whitespace that appears in the decoded value.
+    fn skip_continuation_prefix(&self, mut raw_index: usize, decoded_remaining: &[u8]) -> usize {
+        while let Some(byte) = self.raw.get(raw_index).copied() {
+            let is_prefix = match byte {
+                b'>' => true,
+                b' ' | b'\t' => !self.retains_whitespace(raw_index, decoded_remaining),
+                _ => false,
+            };
+            if !is_prefix {
+                break;
+            }
+            raw_index += 1;
+        }
+        raw_index
+    }
+
+    /// Return whether raw whitespace at `raw_index` survives as decoded content.
+    fn retains_whitespace(&self, raw_index: usize, decoded_remaining: &[u8]) -> bool {
+        let Some(&value_byte) = decoded_remaining.first() else {
+            return false;
+        };
+        if self.raw.get(raw_index).copied() != Some(value_byte) {
+            return false;
+        }
+        match decoded_remaining.get(1) {
+            None => true,
+            Some(&b' ' | b'\t') => false,
+            Some(&next) => self.raw.get(raw_index + 1).copied() == Some(next),
+        }
     }
 
     /// Update the line-start state after a step that consumed a decoded byte.
-    fn record_consumed(&mut self, raw_start: usize, step: &AlignmentStep) {
+    fn record_consumed(&mut self, step: &AlignmentStep) {
         if step.value_next == 0 {
             return;
         }
-        self.is_line_start = matches!(self.raw.get(raw_start).copied(), Some(b'\n' | b'\r'));
+        let consumed = self.raw.get(step.raw_next.saturating_sub(1)).copied();
+        self.is_line_start = matches!(consumed, Some(b'\n' | b'\r'));
     }
 
     /// Match a character reference at `raw_index` and record each decoded
@@ -241,7 +273,7 @@ fn align_value_from(node_source: &str, value: &str, start: usize) -> Option<Vec<
     while value_index < decoded.len() {
         let remaining = decoded.get(value_index..)?;
         let step = aligner.step(raw_index, remaining)?;
-        aligner.record_consumed(raw_index, &step);
+        aligner.record_consumed(&step);
         raw_index = step.raw_next;
         value_index += step.value_next;
     }
