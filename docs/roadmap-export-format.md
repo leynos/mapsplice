@@ -217,10 +217,13 @@ prose when connected to the document only by whitespace, commas, or `and`. An
 intervening word such as `the` ends that context, so in
 `RFC-0002 and the task-2.1.1` the base anchor scanner sees `2.1.1`. Outside a
 document context, `task-2.1.1` keeps the base scanning behaviour and `2.1.1` is
-an anchor candidate. Punctuation around a reference does not hide its context,
-so `(RFC-0002 G-2.1.1)` protects the dotted suffix just as the unparenthesized
-form does, and parenthesized dotted citations such as `(RFC 1.1.3)` and
-`(ADR-1.1.4)` also stay prose. A document written after a section sigil, such as
+an anchor candidate. Leading punctuation before a document cue does not hide
+it, so `(RFC-0002 G-2.1.1)` protects the dotted suffix just as the
+unparenthesized form does, and parenthesized dotted citations such as
+`(RFC 1.1.3)`, `(ADR-1.1.4)`, `(RFC -1.1.3)`, and `(ADR -1.1.4)` also stay
+prose. A trailing comma after the document word ends the cue, so in
+`Requires RFC, 2.1.1.` the `2.1.1` remains an anchor and `Requires RFC, 007.`
+still fails validation. A document written after a section sigil, such as
 `Requires §RFC-0002`, is a section pointer rather than a dependency and
 contributes no entry.
 

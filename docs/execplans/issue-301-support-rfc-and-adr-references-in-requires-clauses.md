@@ -452,6 +452,14 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   protection. The citation cue now normalizes surrounding punctuation too;
   documented and covered by unit, export, and rewrite regressions for
   parenthesized spaced and hyphenated RFC/ADR citations.
+- [x] (2026-12-19) Follow-up on `40bb59c` found the direct cue trimmed a
+  trailing comma (`RFC,`), protecting an ordinary anchor and hiding `007`
+  validation, and did not recognize spaced-hyphen dotted citations
+  (`RFC -2.1.1`). The direct cue now trims only opening punctuation, treats a
+  hyphen attached to the candidate as the `RFC-` or `RFC -` spelling, and
+  leaves commas and malformed `RFC - 2.1.1` to the base scanner. Documented and
+  covered by unit, export, validation, and rewrite regressions for RFC and ADR,
+  including parenthesized citations.
 - [ ] Remaining: re-run the seven gates and hosted CI on the new head, obtain
   clear ExecPlan, original-issue, and proof assessments, then mark ready and
   merge.
@@ -978,3 +986,10 @@ merge.
   protection. The citation cue now normalizes surrounding punctuation too;
   documented and covered by unit, export, and rewrite regressions for
   parenthesized spaced and hyphenated RFC/ADR citations.
+
+- 2026-12-19: Reassessed after the follow-up on `40bb59c` found `RFC,`
+  normalized into a citation cue and `RFC -2.1.1` not treated as a
+  spaced-hyphen citation. The direct cue now allows leading punctuation only
+  and recognizes a hyphen attached to the candidate; comma and
+  whitespace-separated hyphen forms retain base anchor scanning and validation.
+  Documented and covered by unit, export, validation, and rewrite regressions.

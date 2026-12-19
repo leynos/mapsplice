@@ -252,19 +252,35 @@ impl ReferenceContext<'_> {
         if self.has_project_qualified_prefix() {
             return true;
         }
-        if self
-            .0
-            .split_whitespace()
-            .next_back()
-            .map(normalize_context_token)
-            .is_some_and(|token| matches!(token, "RFC" | "ADR" | "RFC-" | "ADR-"))
-        {
+        if self.has_direct_document_cue() {
             return true;
         }
         if self.has_document_reference_prefix() {
             return true;
         }
         self.has_archive_work_prefix()
+    }
+
+    /// Return whether the context ends with a direct document-type cue.
+    ///
+    /// Leading punctuation is allowed, as in `(RFC 2.1.1)`, but trailing
+    /// punctuation is not: `RFC,` ends the document type, so the number after
+    /// it is an ordinary anchor. A hyphen attached to the candidate accepts
+    /// both the `RFC-` and spaced `RFC -` spellings; a whitespace-separated
+    /// hyphen such as `RFC - 2.1.1` is malformed and does not create a cue.
+    fn has_direct_document_cue(self) -> bool {
+        if let Some(before_hyphen) = self.0.strip_suffix('-') {
+            return before_hyphen
+                .split_whitespace()
+                .next_back()
+                .map(trim_leading_context_punctuation)
+                .is_some_and(is_document_type);
+        }
+        self.0
+            .split_whitespace()
+            .next_back()
+            .map(trim_leading_context_punctuation)
+            .is_some_and(is_document_type)
     }
 }
 
@@ -278,6 +294,14 @@ fn normalize_context_token(token: &str) -> &str {
         .trim_start_matches(|character: char| !character.is_ascii_alphanumeric())
         .trim_end_matches(|character: char| !character.is_ascii_alphanumeric() && character != '-')
 }
+
+/// Strip opening punctuation from a token that directly precedes a candidate.
+fn trim_leading_context_punctuation(token: &str) -> &str {
+    token.trim_start_matches(|character: char| !character.is_ascii_alphanumeric())
+}
+
+/// Return whether `token` names an RFC or ADR document type.
+fn is_document_type(token: &str) -> bool { matches!(token, "RFC" | "ADR") }
 
 /// Return whether `token` is a letters-then-hyphen prefix such as `G-`.
 fn is_reference_prefix(token: &str) -> bool {

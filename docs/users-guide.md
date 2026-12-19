@@ -338,10 +338,13 @@ documentary context takes precedence: a letters-then-hyphen prefix followed by
 dotted digits is prose when connected to the document only by whitespace,
 commas, or `and`. An intervening word such as `the` ends that context, so
 `RFC-0002 and the task-2.1.1` lets the base anchor scanner see `2.1.1`. Outside
-a document context, `task-2.1.1` still scans `2.1.1` as before. Punctuation
-around a reference does not hide its context: `(RFC-0002 G-2.1.1)` protects the
-dotted suffix just as the unparenthesized form does, and parenthesized dotted
-citations such as `(RFC 1.1.3)` and `(ADR-1.1.4)` also stay prose.
+a document context, `task-2.1.1` still scans `2.1.1` as before. Leading
+punctuation before a reference does not hide its context: `(RFC-0002 G-2.1.1)`
+protects the dotted suffix just as the unparenthesized form does, and
+parenthesized dotted citations such as `(RFC 1.1.3)`, `(ADR-1.1.4)`,
+`(RFC -1.1.3)`, and `(ADR -1.1.4)` also stay prose. A trailing comma after the
+document word ends the cue, so in `Requires RFC, 2.1.1.` the `2.1.1` remains an
+anchor and `Requires RFC, 007.` still fails validation.
 
 Dependency references follow the item, not the number. Inserting items shifts
 the anchors of everything after the insertion point while leaving every
