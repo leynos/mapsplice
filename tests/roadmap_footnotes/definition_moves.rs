@@ -50,9 +50,27 @@ fn a_retained_definition_keeps_a_later_duplicate_in_trailing(
         ),
     )?;
 
-    assert_appears_before(&output, "[^n]: Task definition.", "[^outer]: First outer.")?;
-    assert_appears_before(&output, "[^outer]: First outer.", "[^outer]: Second outer.")?;
-    assert_appears_before(&output, "Task two.[^outer]", "[^outer]: Second outer.")?;
+    assert_appears_before(
+        &output,
+        ExpectedOrder {
+            first: "[^n]: Task definition.",
+            second: "[^outer]: First outer.",
+        },
+    )?;
+    assert_appears_before(
+        &output,
+        ExpectedOrder {
+            first: "[^outer]: First outer.",
+            second: "[^outer]: Second outer.",
+        },
+    )?;
+    assert_appears_before(
+        &output,
+        ExpectedOrder {
+            first: "Task two.[^outer]",
+            second: "[^outer]: Second outer.",
+        },
+    )?;
     Ok(())
 }
 
@@ -82,10 +100,18 @@ fn a_sub_task_definition_keeps_a_standalone_duplicate_in_trailing(
 
     assert_appears_before(
         &output,
-        "[^n]: Sub-task definition.",
-        "[^n]: Standalone definition.",
+        ExpectedOrder {
+            first: "[^n]: Sub-task definition.",
+            second: "[^n]: Standalone definition.",
+        },
     )?;
-    assert_appears_before(&output, "Task two.[^n]", "[^n]: Standalone definition.")?;
+    assert_appears_before(
+        &output,
+        ExpectedOrder {
+            first: "Task two.[^n]",
+            second: "[^n]: Standalone definition.",
+        },
+    )?;
     Ok(())
 }
 
@@ -113,8 +139,20 @@ fn a_nested_definition_clash_keeps_the_subtree_in_trailing(
         ),
     )?;
 
-    assert_appears_before(&output, "[^n]: Task definition.", "[^outer]: Outer.")?;
-    assert_appears_before(&output, "Task two.[^outer]", "[^outer]: Outer.")?;
+    assert_appears_before(
+        &output,
+        ExpectedOrder {
+            first: "[^n]: Task definition.",
+            second: "[^outer]: Outer.",
+        },
+    )?;
+    assert_appears_before(
+        &output,
+        ExpectedOrder {
+            first: "Task two.[^outer]",
+            second: "[^outer]: Outer.",
+        },
+    )?;
     Ok(())
 }
 
@@ -140,8 +178,26 @@ fn a_nested_clash_keeps_the_task_citation_binding(workspace: TestResult<Workspac
         ),
     )?;
 
-    assert_appears_before(&output, "[^n]: Earlier.", "[^outer]: Outer.")?;
-    assert_appears_before(&output, "[^n]: Earlier.", "[^n]: Later.")?;
-    assert_appears_before(&output, "Task two.[^outer]", "[^outer]: Outer.")?;
+    assert_appears_before(
+        &output,
+        ExpectedOrder {
+            first: "[^n]: Earlier.",
+            second: "[^outer]: Outer.",
+        },
+    )?;
+    assert_appears_before(
+        &output,
+        ExpectedOrder {
+            first: "[^n]: Earlier.",
+            second: "[^n]: Later.",
+        },
+    )?;
+    assert_appears_before(
+        &output,
+        ExpectedOrder {
+            first: "Task two.[^outer]",
+            second: "[^outer]: Outer.",
+        },
+    )?;
     Ok(())
 }
