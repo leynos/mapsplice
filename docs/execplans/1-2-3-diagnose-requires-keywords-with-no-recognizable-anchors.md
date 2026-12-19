@@ -386,6 +386,20 @@ its rationale are recorded in D20 and reported on PR #242.
   (133s), test (454s; 1,458 nextest tests, 16 doctests passed and 5 ignored),
   markdownlint (9s), nixie (22s), and spelling (7s). Local `cs delta 6a532b9`
   is clear of introduced issues. D20 re-measurement is recorded in D20.
+- [x] (2026-12-19) PR #242 assessment repair completed after
+  `EP242-COMPLETE-20261219-6` found no compile-time fixtures for the
+  `#[non_exhaustive]` public types `RunOutcome` and `WarningKind`:
+  `tests/ui/run_outcome_non_exhaustive.rs` and
+  `tests/ui/warning_kind_non_exhaustive.rs` now pin that an external crate
+  cannot construct a `RunOutcome` literal or exhaustively match `WarningKind`,
+  and both fixtures are registered in `tests/compile_time.rs`. Focused
+  `cargo test --test compile_time` passed (1 test, 7 fixtures). Final gates
+  passed: check-fmt (7s), lint (1,180s), typecheck (1,504s), test (594s; 1,458
+  nextest tests passed, 16 doctests passed and 5 ignored; an earlier test run
+  was interrupted by the tool timeout after the compile-time warm-up test and
+  was rerun), markdownlint (3s), nixie (7s), and spelling (7s). Local
+  `cs delta 6a532b9` is clear of introduced issues. D20 re-measurement is
+  recorded in D20.
 
 ## Surprises & discoveries
 
@@ -874,8 +888,8 @@ Observations from PR #242 completeness-assessment repairs (2026-12-18):
   after the `6a532b9` rebase.
 - D20. Decision: rebaseline the size tolerances at delivery instead of deleting
   required coverage or leaving the plan unclosed. Measured from `6a532b9` with
-  the command in `Tolerances` (including the new tracked test modules): 68
-  non-ExecPlan files against a budget of 52; 4,034 net code lines against
+  the command in `Tolerances` (including the new tracked test modules): 73
+  non-ExecPlan files against a budget of 52; 4,088 net code lines against
   1,400; 1,055 net lines under `src/` outside `*_tests.rs` against 450; 53 net
   configuration lines against 60 and 392 net documentation lines against 500,
   both within budget. The overrun is required evidence, not scope growth: the
@@ -884,13 +898,14 @@ Observations from PR #242 completeness-assessment repairs (2026-12-18):
   assessment added decoded-text coordinate mapping, the split-node regression,
   the missing-anchor scenario, and the classification oracle; the fourth
   assessment repair added batched per-node alignment and the 10,000-clause
-  scaling regression. Reducing files or lines would remove coverage the
-  approved verification plan requires. Rationale: follow the
-  delivery-rebaseline precedent of issue-228 D7 and issue-295 D4 — record the
-  measured scope and report it on PR #242 rather than silently widening the
-  budget. No dependency or external interface boundary changes. Date/Author:
-  2026-12-18, implementation agent after the PR #242 completeness assessment;
-  counts updated 2026-12-19 after the fourth repair.
+  scaling regression; the compile-time review added the two non-exhaustive
+  contract fixtures. Reducing files or lines would remove coverage the approved
+  verification plan requires. Rationale: follow the delivery-rebaseline
+  precedent of issue-228 D7 and issue-295 D4 — record the measured scope and
+  report it on PR #242 rather than silently widening the budget. No dependency
+  or external interface boundary changes. Date/Author: 2026-12-18,
+  implementation agent after the PR #242 completeness assessment; counts
+  updated 2026-12-19 after the compile-time fixture repair.
 
 ## Outcomes & retrospective
 
