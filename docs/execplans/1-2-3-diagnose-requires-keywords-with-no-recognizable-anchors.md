@@ -875,7 +875,7 @@ Observations from PR #242 completeness-assessment repairs (2026-12-18):
 - D20. Decision: rebaseline the size tolerances at delivery instead of deleting
   required coverage or leaving the plan unclosed. Measured from `6a532b9` with
   the command in `Tolerances` (including the new tracked test modules): 68
-  non-ExecPlan files against a budget of 52; 4,479 net code lines against
+  non-ExecPlan files against a budget of 52; 4,034 net code lines against
   1,400; 1,055 net lines under `src/` outside `*_tests.rs` against 450; 53 net
   configuration lines against 60 and 392 net documentation lines against 500,
   both within budget. The overrun is required evidence, not scope growth: the
@@ -908,7 +908,7 @@ typecheck, and test; `EP-M5` also ran markdownlint, nixie, and spelling. The
 completeness-assessment repairs on PR #242 added decoded-text warning
 coordinates, grouped-candidate ownership, the missing-anchor failure-silence
 scenario, the strengthened oracle, blockquote continuation coordinates, and
-stripped continuation-whitespace coordinates; the final suite is 1,455 nextest
+stripped continuation-whitespace coordinates; the final suite is 1,458 nextest
 tests plus one compile-time contract, and 21 doctests (16 passed, 5 ignored).
 The manifest registers the sampled claim `ANCHORLESS-SAMPLED` with its three
 witnesses, and the witness-rename check confirmed the gate rejects a missing
