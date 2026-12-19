@@ -34,6 +34,13 @@ struct RewriteCase {
         expected: "Requires 1.0.0, 1.1.1, and 1.1.1.",
     }
 )]
+#[case::hyphenated_prefix(
+    RewriteCase {
+        name: "hyphenated prefix",
+        task: "- [ ] 2.1.1. Second task. Requires task-2.1.1.\n",
+        expected: "Requires task-1.1.1.",
+    }
+)]
 #[case::hard_wrapped_clause(
     RewriteCase {
         name: "hard-wrapped clause",

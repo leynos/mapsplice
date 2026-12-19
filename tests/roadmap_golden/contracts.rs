@@ -60,6 +60,57 @@ fn f3_c5_identity_replace(workspace: TestResult<GoldenWorkspace>) -> TestResult 
     )
 }
 
+/// Deleting a phase renumbers the consumer's anchor while the external
+/// reference beside it stays byte for byte unchanged (`INV-preserve`).
+#[rstest]
+fn design_document_requires_delete_preserves_the_reference(
+    workspace: TestResult<GoldenWorkspace>,
+) -> TestResult {
+    assert_golden_case(
+        &workspace?,
+        golden_success_case(
+            "external_requires_delete",
+            GoldenCommand::Delete { anchor: "1" },
+            false,
+        ),
+    )
+}
+
+/// Inserting a task before the prerequisite renumbers the consumer's anchor and
+/// brings a fragment carrying its own external reference, while both the
+/// fragment's `RFC-0002 G1` and the consumer's `ADR-007` stay exactly as written
+/// (`INV-preserve`).
+#[rstest]
+fn design_document_requires_insert_preserves_the_reference(
+    workspace: TestResult<GoldenWorkspace>,
+) -> TestResult {
+    assert_golden_case(
+        &workspace?,
+        golden_success_case(
+            "external_requires_insert",
+            GoldenCommand::InsertBefore { anchor: "1.1.1" },
+            true,
+        ),
+    )
+}
+
+/// Replacing one task with two shifts the later prerequisite and the consumer's
+/// anchor, while the replacement fragment's `ADR-007` and the consumer's
+/// `RFC-0002 G1` stay unchanged (`INV-preserve`).
+#[rstest]
+fn design_document_requires_replace_preserves_the_reference(
+    workspace: TestResult<GoldenWorkspace>,
+) -> TestResult {
+    assert_golden_case(
+        &workspace?,
+        golden_success_case(
+            "external_requires_replace",
+            GoldenCommand::Replace { anchor: "1.1.1" },
+            true,
+        ),
+    )
+}
+
 #[rstest]
 fn f4_formatter_stability_smoke(workspace: TestResult<GoldenWorkspace>) -> TestResult {
     assert_golden_case(

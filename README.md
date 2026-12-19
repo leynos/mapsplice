@@ -112,6 +112,8 @@ ______________________________________________________________________
   phase belongs.
 - Renumber downstream phases, steps, and tasks after every structural edit.
 - Rewrite matching dependency references in supported `Requires` clauses.
+- Record external design-document requirements such as `RFC-0002` or `ADR-003`
+  in `Requires` clauses without treating their numbers as roadmap anchors.
 - Export a deterministic, versioned JSON roadmap and detect drift against a
   committed export; see the [users' guide](docs/users-guide.md#export) and the
   [roadmap export format](docs/roadmap-export-format.md).

@@ -1,5 +1,5 @@
 {
-  "format_version": 4,
+  "format_version": 5,
   "phases": [
     {
       "number": "1",
@@ -43,6 +43,7 @@
         }
       ],
       "requires": [],
+      "design_document_requires": [],
       "steps": [
         {
           "number": "1.1",
@@ -50,6 +51,7 @@
           "question": "Can tools read this roadmap reliably?",
           "entries": [],
           "requires": [],
+          "design_document_requires": [],
           "tasks": [
             {
               "number": "1.1.1",
@@ -59,6 +61,7 @@
                 "1.1.2"
               ],
               "external_requires": [],
+              "design_document_requires": [],
               "entries": [],
               "details": [
                 {
@@ -66,6 +69,7 @@
                   "title": "Compare the export without writing files.",
                   "state": "done",
                   "requires": [],
+                  "design_document_requires": [],
                   "entries": [
                     {
                       "key": null,
@@ -84,6 +88,7 @@
               "state": "done",
               "requires": [],
               "external_requires": [],
+              "design_document_requires": [],
               "entries": [],
               "details": []
             }

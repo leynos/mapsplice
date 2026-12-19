@@ -66,6 +66,12 @@ visible `[^marker]` in the field that cites it but emits no value for the
 definition, and neither a reference nor a definition is scanned for `Requires`
 anchors.
 
+A reference sitting inside a `Requires` clause does not end the clause. The
+export treats the citation as whitespace, so `- Requires 1.1.2[^note], 1.1.3.`
+still requires both `1.1.2` and `1.1.3`; the citation's label is never read as
+an anchor or as an RFC/ADR document, so `Requires RFC-0002[^RFC-0003].` records
+only `RFC-0002` and keeps the `[^RFC-0003]` marker in the exported prose.
+
 Anchors on the command line map directly to those levels:
 
 - `8` targets a phase
@@ -158,7 +164,8 @@ mapsplice export --check docs/roadmap.json docs/roadmap.md
 `export` reads the canonical Markdown roadmap and writes a deterministic,
 versioned JSON representation to standard output. The JSON contains phases,
 steps, tasks, checkbox states, dependency references, labelled content, nested
-checkbox details, and structured GFM tables. Its complete version 4 contract is
+checkbox details, external design-document requirements, project-qualified
+prerequisites, and structured GFM tables. Its complete version 5 contract is
 documented in the [roadmap export format](roadmap-export-format.md). The
 Markdown preamble is excluded. Plain text is exported literally, so characters
 such as `(` and `_` appear as written rather than backslash-escaped; formatting
@@ -306,6 +313,31 @@ anchors keeps exactly two anchors, however many items the range spanned.
 Deleting `1.1.2` from a roadmap requiring `1.1.1-1.1.3` therefore yields
 `Requires 1.1.1-1.1.2.`, while deleting an endpoint fails the edit as a
 dangling dependency.
+
+A clause may also name an external design document, such as an RFC or an ADR.
+Write the type, `RFC` or `ADR` (matched case-sensitively), then the number,
+with a hyphen (`RFC-0002`) or a space (`RFC 0002`). Zero padding is kept, so
+`ADR 007` and `ADR-007` both name ADR 7. One or more internal references may
+follow the number, naming a gate, decision or section: letters followed by
+digits, with or without a hyphen (`G1` or `G-2`), separated by spaces or
+commas. External references may appear anywhere in the clause, before, between,
+or after roadmap anchors, with prose around them, as in
+`Requires 1.1.1 and the scope foundation from RFC 0002`. They never resolve
+against the roadmap, are never renumbered, and no edit alters their text.
+Rewriting an item re-renders its summary, so whitespace inside a reference can
+normalize (a CRLF hard break becomes a single space) as it does for any other
+text; the reference's own characters, padding and internal references are kept.
+A range of internal references such as `H4-H5` is rejected by `export` and by
+rewriting edits rather than guessed at; name each reference separately instead.
+The document number and each internal reference must be complete: a dotted
+citation such as `RFC 1.1.3` is not read as `RFC-1`, and `G1.2` is not read as
+`G1`; their text stays ordinary prose. When a document reference and a
+hyphen-prefixed word meet in one clause, such as `RFC-0002,task-2.1.1`,
+documentary context takes precedence: a letters-then-hyphen prefix followed by
+dotted digits is prose when connected to the document only by whitespace,
+commas, or `and`. An intervening word such as `the` ends that context, so
+`RFC-0002 and the task-2.1.1` lets the base anchor scanner see `2.1.1`. Outside
+a document context, `task-2.1.1` still scans `2.1.1` as before.
 
 Dependency references follow the item, not the number. Inserting items shifts
 the anchors of everything after the insertion point while leaving every

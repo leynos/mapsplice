@@ -2,12 +2,27 @@
 
 use markdown::mdast::{Node, Paragraph};
 
-use super::super::render::inline::render_inline_export;
+use super::super::render::inline::{
+    RenderSegment,
+    render_inline_export,
+    render_inline_export_segments,
+};
 use crate::roadmap::error::RoadmapResult;
 
 /// Render inline Markdown while collapsing source whitespace to one space.
 pub(super) fn render_text(nodes: &[Node]) -> RoadmapResult<String> {
     render_inline_export(nodes).map(|rendered| collapse_whitespace(&rendered))
+}
+
+/// Render inline Markdown for export, collapsing whitespace and tagging each
+/// byte run with whether the dependency collector scans it.
+///
+/// Used to decide whether a clause token is real: a token whose rendered bytes
+/// fall inside an unscanned run (a code span, emphasis delimiter, or link
+/// destination) is not a dependency, even when the same characters appear in
+/// scanned text elsewhere in the paragraph.
+pub(super) fn render_text_segments(nodes: &[Node]) -> RoadmapResult<Vec<RenderSegment>> {
+    render_inline_export_segments(nodes)
 }
 
 /// Render a paragraph as a labelled or unlabelled export entry.
@@ -24,7 +39,16 @@ pub(super) fn paragraph_entry(paragraph: &Paragraph) -> RoadmapResult<(Option<St
 /// string rather than as inline nodes, such as prose recovered after a
 /// dependency clause. For example, `Success: keep this.` becomes
 /// `(Some("Success"), "keep this.")`.
-pub(super) fn entry_from_rendered(rendered: &str) -> (Option<String>, String) {
+///
+/// `strong_label` records whether the prose opens with a real `Strong` node
+/// (provenance the caller derives from the source mask). A leading
+/// `**LABEL:**` is only treated as a label when it is real; escaped source
+/// such as `\*\*Success:\*\*` renders identically but is literal text, so it
+/// stays unlabelled, matching the node-aware [`split_label`].
+pub(super) fn entry_from_rendered(rendered: &str, strong_label: bool) -> (Option<String>, String) {
+    if strong_label && let Some((label, remainder)) = split_strong_rendered_label(rendered) {
+        return (Some(label), remainder);
+    }
     let Some((label, remainder)) = rendered.split_once(':') else {
         return (None, rendered.to_owned());
     };
@@ -36,6 +60,25 @@ pub(super) fn entry_from_rendered(rendered: &str) -> (Option<String>, String) {
         Some(normalized.trim().to_owned()),
         collapse_whitespace(remainder),
     )
+}
+
+/// Split a rendered strong label, such as `**Success:** keep this.`.
+///
+/// Only called once the caller has confirmed, from the source mask, that the
+/// leading `**` is a real emphasis delimiter rather than escaped literal text.
+/// The colon must sit inside the delimiters, matching the node-aware
+/// [`split_label`], which requires the strong node's own text to end with `:`.
+fn split_strong_rendered_label(rendered: &str) -> Option<(String, String)> {
+    let inner = rendered.strip_prefix("**")?;
+    let close = inner.find("**")?;
+    let label_with_colon = inner.get(..close)?;
+    let label = label_with_colon.strip_suffix(':')?;
+    let normalized = collapse_whitespace(label);
+    if !is_label(&normalized) {
+        return None;
+    }
+    let remainder = inner.get(close + 2..)?;
+    Some((normalized.trim().to_owned(), collapse_whitespace(remainder)))
 }
 
 /// Split a leading plain or strong label from inline nodes.
@@ -136,6 +179,6 @@ fn is_label(label: &str) -> bool {
 }
 
 /// Collapse every whitespace run and trim both ends.
-fn collapse_whitespace(value: &str) -> String {
+pub(super) fn collapse_whitespace(value: &str) -> String {
     value.split_whitespace().collect::<Vec<_>>().join(" ")
 }

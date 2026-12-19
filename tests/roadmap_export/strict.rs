@@ -8,9 +8,12 @@ fn invalid_committed_export_preserves_json_location(
 ) -> TestResult {
     let test_workspace = workspace?;
     test_workspace.write_target(BASIC_ROADMAP)?;
+    // The document carries the current version so the unknown-field decode
+    // error, with its JSON location, is what the command reports. A stale
+    // version would be reported first as an unsupported contract version.
     let export_path = write_committed_export(
         &test_workspace,
-        "{\n  \"format_version\": 4,\n  \"unknown\": true\n}\n",
+        "{\n  \"format_version\": 5,\n  \"unknown\": true\n}\n",
     )?;
 
     let error = run_from_args([

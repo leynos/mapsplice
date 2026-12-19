@@ -205,16 +205,108 @@ impl ReferenceContext<'_> {
         })
     }
 
+    /// Protect a dotted internal reference whose suffix looks like an anchor.
+    ///
+    /// A document reference followed by an incomplete internal-reference prefix
+    /// such as `G-` owns the digits after that hyphen, so `RFC-0002 G-2.1.1`
+    /// stays documentary prose instead of yielding a local `2.1.1` anchor.
+    /// Whitespace and commas separate reference-list tokens, matching the
+    /// external lexer even in compact forms such as `RFC-0002 G1,G-2.1.1`.
+    /// Ordinary hyphenated text such as `task-2.1.1` has no preceding document
+    /// reference and is left to the base anchor scanner.
+    fn has_document_reference_prefix(self) -> bool {
+        let mut words: Vec<&str> = self
+            .0
+            .split(|character: char| character.is_whitespace() || character == ',')
+            .filter(|word| !word.is_empty())
+            .collect();
+        let Some(prefix) = words.pop() else {
+            return false;
+        };
+        if !is_reference_prefix(prefix) {
+            return false;
+        }
+        while let Some(word) = words.pop() {
+            let token = word.trim_matches(|character| character == ',' || character == ':');
+            if is_document_token(token) || is_spaced_document_tail(&words, token) {
+                return true;
+            }
+            if is_reference_list_filler(token) || is_internal_reference_token(token) {
+                continue;
+            }
+            return false;
+        }
+        false
+    }
+
     /// Decide whether this candidate is owned by a foreign or document cue.
+    ///
+    /// The hyphenated cues cover dotted citations such as `RFC-1.1.3`, whose
+    /// document prefix is not a complete document number but whose numeric
+    /// suffix must still stay out of local renumbering.
     fn is_nonlocal(self) -> bool {
         if self.has_project_qualified_prefix() {
             return true;
         }
-        if matches!(self.0.split_whitespace().next_back(), Some("RFC" | "ADR")) {
+        if matches!(
+            self.0.split_whitespace().next_back(),
+            Some("RFC" | "ADR" | "RFC-" | "ADR-")
+        ) {
+            return true;
+        }
+        if self.has_document_reference_prefix() {
             return true;
         }
         self.has_archive_work_prefix()
     }
+}
+
+/// Return whether `token` is a letters-then-hyphen prefix such as `G-`.
+fn is_reference_prefix(token: &str) -> bool {
+    let Some(letters) = token.strip_suffix('-') else {
+        return false;
+    };
+    !letters.is_empty() && letters.bytes().all(|byte| byte.is_ascii_alphabetic())
+}
+
+/// Return whether `token` is empty or the connective `and`.
+fn is_reference_list_filler(token: &str) -> bool { matches!(token, "" | "and") }
+
+/// Return whether `token` is a hyphenated document reference such as `RFC-0002`.
+fn is_document_token(token: &str) -> bool {
+    ["RFC-", "ADR-"]
+        .into_iter()
+        .any(|prefix| token.strip_prefix(prefix).is_some_and(is_ascii_digits))
+}
+
+/// Return whether `token` is the number of a spaced `RFC 0002` or `ADR 0002`.
+fn is_spaced_document_tail(words: &[&str], token: &str) -> bool {
+    is_ascii_digits(token)
+        && words
+            .last()
+            .is_some_and(|kind| matches!(*kind, "RFC" | "ADR"))
+}
+
+/// Return whether `token` is a complete or dotted internal reference such as `G1`,
+/// `G-2`, or `G-2.1`.
+fn is_internal_reference_token(token: &str) -> bool {
+    let letters = token.bytes().take_while(u8::is_ascii_alphabetic).count();
+    if letters == 0 {
+        return false;
+    }
+    let tail = token.get(letters..).unwrap_or_default();
+    let digits = tail.strip_prefix('-').unwrap_or(tail);
+    is_dotted_digits(digits)
+}
+
+/// Return whether `value` is one or more dot-separated ASCII digit runs.
+fn is_dotted_digits(value: &str) -> bool {
+    !value.is_empty() && value.split('.').all(is_ascii_digits)
+}
+
+/// Return whether `value` is a non-empty run of ASCII digits.
+fn is_ascii_digits(value: &str) -> bool {
+    !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 /// Exclude references that name another roadmap or documentary provenance.

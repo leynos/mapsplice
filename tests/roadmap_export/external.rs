@@ -1,298 +1,375 @@
-//! Integration coverage for project-qualified selectors.
+//! External design-document requirements on the export path.
+//!
+//! These cases are the reproductions from issue #301. Each one used to fail
+//! with `invalid dependency anchor token` because the document number was read
+//! as a roadmap anchor. After the change, the anchor list keeps only real
+//! anchors and the document moves into `design_document_requires`.
 
 use super::*;
 
-/// Project names scope every member of a list, including both range endpoints.
-#[rstest]
-fn qualified_dependencies_stay_outside_local_anchors(
-    workspace: TestResult<Workspace>,
-) -> TestResult {
-    let fixture = workspace?;
-    fixture.write_target(concat!(
-        "## 1. Planning\n\n### 1.1. Export\n\n",
-        "This step draws on these references:\n\n- [RFC](rfc.md)\n\n<!-- separate -->\n\n",
-        "- [ ] 1.1.1. Emit JSON.\n",
-        "  - Requires 1.1.2 and depends on Other 6.1, 7.1.1 through 7.2.2 and 8.1.\n",
-        "  - Depends on Tools 2.1.1.\n",
-        "- [ ] 1.1.2. Check JSON.\n  - Requires 1.1.1 and RFC 0002.\n",
-    ))?;
-    let document = parse_export(&export(&fixture)?)?;
-    let task = document
-        .pointer("/phases/0/steps/0/tasks/0")
-        .ok_or("missing task")?;
-    require_equal(
-        &task.get("requires"),
-        &Some(&serde_json::json!(["1.1.2"])),
-        "local prerequisites",
-    )?;
-    require_equal(
-        &task.get("external_requires"),
-        &Some(&serde_json::json!([
-            {"project":"Other","start":"6.1","end":null},
-            {"project":"Other","start":"7.1.1","end":"7.2.2"},
-            {"project":"Other","start":"8.1","end":null},
-            {"project":"Tools","start":"2.1.1","end":null}
-        ])),
-        "qualified prerequisites",
-    )
+/// Export a roadmap written into the workspace and return the decoded JSON.
+fn export_document(test_workspace: &Workspace, source: &str) -> TestResult<serde_json::Value> {
+    test_workspace.write_target(source)?;
+    let exported = export(test_workspace)?;
+    Ok(serde_json::from_str(&exported)?)
 }
 
-#[rstest]
-#[case::numeric_alias("Depends on 2-ortho 6.1.")]
-#[case::hyphenated_alias("Depends on -ortho 7.1.")]
-#[case::punctuated_alias("Depends on Ortho.Config 8.1.")]
-#[case::malformed_anchor("Depends on Tools 10.x.")]
-#[case::partial_range("Depends on Tools 11.1 through.")]
-fn malformed_external_clauses_fail_at_the_owning_task(
-    workspace: TestResult<Workspace>,
-    #[case] dependency: &str,
-) -> TestResult {
-    let fixture = workspace?;
-    let roadmap = format!(
-        concat!(
-            "## 1. Planning\n\n### 1.1. Export\n\n",
-            "- [ ] 1.1.1. Validate selectors.\n",
-            "  - {}\n",
-        ),
-        dependency,
-    );
-    fixture.write_target(&roadmap)?;
+/// Return the external requirements of task `index` in the first step.
+fn task_external(
+    document: &serde_json::Value,
+    task_index: usize,
+) -> TestResult<&serde_json::Value> {
+    task_value(document, task_index)?
+        .get("design_document_requires")
+        .ok_or_else(|| "the requested task should have external requirements".into())
+}
 
-    let error = export(&fixture).expect_err("malformed external clauses should fail export");
+/// Return a task's anchor requirements as an owned JSON value.
+fn task_anchor_requires(
+    document: &serde_json::Value,
+    task_index: usize,
+) -> TestResult<serde_json::Value> {
+    Ok(task_requires(document, task_index)?.clone())
+}
+
+/// A roadmap whose second task depends on an anchor and an RFC.
+const HYPHENATED_RFC: &str = concat!(
+    "## 1. Phase\n\n",
+    "### 1.1. Step\n\n",
+    "- [ ] 1.1.1. First.\n",
+    "- [ ] 1.1.2. Second.\n",
+    "  - Requires 1.1.1 and RFC-0002 G1.\n",
+);
+
+/// A roadmap whose second task names a spaced ADR before a roadmap anchor.
+const SPACED_ADR_BEFORE_ANCHOR: &str = concat!(
+    "## 1. Phase\n\n",
+    "### 1.1. Step\n\n",
+    "- [ ] 1.1.1. First.\n",
+    "- [ ] 1.1.2. Second.\n",
+    "  - Requires ADR 007 and 1.1.1.\n",
+);
+
+/// A roadmap whose second task names an RFC with several internal references.
+const RFC_WITH_REFERENCES: &str = concat!(
+    "## 1. Phase\n\n",
+    "### 1.1. Step\n\n",
+    "- [ ] 1.1.1. First.\n",
+    "- [ ] 1.1.2. Second.\n",
+    "  - Requires RFC 0002 G1, G-2 and 1.1.1.\n",
+);
+
+/// A roadmap whose clause names an anchor and an RFC in prose.
+const ANCHOR_AND_PROSE_RFC: &str = concat!(
+    "## 1. Phase\n\n",
+    "### 1.1. Step\n\n",
+    "- [ ] 1.1.1. First.\n",
+    "- [ ] 1.1.2. Second.\n",
+    "  - Requires 1.1.1 and the scope foundation from RFC 0002.\n",
+);
+
+/// A roadmap whose clause is only prose about an RFC decision.
+const PROSE_ONLY_RFC: &str = concat!(
+    "## 1. Phase\n\n",
+    "### 1.1. Step\n\n",
+    "- [ ] 1.1.1. Task.\n",
+    "  - Requires an explicit RFC 0002 G1 decision to proceed.\n",
+);
+
+#[rstest]
+#[case::hyphenated_rfc(HYPHENATED_RFC, "RFC-0002", &["G1"])]
+#[case::spaced_adr_before_anchor(SPACED_ADR_BEFORE_ANCHOR, "ADR-007", &[])]
+#[case::rfc_with_references(RFC_WITH_REFERENCES, "RFC-0002", &["G1", "G-2"])]
+#[case::anchor_and_prose_rfc(ANCHOR_AND_PROSE_RFC, "RFC-0002", &[])]
+fn external_requirements_export_separately(
+    workspace: TestResult<Workspace>,
+    #[case] source: &str,
+    #[case] document: &str,
+    #[case] refs: &[&str],
+) -> TestResult {
+    let test_workspace = workspace?;
+    let exported = export_document(&test_workspace, source)?;
+
+    require_equal(
+        &task_anchor_requires(&exported, 1)?,
+        &serde_json::json!(["1.1.1"]),
+        "anchor requirements",
+    )?;
+    require_equal(
+        task_external(&exported, 1)?,
+        &serde_json::json!([{ "document": document, "refs": refs }]),
+        "external requirements",
+    )?;
+    Ok(())
+}
+
+/// The prose-only clause carries no roadmap anchors, yet it must still export.
+#[rstest]
+fn a_clause_naming_only_an_rfc_exports(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    let exported = export_document(&test_workspace, PROSE_ONLY_RFC)?;
+
+    require_equal(
+        &task_anchor_requires(&exported, 0)?,
+        &serde_json::json!([]),
+        "anchor requirements",
+    )?;
+    require_equal(
+        task_external(&exported, 0)?,
+        &serde_json::json!([{ "document": "RFC-0002", "refs": ["G1"] }]),
+        "external requirements",
+    )?;
+    Ok(())
+}
+
+/// Two documents in one clause each export separately, whatever their spelling.
+#[rstest]
+#[case::hyphenated_second_document("  - Requires RFC-0002 G1, ADR-003 H2.\n")]
+#[case::spaced_second_document("  - Requires RFC 0002 G1, ADR 003 H2.\n")]
+fn two_documents_in_one_clause_export_separately(
+    workspace: TestResult<Workspace>,
+    #[case] clause: &str,
+) -> TestResult {
+    let test_workspace = workspace?;
+    let source = format!(
+        "## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. First.\n- [ ] 1.1.2. Second.\n{clause}"
+    );
+    let exported = export_document(&test_workspace, &source)?;
+
+    require_equal(
+        task_external(&exported, 1)?,
+        &serde_json::json!([
+            { "document": "RFC-0002", "refs": ["G1"] },
+            { "document": "ADR-003", "refs": ["H2"] },
+        ]),
+        "each document should export as its own requirement",
+    )?;
+    Ok(())
+}
+
+/// An external reference split by a hard line break still exports.
+#[rstest]
+fn a_hard_broken_external_reference_still_exports(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    let exported = export_document(
+        &test_workspace,
+        concat!(
+            "## 1. Phase\n\n",
+            "### 1.1. Step\n\n",
+            "- [ ] 1.1.1. First.\n",
+            "- [ ] 1.1.2. Second.\n",
+            "  - Requires RFC-0002\\\n",
+            "    G1.\n",
+        ),
+    )?;
+
+    require_equal(
+        task_external(&exported, 1)?,
+        &serde_json::json!([{ "document": "RFC-0002", "refs": ["G1"] }]),
+        "a broken clause should keep its external requirement",
+    )?;
+    Ok(())
+}
+
+/// A bare zero-padded number is still not an anchor, and names no document.
+#[rstest]
+fn a_bare_zero_padded_number_still_fails(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task. Requires 007.\n",
+    ))?;
+
+    let error = export(&test_workspace).expect_err("a bare padded number is malformed");
     let diagnostic = error.to_string();
 
-    require_contains(&diagnostic, "invalid external dependency clause")?;
+    require_contains(&diagnostic, "invalid dependency anchor token")?;
+    // The diagnostic locates the offending token; asserting the line alone
+    // keeps this test independent of the fixture's exact column padding.
     require_contains(&diagnostic, "line 5")?;
     Ok(())
 }
 
+/// A section pointer is not a dependency, and its number is not an anchor.
 #[rstest]
-fn unqualified_numeric_depends_on_text_remains_non_clause(
-    workspace: TestResult<Workspace>,
-) -> TestResult {
-    let fixture = workspace?;
-    fixture.write_target(concat!(
-        "## 1. Planning\n\n### 1.1. Export\n\n",
-        "- [ ] 1.1.1. Preserve unqualified text.\n",
-        "  - Depends on  9.1.\n",
-    ))?;
-    let document = parse_export(&export(&fixture)?)?;
-    let task = task_value(&document, 0)?;
+fn a_section_pointer_to_a_document_is_ignored(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    let source = concat!(
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task.\n",
+        "  - Requires §RFC-0002 and 1.1.1.\n",
+    );
+    let exported = export_document(&test_workspace, source)?;
 
     require_equal(
-        &task.get("external_requires"),
-        &Some(&serde_json::json!([])),
-        "unqualified numeric Depends on text should not become an external selector",
-    )
-}
-
-#[rstest]
-fn valid_project_aliases_export_external_selectors(workspace: TestResult<Workspace>) -> TestResult {
-    let fixture = workspace?;
-    fixture.write_target(concat!(
-        "## 1. Planning\n\n### 1.1. Export\n\n",
-        "- [ ] 1.1.1. Validate selectors.\n",
-        "  - Depends on OrthoConfig-2 3.1.\n",
-        "  - Depends on Tools_1 4.1.\n",
-    ))?;
-    let document = parse_export(&export(&fixture)?)?;
-    let task = task_value(&document, 0)?;
-
-    require_equal(
-        &task.get("external_requires"),
-        &Some(&serde_json::json!([
-            {"project":"OrthoConfig-2","start":"3.1","end":null},
-            {"project":"Tools_1","start":"4.1","end":null}
-        ])),
-        "valid aliases should retain their external selectors",
-    )
-}
-
-#[rstest]
-fn a_sentence_after_an_external_selector_remains_task_prose(
-    workspace: TestResult<Workspace>,
-) -> TestResult {
-    let fixture = workspace?;
-    fixture.write_target(concat!(
-        "## 1. Planning\n\n### 1.1. Export\n\n",
-        "- [ ] 1.1.1. Validate selectors.\n",
-        "  - Depends on Tools 2.1. It must land first.\n",
-    ))?;
-    let document = parse_export(&export(&fixture)?)?;
-    let task = task_value(&document, 0)?;
-
-    require_equal(
-        &task.get("external_requires"),
-        &Some(&serde_json::json!([
-            {"project":"Tools","start":"2.1","end":null}
-        ])),
-        "the first sentence should export its external selector",
+        &task_anchor_requires(&exported, 0)?,
+        &serde_json::json!(["1.1.1"]),
+        "only the real anchor should be required",
     )?;
+    require_equal(
+        task_external(&exported, 0)?,
+        &serde_json::json!([]),
+        "a section pointer is not an external requirement",
+    )?;
+    Ok(())
+}
+
+/// A dotted RFC or ADR citation is prose, not a document prefix.
+///
+/// The base exporter already kept `RFC 1.1.3` out of local anchors; the
+/// external lexer must also refuse to read `RFC-1` from it, for both the spaced
+/// and hyphenated cue spellings.
+#[rstest]
+#[case::spaced(
+    "  - Requires 1.1.1 and RFC 1.1.3 and ADR 1.1.4.\n",
+    "and RFC 1.1.3 and ADR 1.1.4."
+)]
+#[case::hyphenated(
+    "  - Requires 1.1.1 and RFC-1.1.3 and ADR-1.1.4.\n",
+    "and RFC-1.1.3 and ADR-1.1.4."
+)]
+fn a_dotted_citation_is_not_exported_as_a_document_prefix(
+    workspace: TestResult<Workspace>,
+    #[case] clause: &str,
+    #[case] expected_prose: &str,
+) -> TestResult {
+    let test_workspace = workspace?;
+    let source = format!(
+        concat!(
+            "## 1. Phase\n\n",
+            "### 1.1. Step\n\n",
+            "- [ ] 1.1.1. First.\n",
+            "- [ ] 1.1.2. Second.\n",
+            "{}",
+        ),
+        clause
+    );
+    let exported = export_document(&test_workspace, &source)?;
+
+    require_equal(
+        &task_anchor_requires(&exported, 1)?,
+        &serde_json::json!(["1.1.1"]),
+        "citation identifiers must not become local prerequisites",
+    )?;
+    require_equal(
+        task_external(&exported, 1)?,
+        &serde_json::json!([]),
+        "a dotted citation must not export as a document prefix",
+    )?;
+    let task = task_value(&exported, 1)?;
     require_equal(
         &task.pointer("/entries/0/value"),
-        &Some(&serde_json::json!(
-            "Depends on Tools 2.1. It must land first."
-        )),
-        "the following sentence should remain in the task entry",
+        &Some(&serde_json::json!(expected_prose)),
+        "the dotted citation should remain in recovered prose",
     )
 }
 
+/// An internal reference must not be consumed as a prefix of a dotted number.
 #[rstest]
-fn foreign_selectors_do_not_fail_local_anchor_validation(
+#[case::plain("  - Requires RFC-0002 G1.2.\n", "G1.2.")]
+#[case::hyphenated("  - Requires RFC-0002 G-1.2.\n", "G-1.2.")]
+#[case::hyphenated_multilevel("  - Requires RFC-0002 G-2.1.1.\n", "G-2.1.1.")]
+#[case::hyphenated_existing_anchor("  - Requires RFC-0002 G-1.1.1.\n", "G-1.1.1.")]
+fn a_dotted_internal_reference_is_not_exported_as_a_prefix(
     workspace: TestResult<Workspace>,
+    #[case] clause: &str,
+    #[case] expected_prose: &str,
 ) -> TestResult {
-    let fixture = workspace?;
-    fixture.write_target(concat!(
-        "## 1. Planning\n\n### 1.1. Export\n\n",
-        "- [ ] 1.1.1. Use a foreign task.\n",
-        "  - Requires 1.1.2 and Depends on Weaver 99.8.7.\n",
-        "- [ ] 1.1.2. Local prerequisite.\n",
-    ))?;
-    let document = parse_export(&export(&fixture)?)?;
-    let task = task_value(&document, 0)?;
+    let test_workspace = workspace?;
+    let source = format!("## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. First.\n{clause}");
+    let exported = export_document(&test_workspace, &source)?;
 
     require_equal(
-        &task.get("requires"),
-        &Some(&serde_json::json!(["1.1.2"])),
-        "local prerequisites",
+        &task_anchor_requires(&exported, 0)?,
+        &serde_json::json!([]),
+        "a dotted internal reference must not add a local dependency",
     )?;
     require_equal(
-        &task.get("external_requires"),
-        &Some(&serde_json::json!([
-            {"project":"Weaver","start":"99.8.7","end":null}
-        ])),
-        "foreign selector",
+        task_external(&exported, 0)?,
+        &serde_json::json!([{ "document": "RFC-0002", "refs": [] }]),
+        "a dotted internal reference must not export as its prefix",
+    )?;
+    let task = task_value(&exported, 0)?;
+    require_equal(
+        &task.pointer("/entries/0/value"),
+        &Some(&serde_json::json!(expected_prose)),
+        "the dotted reference should remain in recovered prose",
     )
 }
 
+/// A compact comma does not hide a dotted internal reference from protection.
 #[rstest]
-fn rfc_and_adr_citations_are_not_exported_as_local_requirements(
+#[case::hyphenated_multilevel("  - Requires RFC-0002 G1,G-2.1.1.\n", "G-2.1.1.")]
+#[case::hyphenated_existing_anchor("  - Requires RFC-0002 G1,G-1.1.1.\n", "G-1.1.1.")]
+fn a_compact_comma_dotted_reference_is_not_exported_as_a_prefix(
     workspace: TestResult<Workspace>,
+    #[case] clause: &str,
+    #[case] expected_prose: &str,
 ) -> TestResult {
-    let fixture = workspace?;
-    fixture.write_target(concat!(
-        "## 1. Planning\n\n### 1.1. Export\n\n",
-        "- [ ] 1.1.1. Check citations.\n",
-        "  - Requires 1.1.2 and RFC 1.1.3 and ADR 1.1.4.\n",
-        "- [ ] 1.1.2. Local prerequisite.\n",
-        "- [ ] 1.1.3. RFC-like anchor.\n",
-        "- [ ] 1.1.4. ADR-like anchor.\n",
-    ))?;
-    let document = parse_export(&export(&fixture)?)?;
-    let task = task_value(&document, 0)?;
+    let test_workspace = workspace?;
+    let source = format!("## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. First.\n{clause}");
+    let exported = export_document(&test_workspace, &source)?;
 
     require_equal(
-        &task.get("requires"),
-        &Some(&serde_json::json!(["1.1.2"])),
-        "local prerequisites exclude citation identifiers",
-    )
-}
-
-#[rstest]
-fn nested_foreign_selectors_remain_owned_by_their_checkbox_detail(
-    workspace: TestResult<Workspace>,
-) -> TestResult {
-    let fixture = workspace?;
-    fixture.write_target(concat!(
-        "## 1. Planning\n\n### 1.1. Export\n\n",
-        "- [ ] 1.1.1. Parent task.\n",
-        "  - Depends on Tools 6.1.\n",
-        "  - [ ] Nested detail.\n",
-        "    - Depends on Other 8.1.\n",
-    ))?;
-    let document = parse_export(&export(&fixture)?)?;
-    let task = task_value(&document, 0)?;
-    let nested_detail = task
-        .pointer("/details/0")
-        .ok_or("missing nested checkbox detail")?;
-
-    require_equal(
-        &task.get("external_requires"),
-        &Some(&serde_json::json!([
-            {"project":"Tools","start":"6.1","end":null}
-        ])),
-        "parent-owned foreign selector",
+        &task_anchor_requires(&exported, 0)?,
+        &serde_json::json!([]),
+        "a dotted internal reference must not add a local dependency",
     )?;
     require_equal(
-        &nested_detail.get("entries"),
-        &Some(&serde_json::json!([
-            {"key":null,"value":"Depends on Other 8.1.","entries":[],"table":null}
-        ])),
-        "nested detail content",
+        task_external(&exported, 0)?,
+        &serde_json::json!([{ "document": "RFC-0002", "refs": ["G1"] }]),
+        "only the complete reference before the comma should export",
+    )?;
+    let task = task_value(&exported, 0)?;
+    require_equal(
+        &task.pointer("/entries/0/value"),
+        &Some(&serde_json::json!(expected_prose)),
+        "the dotted reference should remain in recovered prose",
     )
 }
 
+/// A range of internal references is rejected with a located message.
 #[rstest]
-fn multi_sentence_introductory_labels_own_the_following_reference_list(
-    workspace: TestResult<Workspace>,
-) -> TestResult {
-    let fixture = workspace?;
-    let introduction =
-        "This migration reads two design records. Each reference captures a separate constraint:";
-    let label = introduction
-        .strip_suffix(':')
-        .ok_or("the introductory paragraph should end in a colon")?;
-    fixture.write_target(concat!(
-        "## 1. Planning\n\n### 1.1. Export\n\n",
-        "This migration reads two design records. Each reference captures a separate ",
-        "constraint:\n\n",
-        "- Architecture overview\n",
-        "- Migration notes\n\n<!-- separate -->\n\n",
-        "- [ ] 1.1.1. Emit JSON.\n",
+fn an_internal_reference_range_is_rejected(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task. Requires RFC-0002 H4-H5.\n",
     ))?;
-    let document = parse_export(&export(&fixture)?)?;
-    let step = document
-        .pointer("/phases/0/steps/0")
-        .ok_or("missing exported step")?;
 
-    require_equal(
-        &step.get("question"),
-        &Some(&serde_json::json!(null)),
-        "step question",
-    )?;
-    require_equal(
-        &step.get("entries"),
-        &Some(&serde_json::json!([
-            {
-                "key":label,
-                "value":"",
-                "entries":[
-                    {"key":null,"value":"Architecture overview","entries":[],"table":null},
-                    {"key":null,"value":"Migration notes","entries":[],"table":null}
-                ],
-                "table":null
-            }
-        ])),
-        "labelled reference list",
-    )
+    let error = export(&test_workspace).expect_err("a range is not supported");
+    let diagnostic = error.to_string();
+
+    require_contains(&diagnostic, "an internal reference range")?;
+    require_contains(&diagnostic, "line 5, column")?;
+    Ok(())
 }
 
+/// A committed export that still declares version 2 is reported as drift, so
+/// the change names the version transition rather than a generic failure.
 #[rstest]
-fn an_introductory_paragraph_without_an_immediate_list_keeps_step_question_behaviour(
+fn a_version_two_committed_export_reports_version_drift(
     workspace: TestResult<Workspace>,
 ) -> TestResult {
-    let fixture = workspace?;
-    let introduction =
-        "This migration reads two design records. Each reference captures a separate constraint:";
-    fixture.write_target(concat!(
-        "## 1. Planning\n\n### 1.1. Export\n\n",
-        "This migration reads two design records. Each reference captures a separate ",
-        "constraint:\n\n",
-        "- [ ] 1.1.1. Emit JSON.\n",
-    ))?;
-    let document = parse_export(&export(&fixture)?)?;
-    let step = document
-        .pointer("/phases/0/steps/0")
-        .ok_or("missing exported step")?;
-
-    require_equal(
-        &step.get("question"),
-        &Some(&serde_json::json!(introduction)),
-        "unlabelled introductory paragraph",
+    let test_workspace = workspace?;
+    test_workspace.write_target(BASIC_ROADMAP)?;
+    let export_path = write_committed_export(
+        &test_workspace,
+        "{\n  \"format_version\": 2,\n  \"phases\": []\n}\n",
     )?;
-    require_equal(
-        &step.get("entries"),
-        &Some(&serde_json::json!([])),
-        "step entries without an immediate reference list",
-    )
+
+    let error = run_from_args([
+        "mapsplice",
+        "export",
+        "--check",
+        export_path.as_str(),
+        test_workspace.target.as_str(),
+    ])
+    .expect_err("version 2 is no longer current");
+
+    require_contains(&error.to_string(), "~ format_version: 2 -> 5")?;
+    Ok(())
 }

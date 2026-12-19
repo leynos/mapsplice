@@ -134,6 +134,21 @@ fn permute_sub_tasks(root: &mut Value, _replacement: &str) -> Result<String, Str
     Ok("~ task 1.1.1 details order:".to_owned())
 }
 
+/// Replace a task's external requirements so the drift report names that field.
+fn replace_task_design_document_requires(
+    root: &mut Value,
+    _replacement: &str,
+) -> Result<String, String> {
+    let tasks = array_at(root, "/phases/0/steps/0/tasks")?;
+    let task = first_mut(tasks)?;
+    set_field(
+        task,
+        "design_document_requires",
+        json!([{ "document": "RFC-0002", "refs": ["G1"] }]),
+    )?;
+    Ok("~ task 1.1.1 design_document_requires:".to_owned())
+}
+
 /// Replace a sub-task's dependencies so the drift report names that field.
 fn replace_sub_task_requires(root: &mut Value, _replacement: &str) -> Result<String, String> {
     let details = array_at(root, "/phases/0/steps/0/tasks/0/details")?;
@@ -230,6 +245,11 @@ const STRUCTURAL_CASES: &[StructuralCase] = &[
         description: "task dependencies changed",
         forbidden: &[],
         apply: replace_task_requires,
+    },
+    StructuralCase {
+        description: "task external requirements changed",
+        forbidden: &[],
+        apply: replace_task_design_document_requires,
     },
     StructuralCase {
         description: "sub-task removed from the source",

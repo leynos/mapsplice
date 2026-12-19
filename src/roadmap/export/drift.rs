@@ -1,14 +1,8 @@
 //! Semantic comparison for committed roadmap export documents.
 
-use super::schema::{
-    ExportDetail,
-    ExportDocument,
-    ExportEntry,
-    ExportPhase,
-    ExportState,
-    ExportStep,
-    ExportTable,
-    ExportTask,
+use super::{
+    drift_report::DriftReport,
+    schema::{ExportDetail, ExportDocument, ExportEntry, ExportPhase, ExportStep, ExportTask},
 };
 
 /// Return stable item-oriented differences between two decoded exports.
@@ -28,87 +22,6 @@ pub(crate) fn differences(committed: &ExportDocument, fresh: &ExportDocument) ->
     output
 }
 
-/// Collect semantic drift lines without coupling comparisons to formatting.
-struct DriftReport<'a> {
-    /// Ordered human-readable difference lines.
-    lines: &'a mut Vec<String>,
-}
-
-impl<'a> DriftReport<'a> {
-    /// Start a report over the supplied output buffer.
-    const fn new(lines: &'a mut Vec<String>) -> Self { Self { lines } }
-
-    /// Report a changed sequence of identifiers.
-    fn order(&mut self, field: &str, old: &[String], new: &[String]) {
-        if old != new {
-            self.lines
-                .push(format!("~ {field} order: {old:?} -> {new:?}"));
-        }
-    }
-
-    /// Report a changed string value.
-    fn string(&mut self, field: &str, old: &str, new: &str) {
-        if old != new {
-            self.lines.push(format!("~ {field}: {old:?} -> {new:?}"));
-        }
-    }
-
-    /// Report a changed string list.
-    fn strings(&mut self, field: &str, old: &[String], new: &[String]) {
-        if old != new {
-            self.lines.push(format!("~ {field}: {old:?} -> {new:?}"));
-        }
-    }
-
-    /// Report a changed optional string value.
-    fn optional_string(&mut self, field: &str, old: Option<&str>, new: Option<&str>) {
-        if old != new {
-            self.lines.push(format!("~ {field}: {old:?} -> {new:?}"));
-        }
-    }
-
-    /// Report a changed checkbox state.
-    fn state(&mut self, item: &str, old: ExportState, new: ExportState) {
-        self.string(&format!("{item} state"), old.as_str(), new.as_str());
-    }
-
-    /// Report an entry's optional table gaining, losing or changing cells.
-    fn table(&mut self, entry_name: &str, old: Option<&ExportTable>, new: Option<&ExportTable>) {
-        let name = format!("{entry_name} table");
-        match (old, new) {
-            (None, None) => {}
-            (None, Some(_)) => self.lines.push(format!("+ {name} added")),
-            (Some(_), None) => self.lines.push(format!("- {name} removed")),
-            (Some(previous), Some(table)) => {
-                self.strings(&format!("{name} header"), &previous.header, &table.header);
-                self.rows(&name, &previous.rows, &table.rows);
-            }
-        }
-    }
-
-    /// Report added, removed and changed body rows by source ordinal.
-    fn rows(&mut self, table_name: &str, old: &[Vec<String>], new: &[Vec<String>]) {
-        for (index, row) in new.iter().enumerate() {
-            let name = format!("{table_name} row {}", index + 1);
-            let Some(previous) = old.get(index) else {
-                self.lines.push(format!("+ {name} added"));
-                continue;
-            };
-            if previous != row {
-                // Debug-format each row so cell boundaries stay visible even
-                // when a cell carries a literal `|`; joining with pipes could
-                // render two different rows identically.
-                self.lines
-                    .push(format!("~ {name}: {previous:?} -> {row:?}"));
-            }
-        }
-        for index in new.len()..old.len() {
-            self.lines
-                .push(format!("- {table_name} row {} removed", index + 1));
-        }
-    }
-}
-
 /// Compare phases by their dotted number.
 fn compare_phases(old: &[ExportPhase], new: &[ExportPhase], report: &mut DriftReport<'_>) {
     for phase in new {
@@ -122,6 +35,11 @@ fn compare_phases(old: &[ExportPhase], new: &[ExportPhase], report: &mut DriftRe
             &format!("{item} requires"),
             &previous.requires,
             &phase.requires,
+        );
+        report.external(
+            &format!("{item} design_document_requires"),
+            &previous.design_document_requires,
+            &phase.design_document_requires,
         );
         compare_entries(&item, &previous.entries, &phase.entries, report);
         compare_entries(
@@ -172,6 +90,11 @@ fn compare_steps(
             &previous.requires,
             &step.requires,
         );
+        report.external(
+            &format!("{item} design_document_requires"),
+            &previous.design_document_requires,
+            &step.design_document_requires,
+        );
         compare_entries(&item, &previous.entries, &step.entries, report);
         compare_entries(
             &format!("{item} trailing"),
@@ -214,6 +137,11 @@ fn compare_tasks(
             &format!("{item} requires"),
             &previous.requires,
             &task.requires,
+        );
+        report.external(
+            &format!("{item} design_document_requires"),
+            &previous.design_document_requires,
+            &task.design_document_requires,
         );
         if previous.external_requires != task.external_requires {
             report
@@ -365,6 +293,11 @@ fn compare_detail(
     report.string(&format!("{name} title"), &old.title, &new.title);
     report.state(name, old.state, new.state);
     report.strings(&format!("{name} requires"), &old.requires, &new.requires);
+    report.external(
+        &format!("{name} design_document_requires"),
+        &old.design_document_requires,
+        &new.design_document_requires,
+    );
     compare_entries(name, &old.entries, &new.entries, report);
     compare_details(name, &old.details, &new.details, report);
 }

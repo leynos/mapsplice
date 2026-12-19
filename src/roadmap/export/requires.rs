@@ -1,91 +1,47 @@
 //! Dependency validation for export items using the rewriter's shared scanner.
 
-use std::{collections::HashSet, sync::Arc};
+use std::sync::Arc;
 
-use markdown::mdast::{ListItem, Node, Paragraph};
+use markdown::mdast::{ListItem, Node};
 
-use super::text::{entry_from_rendered, paragraph_entry, render_text};
+use super::{schema::ExportExternalRequirement, text::render_text};
 use crate::roadmap::{
     error::{RoadmapError, RoadmapResult},
     model::{MarkdownNodes, SubTaskEntry, TaskChild, TaskEntry},
+    ops::{CollectedToken, ExternalReference},
     source_location::{SourceLocation, source_location},
 };
 
-/// How a paragraph relates to a `Requires` dependency clause.
-#[derive(Debug, Eq, PartialEq)]
-pub(super) enum RequiresParagraph {
-    /// The paragraph is ordinary content.
-    Content,
-    /// The paragraph contains only a dependency clause.
-    ClauseOnly,
-    /// The paragraph contains a dependency clause followed by prose.
-    ClauseWithProse(String),
+/// Anchors and external references collected for one export item.
+#[derive(Debug, Default, Eq, PartialEq)]
+pub(super) struct ItemRequirements {
+    /// Roadmap anchors, deduplicated in first-occurrence order.
+    pub(super) requires: Vec<String>,
+    /// External design-document requirements in first-occurrence order.
+    pub(super) design_document_requires: Vec<ExportExternalRequirement>,
 }
 
-/// Classify a paragraph's dependency clause and any prose that follows it.
-///
-/// The clause ends at its last recognized anchor, so prose after that point is
-/// ordinary content. Without this split, a paragraph such as
-/// `Requires 1.1.1. Success: keep this.` would silently lose its `Success`
-/// entry. Text between the keyword and the final anchor remains part of the
-/// clause, matching the shared rewriter's scanner.
-pub(super) fn classify_paragraph(nodes: &[Node]) -> RoadmapResult<RequiresParagraph> {
-    let rendered = render_text(nodes)?;
-    let trimmed = rendered.trim_start();
-    if opens_with_formatted_keyword(nodes)? {
-        // `dependencies` rejects this form; classification only keeps the
-        // paragraph from being exported as content on the way to that error.
-        return Ok(RequiresParagraph::ClauseOnly);
-    }
-    if !opens_with_plain_keyword(nodes, "Requires") {
-        return Ok(RequiresParagraph::Content);
-    }
-    let clause_end = super::super::ops::dependency_candidates(trimmed)
-        .last()
-        .map_or("Requires".len(), |candidate| candidate.range.end);
-    let prose = trimmed
-        .get(clause_end..)
-        .unwrap_or_default()
-        .trim_start_matches(|character: char| {
-            character.is_whitespace() || matches!(character, '.' | ',' | ';' | ':')
-        });
-    Ok(if prose.is_empty() {
-        RequiresParagraph::ClauseOnly
-    } else {
-        RequiresParagraph::ClauseWithProse(prose.to_owned())
-    })
-}
+pub(super) use super::requires_clause::paragraph_entry_or_clause;
 
-/// Return the entry a paragraph contributes, or `None` for a dependency clause.
-pub(super) fn paragraph_entry_or_clause(
-    paragraph: &Paragraph,
-) -> RoadmapResult<Option<(Option<String>, String)>> {
-    match classify_paragraph(&paragraph.children)? {
-        RequiresParagraph::Content => paragraph_entry(paragraph).map(Some),
-        RequiresParagraph::ClauseOnly => Ok(None),
-        RequiresParagraph::ClauseWithProse(prose) => Ok(Some(entry_from_rendered(&prose))),
-    }
-}
-
-/// Collect and validate dependencies for phase or step content.
+/// Collect and validate requirements for phase or step content.
 pub(super) fn from_markdown(
     title: &MarkdownNodes,
     content: &[&MarkdownNodes],
-    known_anchors: &HashSet<String>,
-) -> RoadmapResult<Vec<String>> {
+    known_anchors: &std::collections::HashSet<String>,
+) -> RoadmapResult<ItemRequirements> {
     let mut nodes = title.nodes().to_vec();
     for section in content {
         nodes.extend_from_slice(section.nodes());
     }
     let source = first_source(std::iter::once(title).chain(content.iter().copied()));
-    dependencies(&nodes, source.as_deref(), known_anchors, true)
+    requirements(&nodes, source.as_deref(), known_anchors, true)
 }
 
-/// Collect dependencies owned by a task, excluding its nested checkbox items.
+/// Collect requirements owned by a task, excluding its nested checkbox items.
 pub(super) fn from_task(
     task: &TaskEntry,
-    known_anchors: &HashSet<String>,
-) -> RoadmapResult<Vec<String>> {
+    known_anchors: &std::collections::HashSet<String>,
+) -> RoadmapResult<ItemRequirements> {
     let mut nodes = task.summary.nodes().to_vec();
     let mut bodies = Vec::new();
     for child in task.children() {
@@ -95,21 +51,21 @@ pub(super) fn from_task(
         }
     }
     let source = first_source(std::iter::once(&task.summary).chain(bodies));
-    dependencies(&nodes, source.as_deref(), known_anchors, true)
+    requirements(&nodes, source.as_deref(), known_anchors, true)
 }
 
-/// Collect dependencies owned by a structural sub-task, excluding nested checkboxes.
+/// Collect requirements owned by a structural sub-task, excluding nested checkboxes.
 pub(super) fn from_sub_task(
     sub_task: &SubTaskEntry,
-    known_anchors: &HashSet<String>,
-) -> RoadmapResult<Vec<String>> {
+    known_anchors: &std::collections::HashSet<String>,
+) -> RoadmapResult<ItemRequirements> {
     let mut nodes = sub_task.summary.nodes().to_vec();
     nodes.extend_from_slice(sub_task.body.nodes());
     let source = first_source([&sub_task.summary, &sub_task.body]);
-    dependencies(&nodes, source.as_deref(), known_anchors, true)
+    requirements(&nodes, source.as_deref(), known_anchors, true)
 }
 
-/// Collect dependencies owned by an unnumbered checkbox item.
+/// Collect requirements owned by an unnumbered checkbox item.
 ///
 /// A bare list item carries no document handle of its own, so the caller
 /// supplies the document the item was parsed from. Without it, a diagnostic on
@@ -118,10 +74,10 @@ pub(super) fn from_sub_task(
 pub(super) fn from_checkbox(
     item: &ListItem,
     source_text: Option<&str>,
-    known_anchors: &HashSet<String>,
-) -> RoadmapResult<Vec<String>> {
+    known_anchors: &std::collections::HashSet<String>,
+) -> RoadmapResult<ItemRequirements> {
     let nodes = item.children.clone();
-    dependencies(&nodes, source_text, known_anchors, true)
+    requirements(&nodes, source_text, known_anchors, true)
 }
 
 /// Return the first document text available among the given collections.
@@ -129,13 +85,14 @@ fn first_source<'a>(collections: impl IntoIterator<Item = &'a MarkdownNodes>) ->
     collections.into_iter().find_map(MarkdownNodes::source)
 }
 
-/// Scan candidates in source order, rejecting malformed and unresolved anchors.
-fn dependencies(
+/// Scan tokens in source order, rejecting malformed anchors, ranges, and
+/// unresolved references while merging external requirements.
+fn requirements(
     nodes: &[Node],
     source_text: Option<&str>,
-    known_anchors: &HashSet<String>,
+    known_anchors: &std::collections::HashSet<String>,
     skip_checkbox_items: bool,
-) -> RoadmapResult<Vec<String>> {
+) -> RoadmapResult<ItemRequirements> {
     if let FormattedRequires::Found(location) = formatted_requires(nodes)? {
         return Err(RoadmapError::InvalidRoadmap {
             message: "formatted `Requires` keyword cannot be scanned for dependencies".to_owned(),
@@ -143,26 +100,73 @@ fn dependencies(
         });
     }
 
-    let candidates =
-        super::super::ops::collect_dependencies(nodes, source_text, skip_checkbox_items);
-    let mut dependencies = Vec::new();
-    for candidate in candidates {
-        let location = candidate.location;
-        let Some(anchor) = candidate.anchor else {
-            return Err(RoadmapError::InvalidRoadmap {
-                message: "invalid dependency anchor token".to_owned(),
-                location,
-            });
-        };
-        let number = anchor.to_string();
-        if !known_anchors.contains(&number) {
-            return Err(RoadmapError::DanglingDependency { anchor, location });
-        }
-        if !dependencies.contains(&number) {
-            dependencies.push(number);
+    let tokens = super::super::ops::collect_clause_tokens(nodes, source_text, skip_checkbox_items);
+    let mut collected = ItemRequirements::default();
+    for token in tokens {
+        match token {
+            CollectedToken::Anchor { anchor, location } => {
+                collect_anchor(&mut collected, anchor, location, known_anchors)?;
+            }
+            CollectedToken::External { external, .. } => {
+                merge_external(&mut collected.design_document_requires, &external);
+            }
+            CollectedToken::UnsupportedRange { location } => {
+                return Err(RoadmapError::InvalidRoadmap {
+                    message: concat!(
+                        "an internal reference range such as `H4-H5` is not supported; name ",
+                        "each reference separately"
+                    )
+                    .to_owned(),
+                    location,
+                });
+            }
         }
     }
-    Ok(dependencies)
+    Ok(collected)
+}
+
+/// Validate one anchor token and record it in first-occurrence order.
+fn collect_anchor(
+    collected: &mut ItemRequirements,
+    anchor: Option<crate::roadmap::RoadmapAnchor>,
+    location: Option<SourceLocation>,
+    known_anchors: &std::collections::HashSet<String>,
+) -> RoadmapResult<()> {
+    let Some(parsed) = anchor else {
+        return Err(RoadmapError::InvalidRoadmap {
+            message: "invalid dependency anchor token".to_owned(),
+            location,
+        });
+    };
+    let number = parsed.to_string();
+    if !known_anchors.contains(&number) {
+        return Err(RoadmapError::DanglingDependency {
+            anchor: parsed,
+            location,
+        });
+    }
+    if !collected.requires.contains(&number) {
+        collected.requires.push(number);
+    }
+    Ok(())
+}
+
+/// Record an external reference in the ordered, deduplicated requirement list.
+///
+/// Only identical `(document, refs)` pairs are deduplicated. Two mentions of
+/// the same document with distinct reference lists, such as `RFC-0002 G1` and
+/// `RFC-0002 G2`, stay separate entries so their grouping survives; order
+/// follows first occurrence, matching anchor deduplication.
+fn merge_external(requirements: &mut Vec<ExportExternalRequirement>, external: &ExternalReference) {
+    let duplicate = requirements.iter().any(|requirement| {
+        requirement.document == external.document && requirement.refs == external.refs
+    });
+    if !duplicate {
+        requirements.push(ExportExternalRequirement {
+            document: external.document.clone(),
+            refs: external.refs.clone(),
+        });
+    }
 }
 
 /// Find a bold `Requires` token that the plain-text scanner cannot reach.
@@ -221,79 +225,4 @@ pub(super) fn node_children(node: &Node) -> Option<&[Node]> {
         Node::MdxJsxTextElement(value) => Some(&value.children),
         _ => None,
     }
-}
-
-/// Return whether the paragraph opens with a bold `Requires` keyword.
-///
-/// Classification reads the Markdown nodes rather than the rendered prefix.
-/// Export rendering emits plain text literally, so escaped source such as
-/// `\*\*Requires\*\*` produces the same characters as a bold keyword; a
-/// rendered-prefix test would mistake that prose for a dependency clause and
-/// drop it from the export without an error. Only whitespace between the
-/// paragraph start and the strong node is ignored, matching `trim_start`.
-fn opens_with_formatted_keyword(nodes: &[Node]) -> RoadmapResult<bool> {
-    let Some(node) = nodes.iter().find(|node| !is_ignorable_prefix(node)) else {
-        return Ok(false);
-    };
-    let Node::Strong(strong) = node else {
-        return Ok(false);
-    };
-    Ok(render_text(&strong.children)?.trim() == "Requires")
-}
-
-/// Return whether a node adds no content before a formatted keyword.
-fn is_ignorable_prefix(node: &Node) -> bool {
-    match node {
-        Node::Text(text) => text.value.trim().is_empty(),
-        Node::Break(_) => true,
-        _ => false,
-    }
-}
-
-/// Return whether the leading plain-text run opens with the keyword.
-///
-/// Only the leading run of text and break nodes is inspected, so a bold
-/// keyword is never mistaken for plain text. A formatting node ends the run
-/// but keeps the text gathered before it, so a clause followed by formatted
-/// prose still opens with the keyword. Leading whitespace is trimmed but not
-/// collapsed; the keyword is a single word, so both forms agree.
-fn opens_with_plain_keyword(nodes: &[Node], keyword: &str) -> bool {
-    begins_keyword(leading_text_run(nodes).trim_start(), keyword)
-}
-
-/// Flatten the leading run of text and break nodes, stopping at anything else.
-///
-/// Text before a formatting node still counts: `Requires 1.1.1. Success:
-/// **keep this**.` opens with the plain keyword even though a formatting node
-/// appears later in the paragraph.
-fn leading_text_run(nodes: &[Node]) -> String {
-    let mut leading = String::new();
-    for node in nodes {
-        if !append_plain_text(node, &mut leading) {
-            break;
-        }
-    }
-    leading
-}
-
-/// Append one node's contribution to a plain-text run.
-///
-/// Returns `false` for a node that ends the run.
-fn append_plain_text(node: &Node, leading: &mut String) -> bool {
-    match node {
-        Node::Text(text) => leading.push_str(&text.value),
-        Node::Break(_) => leading.push(' '),
-        _ => return false,
-    }
-    true
-}
-
-/// Return whether a rendered value starts with a whole keyword.
-fn begins_keyword(value: &str, keyword: &str) -> bool {
-    value.strip_prefix(keyword).is_some_and(|remainder| {
-        remainder
-            .chars()
-            .next()
-            .is_none_or(|character| !character.is_ascii_alphanumeric())
-    })
 }

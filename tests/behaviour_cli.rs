@@ -273,3 +273,25 @@ fn complete_rejects_out_of_range_detail(
     let _ = cli_state?;
     Ok(())
 }
+
+#[scenario(
+    path = "tests/features/mapsplice.feature",
+    name = "Export records an external design-document requirement"
+)]
+fn export_records_external_requirement(
+    cli_state: CliFixture,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let _ = cli_state?;
+    Ok(())
+}
+
+#[scenario(
+    path = "tests/features/mapsplice.feature",
+    name = "A renumbering edit preserves an external design-document reference"
+)]
+fn renumbering_preserves_external_reference(
+    cli_state: CliFixture,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let _ = cli_state?;
+    Ok(())
+}

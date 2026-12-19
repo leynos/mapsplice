@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Current roadmap export contract version.
-pub(crate) const FORMAT_VERSION: u32 = 4;
+pub(crate) const FORMAT_VERSION: u32 = 5;
 
 /// Supported task checkbox states in the versioned JSON contract.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -47,6 +47,8 @@ pub(crate) struct ExportPhase {
     pub(crate) entries: Vec<ExportEntry>,
     /// Dependencies found in this phase's title and content.
     pub(crate) requires: Vec<String>,
+    /// External design documents this phase requires.
+    pub(crate) design_document_requires: Vec<ExportExternalRequirement>,
     /// Ordered steps in this phase.
     pub(crate) steps: Vec<ExportStep>,
     /// Content after the final step.
@@ -67,6 +69,8 @@ pub(crate) struct ExportStep {
     pub(crate) entries: Vec<ExportEntry>,
     /// Dependencies found in this step's title and content.
     pub(crate) requires: Vec<String>,
+    /// External design documents this step requires.
+    pub(crate) design_document_requires: Vec<ExportExternalRequirement>,
     /// Ordered tasks in this step.
     pub(crate) tasks: Vec<ExportTask>,
     /// Content after the task list.
@@ -99,6 +103,8 @@ pub(crate) struct ExportTask {
     pub(crate) requires: Vec<String>,
     /// Ordered selectors resolved by the consumer against a chosen revision.
     pub(crate) external_requires: Vec<ExternalRequirement>,
+    /// External design documents this task requires.
+    pub(crate) design_document_requires: Vec<ExportExternalRequirement>,
     /// Labelled and plain task-body entries.
     pub(crate) entries: Vec<ExportEntry>,
     /// Ordered structural and unnumbered checkbox details.
@@ -117,10 +123,26 @@ pub(crate) struct ExportDetail {
     pub(crate) state: ExportState,
     /// Ordered task-number dependencies.
     pub(crate) requires: Vec<String>,
+    /// External design documents this detail requires.
+    pub(crate) design_document_requires: Vec<ExportExternalRequirement>,
     /// Labelled and plain detail-body entries.
     pub(crate) entries: Vec<ExportEntry>,
     /// Nested checkbox details in source order.
     pub(crate) details: Vec<Self>,
+}
+
+/// An external design document named by a `Requires` clause.
+///
+/// The document is normalized to the hyphenated form (`RFC-0002`) while
+/// keeping the source's zero padding. Internal references are echoed exactly as
+/// written, in first-occurrence order.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ExportExternalRequirement {
+    /// Normalized document name such as `RFC-0002`.
+    pub(crate) document: String,
+    /// Internal references such as `G1`, in source order.
+    pub(crate) refs: Vec<String>,
 }
 
 /// One normalized paragraph, list item or table, with optional nested entries.

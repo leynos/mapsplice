@@ -7,11 +7,18 @@ checks that a committed view is current.
 
 ## Versioning
 
-The root `format_version` is `4`. Consumers should check this value before
+The root `format_version` is `5`. Consumers should check this value before
 reading other fields. Any change to the JSON shape or to the meaning of an
 existing field requires incrementing `FORMAT_VERSION` and updating this
 document. The exporter emits pretty JSON with two-space indentation, fixed
 field order, and one final newline.
+
+Version 5 adds the `design_document_requires` array to phase, step, task, and
+detail objects, recording dependencies on external design documents such as
+RFCs and ADRs. The array is always present and is empty when no external
+reference appears. Version 4 added the `external_requires` array to task
+objects, recording project-qualified roadmap prerequisites; that array is
+distinct from `design_document_requires` and records a different concept.
 
 Version 4 adds `external_requires` to each task. A direct task bullet such as
 `Depends on Tools 6.1, 7.1.1 through 7.2.2 and 8.1.` contributes three ordered
@@ -52,21 +59,29 @@ roadmap reparsable no longer appeared in exported values. Version 1 escaped
 them, so a value such as `Cost (estimate)` arrived as `Cost \(estimate\)`. No
 field other than `table` was added, removed or renamed.
 
+A build at the current version reports a committed export from an earlier
+version as drift naming the version change when its fields still decode against
+the current schema; when decoding fails, the command instead reports an invalid
+committed export that names the unsupported version. A version-4 export that
+contains items lacks the new `design_document_requires` array and so takes the
+invalid-export path, while a document with no items still decodes and takes the
+drift path.
+
 ## Root and item fields
 
 All arrays retain Markdown source order. Numbers are dotted strings. Checkbox
 states are `open` or `done`. Fields are always present, including fields whose
 value is `null` or an empty array.
 
-| Object | Fields                                                                            |
-| ------ | --------------------------------------------------------------------------------- |
-| Root   | `format_version`, `phases`                                                        |
-| Phase  | `number`, `title`, `entries`, `requires`, `steps`, `trailing`                     |
-| Step   | `number`, `title`, `question`, `entries`, `requires`, `tasks`, `trailing`         |
-| Task   | `number`, `title`, `state`, `requires`, `external_requires`, `entries`, `details` |
-| Detail | `number`, `title`, `state`, `requires`, `entries`, `details`                      |
-| Entry  | `key`, `value`, `entries`, `table`                                                |
-| Table  | `header`, `rows`                                                                  |
+| Object | Fields                                                                                                        |
+| ------ | ------------------------------------------------------------------------------------------------------------- |
+| Root   | `format_version`, `phases`                                                                                    |
+| Phase  | `number`, `title`, `entries`, `requires`, `design_document_requires`, `steps`, `trailing`                     |
+| Step   | `number`, `title`, `question`, `entries`, `requires`, `design_document_requires`, `tasks`, `trailing`         |
+| Task   | `number`, `title`, `state`, `requires`, `external_requires`, `design_document_requires`, `entries`, `details` |
+| Detail | `number`, `title`, `state`, `requires`, `design_document_requires`, `entries`, `details`                      |
+| Entry  | `key`, `value`, `entries`, `table`                                                                            |
+| Table  | `header`, `rows`                                                                                              |
 
 `question` is the first unlabelled step paragraph, or `null` when there is no
 such paragraph. A detail's `number` is its dotted structural sub-task number;
@@ -173,11 +188,58 @@ task-body content. A dependency bullet contributes no entry of its own, but its
 supported child blocks are exported as entries and unsupported nesting is
 rejected with a source location, so no content is silently discarded.
 
-A clause ends at its last recognized anchor, so prose after that point is
+A clause ends at its last recognized token, so prose after that point is
 ordinary content and is exported as an entry. For example,
 `Requires 1.1.1. Success: keep this.` retains a `Success` entry. Text between
-the keyword and the final anchor remains part of the clause, matching the
-shared rewriter's scanner.
+the keyword and the final token remains part of the clause, matching the shared
+rewriter's scanner.
+
+### External design documents
+
+A `Requires` clause may also name an external design document, such as an RFC
+or an architectural decision record (ADR). An external reference is a document
+type, `RFC` or `ADR`, followed by its number. The type match is case-sensitive.
+The number follows either a hyphen or whitespace and may be zero-padded, so
+`RFC-0002` (preferred), `RFC 0002`, `ADR-003`, and `ADR 007` are all accepted.
+One or more internal references may follow the number, naming a gate, decision
+or section: ASCII letters followed by digits, with or without a hyphen (`G1` or
+`G-2`). References are separated by whitespace or a comma, as in
+`RFC 0002 G1, G-2`. A document type always begins its own external reference, so
+`RFC 0002 G1, ADR 003 H2` names two documents; `ADR 003` is not read as a
+reference of the first. A document number or internal reference must be
+complete: a dotted citation such as `RFC 1.1.3` is not read as document
+`RFC-1`, and `G1.2` is not read as reference `G1`; their text stays prose. When
+a document reference and a hyphen-prefixed word meet in one clause, such as
+`RFC-0002,task-2.1.1`, documentary context takes precedence: a
+letters-then-hyphen prefix followed by dotted digits is treated as documentary
+prose when connected to the document only by whitespace, commas, or `and`. An
+intervening word such as `the` ends that context, so in
+`RFC-0002 and the task-2.1.1` the base anchor scanner sees `2.1.1`. Outside a
+document context, `task-2.1.1` keeps the base scanning behaviour and `2.1.1` is
+an anchor candidate. A document written after a section sigil, such as
+`Requires §RFC-0002`, is a section pointer rather than a dependency and
+contributes no entry.
+
+External references may appear anywhere in the clause, before, between, or
+after roadmap anchors, with prose around them.
+`Requires 14.1.3 and the scope/origin foundation from RFC 0002` records anchor
+`14.1.3` and the document `RFC-0002`. An external reference belongs to the same
+item as the clause that names it and is recorded in that item's
+`design_document_requires` array.
+
+Each element of `design_document_requires` is an object with a `document`
+string and a `refs` array of strings. The document is normalized to the
+hyphenated form while keeping the source's zero padding, so both `RFC 0002` and
+`RFC-0002` export as `RFC-0002`. Internal references are echoed exactly as
+written. Only identical `(document, refs)` pairs are deduplicated, in
+first-occurrence order: two mentions of one document with distinct reference
+lists, such as `RFC-0002 G1` and `RFC-0002 G2`, stay separate entries so their
+grouping survives. External references never resolve against the roadmap and
+are never renumbered.
+
+A range of internal references such as `H4-H5` is not supported and is rejected
+with a source location, because guessing which references it means would be
+unsafe. Name each reference separately instead.
 
 ## Footnotes
 
@@ -250,7 +312,7 @@ scanner and renderer are unchanged.
 
 ```json
 {
-  "format_version": 4,
+  "format_version": 5,
   "phases": [
     {
       "number": "1",
@@ -281,6 +343,7 @@ scanner and renderer are unchanged.
         }
       ],
       "requires": [],
+      "design_document_requires": [],
       "steps": [
         {
           "number": "1.1",
@@ -288,6 +351,7 @@ scanner and renderer are unchanged.
           "question": "Can downstream tools read the roadmap?",
           "entries": [],
           "requires": [],
+          "design_document_requires": [],
           "tasks": [
             {
               "number": "1.1.1",
@@ -295,6 +359,7 @@ scanner and renderer are unchanged.
               "state": "open",
               "requires": [],
               "external_requires": [],
+              "design_document_requires": [],
               "entries": [],
               "details": [
                 {
@@ -302,6 +367,7 @@ scanner and renderer are unchanged.
                   "title": "Compare committed output",
                   "state": "open",
                   "requires": [],
+                  "design_document_requires": [],
                   "entries": [],
                   "details": []
                 }
