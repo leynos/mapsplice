@@ -172,3 +172,54 @@ fn definition_moves_preserve_citation_order(
 ) -> TestResult {
     assert_move_order(workspace, case)
 }
+
+/// Assert rendered GFM HTML binds `label` to `expected`, not `forbidden`.
+fn assert_html_binding(output: &str, label: &str, expected: &str, forbidden: &str) -> TestResult {
+    let html = markdown::to_html_with_options(output, &markdown::Options::gfm())
+        .map_err(|error| format!("rendered output must parse as GFM: {error:?}"))?;
+    let item = format!("user-content-fn-{label}");
+    if !html.contains(&item) || !html.contains(expected) {
+        return Err(format!(
+            "the [^{label}] citation must bind to {expected}\nHTML:\n{html}\noutput:\n{output}"
+        )
+        .into());
+    }
+    if html.contains(forbidden) {
+        return Err(format!(
+            "the [^{label}] citation must not bind to \
+             {forbidden}\nHTML:\n{html}\noutput:\n{output}"
+        )
+        .into());
+    }
+    Ok(())
+}
+
+/// A split subtree must keep same-label copies in source order when reparsed.
+///
+/// The conflicting nested `[^drop]` keeps its definition in trailing, while
+/// both `[^x]` definitions belong in the body. Rendering the rewritten roadmap
+/// as GFM HTML must bind `[^drop]` to Task source and `[^x]` to First source,
+/// not to copies left inside retained definitions.
+#[rstest]
+fn split_subtree_reparse_keeps_first_citation_binding(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let output = insert_before_first_task(
+        workspace,
+        concat!(
+            "# Roadmap\n\n",
+            "## 1. Phase\n\n",
+            "### 1.1. Step\n\n",
+            "- [ ] 1.1.1. First.[^drop]\n\n",
+            "  [^drop]: Task source.\n\n",
+            "[^keep]: Keep.\n\n",
+            "    [^drop]: Later drop.\n\n",
+            "        [^x]: First source.\n\n",
+            "    [^x]: Second source.\n\n",
+            "- [ ] 1.1.2. Second.[^x]\n",
+        ),
+    )?;
+
+    assert_html_binding(&output, "drop", "Task source.", "Later drop.")?;
+    assert_html_binding(&output, "x", "First source.", "Second source.")
+}

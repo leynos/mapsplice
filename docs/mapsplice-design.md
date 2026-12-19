@@ -189,7 +189,9 @@ ahead of the merged list so it precedes later tasks and their definitions,
 while one whose label is already defined by a task or sub-task stays after the
 task list so the earlier definition keeps the citation binding. A subtree
 containing both kinds is split so each definition follows its own rule, while
-definitions sharing a label keep source order. A split subtree is rendered
+definitions sharing a label keep source order. A split subtree promotes its
+nested definitions to the top level of their destination so copies extracted
+from different ancestors keep source order. A split subtree is rendered
 canonically because its preserved bytes still contain the extracted definition;
 canonical rendering cannot yet emit an inline image in such a subtree, which
 issue #315 tracks. Deleting or replacing a step or phase carries its standalone

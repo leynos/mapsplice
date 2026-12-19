@@ -27,7 +27,10 @@ type NodesWithSource = Vec<NodeWithSource>;
 /// renders after the tasks and cannot take the binding. Other labels move to
 /// `body` so they precede a later task's definition of the same label, and a
 /// mixed nested subtree is split so each label follows its own rule while
-/// definitions sharing a label keep their source order.
+/// definitions sharing a label keep their source order. A split subtree
+/// promotes all of its nested definitions to the top level of their
+/// destination, so a definition extracted from one ancestor cannot straddle
+/// another copy still nested inside a retained ancestor.
 pub(in crate::roadmap) fn move_definitions_to_body(step: &mut StepSection) {
     if !step.trailing.nodes().iter().any(is_footnote_definition) {
         return;
@@ -50,11 +53,11 @@ fn labels_defined_by_tasks(step: &StepSection) -> BTreeSet<String> {
 ///
 /// Non-definition nodes stay in `trailing`. A definition moves to `body` when
 /// its label is absent from `excluded_labels`, and stays in `trailing` when a
-/// task already defines that label. Nested definitions are handled
-/// independently so a conflicting descendant is extracted from a movably
-/// placed ancestor, or a non-conflicting descendant is extracted from a
-/// retained ancestor. A modified subtree loses preserved source because its
-/// original bytes still contain the extracted definition.
+/// task already defines that label. A subtree carrying a definition for both
+/// destinations is split and every nested definition is promoted to its
+/// destination so definitions sharing a label keep pre-order source order. A
+/// modified subtree loses preserved source because its original bytes still
+/// contain the extracted definitions.
 fn partition_definitions(
     nodes: NodesWithSource,
     excluded_labels: &BTreeSet<String>,
@@ -65,9 +68,13 @@ fn partition_definitions(
         let (processed, changed, destination) = match definition_destination(&node, excluded_labels)
         {
             Some(target) => {
-                let (processed_node, child_changed) =
-                    split_node_children(node, target, excluded_labels, &mut split);
-                (processed_node, child_changed, target)
+                if has_conflicting_descendant(&node, target, excluded_labels) {
+                    let (processed_node, _) =
+                        promote_nested_definitions(node, excluded_labels, &mut split);
+                    (processed_node, true, target)
+                } else {
+                    (node, false, target)
+                }
             }
             None => (node, false, Destination::Trailing),
         };
@@ -95,14 +102,45 @@ fn definition_destination(node: &Node, excluded_labels: &BTreeSet<String>) -> Op
     })
 }
 
-/// Recursively split definition children according to their own destinations.
+/// Return whether a descendant definition needs a different destination.
 ///
-/// Returns the node and whether any descendant definition was extracted or
-/// dropped. A non-definition container whose children were all extracted is
-/// dropped instead of left empty.
-fn split_node_children(
+/// A changed subtree promotes every nested definition, so a single conflicting
+/// descendant makes the whole subtree split.
+fn has_conflicting_descendant(
+    node: &Node,
+    root_destination: Destination,
+    excluded_labels: &BTreeSet<String>,
+) -> bool {
+    node.children().is_some_and(|children| {
+        children
+            .iter()
+            .any(|child| child_conflicts_with_root(child, root_destination, excluded_labels))
+    })
+}
+
+/// Return whether `child` or one of its descendants conflicts with the root.
+fn child_conflicts_with_root(
+    child: &Node,
+    root_destination: Destination,
+    excluded_labels: &BTreeSet<String>,
+) -> bool {
+    definition_destination(child, excluded_labels).map_or_else(
+        || has_conflicting_descendant(child, root_destination, excluded_labels),
+        |destination| {
+            destination != root_destination
+                || has_conflicting_descendant(child, root_destination, excluded_labels)
+        },
+    )
+}
+
+/// Recursively promote every descendant definition to its destination list.
+///
+/// Definitions are placed with pre-order positions so same-label copies keep
+/// source order even when extracted from different ancestors. A non-definition
+/// container whose children were all extracted is dropped instead of left
+/// empty.
+fn promote_nested_definitions(
     mut node: Node,
-    destination: Destination,
     excluded_labels: &BTreeSet<String>,
     split: &mut SplitDefinitions,
 ) -> (Node, bool) {
@@ -112,52 +150,34 @@ fn split_node_children(
     let mut retained = Vec::with_capacity(children.len());
     let mut changed = false;
     for child in std::mem::take(children) {
-        let (maybe_child, child_changed) = split_child(child, destination, excluded_labels, split);
-        changed |= child_changed;
-        if let Some(retained_child) = maybe_child {
-            retained.push(retained_child);
+        if let Some(destination) = definition_destination(&child, excluded_labels) {
+            let order = split.reserve_order();
+            let (extracted, _) = promote_nested_definitions(child, excluded_labels, split);
+            split.place(
+                destination,
+                OrderedNode {
+                    order,
+                    node: extracted,
+                    source: None,
+                },
+            );
+            changed = true;
+        } else {
+            let had_children = child.children().is_some_and(|nodes| !nodes.is_empty());
+            let (processed, child_changed) =
+                promote_nested_definitions(child, excluded_labels, split);
+            let is_empty_container =
+                had_children && processed.children().is_some_and(Vec::is_empty);
+            if is_empty_container {
+                changed = true;
+            } else {
+                retained.push(processed);
+                changed |= child_changed;
+            }
         }
     }
     *children = retained;
     (node, changed)
-}
-
-/// Process one child, returning the retained node (or `None` when extracted
-/// or dropped) and whether the parent's content changed.
-fn split_child(
-    child: Node,
-    destination: Destination,
-    excluded_labels: &BTreeSet<String>,
-    split: &mut SplitDefinitions,
-) -> (Option<Node>, bool) {
-    if let Some(child_destination) = definition_destination(&child, excluded_labels) {
-        if child_destination == destination {
-            let (retained_node, child_changed) =
-                split_node_children(child, child_destination, excluded_labels, split);
-            return (Some(retained_node), child_changed);
-        }
-        let order = split.reserve_order();
-        let (extracted, _) = split_node_children(child, child_destination, excluded_labels, split);
-        split.place(
-            child_destination,
-            OrderedNode {
-                order,
-                node: extracted,
-                source: None,
-            },
-        );
-        return (None, true);
-    }
-
-    let had_children = child.children().is_some_and(|nodes| !nodes.is_empty());
-    let (processed, child_changed) =
-        split_node_children(child, destination, excluded_labels, split);
-    let is_empty_container = had_children && processed.children().is_some_and(Vec::is_empty);
-    if is_empty_container {
-        (None, true)
-    } else {
-        (Some(processed), child_changed)
-    }
 }
 
 /// What to retain from a node whose children were processed.

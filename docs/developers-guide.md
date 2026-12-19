@@ -228,25 +228,27 @@ into the step body ahead of the merged list. A mixed definition subtree is
 split: a non-conflicting outer definition moves to the body without dragging a
 conflicting nested definition ahead of the task that owns its label, and a
 non-conflicting nested definition is extracted from a retained outer
-definition. Definitions sharing a label stay in source order.
-`footnote_rules/labels.rs` owns `definition_label` and
-`collect_definition_labels`. `footnote_rules/rescue.rs` rescues definitions
-from a deleted or replaced step or phase: `take_phase_definitions` and
-`take_step_definitions` collect them in render order, `place_phase_definitions`
-and `place_rescued_definitions` re-seat them ahead of the surviving section's
-own definitions, and `retain_unreplaced_definitions` passes each rescued node
-through `footnote_rules/prune.rs`. That helper drops a rescued definition whose
-own label the replacement fragment defines and removes colliding nested
-definitions from a surviving outer definition, so the fragment's definition
-wins while a non-conflicting outer definition stays. A dropped or edited
-definition yields its surviving non-conflicting descendants in place: for a
-dropped definition they are promoted to the enclosing list, and inside a
-surviving parent they replace the removed nested definition, preserving the
-original relative order of surviving duplicate labels so a citation to a nested
-label keeps its source. An affected or split subtree loses its preserved bytes
-and renders canonically, because the bytes still contain the removed or moved
-definition; the canonical renderer rejects inline images in such a subtree
-(issue #315).
+definition. Definitions sharing a label stay in source order. A split subtree
+promotes its remaining nested definitions to the top level of their destination
+so copies extracted from different ancestors cannot straddle another copy still
+nested inside a retained ancestor. `footnote_rules/labels.rs` owns
+`definition_label` and `collect_definition_labels`. `footnote_rules/rescue.rs`
+rescues definitions from a deleted or replaced step or phase:
+`take_phase_definitions` and `take_step_definitions` collect them in render
+order, `place_phase_definitions` and `place_rescued_definitions` re-seat them
+ahead of the surviving section's own definitions, and
+`retain_unreplaced_definitions` passes each rescued node through
+`footnote_rules/prune.rs`. That helper drops a rescued definition whose own
+label the replacement fragment defines and removes colliding nested definitions
+from a surviving outer definition, so the fragment's definition wins while a
+non-conflicting outer definition stays. A dropped or edited definition yields
+its surviving non-conflicting descendants in place: for a dropped definition
+they are promoted to the enclosing list, and inside a surviving parent they
+replace the removed nested definition, preserving the original relative order
+of surviving duplicate labels so a citation to a nested label keeps its source.
+An affected or split subtree loses its preserved bytes and renders canonically,
+because the bytes still contain the removed or moved definition; the canonical
+renderer rejects inline images in such a subtree (issue #315).
 
 Placement follows source order, not convenience. `footnote_rules/rescue.rs`
 prepends definitions rescued from a removed phase to a phase now at the removed

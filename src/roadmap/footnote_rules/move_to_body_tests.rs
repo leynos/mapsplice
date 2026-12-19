@@ -3,6 +3,7 @@
 use std::{collections::BTreeSet, sync::Arc};
 
 use markdown::{ParseOptions, mdast::Node, to_mdast};
+use rstest::rstest;
 
 use super::{move_definitions_to_body, partition_definitions};
 use crate::roadmap::{
@@ -211,5 +212,74 @@ fn nested_alternating_destinations_keep_source_order() {
         body_texts,
         vec!["Child.".to_owned()],
         "the extracted body definition must retain its content"
+    );
+}
+
+/// One mixed-subtree fixture and the label retained in trailing.
+#[derive(Clone, Copy)]
+struct SplitOrderCase {
+    /// Task-list source that defines the conflicting label.
+    tasks: &'static str,
+    /// Trailing definition source whose labels split across destinations.
+    trailing: &'static str,
+    /// Label of the conflicting definition that stays in trailing.
+    conflicting_label: &'static str,
+    /// Diagnostic describing the source-order relationship.
+    message: &'static str,
+}
+
+#[rstest]
+#[case::extracted_before_retained(SplitOrderCase {
+    tasks: "- [ ] 1.1.1. First.[^drop]\n\n  [^drop]: Task source.\n",
+    trailing: concat!(
+        "[^keep]: Keep.\n\n",
+        "    [^drop]: Later drop.\n\n",
+        "        [^x]: First source.\n\n",
+        "    [^x]: Second source.\n",
+    ),
+    conflicting_label: "drop",
+    message: "the changed subtree must promote every body definition in source order",
+})]
+#[case::retained_before_extracted(SplitOrderCase {
+    tasks: "- [ ] 1.1.1. First.[^block]\n\n  [^block]: Task source.\n",
+    trailing: concat!(
+        "[^keep]: Keep.\n\n",
+        "    [^x]: First source.\n\n",
+        "    [^block]: Blocking.\n\n",
+        "        [^x]: Second source.\n",
+    ),
+    conflicting_label: "block",
+    message: "a retained copy must precede a later extracted copy",
+})]
+fn split_subtree_promotes_same_destination_copies_in_source_order(#[case] case: SplitOrderCase) {
+    let mut step = step_with_tasks_and_trailing(case.tasks, case.trailing);
+
+    move_definitions_to_body(&mut step);
+
+    assert_eq!(
+        top_level_labels(step.body.nodes()),
+        vec!["keep".to_owned(), "x".to_owned(), "x".to_owned()],
+        "{}",
+        case.message
+    );
+    assert_eq!(
+        top_level_labels(step.trailing.nodes()),
+        vec![case.conflicting_label.to_owned()],
+        "{}",
+        case.message
+    );
+    let mut body_texts = Vec::new();
+    for body_node in step.body.nodes() {
+        text_values(std::slice::from_ref(body_node), &mut body_texts);
+    }
+    assert_eq!(
+        body_texts,
+        vec![
+            "Keep.".to_owned(),
+            "First source.".to_owned(),
+            "Second source.".to_owned()
+        ],
+        "{}",
+        case.message
     );
 }
