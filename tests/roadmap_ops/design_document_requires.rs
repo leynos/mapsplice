@@ -6,11 +6,12 @@
 //! they exercise the shared scanner through both the rewrite and the render
 //! paths.
 
-use mapsplice::run_from_args;
+use mapsplice::{MapspliceError, RoadmapError, run_from_args};
 use rstest::rstest;
 
 use super::{
     assert_contains,
+    assert_equal,
     support::{TestResult, Workspace, workspace},
 };
 
@@ -76,6 +77,121 @@ fn insert_preserves_an_external_reference_while_renumbering_anchors(
         &stdout,
         "- [ ] 1.1.3. Consumer. Requires 1.1.2 and ADR-007.",
     );
+    Ok(())
+}
+
+/// Dotted RFC and ADR citation text survives a rewrite byte for byte.
+///
+/// The dotted numbers are citations, not document numbers or local anchors, so
+/// only the roadmap anchor beside them may be renumbered.
+#[rstest]
+#[serial_test::serial(observability_metrics)]
+fn delete_preserves_dotted_rfc_and_adr_citations(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Example\n\n",
+        "## 1. Phase one\n\n",
+        "### 1.1. Step one\n\n",
+        "- [ ] 1.1.1. First task.\n\n",
+        "## 2. Phase two\n\n",
+        "### 2.1. Step two\n\n",
+        "- [ ] 2.1.1. Consumer. Requires 2.1.1 and RFC 1.1.3 and ADR 1.1.4.\n",
+    ))?;
+
+    let outcome = run_from_args(["mapsplice", "delete", test_workspace.target.as_str(), "1"])
+        .expect("delete command should succeed");
+    let stdout = outcome.stdout.unwrap_or_default();
+
+    assert_contains(
+        &stdout,
+        "- [ ] 1.1.1. Consumer. Requires 1.1.1 and RFC 1.1.3 and ADR 1.1.4.",
+    );
+    Ok(())
+}
+
+/// A dotted internal reference is left outside the document token during a
+/// rewrite rather than being truncated to its reference prefix.
+#[rstest]
+#[serial_test::serial(observability_metrics)]
+fn delete_preserves_a_dotted_internal_reference(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Example\n\n",
+        "## 1. Phase one\n\n",
+        "### 1.1. Step one\n\n",
+        "- [ ] 1.1.1. First task.\n\n",
+        "## 2. Phase two\n\n",
+        "### 2.1. Step two\n\n",
+        "- [ ] 2.1.1. Consumer. Requires 2.1.1 and RFC-0002 G1.2.\n",
+    ))?;
+
+    let outcome = run_from_args(["mapsplice", "delete", test_workspace.target.as_str(), "1"])
+        .expect("delete command should succeed");
+    let stdout = outcome.stdout.unwrap_or_default();
+
+    assert_contains(
+        &stdout,
+        "- [ ] 1.1.1. Consumer. Requires 1.1.1 and RFC-0002 G1.2.",
+    );
+    Ok(())
+}
+
+/// A rewrite rejects an unsupported range with a located diagnostic and leaves
+/// an in-place target byte-identical.
+#[rstest]
+#[case::single_text(
+    concat!(
+        "# Example\n\n",
+        "## 1. Phase one\n\n",
+        "### 1.1. Step one\n\n",
+        "- [ ] 1.1.1. First task.\n\n",
+        "## 2. Phase two\n\n",
+        "### 2.1. Step two\n\n",
+        "- [ ] 2.1.1. Consumer. Requires 2.1.1 and RFC-0002 H4-H5.\n",
+    ),
+    13
+)]
+#[case::grouped_clause(
+    concat!(
+        "# Example\n\n",
+        "## 1. Phase one\n\n",
+        "### 1.1. Step one\n\n",
+        "- [ ] 1.1.1. First task.\n\n",
+        "## 2. Phase two\n\n",
+        "### 2.1. Step two\n\n",
+        "- [ ] 2.1.1. Consumer. Requires 2.1.1 and RFC-0002\\\n",
+        "  H4-H5.\n",
+    ),
+    14
+)]
+#[serial_test::serial(observability_metrics)]
+fn in_place_delete_rejects_an_internal_reference_range(
+    workspace: TestResult<Workspace>,
+    #[case] target: &str,
+    #[case] expected_line: usize,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(target)?;
+    let original = test_workspace.read_target()?;
+
+    let error = run_from_args([
+        "mapsplice",
+        "--in-place",
+        "delete",
+        test_workspace.target.as_str(),
+        "1",
+    ])
+    .expect_err("an internal reference range must reject the edit");
+
+    let MapspliceError::Roadmap(RoadmapError::InvalidRoadmap { message, location }) = error else {
+        return Err(format!("expected a range diagnostic, got {error:?}").into());
+    };
+    assert_contains(&message, "an internal reference range");
+    let Some(reported) = location else {
+        return Err("the range rejection should carry a source location".into());
+    };
+    assert_equal(&reported.line, &expected_line);
+    assert_equal(&test_workspace.read_target()?, &original);
     Ok(())
 }
 

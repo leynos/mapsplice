@@ -28,6 +28,9 @@ fn recognized(value: &str) -> (String, Vec<String>) {
 #[case::with_and_connector_spaced("RFC-0002 G1 and G2", "RFC-0002", &["G1", "G2"])]
 #[case::trailing_prose("RFC-0002 G1 and 1.1.1", "RFC-0002", &["G1"])]
 #[case::terminated_by_period("RFC-0002.", "RFC-0002", &[])]
+// A terminal full stop ends the reference list rather than continuing it as a
+// dotted number, so the reference before it is still recognized.
+#[case::reference_terminated_by_period("RFC-0002 G1.", "RFC-0002", &["G1"])]
 // A non-breaking space is whitespace, so it separates the type from its number
 // just as a normal space does; otherwise the digits could be read as an anchor.
 #[case::non_breaking_space("RFC\u{00a0}0002", "RFC-0002", &[])]
@@ -59,6 +62,11 @@ fn external_references_are_recognized(
 #[case::no_number("RFC-")]
 #[case::number_runs_into_letters("RFC-0002A")]
 #[case::no_separator("RFC0002")]
+// A dotted number after the type is a citation, not a document number
+// truncated to its first component.
+#[case::dotted_document_citation("RFC 1.1.3")]
+#[case::dotted_adr_citation("ADR 1.1.4")]
+#[case::dotted_hyphenated_citation("RFC-1.1.3")]
 fn malformed_or_foreign_shapes_are_not_recognized(#[case] value: &str) {
     let result = scan(value, 0).expect("a foreign shape is not an error");
 
@@ -140,6 +148,30 @@ fn the_scanner_reports_the_offset_after_the_reference() {
         "RFC-0002 G1 and 1.1.1".get(scanned.end..),
         Some(" and 1.1.1"),
         "the trailing text should begin with the separating space"
+    );
+}
+
+/// A dotted continuation belongs to the prose, not to the internal reference
+/// before it: consuming `G1` from `G1.2` would be a prefix match.
+#[rstest]
+#[case::plain_reference("RFC-0002 G1.2.")]
+#[case::hyphenated_reference("RFC-0002 G-1.2.")]
+fn a_dotted_internal_reference_is_not_consumed_as_a_prefix(#[case] value: &str) {
+    let scanned = scan(value, 0)
+        .expect("a dotted continuation is not a range error")
+        .expect("the document itself is still recognized");
+
+    assert_eq!(
+        scanned.reference,
+        super::ExternalReference {
+            document: "RFC-0002".to_owned(),
+            refs: Vec::new(),
+        },
+        "a dotted continuation must not be truncated to a reference prefix in {value:?}"
+    );
+    assert_eq!(
+        scanned.end, 8,
+        "the scan should stop after the document number in {value:?}"
     );
 }
 

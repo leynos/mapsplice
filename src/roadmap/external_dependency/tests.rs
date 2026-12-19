@@ -157,6 +157,10 @@ fn project_qualifier_has_a_bounded_selector_scope(#[case] context: &str, #[case]
 #[rstest]
 #[case::rfc("Requires 2.1 and RFC ", true)]
 #[case::adr("Requires 2.1 and ADR ", true)]
+// A dotted citation after the hyphenated type leaves `RFC-` before its numeric
+// suffix, which must stay nonlocal just like the spaced form.
+#[case::rfc_hyphen("Requires 2.1 and RFC-", true)]
+#[case::adr_hyphen("Requires 2.1 and ADR-", true)]
 #[case::archive("See archive work ", true)]
 #[case::archive_range("See archive work 3.2.3 through ", true)]
 #[case::archive_conjunction("See archive work 3.1.4 and ", true)]

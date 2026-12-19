@@ -206,11 +206,18 @@ impl ReferenceContext<'_> {
     }
 
     /// Decide whether this candidate is owned by a foreign or document cue.
+    ///
+    /// The hyphenated cues cover dotted citations such as `RFC-1.1.3`, whose
+    /// document prefix is not a complete document number but whose numeric
+    /// suffix must still stay out of local renumbering.
     fn is_nonlocal(self) -> bool {
         if self.has_project_qualified_prefix() {
             return true;
         }
-        if matches!(self.0.split_whitespace().next_back(), Some("RFC" | "ADR")) {
+        if matches!(
+            self.0.split_whitespace().next_back(),
+            Some("RFC" | "ADR" | "RFC-" | "ADR-")
+        ) {
             return true;
         }
         self.has_archive_work_prefix()

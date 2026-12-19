@@ -327,8 +327,11 @@ against the roadmap, are never renumbered, and no edit alters their text.
 Rewriting an item re-renders its summary, so whitespace inside a reference can
 normalize (a CRLF hard break becomes a single space) as it does for any other
 text; the reference's own characters, padding and internal references are kept.
-A range of internal references such as `H4-H5` is rejected by `export` rather
-than guessed at; name each reference separately instead.
+A range of internal references such as `H4-H5` is rejected by `export` and by
+rewriting edits rather than guessed at; name each reference separately instead.
+The document number and each internal reference must be complete: a dotted
+citation such as `RFC 1.1.3` is not read as `RFC-1`, and `G1.2` is not read as
+`G1`; their text stays ordinary prose.
 
 Dependency references follow the item, not the number. Inserting items shifts
 the anchors of everything after the insertion point while leaving every

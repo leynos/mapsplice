@@ -398,7 +398,20 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   module already documented as the shared home for byte-level scanner
   primitives, taking `dependency_text` to 362 lines and `dependency_bytes` to
   77.
-- [ ] Remaining: re-run the seven gates and hosted CI on `c9474e8`, obtain
+- [x] (2026-12-18) CodeRabbit's ExecPlan and original-issue assessments on
+  `11f1178` found dotted-number prefix bugs and two evidence gaps, all fixed:
+  - `document_prefix` rejects a digit run that continues into `.<digit>`, so
+    `RFC 1.1.3` and `ADR 1.1.4` are no longer read as `RFC-1` / `ADR-1`;
+    `consume_reference_tail` got the same check so `G1.2` is not read as `G1`.
+    `is_nonlocal_reference_context` also treats a trailing `RFC-` / `ADR-` as a
+    non-local cue, protecting hyphenated dotted citations during rewriting.
+  - Added unit, export, and rewrite regressions for dotted citations, dotted
+    internal references, a terminal full stop after a reference, and in-place
+    `H4-H5` rejection in single-text and grouped-clause forms.
+  - Corrected `docs/roadmap-export-format.md` to describe identical
+    `(document, refs)` deduplication (D14), and corrected this plan's recovery
+    baseline to version 4.
+- [ ] Remaining: re-run the seven gates and hosted CI on the new head, obtain
   clear ExecPlan, original-issue, and proof assessments, then mark ready and
   merge.
 
@@ -578,9 +591,10 @@ repository documents. The upstream artefacts are:
 - `docs/mapsplice-design.md` section 7, "The dependency-reference model
   (normative)", which must gain the external-reference rule.
 - `docs/roadmap-export-format.md`, whose contract must become version 5 on the
-  merged baseline. It was version 2 when this plan was written and version 3 on
-  `main` after an independent bump; merging `main` leaves this branch's
-  contract one step above it.
+  merged baseline. It was version 2 when this plan was written, version 3 on
+  `main` after an independent bump, and version 4 after the merged
+  project-qualified-prerequisites feature; this branch's contract is version 5
+  (D15).
 - `docs/users-guide.md` "Requires" guarantees.
 - `docs/adrs/adr-0002-in-place-checkbox-completion.md` for the convention that
   source-preserving edits keep unrelated bytes.
@@ -760,7 +774,7 @@ pull request.
   Requirements: `REQ-export-separation`, `REQ-range-rejection`. Acceptance:
   export unit tests and the golden JSON pass. Conformance: schema change is
   versioned and documented. Recovery: revert the commit; format version returns
-  to the merged baseline of 3. Remaining: behavioural and documentation
+  to the merged baseline of 4. Remaining: behavioural and documentation
   coverage.
 - `EP-M3`: end-to-end coverage, documentation, and delivery. Requirements:
   `REQ-rewrite-preservation`. Acceptance: all gates pass, CodeRabbit is clear,
@@ -873,3 +887,11 @@ merge.
   `RoadmapResult` and raise `RoadmapError` at the domain boundary; no behaviour
   change. CodeRabbit opened #317 for the general hard-break preservation
   limitation recorded in D14, which stays out of scope here.
+
+- 2026-12-18: Reassessed after the ExecPlan and original-issue assessments on
+  `11f1178` reported dotted-number prefix matches (`RFC 1.1.3`, `G1.2`), a
+  stale export-format deduplication paragraph, a stale recovery baseline, and
+  missing edit-level `H4-H5` rejection tests. Each found defect is fixed with
+  tests; `docs/roadmap-export-format.md`, `docs/users-guide.md`, and
+  `docs/mapsplice-design.md` now describe complete-number boundaries and
+  rewrite-time range rejection.

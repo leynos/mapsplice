@@ -13,10 +13,14 @@
 //! hyphen, then digits (`G1` or `G-1`). References are separated by whitespace
 //! or a comma. A hyphen between two references (`H4-H5`) is a range, which the
 //! caller rejects rather than guesses at.
+//!
+//! A document number or internal reference must be complete. A digit run that
+//! continues into a dotted number (`RFC 1.1.3`, `G1.2`) or a larger word is not
+//! consumed as a prefix; the text stays ordinary prose.
 
 use std::ops::Range;
 
-use super::dependency_bytes::{byte_at, consume_digits, is_word_start};
+use super::dependency_bytes::{byte_at, consume_digits, is_dotted_continuation, is_word_start};
 
 /// Document types accepted before a number.
 const DOCUMENT_TYPES: [&str; 2] = ["RFC", "ADR"];
@@ -84,9 +88,10 @@ pub(crate) fn scan(value: &str, start: usize) -> Result<Option<ExternalScan>, Sc
 /// Return the document type and number bounds when a whole document begins.
 ///
 /// A well-formed document needs a word-start type, a hyphen or whitespace, and
-/// a digit run that does not continue into another word. Callers use this both
-/// to parse a reference and to recognize where the next reference starts, so
-/// the two decisions cannot disagree.
+/// a digit run that does not continue into another word or a dotted number. The
+/// dotted check keeps `RFC 1.1.3` from being read as document `RFC-1` with a
+/// stray `.1.3`. Callers use this both to parse a reference and to recognize
+/// where the next reference starts, so the two decisions cannot disagree.
 fn document_prefix(bytes: &[u8], start: usize) -> Option<(&'static str, usize, usize)> {
     let kind = document_kind_at(bytes, start)?;
     if !is_word_start(bytes, start) {
@@ -94,12 +99,17 @@ fn document_prefix(bytes: &[u8], start: usize) -> Option<(&'static str, usize, u
     }
     let number_start = number_start_after_type(bytes, start + kind.len())?;
     let number_end = consume_digits(bytes, number_start);
-    if number_end == number_start
-        || byte_at(bytes, number_end).is_some_and(|byte| byte.is_ascii_alphanumeric())
-    {
+    if number_end == number_start || continues_number(bytes, number_end) {
         return None;
     }
     Some((kind, number_start, number_end))
+}
+
+/// Return whether a digit run ending at `end` continues into a larger word or
+/// dotted number, so it cannot be a complete document number or reference.
+fn continues_number(bytes: &[u8], end: usize) -> bool {
+    byte_at(bytes, end).is_some_and(|byte| byte.is_ascii_alphanumeric())
+        || is_dotted_continuation(bytes, end)
 }
 
 /// Return the document type spelled at `start`, when it is `RFC` or `ADR`.
@@ -255,6 +265,10 @@ fn consume_letters(bytes: &[u8], start: usize) -> Option<usize> {
 }
 
 /// Consume an optional hyphen and the required digits that follow the letters.
+///
+/// A digit run followed by a dot and another digit is a prefix of a dotted
+/// number (`G1.2`), not a reference, while a terminal full stop (`G1.`) remains
+/// a valid reference ending.
 fn consume_reference_tail(bytes: &[u8], letters_end: usize) -> Option<usize> {
     let digits_start = if byte_at(bytes, letters_end) == Some(b'-') {
         letters_end + 1
@@ -262,9 +276,7 @@ fn consume_reference_tail(bytes: &[u8], letters_end: usize) -> Option<usize> {
         letters_end
     };
     let digits_end = consume_digits(bytes, digits_start);
-    if digits_end == digits_start
-        || byte_at(bytes, digits_end).is_some_and(|byte| byte.is_ascii_alphanumeric())
-    {
+    if digits_end == digits_start || continues_number(bytes, digits_end) {
         return None;
     }
     Some(digits_end)

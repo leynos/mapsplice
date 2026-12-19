@@ -216,6 +216,82 @@ fn a_section_pointer_to_a_document_is_ignored(workspace: TestResult<Workspace>) 
     Ok(())
 }
 
+/// A dotted RFC or ADR citation is prose, not a document prefix.
+///
+/// The base exporter already kept `RFC 1.1.3` out of local anchors; the
+/// external lexer must also refuse to read `RFC-1` from it, for both the spaced
+/// and hyphenated cue spellings.
+#[rstest]
+#[case::spaced(
+    "  - Requires 1.1.1 and RFC 1.1.3 and ADR 1.1.4.\n",
+    "and RFC 1.1.3 and ADR 1.1.4."
+)]
+#[case::hyphenated(
+    "  - Requires 1.1.1 and RFC-1.1.3 and ADR-1.1.4.\n",
+    "and RFC-1.1.3 and ADR-1.1.4."
+)]
+fn a_dotted_citation_is_not_exported_as_a_document_prefix(
+    workspace: TestResult<Workspace>,
+    #[case] clause: &str,
+    #[case] expected_prose: &str,
+) -> TestResult {
+    let test_workspace = workspace?;
+    let source = format!(
+        concat!(
+            "## 1. Phase\n\n",
+            "### 1.1. Step\n\n",
+            "- [ ] 1.1.1. First.\n",
+            "- [ ] 1.1.2. Second.\n",
+            "{}",
+        ),
+        clause
+    );
+    let exported = export_document(&test_workspace, &source)?;
+
+    require_equal(
+        &task_anchor_requires(&exported, 1)?,
+        &serde_json::json!(["1.1.1"]),
+        "citation identifiers must not become local prerequisites",
+    )?;
+    require_equal(
+        task_external(&exported, 1)?,
+        &serde_json::json!([]),
+        "a dotted citation must not export as a document prefix",
+    )?;
+    let task = task_value(&exported, 1)?;
+    require_equal(
+        &task.pointer("/entries/0/value"),
+        &Some(&serde_json::json!(expected_prose)),
+        "the dotted citation should remain in recovered prose",
+    )
+}
+
+/// An internal reference must not be consumed as a prefix of a dotted number.
+#[rstest]
+#[case::plain("  - Requires RFC-0002 G1.2.\n", "G1.2.")]
+#[case::hyphenated("  - Requires RFC-0002 G-1.2.\n", "G-1.2.")]
+fn a_dotted_internal_reference_is_not_exported_as_a_prefix(
+    workspace: TestResult<Workspace>,
+    #[case] clause: &str,
+    #[case] expected_prose: &str,
+) -> TestResult {
+    let test_workspace = workspace?;
+    let source = format!("## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. First.\n{clause}");
+    let exported = export_document(&test_workspace, &source)?;
+
+    require_equal(
+        task_external(&exported, 0)?,
+        &serde_json::json!([{ "document": "RFC-0002", "refs": [] }]),
+        "a dotted internal reference must not export as its prefix",
+    )?;
+    let task = task_value(&exported, 0)?;
+    require_equal(
+        &task.pointer("/entries/0/value"),
+        &Some(&serde_json::json!(expected_prose)),
+        "the dotted reference should remain in recovered prose",
+    )
+}
+
 /// A range of internal references is rejected with a located message.
 #[rstest]
 fn an_internal_reference_range_is_rejected(workspace: TestResult<Workspace>) -> TestResult {

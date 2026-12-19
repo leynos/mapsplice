@@ -206,9 +206,11 @@ or section: ASCII letters followed by digits, with or without a hyphen (`G1` or
 `G-2`). References are separated by whitespace or a comma, as in
 `RFC 0002 G1, G-2`. A document type always begins its own external reference, so
 `RFC 0002 G1, ADR 003 H2` names two documents; `ADR 003` is not read as a
-reference of the first. A document written after a section sigil, such as
-`Requires §RFC-0002`, is a section pointer rather than a dependency and
-contributes no entry.
+reference of the first. A document number or internal reference must be
+complete: a dotted citation such as `RFC 1.1.3` is not read as document
+`RFC-1`, and `G1.2` is not read as reference `G1`; their text stays prose. A
+document written after a section sigil, such as `Requires §RFC-0002`, is a
+section pointer rather than a dependency and contributes no entry.
 
 External references may appear anywhere in the clause, before, between, or
 after roadmap anchors, with prose around them.
@@ -221,10 +223,11 @@ Each element of `design_document_requires` is an object with a `document`
 string and a `refs` array of strings. The document is normalized to the
 hyphenated form while keeping the source's zero padding, so both `RFC 0002` and
 `RFC-0002` export as `RFC-0002`. Internal references are echoed exactly as
-written. When one document is named more than once in a clause, its references
-merge into a single entry, in first-occurrence order, and a repeated reference
-is recorded once. External references never resolve against the roadmap and are
-never renumbered.
+written. Only identical `(document, refs)` pairs are deduplicated, in
+first-occurrence order: two mentions of one document with distinct reference
+lists, such as `RFC-0002 G1` and `RFC-0002 G2`, stay separate entries so their
+grouping survives. External references never resolve against the roadmap and
+are never renumbered.
 
 A range of internal references such as `H4-H5` is not supported and is rejected
 with a source location, because guessing which references it means would be

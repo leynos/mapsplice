@@ -346,21 +346,23 @@ contract behind C3.
   number: ASCII letters, an optional hyphen, then digits (`G1`, `G-2`),
   separated by whitespace or a comma. A document type always begins its own
   external reference, so `RFC-0002 G1, ADR-003 H2` names two documents rather
-  than reading `ADR-003` as a reference of the first. External references may
-  appear anywhere in the clause, including with prose around them and across a
-  hard line break, which the scanner flattens before matching. They are
-  lexical: they never resolve against the roadmap, never take part in
-  renumbering, and no rewrite edits their text. Rewriting a parent summary
-  re-renders it, so whitespace inside a reference can normalize (a CRLF hard
-  break becomes a single space) exactly as it does for any other text; the
+  than reading `ADR-003` as a reference of the first. A document number and an
+  internal reference must be complete: a dotted citation (`RFC 1.1.3`) is not
+  read as `RFC-1`, and `G1.2` is not read as `G1`; such text stays prose.
+  External references may appear anywhere in the clause, including with prose
+  around them and across a hard line break, which the scanner flattens before
+  matching. They are lexical: they never resolve against the roadmap, never
+  take part in renumbering, and no rewrite edits their text. Rewriting a parent
+  summary re-renders it, so whitespace inside a reference can normalize (a CRLF
+  hard break becomes a single space) exactly as it does for any other text; the
   reference's characters, padding and internal references are never altered.
   The JSON export records them separately in `design_document_requires`,
   normalizing the document to the hyphenated form while keeping source padding
   and echoing references as written. A range of internal references (`H4-H5`)
-  is rejected by export with a source location rather than guessed at. Anchor
-  scanning and validation are unchanged, so the clause scanner consumes a whole
-  external reference before considering anchors and a bare zero-padded number
-  still fails as a malformed anchor.
+  is rejected by export and by rewriting with a source location rather than
+  guessed at. Anchor scanning and validation are unchanged, so the clause
+  scanner consumes a whole external reference before considering anchors and a
+  bare zero-padded number still fails as a malformed anchor.
   [ADR 0006](adrs/adr-0006-external-design-document-requirements.md) records
   why external references are recognized in one interleaved scan and recorded
   in a separate `design_document_requires` array.

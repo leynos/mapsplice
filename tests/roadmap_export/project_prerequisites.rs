@@ -185,6 +185,16 @@ fn rfc_and_adr_citations_are_not_exported_as_local_requirements(
         &task.get("requires"),
         &Some(&serde_json::json!(["1.1.2"])),
         "local prerequisites exclude citation identifiers",
+    )?;
+    require_equal(
+        &task.get("design_document_requires"),
+        &Some(&serde_json::json!([])),
+        "dotted citations are not external design documents",
+    )?;
+    require_equal(
+        &task.pointer("/entries/0/value"),
+        &Some(&serde_json::json!("and RFC 1.1.3 and ADR 1.1.4.")),
+        "dotted citations remain in recovered task prose",
     )
 }
 
