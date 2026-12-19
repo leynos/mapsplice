@@ -81,19 +81,27 @@ a `Requires` clause is visible rather than consumed with the clause, so
 `Requires 1.1.1.[^note] See source.` keeps its dependency and its marker.
 
 A definition never closes its section. One written between two task lists of
-the same step leaves both lists in that step. A standalone definition stored
-where a step or phase is later deleted or replaced is carried into the
-surviving section, so a citation elsewhere does not lose its source. When the
-replacement fragment defines the same label, the fragment's definition wins and
-the rescued copy is dropped; any nested definition inside the dropped copy
-whose own label does not collide takes its place, so a citation to it keeps its
-source. If the fragment replaces only a nested definition inside a rescued
-outer definition, the nested copy is removed and the outer definition survives;
-any non-conflicting definition nested inside the removed copy takes its place
-inside the surviving definition, preserving the original order between
-surviving duplicate labels. An affected subtree is re-rendered canonically
-because its preserved bytes still contain the removed definition; the canonical
-renderer cannot reproduce an inline image in such a subtree until
+the same step leaves both lists in that step. Placement is decided per label: a
+definition whose label is not already defined by a task or sub-task body moves
+ahead of the merged list so it precedes later tasks and their definitions,
+while a definition whose label is already defined by a task or sub-task body
+stays after the task list so the earlier definition keeps the citation binding.
+A subtree carrying both kinds of label is split so each definition follows its
+own rule, and definitions sharing a label stay in source order. A split
+definition is re-rendered canonically because its preserved bytes still contain
+the extracted definition. A standalone definition stored where a step or phase
+is later deleted or replaced is carried into the surviving section, so a
+citation elsewhere does not lose its source. When the replacement fragment
+defines the same label, the fragment's definition wins and the rescued copy is
+dropped; any nested definition inside the dropped copy whose own label does not
+collide takes its place, so a citation to it keeps its source. If the fragment
+replaces only a nested definition inside a rescued outer definition, the nested
+copy is removed and the outer definition survives; any non-conflicting
+definition nested inside the removed copy takes its place inside the surviving
+definition, preserving the original order between surviving duplicate labels.
+An affected or split subtree is re-rendered canonically because its preserved
+bytes still contain the removed or extracted definition; the canonical renderer
+cannot reproduce an inline image in such a subtree until
 [issue #315](https://github.com/leynos/mapsplice/issues/315) is resolved. A
 definition inside a task body belongs to that task and leaves with it when the
 task is deleted or replaced. An untouched definition also keeps its exact bytes
