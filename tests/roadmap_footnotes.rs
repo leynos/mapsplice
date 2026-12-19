@@ -17,8 +17,8 @@ mod definition_moves;
 mod replacement;
 #[path = "roadmap_footnotes/rescue.rs"]
 mod rescue;
-#[path = "roadmap_footnotes/rescue_properties.rs"]
-mod rescue_properties;
+#[path = "roadmap_footnotes/rescue_order.rs"]
+mod rescue_order;
 #[path = "support/roadmap_workspace.rs"]
 mod workspace_support;
 

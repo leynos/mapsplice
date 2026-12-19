@@ -186,22 +186,41 @@ fn assert_html_binding(output: &str, label: &str, expected: &str, forbidden: &st
     };
     let Some((item, _)) = after_marker.split_once("</li>") else {
         return Err(format!(
-            "rendered footnote item for [^{label}] is \
-             unterminated\nHTML:\n{html}\noutput:\n{output}"
+            concat!(
+                "rendered footnote item for [^{label}] is unterminated\n",
+                "HTML:\n{html}\noutput:\n{output}"
+            ),
+            label = label,
+            html = html,
+            output = output
         )
         .into());
     };
     if !item.contains(expected) {
         return Err(format!(
-            "the [^{label}] footnote item must contain \
-             {expected}\nitem:\n{item}\nHTML:\n{html}\noutput:\n{output}"
+            concat!(
+                "the [^{label}] footnote item must contain {expected}\n",
+                "item:\n{item}\nHTML:\n{html}\noutput:\n{output}"
+            ),
+            label = label,
+            expected = expected,
+            item = item,
+            html = html,
+            output = output
         )
         .into());
     }
     if item.contains(forbidden) {
         return Err(format!(
-            "the [^{label}] footnote item must not contain \
-             {forbidden}\nitem:\n{item}\nHTML:\n{html}\noutput:\n{output}"
+            concat!(
+                "the [^{label}] footnote item must not contain {forbidden}\n",
+                "item:\n{item}\nHTML:\n{html}\noutput:\n{output}"
+            ),
+            label = label,
+            forbidden = forbidden,
+            item = item,
+            html = html,
+            output = output
         )
         .into());
     }

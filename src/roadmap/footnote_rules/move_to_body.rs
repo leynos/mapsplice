@@ -58,7 +58,7 @@ fn labels_defined_by_tasks(step: &StepSection) -> BTreeSet<String> {
 /// destination so definitions sharing a label keep pre-order source order. A
 /// modified subtree loses preserved source because its original bytes still
 /// contain the extracted definitions.
-fn partition_definitions(
+pub(super) fn partition_definitions(
     nodes: NodesWithSource,
     excluded_labels: &BTreeSet<String>,
 ) -> (NodesWithSource, NodesWithSource) {

@@ -12,6 +12,9 @@ mod move_to_body;
 mod prune;
 mod rescue;
 
+#[cfg(test)]
+mod property_tests;
+
 pub(super) use move_to_body::move_definitions_to_body;
 pub(super) use rescue::{
     place_phase_definitions,

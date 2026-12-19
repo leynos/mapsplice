@@ -420,8 +420,9 @@ The test suite has four layers:
 - `rstest` unit tests cover parser, splice, configuration, and error behaviour.
 - `rstest-bdd` scenarios exercise the compiled binary through user workflows.
 - `proptest` properties cover canonical anchor round-trips, generated
-  dependency rewrites across multiple insertion points, and generated
-  anchorless-clause and warning expectations.
+  dependency rewrites across multiple insertion points, generated
+  anchorless-clause and warning expectations, and footnote-definition ordering
+  across movement, pruning, and rescue.
 - `trybuild` and `insta` cover compile-time API compatibility and stable CLI
   help output.
 
