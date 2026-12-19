@@ -124,40 +124,103 @@ pub(crate) fn collect_definition_labels(nodes: &[Node], labels: &mut BTreeSet<St
 
 /// Remove definitions whose labels the replacement fragment defines.
 ///
-/// Returns `None` when `node` itself is a definition the fragment replaces,
-/// because the fragment's copy wins. Otherwise returns the surviving node and
-/// whether a nested definition was removed; callers must discard preserved
-/// source bytes when that flag is set, because the source still contains the
-/// removed definition. A non-conflicting outer definition survives even when
-/// one of its nested definitions is replaced.
+/// Returns the top-level nodes that survive pruning and whether any definition
+/// was removed. A non-conflicting node survives as itself, with any replaced
+/// nested definition stripped from its descendants. A replaced definition is
+/// dropped, but any non-conflicting definition nested inside it is promoted to
+/// the returned list because its citation may still need a source. Callers
+/// must discard preserved source bytes when the flag is set, because the
+/// source still contains the removed definition.
 pub(crate) fn prune_replaced_definitions(
     node: Node,
     replacement_labels: &BTreeSet<String>,
-) -> Option<(Node, bool)> {
-    if definition_label(&node).is_some_and(|label| replacement_labels.contains(label)) {
-        return None;
+) -> (Vec<Node>, bool) {
+    if is_replaced_definition(&node, replacement_labels) {
+        return (harvest_replaced_definition(node, replacement_labels), true);
     }
-    Some(remove_replaced_children(node, replacement_labels))
+    let (pruned, promoted, changed) = prune_children(node, replacement_labels);
+    let mut retained = Vec::with_capacity(1 + promoted.len());
+    retained.push(pruned);
+    retained.extend(promoted);
+    (retained, changed)
+}
+
+/// Return whether `node` is a definition the fragment replaces.
+fn is_replaced_definition(node: &Node, replacement_labels: &BTreeSet<String>) -> bool {
+    definition_label(node).is_some_and(|label| replacement_labels.contains(label))
+}
+
+/// Harvest the surviving definitions from one replaced definition node.
+fn harvest_replaced_definition(node: Node, replacement_labels: &BTreeSet<String>) -> Vec<Node> {
+    let Node::FootnoteDefinition(definition) = node else {
+        return Vec::new();
+    };
+    harvest_surviving_definitions(definition.children, replacement_labels)
 }
 
 /// Recursively strip replaced definitions from a node's descendants.
-fn remove_replaced_children(mut node: Node, replacement_labels: &BTreeSet<String>) -> (Node, bool) {
+///
+/// Returns the pruned node, any non-conflicting definitions promoted out of
+/// replaced nested definitions, and whether anything was removed.
+fn prune_children(
+    mut node: Node,
+    replacement_labels: &BTreeSet<String>,
+) -> (Node, Vec<Node>, bool) {
     let Some(children) = child_nodes_mut(&mut node) else {
-        return (node, false);
+        return (node, Vec::new(), false);
     };
-    let mut retained = Vec::with_capacity(children.len());
+    let (retained, promoted, changed) =
+        prune_node_list(std::mem::take(children), replacement_labels);
+    *children = retained;
+    (node, promoted, changed)
+}
+
+/// Prune a sibling list and promote surviving definitions from replaced ones.
+fn prune_node_list(
+    nodes: Vec<Node>,
+    replacement_labels: &BTreeSet<String>,
+) -> (Vec<Node>, Vec<Node>, bool) {
+    let mut retained = Vec::with_capacity(nodes.len());
+    let mut promoted = Vec::new();
     let mut changed = false;
-    for child in std::mem::take(children) {
-        match prune_replaced_definitions(child, replacement_labels) {
-            Some((retained_child, child_changed)) => {
-                changed |= child_changed;
-                retained.push(retained_child);
-            }
-            None => changed = true,
+    for node in nodes {
+        if is_replaced_definition(&node, replacement_labels) {
+            promoted.extend(harvest_replaced_definition(node, replacement_labels));
+            changed = true;
+        } else {
+            let (pruned, child_promoted, child_changed) = prune_children(node, replacement_labels);
+            retained.push(pruned);
+            promoted.extend(child_promoted);
+            changed |= child_changed;
         }
     }
-    *children = retained;
-    (node, changed)
+    (retained, promoted, changed)
+}
+
+/// Collect non-conflicting definitions found beneath a replaced definition.
+///
+/// The replaced wrapper and its ordinary content disappear, but any nested
+/// definition that the fragment does not replace is returned as a standalone
+/// definition so surviving citations keep their source. Non-definition
+/// containers are searched because a parser may nest definitions inside them.
+fn harvest_surviving_definitions(
+    nodes: Vec<Node>,
+    replacement_labels: &BTreeSet<String>,
+) -> Vec<Node> {
+    let mut surviving = Vec::new();
+    for mut node in nodes {
+        if is_replaced_definition(&node, replacement_labels) {
+            surviving.extend(harvest_replaced_definition(node, replacement_labels));
+        } else if is_footnote_definition(&node) {
+            let (pruned, promoted, _) = prune_children(node, replacement_labels);
+            surviving.push(pruned);
+            surviving.extend(promoted);
+        } else if let Some(children) = child_nodes_mut(&mut node) {
+            let taken = std::mem::take(children);
+            surviving.extend(harvest_surviving_definitions(taken, replacement_labels));
+        }
+    }
+    surviving
 }
 
 /// Return a node's child nodes, for every container a definition can nest in.

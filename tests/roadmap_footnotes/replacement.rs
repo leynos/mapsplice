@@ -2,8 +2,9 @@
 //!
 //! Replacing a step or phase rescues the section's standalone definitions so
 //! surviving citations keep their source. When the fragment supplies its own
-//! definition for a label, the fragment's copy wins; these cases pin that the
-//! rescued copy is dropped and repeated replacements do not accumulate copies.
+//! definition for a label, the fragment's copy wins and the rescued copy is
+//! dropped, while non-conflicting nested definitions survive as standalone
+//! definitions. Repeated replacements must not accumulate copies.
 
 use super::*;
 
@@ -22,6 +23,14 @@ fn assert_definition_count_for(output: &str, label: &str, expected: usize) {
     assert_eq!(
         count, expected,
         "expected {expected} definition(s) for {label}, got {count}:\n{output}"
+    );
+}
+
+/// Assert `output` carries a standalone line equal to `expected`.
+fn assert_exact_line(output: &str, expected: &str) {
+    assert!(
+        output.lines().any(|line| line == expected),
+        "expected a line {expected:?} in output:\n{output}"
     );
 }
 
@@ -198,5 +207,95 @@ fn replacing_a_step_keeps_the_outer_definition_when_only_a_nested_label_collides
     assert_absent(&output, "Old nested definition.");
     assert_definition_count_for(&output, "^n", 1);
     assert_definition_count_for(&output, "^outer", 1);
+    Ok(())
+}
+
+/// Replacing a step whose outer definition collides keeps a non-conflicting
+/// nested definition for a surviving citation.
+///
+/// The fragment replaces `[^outer]`, so the rescued outer copy is dropped, but
+/// its non-conflicting `[^n]` definition must survive to keep binding the
+/// citation in the surviving step.
+#[rstest]
+fn replacing_a_step_keeps_a_non_conflicting_nested_definition(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Doomed step\n\n",
+        "- [ ] 1.1.1. Task one.[^outer]\n\n",
+        "[^outer]: Old outer definition.\n\n",
+        "    [^n]: Nested source.\n\n",
+        "### 1.2. Survivor step\n\n",
+        "- [ ] 1.2.1. Task two.[^n]\n",
+    ))?;
+    test_workspace.write_fragment(concat!(
+        "### 9.9. Replacement step\n\n",
+        "- [ ] 9.9.1. Replacement task.[^outer]\n\n",
+        "[^outer]: New outer definition.\n",
+    ))?;
+
+    let output = run_from_args([
+        "mapsplice",
+        "replace",
+        test_workspace.target.as_str(),
+        "1.1",
+        test_workspace.fragment.as_str(),
+    ])?
+    .stdout
+    .unwrap_or_default();
+
+    assert_contains(&output, "[^outer]: New outer definition.");
+    assert_absent(&output, "Old outer definition.");
+    assert_exact_line(&output, "[^n]: Nested source.");
+    assert_contains(&output, "- [ ] 1.2.1. Task two.[^n]");
+    assert_definition_count_for(&output, "^outer", 1);
+    assert_definition_count_for(&output, "^n", 1);
+    Ok(())
+}
+
+/// Replacing a phase whose outer definition collides keeps a non-conflicting
+/// nested definition for a surviving citation.
+#[rstest]
+fn replacing_a_phase_keeps_a_non_conflicting_nested_definition(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Doomed phase\n\n",
+        "### 1.1. Doomed step\n\n",
+        "- [ ] 1.1.1. Task one.[^outer]\n\n",
+        "[^outer]: Old outer definition.\n\n",
+        "    [^n]: Nested source.\n\n",
+        "## 2. Survivor phase\n\n",
+        "### 2.1. Survivor step\n\n",
+        "- [ ] 2.1.1. Task two.[^n]\n",
+    ))?;
+    test_workspace.write_fragment(concat!(
+        "## 9. Replacement phase\n\n",
+        "### 9.1. Replacement step\n\n",
+        "- [ ] 9.1.1. Replacement task.[^outer]\n\n",
+        "[^outer]: New outer definition.\n",
+    ))?;
+
+    let output = run_from_args([
+        "mapsplice",
+        "replace",
+        test_workspace.target.as_str(),
+        "1",
+        test_workspace.fragment.as_str(),
+    ])?
+    .stdout
+    .unwrap_or_default();
+
+    assert_contains(&output, "[^outer]: New outer definition.");
+    assert_absent(&output, "Old outer definition.");
+    assert_exact_line(&output, "[^n]: Nested source.");
+    assert_contains(&output, "- [ ] 2.1.1. Task two.[^n]");
+    assert_definition_count_for(&output, "^outer", 1);
+    assert_definition_count_for(&output, "^n", 1);
     Ok(())
 }

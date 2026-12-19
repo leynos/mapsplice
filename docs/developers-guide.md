@@ -196,13 +196,15 @@ through `prune_replaced_definitions` in `src/roadmap/step_section.rs`. That
 helper drops a rescued definition whose own label the replacement fragment
 defines and removes colliding nested definitions from a surviving outer
 definition, so the fragment's definition wins while a non-conflicting outer
-definition stays. An outer definition edited this way loses its preserved bytes
-and renders canonically, because the bytes still contain the removed nested
-definition. Because GFM binds a citation to the *first* definition carrying its
-label, a definition whose normalized label is already defined by a task or
-sub-task body stays in `trailing`, where it renders after the task list and
-cannot displace that binding; every later definition sharing a retained
-subtree's label stays behind it for the same reason.
+definition stays. A dropped or edited definition yields its surviving
+non-conflicting descendants as standalone definitions, so a surviving citation
+to a nested label does not lose its source; an affected subtree loses its
+preserved bytes and renders canonically, because the bytes still contain the
+removed nested definition. Because GFM binds a citation to the *first*
+definition carrying its label, a definition whose normalized label is already
+defined by a task or sub-task body stays in `trailing`, where it renders after
+the task list and cannot displace that binding; every later definition sharing
+a retained subtree's label stays behind it for the same reason.
 
 Placement follows source order, not convenience. A phase now at the removed
 slot came *after* the removed one, so its rescued definitions are prepended to
