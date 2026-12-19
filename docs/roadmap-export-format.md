@@ -208,9 +208,17 @@ or section: ASCII letters followed by digits, with or without a hyphen (`G1` or
 `RFC 0002 G1, ADR 003 H2` names two documents; `ADR 003` is not read as a
 reference of the first. A document number or internal reference must be
 complete: a dotted citation such as `RFC 1.1.3` is not read as document
-`RFC-1`, and `G1.2` is not read as reference `G1`; their text stays prose. A
-document written after a section sigil, such as `Requires §RFC-0002`, is a
-section pointer rather than a dependency and contributes no entry.
+`RFC-1`, and `G1.2` is not read as reference `G1`; their text stays prose. When
+a document reference and a hyphen-prefixed word meet in one clause, such as
+`RFC-0002,task-2.1.1`, documentary context takes precedence: a
+letters-then-hyphen prefix followed by dotted digits is treated as documentary
+prose when connected to the document only by whitespace, commas, or `and`. An
+intervening word such as `the` ends that context, so in
+`RFC-0002 and the task-2.1.1` the base anchor scanner sees `2.1.1`. Outside a
+document context, `task-2.1.1` keeps the base scanning behaviour and `2.1.1` is
+an anchor candidate. A document written after a section sigil, such as
+`Requires §RFC-0002`, is a section pointer rather than a dependency and
+contributes no entry.
 
 External references may appear anywhere in the clause, before, between, or
 after roadmap anchors, with prose around them.

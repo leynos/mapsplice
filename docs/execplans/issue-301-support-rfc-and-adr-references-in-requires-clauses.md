@@ -431,6 +431,12 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   separators, matching the external lexer; unit, lexer, export, and rewrite
   regressions cover the no-space form while ordinary `task-2.1.1` and
   `task-007` remain unchanged.
+- [x] (2026-12-19) Follow-up on `f16c97b` asked for mixed-clause precedence on
+  `RFC-0002,task-2.1.1`. Documentary context takes precedence when a word
+  prefix is connected to the document only by whitespace, commas, or `and`; an
+  intervening word ends that context. Documented in the export format, users
+  guide, and design notes, with unit, export, and rewrite regressions pinning
+  the mixed-clause decision.
 - [ ] Remaining: re-run the seven gates and hosted CI on the new head, obtain
   clear ExecPlan, original-issue, and proof assessments, then mark ready and
   merge.
@@ -935,3 +941,8 @@ merge.
   tokenization now treats whitespace and commas as separators, matching the
   external lexer; unit, lexer, export, and rewrite regressions cover the
   no-space form.
+
+- 2026-12-19: Reassessed after the follow-up on `f16c97b` asked for mixed-clause
+  precedence (`RFC-0002,task-2.1.1`). Documentary context takes precedence when
+  connected only by whitespace, commas, or `and`; intervening prose ends it.
+  Documented and pinned by unit, export, and rewrite regressions.

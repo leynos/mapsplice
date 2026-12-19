@@ -3,7 +3,9 @@
 //! The pre-change scanner starts an anchor candidate after any non-alphanumeric
 //! byte, including a hyphen. External-citation protection must not narrow that
 //! boundary for ordinary clauses such as `Requires task-2.1.1.`, and malformed
-//! tokens such as `task-007` must still fail the base validation.
+//! tokens such as `task-007` must still fail the base validation. Where a word
+//! prefix sits inside a document reference context, documentary context takes
+//! precedence as pinned below.
 
 use super::*;
 
@@ -56,4 +58,39 @@ fn a_hyphenated_zero_padded_token_still_fails(workspace: TestResult<Workspace>) 
     require_contains(&diagnostic, "invalid dependency anchor token")?;
     require_contains(&diagnostic, "line 5")?;
     Ok(())
+}
+
+/// Documentary context wins over a word-prefixed anchor connected to a document.
+#[rstest]
+#[case::compact_comma("  - Requires RFC-0002,task-1.1.1.\n", "task-1.1.1.")]
+#[case::whitespace("  - Requires RFC-0002 task-1.1.1.\n", "task-1.1.1.")]
+#[case::connector("  - Requires RFC-0002 and task-1.1.1.\n", "and task-1.1.1.")]
+fn documentary_context_takes_precedence_over_a_word_prefixed_anchor(
+    workspace: TestResult<Workspace>,
+    #[case] clause: &str,
+    #[case] expected_prose: &str,
+) -> TestResult {
+    let test_workspace = workspace?;
+    let source = format!(
+        "## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. First.\n- [ ] 1.1.2. Second.\n{clause}"
+    );
+    test_workspace.write_target(&source)?;
+    let exported = serde_json::from_str::<serde_json::Value>(&export(&test_workspace)?)?;
+    let task = task_value(&exported, 1)?;
+
+    require_equal(
+        &task.get("requires"),
+        &Some(&serde_json::json!([])),
+        "documentary context should take precedence over the word prefix",
+    )?;
+    require_equal(
+        &task.get("design_document_requires"),
+        &Some(&serde_json::json!([{ "document": "RFC-0002", "refs": [] }])),
+        "only the complete document should export",
+    )?;
+    require_equal(
+        &task.pointer("/entries/0/value"),
+        &Some(&serde_json::json!(expected_prose)),
+        "the mixed-clause prose should survive",
+    )
 }

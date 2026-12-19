@@ -132,6 +132,10 @@ fn delete_preserves_dotted_rfc_and_adr_citations(
     "Requires 2.1.1 and RFC-0002 G1,G-2.1.1.",
     "Requires 1.1.1 and RFC-0002 G1,G-2.1.1."
 )]
+#[case::mixed_word_prefix_compact_comma(
+    "Requires 2.1.1 and RFC-0002,task-2.1.1.",
+    "Requires 1.1.1 and RFC-0002,task-2.1.1."
+)]
 #[serial_test::serial(observability_metrics)]
 fn delete_preserves_a_dotted_internal_reference(
     workspace: TestResult<Workspace>,

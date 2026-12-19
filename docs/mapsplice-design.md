@@ -349,6 +349,10 @@ contract behind C3.
   than reading `ADR-003` as a reference of the first. A document number and an
   internal reference must be complete: a dotted citation (`RFC 1.1.3`) is not
   read as `RFC-1`, and `G1.2` is not read as `G1`; such text stays prose.
+  Documentary context takes precedence over a hyphen-prefixed word connected
+  only by whitespace, commas, or `and`: the suffix in `RFC-0002,task-2.1.1` is
+  prose, while an intervening word ends that context and the base anchor
+  scanner applies; standalone `task-2.1.1` remains a base-scanning case.
   External references may appear anywhere in the clause, including with prose
   around them and across a hard line break, which the scanner flattens before
   matching. They are lexical: they never resolve against the roadmap, never

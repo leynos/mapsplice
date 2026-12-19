@@ -331,7 +331,13 @@ A range of internal references such as `H4-H5` is rejected by `export` and by
 rewriting edits rather than guessed at; name each reference separately instead.
 The document number and each internal reference must be complete: a dotted
 citation such as `RFC 1.1.3` is not read as `RFC-1`, and `G1.2` is not read as
-`G1`; their text stays ordinary prose.
+`G1`; their text stays ordinary prose. When a document reference and a
+hyphen-prefixed word meet in one clause, such as `RFC-0002,task-2.1.1`,
+documentary context takes precedence: a letters-then-hyphen prefix followed by
+dotted digits is prose when connected to the document only by whitespace,
+commas, or `and`. An intervening word such as `the` ends that context, so
+`RFC-0002 and the task-2.1.1` lets the base anchor scanner see `2.1.1`. Outside
+a document context, `task-2.1.1` still scans `2.1.1` as before.
 
 Dependency references follow the item, not the number. Inserting items shifts
 the anchors of everything after the insertion point while leaving every
