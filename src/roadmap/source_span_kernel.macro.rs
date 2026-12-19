@@ -14,8 +14,8 @@
 // Byte offsets are the unit. The scanner recognizes CR and LF separately, and
 // every returned boundary is checked against Rust's UTF-8 character boundaries
 // before a span is copied. Markdown's `Position` columns are byte columns in
-// markdown 1.0.0, while `source_location.rs` derives scalar columns for its own
-// reporting; this kernel is deliberately byte-based.
+// markdown 1.0.0, and `source_location.rs` reports byte columns for its own
+// diagnostics; this kernel is deliberately byte-based.
 //
 // Every literal `fn` declaration is kept on one line of the invocation. This
 // file is scanned textually by `scripts/check-verification-ledger.sh`, and a

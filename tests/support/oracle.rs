@@ -142,6 +142,15 @@ impl Edit {
     }
 }
 
+/// Expected anchorless-clause warning for a surviving flagged task.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct AnchorlessWarning {
+    /// Identity of the task carrying the anchorless `Requires` bullet.
+    pub task: ItemId,
+    /// Anchor the warning must name after the edit.
+    pub anchor: String,
+}
+
 /// The expected outcome of applying an [`Edit`] to a [`Model`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Expectation {
@@ -156,6 +165,8 @@ pub(crate) enum Expectation {
         /// Every anchor a removed identity used to hold. A rewritten clause
         /// must never carry one of these.
         retired: BTreeSet<String>,
+        /// The anchorless warning expected when the flagged task survived.
+        anchorless: Option<AnchorlessWarning>,
     },
     /// The edit must be rejected because a surviving edge still requires an
     /// item the edit removes.
@@ -190,6 +201,15 @@ impl Expectation {
     pub const fn retired(&self) -> Option<&BTreeSet<String>> {
         match self {
             Self::Accept { retired, .. } => Some(retired),
+            Self::Reject { .. } => None,
+        }
+    }
+
+    /// Return the expected anchorless warning when the flagged task survived.
+    #[must_use]
+    pub const fn anchorless(&self) -> Option<&AnchorlessWarning> {
+        match self {
+            Self::Accept { anchorless, .. } => anchorless.as_ref(),
             Self::Reject { .. } => None,
         }
     }
@@ -229,10 +249,17 @@ pub(crate) fn expectation_for(model: &Model, edit: Edit) -> Expectation {
                 .map(|anchor| (edge.consumer, edge.prerequisite, anchor.clone()))
         })
         .collect();
+    let anchorless = model.anchorless.and_then(|task| {
+        anchors.get(&task).map(|anchor| AnchorlessWarning {
+            task,
+            anchor: anchor.clone(),
+        })
+    });
     Expectation::Accept {
         anchors,
         rewritten,
         retired,
+        anchorless,
     }
 }
 

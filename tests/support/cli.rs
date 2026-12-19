@@ -85,6 +85,31 @@ pub const REPLACEMENT_FRAGMENT: &str = concat!(
     "- [ ] 8.1.1. Replacement task B. Requires 8.1.1.\n",
 );
 
+/// Target with an anchor-free `Requires` bullet under task 1.1.2.
+///
+/// The keyword sits on line 10, column 5, so warnings about it can pin exact
+/// source coordinates.
+pub const TARGET_ANCHORLESS_CLAUSE: &str = concat!(
+    "# Example\n\n",
+    "## 1. Phase one\n\n",
+    "### 1.1. Step one\n\n",
+    "- [ ] 1.1.1. First task.\n",
+    "- [ ] 1.1.2. Second task.\n\n",
+    "  - Requires none.\n",
+);
+
+/// Target combining an anchor-free clause with a dangling dependency.
+pub const TARGET_ANCHORLESS_AND_DANGLING: &str = concat!(
+    "# Example\n\n",
+    "## 1. Phase one\n\n",
+    "### 1.1. Step one\n\n",
+    "- [ ] 1.1.1. First task. Requires none.\n",
+    "- [ ] 1.1.2. Second task. Requires 99.1.1.\n",
+);
+
+/// Task fragment whose summary carries an anchor-free `Requires` clause.
+pub const TASK_FRAGMENT_ANCHORLESS: &str = "- [ ] 1.1.1. Inserted task. Requires none.\n";
+
 impl Workspace {
     pub fn read_target(&self) -> TestResult<String> { Ok(self.dir.read_to_string("target.md")?) }
 }

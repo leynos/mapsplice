@@ -145,8 +145,66 @@ while writing roadmap output or help, `mapsplice` exits successfully. Other
 standard-output write failures produce a diagnostic on standard error and an
 unsuccessful exit. Invalid command-line input and errors from reading,
 validating, or editing roadmap files also produce diagnostics on standard error
-and exit unsuccessfully. The unreleased help and diagnostic logging changes are
-listed in the [0.2.0 migration notes](migrations/0.2.0.md).
+and exit unsuccessfully. Successful edit commands may also write non-fatal
+warnings to standard error after standard output; see [Warnings](#warnings).
+The unreleased help and diagnostic logging changes are listed in the
+[0.2.0 migration notes](migrations/0.2.0.md).
+
+### Warnings
+
+Edit commands (`append`, `insert`, `delete`, and `replace`) report a non-fatal
+warning on standard error for each `Requires` keyword that governs no
+recognizable dependency anchor. The edit still succeeds, exits 0, and writes
+the rendered document to standard output or the target exactly as it would
+without the warning. `complete` and `export` do not report these warnings.
+
+Each warning is one line in this format:
+
+```plaintext
+<path>:<line>:<column>: warning: <kind> <current>[ (was <original>)]: <message>
+```
+
+- `<path>` is the target or fragment path as given on the command line.
+- `<line>` and `<column>` are the one-based coordinates of the `Requires`
+  keyword in that file as it was read, before the edit. After `--in-place` the
+  coordinates still name the input file, while `<current>` is the item's number
+  after the edit; `(was <original>)` gives the number written in that file when
+  renumbering changed it.
+- `<kind>` is `phase`, `step`, `task`, or `sub-task`, or `preamble` for text
+  outside any item (which has no number).
+- `<message>` is `` `Requires` clause has no recognizable dependency anchors ``.
+
+Warnings are ordered preamble first, then by the post-edit anchor's components
+compared lexicographically (`1 < 1.1 < 1.1.1 < 1.1.1.1 < 1.1.2 < 1.2 < 2`),
+then by line and column. There is one warning per anchorless keyword
+occurrence, with no de-duplication. Text in a phase's trailing blocks sorts
+with its phase, before the phase's steps.
+
+For example, deleting task `1.1.1` from:
+
+```markdown
+- [ ] 1.1.1. First task.
+- [ ] 1.1.2. Second task.
+
+  - Requires none.
+```
+
+writes the renumbered roadmap to standard output and this line to standard
+error:
+
+```text
+roadmap.md:10:5: warning: task 1.1.1 (was 1.1.2): `Requires` clause has no recognizable dependency anchors
+```
+
+Warnings go to standard error so standard output remains the rewritten roadmap.
+Do not merge standard error into standard output (`2>&1`): a warning is not a
+failure, and redirecting the merged stream to the target would corrupt the
+roadmap. To inspect the warnings without changing a file, preview to a separate
+file and leave standard error on the terminal:
+
+```bash
+mapsplice delete docs/roadmap.md 1.1.1 > /tmp/roadmap.md
+```
 
 ### `export`
 
@@ -206,11 +264,14 @@ still preserve every comment byte for byte.
 `--format json` is the default. `--check <export>` compares the committed JSON
 with a fresh export. An exact match exits 0 without output. A mismatch exits 1
 and writes an item-oriented diff and regeneration command to standard error;
-unreadable or invalid JSON reports the export path and parse diagnostic. The
-diff identifies changed source order as well as fields, additions and removals.
-The command never writes either input file and ignores `--in-place` and its
-configuration defaults. Exporting without `--check` exits 0 with JSON on
-standard output; parse, schema, I/O and drift errors exit 1.
+unreadable or invalid JSON reports the export path and parse diagnostic. That
+standard-error output is a failure diagnostic: unlike the non-fatal warnings
+edit commands write on success, `export --check` exits 1 and does not report
+anchorless-clause warnings. The diff identifies changed source order as well as
+fields, additions and removals. The command never writes either input file and
+ignores `--in-place` and its configuration defaults. Exporting without
+`--check` exits 0 with JSON on standard output; parse, schema, I/O and drift
+errors exit 1.
 
 The same operation is available to library callers through `run_request` with
 `CommandKind::Export { format, check }`. A request without `check` returns a
@@ -297,6 +358,33 @@ is recognized in task or sub-task text, including hard-wrapped lines, and at
 the start of a nested task or sub-task body bullet item. Whitespace and
 Markdown hard breaks between the keyword and anchors, and between anchors in
 one clause, do not change the references that are found.
+
+An anchorless `Requires` keyword — one that governs no recognized anchor — is
+reported as a warning on standard error, and the edit still succeeds (see
+[Warnings](#warnings)). This includes `Requires none.`, `Requires: TBD`, a bare
+`Requires` or `Requires.` at the end of a paragraph, `Requires §1.2`,
+`Requires-1.2`, `Requires v1.2`, `Requires none1.2`, a table cell
+`| Requires |`, a keyword whose number sits in a different inline group
+(``**Requires** 1.2.1``, ``Requires `1.2.1` ``, ``Requires [1.2.1](#x)``), and
+`Requires none; see 1.2.1` (the semicolon ends the clause). Lowercase
+`requires`, `PreRequires`, `Requirements`, and any keyword inside inline code,
+fenced code, HTML, a link destination, or a footnote definition are not
+dependency text and do not warn.
+
+To fix an anchorless warning, make the dependency recognizable or make clear
+that the clause is deliberate. If a number is meant to be a dependency but sits
+in a different inline group, move it into the same plain-text run as the
+keyword (for example `Requires 1.2.1.`). If the keyword is prose rather than a
+dependency, reword the clause or wrap the keyword in inline code: the scanner
+treats no keyword inside inline code as dependency text. Never un-quote a
+deliberately quoted number just to silence a warning; inline code is how a
+number stays outside the dependency grammar. Clauses whose only tokens are
+malformed dependency tokens such as `Requires 1.4.0` remain silent until
+roadmap item 6.1.2. Clauses whose only tokens cite another document or project
+(`Requires RFC 9110.`, `Requires archive work 2.1.1.`) are silent by design. A
+clause that hides some anchors behind emphasis, inline code, or a link label
+(`Requires 1.2.1 and **1.2.2**`) owns one recognized anchor and stays silent
+until roadmap item 1.2.4.
 
 A numeric range such as `Requires 1.1.1-1.1.3.` is not a supported clause form,
 but it is not ignored either. A hyphen is not an anchor character, so the
@@ -797,10 +885,26 @@ for the upstream rules.
 - a valid `Requires` dependency reference cannot be resolved to a roadmap item
   after a structural edit; `complete` does not validate dependencies
 
+Warnings are non-fatal: an edit-time warning such as an anchorless `Requires`
+clause is written to standard error while the edit still succeeds with exit
+status 0 and normal output (see [Warnings](#warnings)).
+
 This strictness is intentional. The tool is designed to produce predictable
 roadmap edits, not to guess what a malformed document might have meant.
 
 ## Compatibility and migration
+
+### Anchorless `Requires` warnings
+
+Successful `append`, `insert`, `delete`, and `replace` runs now write a warning
+to standard error for each `Requires` keyword with no recognizable anchor (see
+[Warnings](#warnings)). Standard output, the rendered document, and the exit
+status are unchanged, and `complete` and `export` do not warn. Scripts must use
+the exit status to determine success or failure and must not treat any
+standard-error text as failure. A warning line contains the `: warning:`
+marker, with optional line and column coordinates before it, so scripts that
+inspect warnings should match that marker or keep the two streams separate.
+There is no suppression flag.
 
 ### Nested task-body `Requires` clauses
 

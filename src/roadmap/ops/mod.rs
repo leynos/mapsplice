@@ -14,9 +14,17 @@ mod complete_wrap;
 
 mod continuity;
 
+mod dependency_containers;
+
+mod dependency_locations;
+
 mod dependency_text;
 
+mod dependency_text_group;
+
 mod dependency_visitor;
+
+mod edit_report;
 
 mod level_edit;
 
@@ -33,6 +41,8 @@ pub(crate) use complete_selector::CompletionSelector;
 use continuity::ContinuityPlan;
 pub(crate) use dependency_text::dependency_candidates;
 pub(crate) use dependency_visitor::collect_dependencies;
+pub(crate) use edit_report::AnchorlessClause;
+use edit_report::EditReport;
 use level_edit::{
     delete_phase,
     delete_step,
@@ -140,11 +150,10 @@ pub fn apply_command(
     operation: RoadmapOperation,
     fragment: Option<RoadmapFragment>,
 ) -> RoadmapResult<u64> {
-    apply_command_with_report(roadmap, operation, fragment)
-        .map(|(dependency_rewrites, _)| dependency_rewrites)
+    apply_command_with_report(roadmap, operation, fragment).map(|report| report.dependency_rewrites)
 }
 
-/// Apply a roadmap operation and return local source-preservation outcomes.
+/// Apply a roadmap operation and return its rewrite and preservation outcomes.
 ///
 /// The returned report describes only successful staged mutations. Callers can
 /// defer process-wide observability until rendering and output writing also
@@ -154,7 +163,7 @@ pub(crate) fn apply_command_with_report(
     roadmap: &mut RoadmapDocument,
     operation: RoadmapOperation,
     fragment: Option<RoadmapFragment>,
-) -> RoadmapResult<(u64, PreservationReport)> {
+) -> RoadmapResult<EditReport> {
     roadmap.validate_well_formed()?;
     let mut staged = roadmap.clone();
     let mut report = PreservationReport::default();
@@ -186,12 +195,12 @@ pub(crate) fn apply_command_with_report(
 
     let mut plan = renumber_document(&mut staged, &mut report)?;
     continuity.apply(&staged, &mut plan);
-    let dependency_rewrites = rewrite_dependencies(&mut staged, &plan, &mut report)?;
+    let (dependency_rewrites, anchorless) = rewrite_dependencies(&mut staged, &plan, &mut report)?;
     staged.reanchor_identities();
     staged.validate_well_formed()?;
     staged.validate_canonical_numbering()?;
     *roadmap = staged;
-    Ok((dependency_rewrites, report))
+    Ok(EditReport::new(dependency_rewrites, report, anchorless))
 }
 
 /// Append phase-level fragment content to the roadmap.

@@ -8,9 +8,17 @@ use super::{
     super::{
         RoadmapAnchor,
         model::{RenumberPlan, SourceId},
-        source_location::source_location_at,
+        source_location::source_locations_at,
     },
-    dependency_text::{dependency_candidates, is_clause_text, rewrite_text_value},
+    dependency_containers::visit_container_node,
+    dependency_locations::locate_group_ranges,
+    dependency_text::{
+        anchorless_dependency_keywords,
+        dependency_candidates,
+        is_clause_text,
+        rewrite_text_value,
+    },
+    dependency_text_group::{TextSegment, candidate_text_segment, flatten_text_group},
 };
 use crate::roadmap::source_location::SourceLocation;
 
@@ -39,6 +47,8 @@ pub(crate) enum DependencyVisitMode<'a> {
         unresolved: &'a mut Vec<RoadmapAnchor>,
         /// Location of the first unresolved reference.
         unresolved_location: &'a mut Option<SourceLocation>,
+        /// Source locations of anchorless keywords found in this rewrite pass.
+        anchorless: &'a mut Vec<Option<SourceLocation>>,
     },
     /// Collect candidates and text-node source positions without mutation.
     Collect {
@@ -123,14 +133,6 @@ const fn should_skip_checkbox(node: Option<&Node>, mode: &DependencyVisitMode<'_
     )
 }
 
-/// A source text node's span in the flattened inline sequence.
-struct TextSegment {
-    /// Position within the current sibling group.
-    index: usize,
-    /// Byte range occupied in the flattened text.
-    range: Range<usize>,
-}
-
 /// Visit adjacent text and hard-break nodes as one whitespace-normalized run.
 ///
 /// Markdown represents a hard line break as a separate node, so combining the
@@ -152,56 +154,57 @@ fn visit_text_group(nodes: &mut [Node], mode: &mut DependencyVisitMode<'_>) {
     visitor.apply_replacements();
 }
 
-/// Join a group's text into one string, noting where each text node sits.
-/// A break or footnote reference becomes one space, so `1[^n]2026` does not
-/// fuse into a token that spans nodes and is dropped.
-fn flatten_text_group(nodes: &[Node]) -> (String, Vec<TextSegment>) {
-    let mut flattened = String::new();
-    let mut segments = Vec::new();
-    for (index, node) in nodes.iter().enumerate() {
-        match node {
-            Node::Text(text) => {
-                let start = flattened.len();
-                flattened.push_str(&text.value);
-                segments.push(TextSegment {
-                    index,
-                    range: start..flattened.len(),
-                });
-            }
-            Node::Break(_) | Node::FootnoteReference(_) => flattened.push(' '),
-            _ => {}
-        }
-    }
-    (flattened, segments)
-}
-
 /// Record each dependency token that lies wholly inside one text node.
 fn record_group_candidates(
     visitor: &mut TextGroupVisitor<'_, '_, '_>,
     flattened: &str,
     segments: &[TextSegment],
 ) {
+    let mut recorded = Vec::new();
+    let mut candidates = Vec::new();
     for candidate in dependency_candidates(flattened) {
         let Some((segment_index, local_range)) = candidate_text_segment(&candidate.range, segments)
         else {
             continue;
         };
-        visitor.record_candidate(&candidate, segment_index, local_range);
+        recorded.push(candidate.clone());
+        candidates.push((candidate, segment_index, local_range));
     }
-}
-
-/// Find the text node containing a whole dependency token and its local span.
-fn candidate_text_segment(
-    candidate: &Range<usize>,
-    segments: &[TextSegment],
-) -> Option<(usize, Range<usize>)> {
-    let segment = segments.iter().find(|segment| {
-        candidate.start >= segment.range.start && candidate.end <= segment.range.end
-    })?;
-    Some((
-        segment.index,
-        candidate.start - segment.range.start..candidate.end - segment.range.start,
-    ))
+    let mut requests: Vec<(usize, Range<usize>)> = candidates
+        .iter()
+        .map(|(_, segment_index, local_range)| (*segment_index, local_range.clone()))
+        .collect();
+    let keyword_placements = if matches!(visitor.mode, DependencyVisitMode::Rewrite { .. }) {
+        let anchorless = anchorless_dependency_keywords(flattened, &recorded);
+        let placements: Vec<Option<(usize, Range<usize>)>> = anchorless
+            .iter()
+            .map(|keyword| candidate_text_segment(keyword, segments))
+            .collect();
+        requests.extend(placements.iter().flatten().cloned());
+        Some(placements)
+    } else {
+        None
+    };
+    let mut locations =
+        locate_group_ranges(visitor.nodes, mode_source_text(visitor.mode), &requests).into_iter();
+    for (candidate, segment_index, local_range) in candidates {
+        let location = locations.next().flatten();
+        visitor.record_candidate(
+            candidate.anchor,
+            ReplacementTarget {
+                segment_index,
+                range: local_range,
+            },
+            location,
+        );
+    }
+    if let Some(placements) = keyword_placements {
+        let keyword_locations = placements
+            .into_iter()
+            .map(|placement| placement.and_then(|_| locations.next().flatten()))
+            .collect();
+        visitor.record_anchorless_locations(keyword_locations);
+    }
 }
 
 /// Visitor state for a flattened adjacent-text group.
@@ -226,28 +229,17 @@ impl TextGroupVisitor<'_, '_, '_> {
     /// Collect a candidate or record its rewrite outcome at its source node.
     fn record_candidate(
         &mut self,
-        candidate: &super::dependency_text::DependencyCandidate,
-        segment_index: usize,
-        local_range: Range<usize>,
+        candidate_anchor: Option<RoadmapAnchor>,
+        target: ReplacementTarget,
+        location: Option<SourceLocation>,
     ) {
-        let Some(Node::Text(text)) = self.nodes.get_mut(segment_index) else {
-            return;
-        };
-        let location = source_location_at(text, mode_source_text(self.mode), local_range.clone());
         match self.mode {
             DependencyVisitMode::Rewrite { .. } => {
-                self.record_rewrite(
-                    candidate.anchor,
-                    ReplacementTarget {
-                        segment_index,
-                        range: local_range,
-                    },
-                    location,
-                );
+                self.record_rewrite(candidate_anchor, target, location);
             }
             DependencyVisitMode::Collect { references, .. } => {
                 references.push(CollectedDependency {
-                    anchor: candidate.anchor,
+                    anchor: candidate_anchor,
                     location,
                 });
             }
@@ -290,6 +282,13 @@ impl TextGroupVisitor<'_, '_, '_> {
         }
     }
 
+    /// Record source locations for anchorless keywords in a flattened group.
+    fn record_anchorless_locations(&mut self, locations: Vec<Option<SourceLocation>>) {
+        if let DependencyVisitMode::Rewrite { anchorless, .. } = self.mode {
+            anchorless.extend(locations);
+        }
+    }
+
     /// Apply collected replacements from right to left in each source segment.
     fn apply_replacements(&mut self) {
         for (index, ranges) in self.replacements.iter_mut().enumerate() {
@@ -323,15 +322,24 @@ fn visit_single_text(text: &mut Text, mode: &mut DependencyVisitMode<'_>) {
             rewrite_count,
             unresolved,
             unresolved_location,
+            anchorless,
         } => {
             let report = rewrite_text_value(&text.value, *source, plan);
             // A recorded range exists exactly when the report found an
             // unresolved anchor, so it alone decides whether to report one.
-            if unresolved_location.is_none()
-                && let Some(range) = report.first_unresolved_range.clone()
-            {
-                **unresolved_location = source_location_at(text, *source_text, range);
+            let has_unresolved =
+                unresolved_location.is_none() && report.first_unresolved_range.is_some();
+            let mut ranges =
+                Vec::with_capacity(report.anchorless_keywords.len() + usize::from(has_unresolved));
+            if has_unresolved && let Some(range) = report.first_unresolved_range.as_ref() {
+                ranges.push(range.clone());
             }
+            ranges.extend(report.anchorless_keywords.iter().cloned());
+            let mut locations = source_locations_at(text, *source_text, &ranges).into_iter();
+            if has_unresolved {
+                **unresolved_location = locations.next().flatten();
+            }
+            anchorless.extend(locations);
             unresolved.extend(report.unresolved);
             text.value = report.value;
             **rewrite_count += report.rewrite_count;
@@ -341,60 +349,22 @@ fn visit_single_text(text: &mut Text, mode: &mut DependencyVisitMode<'_>) {
             source_text,
             ..
         } => {
-            references.extend(
-                dependency_candidates(&text.value)
-                    .into_iter()
-                    .map(|candidate| CollectedDependency {
-                        anchor: candidate.anchor,
-                        location: source_location_at(text, *source_text, candidate.range),
-                    }),
-            );
+            let candidates = dependency_candidates(&text.value);
+            let ranges: Vec<Range<usize>> = candidates
+                .iter()
+                .map(|candidate| candidate.range.clone())
+                .collect();
+            let locations = source_locations_at(text, *source_text, &ranges);
+            references.extend(candidates.into_iter().zip(locations).map(
+                |(candidate, location)| CollectedDependency {
+                    anchor: candidate.anchor,
+                    location,
+                },
+            ));
         }
     }
 }
 
-/// Visit children of a Markdown container while respecting excluded leaves.
-///
-/// Inline code, HTML, and link destinations are leaves and are never visited. A
-/// footnote definition is citation material, not roadmap content, so its text is
-/// never scanned or rewritten as a dependency.
-fn visit_container_node(node: &mut Node, mode: &mut DependencyVisitMode<'_>) {
-    match node {
-        Node::Root(root) => visit_dependency_nodes(&mut root.children, mode),
-        Node::Paragraph(paragraph) => visit_dependency_nodes(&mut paragraph.children, mode),
-        Node::Heading(heading) => visit_dependency_nodes(&mut heading.children, mode),
-        Node::Blockquote(blockquote) => visit_dependency_nodes(&mut blockquote.children, mode),
-        Node::List(list) => visit_dependency_nodes(&mut list.children, mode),
-        Node::ListItem(item) => visit_dependency_nodes(&mut item.children, mode),
-        Node::Table(table) => visit_dependency_nodes(&mut table.children, mode),
-        Node::TableRow(row) => visit_dependency_nodes(&mut row.children, mode),
-        Node::TableCell(cell) => visit_dependency_nodes(&mut cell.children, mode),
-        Node::FootnoteDefinition(_) | Node::Break(_) | Node::Text(_) => {}
-        _ => visit_inline_container_node(node, mode),
-    }
-}
-
-/// Visit children of an inline Markdown container.
-///
-/// Link children are visible text; destinations remain excluded.
-fn visit_inline_container_node(node: &mut Node, mode: &mut DependencyVisitMode<'_>) {
-    match node {
-        Node::Emphasis(emphasis) => visit_dependency_nodes(&mut emphasis.children, mode),
-        Node::Strong(strong) => visit_dependency_nodes(&mut strong.children, mode),
-        Node::Delete(delete) => visit_dependency_nodes(&mut delete.children, mode),
-        Node::Link(link) => visit_dependency_nodes(&mut link.children, mode),
-        Node::LinkReference(link) => visit_dependency_nodes(&mut link.children, mode),
-        _ => visit_mdx_container_node(node, mode),
-    }
-}
-
-/// Visit children of an MDX container, leaving leaf nodes unchanged.
-///
-/// The visitor never inspects JSX attributes or HTML source.
-fn visit_mdx_container_node(node: &mut Node, mode: &mut DependencyVisitMode<'_>) {
-    match node {
-        Node::MdxJsxFlowElement(element) => visit_dependency_nodes(&mut element.children, mode),
-        Node::MdxJsxTextElement(element) => visit_dependency_nodes(&mut element.children, mode),
-        _ => {}
-    }
-}
+#[cfg(test)]
+#[path = "dependency_visitor_tests.rs"]
+mod tests;

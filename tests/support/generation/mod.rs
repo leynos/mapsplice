@@ -8,7 +8,7 @@
 
 use std::fmt::{self, Write as _};
 
-use self::fragments::render_fragment;
+use self::{anchorless::render_anchorless, fragments::render_fragment};
 use super::oracle::{
     ClauseForm,
     Edit,
@@ -22,6 +22,7 @@ use super::oracle::{
     old_anchor,
 };
 
+mod anchorless;
 mod fragments;
 
 /// Byte-level shape of the generated Markdown.
@@ -94,8 +95,13 @@ pub struct Generated {
 /// addressed task, whereas an insert or a retiring replacement supplies the
 /// ordinary multi-task fragment. Rendering the right one here keeps the
 /// fragment's bytes beside the model that predicts them.
-pub fn generate(edge_selectors: &[u8], shape: Shape, edit: Edit) -> Result<Generated, fmt::Error> {
-    let model = Model::generate(edge_selectors);
+pub fn generate(
+    edge_selectors: &[u8],
+    shape: Shape,
+    edit: Edit,
+    anchorless_selector: u8,
+) -> Result<Generated, fmt::Error> {
+    let model = Model::generate(edge_selectors, anchorless_selector);
     let target = retarget(render_target(shape, &model)?, shape.line_ending());
     let fragment = retarget(render_fragment(edit, shape, &model)?, shape.line_ending());
     Ok(Generated {
@@ -201,6 +207,9 @@ fn render_task(
             sub_task_label(id.index, position)
         )?;
         render_clauses(&mut item, model, *sub_task, &sub_task_body_indent);
+    }
+    if let Some(bullet) = render_anchorless(id, model) {
+        item.push_str(bullet);
     }
     Ok(item)
 }

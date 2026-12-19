@@ -12,7 +12,14 @@
 //! would hold even if the rejection path truncated the target on its way to a
 //! write.
 
-use mapsplice::{CliRequest, GlobalOptions, MapspliceError, parse_cli_request, run_request};
+use mapsplice::{
+    CliRequest,
+    GlobalOptions,
+    MapspliceError,
+    MapspliceWarning,
+    parse_cli_request,
+    run_request,
+};
 use proptest::test_runner::TestCaseError;
 
 use super::{
@@ -57,6 +64,29 @@ impl From<bool> for Mode {
     }
 }
 
+/// Rendered result and warnings from one generated edit.
+pub struct CaseOutcome {
+    /// Rewritten roadmap, from standard output or the in-place target.
+    pub rendered: String,
+    /// Non-fatal warnings the command reported.
+    pub warnings: Vec<MapspliceWarning>,
+}
+
+/// Selector inputs describing one generated edit case.
+#[derive(Clone, Copy)]
+pub struct CaseInputs<'a> {
+    /// Per-step selectors.
+    pub step_selectors: &'a [u8],
+    /// Selector choosing the edit operation.
+    pub edit_selector: u8,
+    /// Raw shape options byte.
+    pub shape_options: u8,
+    /// Whether to force CRLF terminators.
+    pub crlf: bool,
+    /// Selector flagging one generated task with an anchorless clause.
+    pub anchorless_selector: u8,
+}
+
 /// Property cases are slow enough that a modest count exercises them well.
 pub const CASES: u32 = 256;
 
@@ -72,24 +102,33 @@ pub const CASES: u32 = 256;
 /// # Examples
 ///
 /// ```ignore
-/// let case = build_case(&[0], 3, 0, true)?;
+/// let case = build_case(CaseInputs {
+///     step_selectors: &[0],
+///     edit_selector: 3,
+///     shape_options: 0,
+///     crlf: true,
+///     anchorless_selector: 0,
+/// })?;
 /// assert!(matches!(case.edit, Edit::DeleteStep { .. }));
 /// ```
-pub fn build_case(
-    step_selectors: &[u8],
-    edit_selector: u8,
-    shape_options: u8,
-    crlf: bool,
-) -> Result<Case, TestCaseError> {
-    let options = if crlf {
-        shape_options | Shape::CRLF
+///
+/// `anchorless_selector` flags at most one generated task with an anchorless
+/// `Requires` bullet; see [`generate`] for the selector encoding.
+pub fn build_case(inputs: CaseInputs<'_>) -> Result<Case, TestCaseError> {
+    let options = if inputs.crlf {
+        inputs.shape_options | Shape::CRLF
     } else {
-        shape_options & !Shape::CRLF
+        inputs.shape_options & !Shape::CRLF
     };
     let shape = Shape { options };
-    let edit = Edit::from_selector(edit_selector);
-    let generated = generate(step_selectors, shape, edit)
-        .map_err(|error| TestCaseError::fail(error.to_string()))?;
+    let edit = Edit::from_selector(inputs.edit_selector);
+    let generated = generate(
+        inputs.step_selectors,
+        shape,
+        edit,
+        inputs.anchorless_selector,
+    )
+    .map_err(|error| TestCaseError::fail(error.to_string()))?;
     let expectation = expectation_for(&generated.model, edit);
     Ok(Case {
         edit,
@@ -114,7 +153,7 @@ pub fn prepare_workspace(case: &Case) -> Result<Workspace, TestCaseError> {
     Ok(workspace)
 }
 
-/// Run the generated edit through the CLI, returning the rewritten roadmap.
+/// Run the generated edit through the CLI, returning its output and warnings.
 ///
 /// The request is built and run in process: a rejected edit must never reach
 /// the filesystem, and the in-process path lets the test inspect the target
@@ -126,7 +165,11 @@ pub fn prepare_workspace(case: &Case) -> Result<Workspace, TestCaseError> {
 /// it, and a property test sharing a process with the configuration suite would
 /// otherwise be at their mercy. Which *arguments* set the field is covered by
 /// the CLI regressions and `tests/cli_ui.rs`.
-pub fn run_case(workspace: &Workspace, case: &Case, mode: Mode) -> Result<String, MapspliceError> {
+pub fn run_case(
+    workspace: &Workspace,
+    case: &Case,
+    mode: Mode,
+) -> Result<CaseOutcome, MapspliceError> {
     let mut args = vec!["mapsplice".to_owned()];
     match case.edit {
         Edit::InsertTasksBefore { .. } => {
@@ -155,10 +198,14 @@ pub fn run_case(workspace: &Workspace, case: &Case, mode: Mode) -> Result<String
         ..parsed
     };
     let outcome = run_request(request)?;
-    match mode {
-        Mode::Preview => Ok(outcome.stdout.unwrap_or_default()),
-        Mode::InPlace => read_target(workspace),
-    }
+    let rendered = match mode {
+        Mode::Preview => outcome.stdout.unwrap_or_default(),
+        Mode::InPlace => read_target(workspace)?,
+    };
+    Ok(CaseOutcome {
+        rendered,
+        warnings: outcome.warnings,
+    })
 }
 
 /// Read the target file back through the workspace capability.

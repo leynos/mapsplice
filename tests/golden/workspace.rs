@@ -17,6 +17,8 @@ const TARGET_FILE: &str = "target.md";
 pub(crate) struct GoldenWorkspace {
     pub(crate) dir: Dir,
     pub(crate) fragment: Utf8PathBuf,
+    /// Root directory holding the target and fragment files.
+    pub(crate) root: Utf8PathBuf,
     pub(crate) target: Utf8PathBuf,
     pub(crate) _tempdir: TempDir,
 }
@@ -47,6 +49,7 @@ pub(crate) fn create_workspace() -> TestResult<GoldenWorkspace> {
         dir,
         fragment: root.join(FRAGMENT_FILE),
         target: root.join(TARGET_FILE),
+        root,
         _tempdir: tempdir,
     })
 }
@@ -55,6 +58,17 @@ pub(crate) fn create_workspace() -> TestResult<GoldenWorkspace> {
 pub(crate) fn read_fixture(path: FixturePath) -> TestResult<String> {
     let project = Dir::open_ambient_dir(env!("CARGO_MANIFEST_DIR"), ambient_authority())?;
     Ok(project.read_to_string(fixture_path(path))?)
+}
+
+/// Read a fixture file when it exists, returning `None` otherwise.
+pub(crate) fn read_optional_fixture(path: FixturePath) -> TestResult<Option<String>> {
+    let project = Dir::open_ambient_dir(env!("CARGO_MANIFEST_DIR"), ambient_authority())?;
+    let relative = fixture_path(path);
+    if project.try_exists(&relative)? {
+        Ok(Some(project.read_to_string(relative)?))
+    } else {
+        Ok(None)
+    }
 }
 
 /// Read the expected golden output text for a fixture case.

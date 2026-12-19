@@ -16,7 +16,10 @@ pub mod observability;
 
 mod roadmap;
 
-use camino::Utf8PathBuf;
+mod run_outcome;
+
+mod warning;
+
 pub use error::{ExportError, MapspliceError, Result};
 use fs::{read_utf8, rewrite_utf8};
 use noop::replacement_is_noop;
@@ -28,6 +31,8 @@ use roadmap::{
     parse_roadmap as parse_roadmap_inner,
     render_roadmap_with_report,
 };
+pub use run_outcome::RunOutcome;
+pub use warning::{MapspliceWarning, WarningKind};
 
 /// Execute `mapsplice` using command-line arguments.
 ///
@@ -205,8 +210,10 @@ pub fn run_request(request: CliRequest) -> Result<RunOutcome> {
     let mut roadmap = parse_roadmap_inner(&target_text)?;
     let fragment = load_fragment(&request)?;
 
-    let (dependency_rewrites, mut preservation_report) =
-        apply_command_with_report(&mut roadmap, operation, fragment)?;
+    let edit_report = apply_command_with_report(&mut roadmap, operation, fragment)?;
+    let dependency_rewrites = edit_report.dependency_rewrites;
+    let mut preservation_report = edit_report.preservation;
+    let warnings = warning::anchorless_warnings(&request, edit_report.anchorless);
     let (rendered, render_report) = render_roadmap_with_report(&roadmap)?;
     if replacement_is_noop(&operation, &target_text, &rendered) {
         observability::record_dependency_rewrites(dependency_rewrites);
@@ -214,7 +221,8 @@ pub fn run_request(request: CliRequest) -> Result<RunOutcome> {
             RunOutcome::in_place(request.target)
         } else {
             RunOutcome::stdout(target_text)
-        });
+        }
+        .with_warnings(warnings));
     }
 
     if request.global.in_place {
@@ -226,9 +234,9 @@ pub fn run_request(request: CliRequest) -> Result<RunOutcome> {
     observability::record_preservation_report(&preservation_report);
 
     if request.global.in_place {
-        Ok(RunOutcome::in_place(request.target))
+        Ok(RunOutcome::in_place(request.target).with_warnings(warnings))
     } else {
-        Ok(RunOutcome::stdout(rendered))
+        Ok(RunOutcome::stdout(rendered).with_warnings(warnings))
     }
 }
 
@@ -289,41 +297,6 @@ const fn operation_from_command(command: EditCommand) -> RoadmapOperationInner {
         EditCommand::Insert { anchor, after } => RoadmapOperationInner::Insert { anchor, after },
         EditCommand::Delete { anchor } => RoadmapOperationInner::Delete { anchor },
         EditCommand::Replace { anchor } => RoadmapOperationInner::Replace { anchor },
-    }
-}
-
-/// Result of running the CLI.
-#[derive(Debug, Eq, PartialEq)]
-pub struct RunOutcome {
-    /// Rewritten roadmap for standard output mode.
-    pub stdout: Option<String>,
-    /// Target rewritten in place, when requested.
-    pub written_path: Option<Utf8PathBuf>,
-}
-
-impl RunOutcome {
-    /// Wrap rendered text for a command that writes to standard output.
-    pub(crate) const fn stdout(rendered: String) -> Self {
-        Self {
-            stdout: Some(rendered),
-            written_path: None,
-        }
-    }
-
-    /// Record the target path for a successful in-place rewrite.
-    pub(crate) const fn in_place(path: Utf8PathBuf) -> Self {
-        Self {
-            stdout: None,
-            written_path: Some(path),
-        }
-    }
-
-    /// Return a successful outcome with no stdout or file mutation.
-    pub(crate) const fn silent_success() -> Self {
-        Self {
-            stdout: None,
-            written_path: None,
-        }
     }
 }
 

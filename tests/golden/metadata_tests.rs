@@ -30,6 +30,7 @@ fn metadata_workspace() -> GoldenWorkspace {
         dir: Dir::open_ambient_dir(env!("CARGO_MANIFEST_DIR"), ambient_authority())
             .expect("project directory should be readable"),
         fragment: Utf8PathBuf::from("/tmp/fragment.md"),
+        root: Utf8PathBuf::from("/tmp"),
         target: Utf8PathBuf::from("/tmp/target.md"),
         _tempdir: tempfile::tempdir().expect("temporary directory should be created"),
     }
