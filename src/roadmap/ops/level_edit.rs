@@ -17,23 +17,47 @@ use crate::roadmap::{
     StepNumber,
     TaskNumber,
     error::RoadmapResult,
+    footnote_rules::{
+        place_phase_definitions,
+        place_rescued_definitions,
+        remove_phase_and_rescue,
+        remove_step_and_rescue,
+        replacement_phase_labels,
+        replacement_step_labels,
+        retain_unreplaced_definitions,
+        take_phase_definitions,
+        take_step_definitions,
+    },
     model::{PhaseSection, StepSection, TaskEntry},
 };
 
 /// Remove one phase by number.
+///
+/// Standalone footnote definitions in the removed phase survive, so a citation
+/// in a surviving phase keeps its source. A definition in a removed step's body
+/// or trailing blocks is section-level citation source, and it is rescued
+/// especially from the last phase, whose trailing blocks no longer render.
 pub(super) fn delete_phase(
     roadmap: &mut RoadmapDocument,
     target: PhaseNumber,
 ) -> RoadmapResult<()> {
     let index = find_phase_index(roadmap, target)?;
-    roadmap.phases.remove(index);
+    let rescued = remove_phase_and_rescue(&mut roadmap.phases, index);
+    place_phase_definitions(roadmap, index, rescued);
     Ok(())
 }
 
 /// Remove one step by number.
+///
+/// Standalone footnote definitions in the removed step survive: another step
+/// may still cite them, and a definition is citation source that must outlive
+/// the section that happened to hold it. Both body and trailing definitions are
+/// rescued; a definition inside a task body belongs to that task and is removed
+/// with it.
 pub(super) fn delete_step(roadmap: &mut RoadmapDocument, target: StepNumber) -> RoadmapResult<()> {
     let (_, phase, step_index) = find_step_parent_mut(roadmap, target)?;
-    phase.steps.remove(step_index);
+    let rescued = remove_step_and_rescue(&mut phase.steps, step_index);
+    place_rescued_definitions(phase, step_index, rescued);
     Ok(())
 }
 
@@ -63,18 +87,34 @@ fn splice_replacement<T>(
 }
 
 /// Replace one phase with the fragment's phases.
+///
+/// A definition held by the replaced phase is citation source at phase scope;
+/// keep it so a citation in a surviving phase is not orphaned by the
+/// replacement. It moves into the first replacement phase, or the following
+/// phase when the fragment supplies none.
 pub(super) fn replace_phase(
     roadmap: &mut RoadmapDocument,
     target: PhaseNumber,
     phases: Vec<PhaseSection>,
 ) -> RoadmapResult<Replacement> {
     let index = find_phase_index(roadmap, target)?;
-    Ok(splice_replacement(
+    let replacement_labels = replacement_phase_labels(&phases);
+    // `find_phase_index` proved the phase exists, so the lookup is total here.
+    // `map_or_else` rather than `map_or_default` because the latter is still
+    // unstable on the pinned lint toolchain.
+    let rescued = roadmap
+        .phases
+        .get_mut(index)
+        .map_or_else(Vec::new, take_phase_definitions);
+    let retained = retain_unreplaced_definitions(rescued, &replacement_labels);
+    let replacement = splice_replacement(
         &mut roadmap.phases,
         index,
         phases,
         ItemPosition::Phase(index),
-    ))
+    );
+    place_phase_definitions(roadmap, index, retained);
+    Ok(replacement)
 }
 
 /// Replace one step with the fragment's steps.
@@ -84,7 +124,16 @@ pub(super) fn replace_step(
     steps: Vec<StepSection>,
 ) -> RoadmapResult<Replacement> {
     let (phase_index, phase, step_index) = find_step_parent_mut(roadmap, target)?;
-    Ok(splice_replacement(
+    let replacement_labels = replacement_step_labels(&steps);
+    // A definition held by the replaced step is citation source; keep it so a
+    // surviving citation is not orphaned by the replacement, unless the
+    // fragment supplies its own copy of the same label.
+    let rescued = phase
+        .steps
+        .get_mut(step_index)
+        .map_or_else(Vec::new, take_step_definitions);
+    let retained = retain_unreplaced_definitions(rescued, &replacement_labels);
+    let replacement = splice_replacement(
         &mut phase.steps,
         step_index,
         steps,
@@ -92,7 +141,9 @@ pub(super) fn replace_step(
             phase: phase_index,
             step: step_index,
         },
-    ))
+    );
+    place_rescued_definitions(phase, step_index, retained);
+    Ok(replacement)
 }
 
 /// Replace one task with the fragment's tasks and invalidate its parent's list source.

@@ -235,6 +235,7 @@ fn rewrite_markdown_nodes(
     context: &mut DependencyRewriteContext<'_>,
 ) -> bool {
     let before = context.rewrite_count;
+    let snapshot = markdown.nodes().to_vec();
     let source_text = markdown.source();
     visit_dependency_nodes(
         markdown.nodes_mut(),
@@ -248,7 +249,7 @@ fn rewrite_markdown_nodes(
         },
     );
     if context.rewrite_count > before {
-        markdown.clear_original_blocks();
+        markdown.clear_changed_original_blocks(&snapshot);
     }
     context.rewrite_count > before
 }

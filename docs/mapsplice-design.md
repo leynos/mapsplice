@@ -172,13 +172,45 @@ addendum sub-task.
 GitHub-flavoured Markdown footnote references (`[^1]`) are accepted wherever
 inline text is, and footnote definitions (`[^1]: Note.`) are accepted wherever
 a body block is, including after the last phase. A definition is citation
-material rather than roadmap content: it is preserved byte for byte by every
-rewriting command, but it contributes no export value, owns no dependency, and
-is never scanned for `Requires` anchors. A reference is transparent to the
-dependency scanner, so a citation between two anchors does not split the
-`Requires` clause around it. Recognition is by mdast node kind, so no source
-spelling can promote citation text into roadmap structure.
-`src/roadmap/footnote.rs` owns that classification for both adapters.
+material rather than roadmap content: a rewriting command preserves its bytes
+whenever it leaves the containing block untouched, but it contributes no export
+value, owns no dependency, and is never scanned for `Requires` anchors. A
+reference is transparent to the dependency scanner, so a citation between two
+anchors does not split the `Requires` clause around it. Recognition is by mdast
+node kind, so no source spelling can promote citation text into roadmap
+structure. `src/roadmap/footnote.rs` owns that classification for both adapters.
+
+Because a definition is citation source rather than content, the parser and the
+rewriting commands treat it as non-blocking and portable. A definition between
+two task lists does not close the step. Placement is decided label by label: a
+definition whose label is not already defined by a task or sub-task body moves
+ahead of the merged list so it precedes later tasks and their definitions,
+while one whose label is already defined by a task or sub-task stays after the
+task list so the earlier definition keeps the citation binding. A subtree
+containing both kinds is split so each definition follows its own rule, while
+definitions sharing a label keep source order. A split subtree is rendered
+canonically because its preserved bytes still contain the extracted definition;
+canonical rendering cannot yet emit an inline image in such a subtree, which
+issue #315 tracks. Deleting or replacing a step or phase carries its standalone
+definitions — body and trailing alike — into a surviving section, because
+another item may still cite them. When a replacement fragment defines a label
+that was rescued, the fragment's definition wins and the rescued copy is
+dropped, so an edited definition takes effect and repeated replacements do not
+accumulate duplicates. Dropping a replaced definition does not drop
+non-conflicting definitions nested inside it; they take its place so surviving
+citations keep their source and first-definition-wins precedence. When only a
+nested definition inside a rescued definition is replaced, that nested copy is
+removed while the outer definition survives, with non-conflicting definitions
+nested inside the removed copy likewise taking its place so surviving
+duplicates keep their original order. An affected subtree is rendered
+canonically because its preserved bytes still contain the removed copy;
+canonical rendering cannot yet emit an inline image in such a subtree, which
+issue #315 tracks. A dependency rewrite clears preserved source only for blocks
+it actually changed, so a definition that owns an untouched block keeps its
+bytes and never reaches the canonical renderer, which cannot express every
+valid definition body. A definition nested inside a block the rewrite changes
+is re-rendered canonically with that block, so its spelling can normalize; see
+issue #320.
 
 A footnote marker inside a title or other canonically rendered inline text
 keeps the citation but not necessarily its byte spelling. Canonical inline

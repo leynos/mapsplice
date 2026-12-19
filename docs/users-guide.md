@@ -61,10 +61,47 @@ is accepted wherever inline text is — phase and step titles, task titles and
 bodies, entries and checkbox details — and a definition such as
 `[^1]: Background reference.` is accepted wherever a body block is, including
 after the last phase. Definitions are citation material, not roadmap content:
-every rewriting command preserves them byte for byte, the JSON export keeps the
-visible `[^marker]` in the field that cites it but emits no value for the
-definition, and neither a reference nor a definition is scanned for `Requires`
-anchors.
+every rewriting command preserves a definition's bytes whenever it leaves the
+containing block untouched, the JSON export keeps the visible `[^marker]` in
+the field that cites it but emits no value for the definition, and neither a
+reference nor a definition is scanned for `Requires` anchors. A citation inside
+a `Requires` clause is visible rather than consumed with the clause, so
+`Requires 1.1.1.[^note] See source.` keeps its dependency and its marker.
+
+A definition never closes its section. One written between two task lists of
+the same step leaves both lists in that step. Placement is decided per label: a
+definition whose label is not already defined by a task or sub-task body moves
+ahead of the merged list so it precedes later tasks and their definitions,
+while a definition whose label is already defined by a task or sub-task body
+stays after the task list so the earlier definition keeps the citation binding.
+A subtree carrying both kinds of label is split so each definition follows its
+own rule, and definitions sharing a label stay in source order. A split
+definition is re-rendered canonically because its preserved bytes still contain
+the extracted definition. A standalone definition stored where a step or phase
+is later deleted or replaced is carried into the surviving section, so a
+citation elsewhere does not lose its source. When the replacement fragment
+defines the same label, the fragment's definition wins and the rescued copy is
+dropped; any nested definition inside the dropped copy whose own label does not
+collide takes its place, so a citation to it keeps its source. If the fragment
+replaces only a nested definition inside a rescued outer definition, the nested
+copy is removed and the outer definition survives; any non-conflicting
+definition nested inside the removed copy takes its place inside the surviving
+definition, preserving the original order between surviving duplicate labels.
+An affected or split subtree is re-rendered canonically because its preserved
+bytes still contain the removed or extracted definition; the canonical renderer
+cannot reproduce an inline image in such a subtree until
+[issue #315](https://github.com/leynos/mapsplice/issues/315) is resolved. A
+definition inside a task body belongs to that task and leaves with it when the
+task is deleted or replaced. An untouched definition also keeps its exact bytes
+when a sibling dependency reference is rewritten, including content the
+canonical renderer could not reproduce, such as an inline image.
+
+Byte preservation is tracked per block. A definition written as its own block
+is therefore untouched by a rewrite of a neighbouring block, but a definition
+nested inside a block that the rewrite itself changes — for example one
+indented under a body bullet whose `Requires` anchor is renumbered — is
+re-rendered canonically. Its content and its citation binding survive; only its
+spelling can normalize, such as collapsing extra spaces after the colon.
 
 Anchors on the command line map directly to those levels:
 
@@ -306,6 +343,13 @@ anchors keeps exactly two anchors, however many items the range spanned.
 Deleting `1.1.2` from a roadmap requiring `1.1.1-1.1.3` therefore yields
 `Requires 1.1.1-1.1.2.`, while deleting an endpoint fails the edit as a
 dangling dependency.
+
+Footnote definitions are citation material, so a dependency rewrite does not
+scan or renumber anchors inside one. A definition such as `[^n]: See 1.1.1.`
+keeps `1.1.1` byte for byte even when the task it names is renumbered by the
+same command; only the task and sub-task text around it is rewritten. A
+citation written inside a task's `Requires` clause is likewise left alone, so
+`Requires 1.1.1.[^note]` keeps both its dependency and its marker.
 
 Dependency references follow the item, not the number. Inserting items shifts
 the anchors of everything after the insertion point while leaving every

@@ -11,6 +11,14 @@
 
 #[path = "support/assertions.rs"]
 mod assertions;
+#[path = "roadmap_footnotes/definition_moves.rs"]
+mod definition_moves;
+#[path = "roadmap_footnotes/replacement.rs"]
+mod replacement;
+#[path = "roadmap_footnotes/rescue.rs"]
+mod rescue;
+#[path = "roadmap_footnotes/rescue_properties.rs"]
+mod rescue_properties;
 #[path = "support/roadmap_workspace.rs"]
 mod workspace_support;
 
@@ -67,15 +75,52 @@ const ADDRESSED_TASK_CITATIONS: &[&str] = &[
     "  [^task]: A definition owned by the task.",
 ];
 
-/// Assert a set of citations survives in the named command's standard output.
+/// Two output fragments whose expected relative order is asserted.
+#[derive(Clone, Copy)]
+struct ExpectedOrder<'a> {
+    /// Text expected to appear first.
+    first: &'a str,
+    /// Text expected to appear after `first`.
+    second: &'a str,
+}
+
+/// Assert `order.first` appears before `order.second` in a command's output.
+fn assert_appears_before(output: &str, order: ExpectedOrder<'_>) -> TestResult {
+    let first_at = output
+        .find(order.first)
+        .ok_or_else(|| format!("missing {:?} in output:\n{output}", order.first))?;
+    let second_at = output
+        .find(order.second)
+        .ok_or_else(|| format!("missing {:?} in output:\n{output}", order.second))?;
+    if first_at >= second_at {
+        return Err(format!(
+            "{:?} must precede {:?}, got:\n{output}",
+            order.first, order.second
+        )
+        .into());
+    }
+    Ok(())
+}
+
+/// Citations expected to survive in a named command's standard output.
+#[derive(Clone, Copy)]
+struct CitationExpectation<'a> {
+    /// Command name shown when a citation is missing.
+    command: &'a str,
+    /// Citations the command must preserve.
+    citations: &'a [&'a str],
+}
+
+/// Assert every citation in `expected` survives in the command output.
 ///
 /// The command name is part of the failure message, so a broken citation names
 /// which of `append`, `insert`, `replace` or `delete` dropped it.
-fn assert_citations_preserved(command: &str, output: &str, citations: &[&str]) {
-    for citation in citations {
+fn assert_citations_preserved(output: &str, expected: CitationExpectation<'_>) {
+    for citation in expected.citations {
         assert!(
             output.contains(citation),
-            "{command} should preserve citation {citation:?}\noutput:\n{output}"
+            "{} should preserve citation {citation:?}\noutput:\n{output}",
+            expected.command
         );
     }
 }
@@ -105,12 +150,25 @@ fn rewrite(test_workspace: &Workspace, request: &Rewrite<'_>) -> TestResult<Stri
     Ok(run_from_args(argv)?.stdout.unwrap_or_default())
 }
 
+/// Exact command output paired with the command name used in diagnostics.
+#[derive(Clone, Copy)]
+struct ExactExpectation<'a> {
+    /// Exact standard output the command must produce.
+    expected: &'a str,
+    /// Command name shown when the output differs.
+    command: &'a str,
+}
+
 /// Assert a command's output equals its pinned fixture exactly.
-fn assert_exact(output: &str, expected: &str, command: &str) -> TestResult {
-    if output == expected {
+fn assert_exact(output: &str, expected: ExactExpectation<'_>) -> TestResult {
+    if output == expected.expected {
         Ok(())
     } else {
-        Err(format!("{command} output changed\nexpected:\n{expected}\nactual:\n{output}").into())
+        Err(format!(
+            "{} output changed\nexpected:\n{}\nactual:\n{output}",
+            expected.command, expected.expected
+        )
+        .into())
     }
 }
 
@@ -171,8 +229,20 @@ fn rewriting_preserves_citations(
     let output = rewrite(&test_workspace, &case.rewrite)?;
     let command = case.rewrite.command;
 
-    assert_citations_preserved(command, &output, SURVIVING_CITATIONS);
-    assert_citations_preserved(command, &output, case.citations);
+    assert_citations_preserved(
+        &output,
+        CitationExpectation {
+            command,
+            citations: SURVIVING_CITATIONS,
+        },
+    );
+    assert_citations_preserved(
+        &output,
+        CitationExpectation {
+            command,
+            citations: case.citations,
+        },
+    );
     if command == "replace" {
         assert_contains(
             &output,
@@ -180,5 +250,97 @@ fn rewriting_preserves_citations(
         );
         assert_contains(&output, "  [^inserted]: Inserted definition.");
     }
-    assert_exact(&output, case.expected, command)
+    assert_exact(
+        &output,
+        ExactExpectation {
+            expected: case.expected,
+            command,
+        },
+    )
+}
+
+/// A definition written between two task lists does not close the step.
+///
+/// The definition is citation source, so both lists stay in the same step and
+/// the definition renders ahead of the merged list rather than after it. This
+/// shape is normalized by design, which is why it is pinned here rather than as
+/// a golden `target.md` that must round-trip unchanged.
+#[rstest]
+fn definition_between_task_lists_keeps_both_lists(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task one.\n\n",
+        "[^1]: Source note.\n\n",
+        "- [ ] 1.1.2. Task two.[^1]\n",
+    ))?;
+    test_workspace.write_fragment("- [ ] 9.9.9. Inserted task.\n")?;
+
+    let output = run_from_args([
+        "mapsplice",
+        "insert",
+        test_workspace.target.as_str(),
+        "1.1.2",
+        test_workspace.fragment.as_str(),
+    ])?
+    .stdout
+    .unwrap_or_default();
+
+    assert_exact(
+        &output,
+        ExactExpectation {
+            expected: concat!(
+                "# Roadmap\n\n",
+                "## 1. Phase\n\n",
+                "### 1.1. Step\n\n",
+                "[^1]: Source note.\n\n",
+                "- [ ] 1.1.1. Task one.\n",
+                "- [ ] 1.1.2. Inserted task.\n",
+                "- [ ] 1.1.3. Task two.[^1]\n",
+            ),
+            command: "insert between task lists",
+        },
+    )
+}
+
+/// Replacing a phase must keep its standalone definitions.
+///
+/// A citation in a surviving phase may point at a definition the replaced
+/// phase happened to hold, so the replacement carries the definition into a
+/// surviving phase instead of orphaning the citation.
+#[rstest]
+fn replacing_a_phase_rescues_its_definitions(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Doomed phase\n\n",
+        "### 1.1. Doomed step\n\n",
+        "- [ ] 1.1.1. Task one.\n\n",
+        "[^1]: Background reference.\n\n",
+        "## 2. Survivor phase\n\n",
+        "### 2.1. Survivor step\n\n",
+        "- [ ] 2.1.1. Task two.[^1]\n",
+    ))?;
+    test_workspace.write_fragment(concat!(
+        "## 9. Replacement phase\n\n",
+        "### 9.1. Replacement step\n\n",
+        "- [ ] 9.1.1. Replacement task.\n",
+    ))?;
+
+    let output = run_from_args([
+        "mapsplice",
+        "replace",
+        test_workspace.target.as_str(),
+        "1",
+        test_workspace.fragment.as_str(),
+    ])?
+    .stdout
+    .unwrap_or_default();
+
+    assert_contains(&output, "- [ ] 1.1.1. Replacement task.");
+    assert_contains(&output, "- [ ] 2.1.1. Task two.[^1]");
+    assert_contains(&output, "[^1]: Background reference.");
+    Ok(())
 }

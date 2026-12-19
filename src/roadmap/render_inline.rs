@@ -31,32 +31,89 @@ pub(crate) fn render_inline_export(nodes: &[Node]) -> RoadmapResult<String> {
     render_inline_nodes(nodes, InlineMode::Export)
 }
 
-/// Render a sequence of inline nodes in one mode.
-fn render_inline_nodes(nodes: &[Node], mode: InlineMode) -> RoadmapResult<String> {
-    nodes
-        .iter()
-        .map(|node| render_inline_node(node, mode))
-        .collect::<RoadmapResult<Vec<_>>>()
-        .map(|parts| parts.concat())
+/// Render inline nodes for export, also reporting where each footnote marker
+/// landed.
+///
+/// The offsets are byte positions in the returned text, in document order.
+/// Recording them during rendering lets a caller select markers by position;
+/// searching the rendered text for marker spelling could be fooled by prose
+/// that happens to spell one.
+pub(crate) fn render_inline_export_with_markers(
+    nodes: &[Node],
+) -> RoadmapResult<(String, Vec<FootnoteMarker>)> {
+    let mut out = RenderOut::default();
+    render_inline_nodes_into(nodes, InlineMode::Export, &mut out)?;
+    Ok((out.text, out.markers))
 }
 
-/// Render one supported inline Markdown node.
-fn render_inline_node(node: &Node, mode: InlineMode) -> RoadmapResult<String> {
-    match node {
-        Node::Text(text) => Ok(match mode {
-            InlineMode::Markdown => escape_markdown(&text.value),
-            InlineMode::Export => text.value.clone(),
-        }),
-        Node::Emphasis(emphasis) => render_wrapped("*", &emphasis.children, mode),
-        Node::Strong(strong) => render_wrapped("**", &strong.children, mode),
-        Node::Delete(delete) => render_wrapped("~~", &delete.children, mode),
-        Node::InlineCode(code) => Ok(format!("`{}`", code.value)),
-        Node::Break(_) if mode == InlineMode::Export => Ok(" ".to_owned()),
-        Node::Break(_) => Ok("\\\n".to_owned()),
-        Node::Link(link) => render_link(link, mode),
-        Node::FootnoteReference(reference) => Ok(render_footnote_reference(reference, mode)),
-        other => Err(unsupported_inline_node(other)),
+/// A rendered footnote marker and the byte offset it occupies.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct FootnoteMarker {
+    /// Byte offset of the marker's opening `[` in the rendered text.
+    pub(crate) offset: usize,
+    /// The marker exactly as rendered, such as `[^note]`.
+    pub(crate) marker: String,
+}
+
+/// Output accumulated while rendering a sequence of inline nodes.
+#[derive(Default)]
+struct RenderOut {
+    /// The rendered text so far.
+    text: String,
+    /// Footnote markers in document order, with their offsets into `text`.
+    markers: Vec<FootnoteMarker>,
+}
+
+/// Render a sequence of inline nodes in one mode.
+fn render_inline_nodes(nodes: &[Node], mode: InlineMode) -> RoadmapResult<String> {
+    let mut out = RenderOut::default();
+    render_inline_nodes_into(nodes, mode, &mut out)?;
+    Ok(out.text)
+}
+
+/// Append the rendering of each inline node to `out`.
+fn render_inline_nodes_into(
+    nodes: &[Node],
+    mode: InlineMode,
+    out: &mut RenderOut,
+) -> RoadmapResult<()> {
+    for node in nodes {
+        render_inline_node_into(node, mode, out)?;
     }
+    Ok(())
+}
+
+/// Append the rendering of one supported inline Markdown node to `out`.
+fn render_inline_node_into(
+    node: &Node,
+    mode: InlineMode,
+    out: &mut RenderOut,
+) -> RoadmapResult<()> {
+    match node {
+        Node::Text(text) => match mode {
+            InlineMode::Markdown => out.text.push_str(&escape_markdown(&text.value)),
+            InlineMode::Export => out.text.push_str(&text.value),
+        },
+        Node::Emphasis(emphasis) => render_wrapped_into("*", &emphasis.children, mode, out)?,
+        Node::Strong(strong) => render_wrapped_into("**", &strong.children, mode, out)?,
+        Node::Delete(delete) => render_wrapped_into("~~", &delete.children, mode, out)?,
+        Node::InlineCode(code) => {
+            out.text.push('`');
+            out.text.push_str(&code.value);
+            out.text.push('`');
+        }
+        Node::Break(_) if mode == InlineMode::Export => out.text.push(' '),
+        Node::Break(_) => out.text.push_str("\\\n"),
+        Node::Link(link) => render_link_into(link, mode, out)?,
+        Node::FootnoteReference(reference) => {
+            let offset = out.text.len();
+            let marker = render_footnote_reference(reference, mode);
+            out.text.push_str(&marker);
+            out.markers.push(FootnoteMarker { offset, marker });
+        }
+        other => return Err(unsupported_inline_node(other)),
+    }
+    Ok(())
 }
 
 /// Render a GFM footnote reference as the visible `[^label]` marker it stands
@@ -128,24 +185,37 @@ fn normalize_identifier_case(label: &str) -> String {
 }
 
 /// Render children between matching delimiters, such as the `**` of strong emphasis.
-fn render_wrapped(marker: &str, children: &[Node], mode: InlineMode) -> RoadmapResult<String> {
-    let inner = render_inline_children(children, mode)?;
-    Ok(format!("{marker}{inner}{marker}"))
+fn render_wrapped_into(
+    marker: &str,
+    children: &[Node],
+    mode: InlineMode,
+    out: &mut RenderOut,
+) -> RoadmapResult<()> {
+    out.text.push_str(marker);
+    render_inline_nodes_into(children, mode, out)?;
+    out.text.push_str(marker);
+    Ok(())
 }
 
 /// Render an inline link with its optional quoted title.
-fn render_link(link: &Link, mode: InlineMode) -> RoadmapResult<String> {
+fn render_link_into(link: &Link, mode: InlineMode, out: &mut RenderOut) -> RoadmapResult<()> {
     let Link {
         children,
         url,
         title,
         ..
     } = link;
-    let suffix = title
-        .as_ref()
-        .map_or_else(String::new, |link_title| format!(" \"{link_title}\""));
-    let label = render_inline_children(children, mode)?;
-    Ok(format!("[{label}]({url}{suffix})"))
+    out.text.push('[');
+    render_inline_nodes_into(children, mode, out)?;
+    out.text.push_str("](");
+    out.text.push_str(url);
+    if let Some(link_title) = title {
+        out.text.push_str(" \"");
+        out.text.push_str(link_title);
+        out.text.push('"');
+    }
+    out.text.push(')');
+    Ok(())
 }
 
 /// Build the located diagnostic for an inline node the renderer does not support.
@@ -157,11 +227,6 @@ fn unsupported_inline_node(node: &Node) -> RoadmapError {
         ),
         location: node.position().map(source_location),
     }
-}
-
-/// Render the children of a supported inline container in the same mode.
-fn render_inline_children(nodes: &[Node], mode: InlineMode) -> RoadmapResult<String> {
-    render_inline_nodes(nodes, mode)
 }
 
 /// Return a stable mdast node name for renderer diagnostics.

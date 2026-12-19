@@ -81,10 +81,20 @@ boundary, and roadmap domain modules:
   `src/roadmap/export/drift.rs` compares `external_requires` as part of
   semantic drift. Paragraph classification reads the Markdown nodes — a leading
   `Strong` node whose text is `Requires`, or the leading plain-text run — so
-  escaped literal `\*\*Requires\*\*` prose stays content; only the clause-end
-  scan reads the rendered text. `src/export_command/mod.rs` executes the
-  read-only export, reading the source and committed export files without
-  writing. The reader is injected as a private `ReadUtf8Fn`, so the
+  escaped literal `\*\*Requires\*\*` prose stays content. The clause-end scan
+  does not read the rendered text directly:
+  `src/roadmap/export/requires_scan.rs` owns `ClauseRender`, which renders the
+  paragraph as the export will emit it and derives a boundary rendering by
+  replacing each rendered footnote marker with spaces of the same byte length.
+  Both strings have identical byte length, so the anchor scan runs over the
+  boundary copy while every offset remains valid in the real one. Blanking
+  stops a marker's own label from being read as an anchor and makes a marker
+  act as whitespace, matching dependency collection's treatment of a reference;
+  each reference's position in the rendered copy is recorded by the renderer,
+  so a citation written inside a clause stays visible in the exported value
+  instead of being consumed with the dependency. `src/export_command/mod.rs`
+  executes the read-only export, reading the source and committed export files
+  without writing. The reader is injected as a private `ReadUtf8Fn`, so the
   orchestration is testable without a temporary filesystem. `run_export` is the
   instrumented command boundary: it records one export attempt and exactly one
   outcome in the process-local counters. Its `export_request` query performs
@@ -110,6 +120,12 @@ boundary, and roadmap domain modules:
   because the JSON is data rather than Markdown source. Formatting nodes keep
   their Markdown delimiters in both modes and render their children in the same
   mode; export-side text must not reuse the rewriter's escaping.
+  `render_inline_export_with_markers(nodes)` returns the export text together
+  with a `FootnoteMarker { offset, marker }` for each footnote reference in
+  document order. `src/roadmap/export/requires_scan.rs` uses it to build
+  `ClauseRender`; each offset is a byte offset into the returned text, so
+  clause membership is decided by position rather than by searching rendered
+  text, as described under clause scanning below.
 - The private `anchor::deserialize` module, implemented in
   `src/roadmap/anchor_deserialize.rs`, validates serialized phase, step, task,
   and sub-task numbers through their domain constructors.
@@ -154,6 +170,75 @@ instead of dropping it, which is what lets a wrapped clause inside a detail
 report the token's own coordinates. When a handle is genuinely unavailable,
 diagnostics fall back to folding from the text node's start, which is exact for
 a single-line node and approximate for a wrapped one.
+
+`src/roadmap/model_nodes.rs` is a child module of `model`, mounted from
+`src/roadmap/model.rs`, and is the only place outside the struct definitions
+that edits `MarkdownNodes` private fields. It owns the node-level mutation
+surface: `take_nodes_with_source` removes every node paired with its preserved
+source, `push_node_with_source`, `prepend_nodes_with_source` and
+`append_nodes_with_source` insert nodes with their source at the back or front
+as one operation so the two cannot drift apart, and
+`clear_changed_original_blocks` drops preserved source only for nodes whose
+value differs from a supplied snapshot. The earlier `clear_original_blocks`
+helper was removed: it discarded source for every node unconditionally. A
+rewrite must instead clear preserved source only for the nodes it actually
+changed, which is what lets an untouched footnote definition keep its exact
+bytes when a sibling anchor is renumbered. Preservation is recorded per
+top-level block, so a definition *nested* inside a block that itself changes is
+re-rendered canonically along with that block; see issue #320.
+
+Footnote definitions are citation source rather than roadmap content, so they
+are subject to their own preservation rule. The policy lives in
+`src/roadmap/footnote_rules/`, mounted from `src/roadmap/mod.rs`, as one owning
+unit for definition rules. `footnote_rules/move_to_body.rs` provides
+`move_definitions_to_body`, which the step parser calls when another task list
+opens; it partitions trailing definitions label by label so definitions whose
+label is already defined by a task or sub-task body stay in `trailing` and
+cannot take an earlier citation binding, while non-conflicting definitions move
+into the step body ahead of the merged list. A mixed definition subtree is
+split: a non-conflicting outer definition moves to the body without dragging a
+conflicting nested definition ahead of the task that owns its label, and a
+non-conflicting nested definition is extracted from a retained outer
+definition. Definitions sharing a label stay in source order.
+`footnote_rules/labels.rs` owns `definition_label` and
+`collect_definition_labels`. `footnote_rules/rescue.rs` rescues definitions
+from a deleted or replaced step or phase: `take_phase_definitions` and
+`take_step_definitions` collect them in render order, `place_phase_definitions`
+and `place_rescued_definitions` re-seat them ahead of the surviving section's
+own definitions, and `retain_unreplaced_definitions` passes each rescued node
+through `footnote_rules/prune.rs`. That helper drops a rescued definition whose
+own label the replacement fragment defines and removes colliding nested
+definitions from a surviving outer definition, so the fragment's definition
+wins while a non-conflicting outer definition stays. A dropped or edited
+definition yields its surviving non-conflicting descendants in place: for a
+dropped definition they are promoted to the enclosing list, and inside a
+surviving parent they replace the removed nested definition, preserving the
+original relative order of surviving duplicate labels so a citation to a nested
+label keeps its source. An affected or split subtree loses its preserved bytes
+and renders canonically, because the bytes still contain the removed or moved
+definition; the canonical renderer rejects inline images in such a subtree
+(issue #315).
+
+Placement follows source order, not convenience. `footnote_rules/rescue.rs`
+prepends definitions rescued from a removed phase to a phase now at the removed
+slot, which came *after* the removed one; the fallback target is an *earlier*
+phase or the preamble, so its rescued definitions are appended to that phase's
+trailing blocks and the surviving definitions keep precedence. The invariant in
+both directions is the same one the tests pin: no surviving citation may
+resolve to different text than it did before the edit.
+
+Clause scanning lives in `src/roadmap/export/requires_scan.rs`. `ClauseRender`
+renders the paragraph as the export emits it and derives a boundary rendering
+by replacing each rendered footnote marker with spaces of equal UTF-8 byte
+length, so a clause boundary measured in the boundary copy addresses the same
+bytes in the real one. Dependency collection treats a footnote reference as
+whitespace, and blanking reproduces that: a marker's label can never be read as
+an anchor, and a marker between `Requires` and an anchor counts as a clause
+separator. The renderer reports each footnote marker's byte offset as it emits
+it, and `markers_before` selects the markers whose offset precedes the clause
+boundary. Membership is therefore structural: prose that spells a marker
+literally, or a literal character that looks like one, is never mistaken for a
+citation, and a repeated citation stays repeated.
 
 ## 3. Public library APIs
 
