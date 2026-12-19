@@ -279,9 +279,11 @@ fn is_document_token(token: &str) -> bool {
         .any(|prefix| token.strip_prefix(prefix).is_some_and(is_ascii_digits))
 }
 
-/// Return whether `token` is the number of a spaced `RFC 0002` or `ADR 0002`.
+/// Return whether `token` completes a spaced document number such as `RFC 0002`
+/// or `RFC -0002`, both of which the external lexer accepts.
 fn is_spaced_document_tail(words: &[&str], token: &str) -> bool {
-    is_ascii_digits(token)
+    let number = token.strip_prefix('-').unwrap_or(token);
+    is_ascii_digits(number)
         && words
             .last()
             .is_some_and(|kind| matches!(*kind, "RFC" | "ADR"))

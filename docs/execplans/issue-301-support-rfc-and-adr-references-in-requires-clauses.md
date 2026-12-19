@@ -437,6 +437,11 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   intervening word ends that context. Documented in the export format, users
   guide, and design notes, with unit, export, and rewrite regressions pinning
   the mixed-clause decision.
+- [x] (2026-12-19) Follow-up on `99577c8` found the lexer accepts `RFC -0002`
+  but the context check did not, so `2.1.1` could still scan locally. The
+  spaced document tail now accepts an optional hyphen, matching lexer
+  normalization to `RFC-0002`; documented the spelling and added unit, lexer,
+  export, and rewrite regressions.
 - [ ] Remaining: re-run the seven gates and hosted CI on the new head, obtain
   clear ExecPlan, original-issue, and proof assessments, then mark ready and
   merge.
@@ -946,3 +951,8 @@ merge.
   precedence (`RFC-0002,task-2.1.1`). Documentary context takes precedence when
   connected only by whitespace, commas, or `and`; intervening prose ends it.
   Documented and pinned by unit, export, and rewrite regressions.
+
+- 2026-12-19: Reassessed after the follow-up on `99577c8` found lexer/context
+  drift for `RFC -0002`. Context now accepts the optional hyphen after
+  whitespace just as the lexer does; documented and covered by unit, lexer,
+  export, and rewrite regressions.

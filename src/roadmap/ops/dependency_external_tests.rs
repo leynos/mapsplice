@@ -15,6 +15,8 @@ fn recognized(value: &str) -> (String, Vec<String>) {
 #[rstest]
 #[case::hyphenated("RFC-0002", "RFC-0002", &[])]
 #[case::spaced("RFC 0002", "RFC-0002", &[])]
+#[case::spaced_hyphenated("RFC -0002", "RFC-0002", &[])]
+#[case::spaced_hyphenated_adr("ADR -003", "ADR-003", &[])]
 #[case::unpadded("RFC-2", "RFC-2", &[])]
 #[case::adr_hyphenated("ADR-003", "ADR-003", &[])]
 #[case::adr_spaced_padded("ADR 007", "ADR-007", &[])]
@@ -63,6 +65,7 @@ fn external_references_are_recognized(
 #[case::no_number("RFC-")]
 #[case::number_runs_into_letters("RFC-0002A")]
 #[case::no_separator("RFC0002")]
+#[case::spaced_broken_hyphen("RFC - 0002")]
 // A dotted number after the type is a citation, not a document number
 // truncated to its first component.
 #[case::dotted_document_citation("RFC 1.1.3")]

@@ -272,6 +272,8 @@ fn a_dotted_citation_is_not_exported_as_a_document_prefix(
 #[case::hyphenated("  - Requires RFC-0002 G-1.2.\n", "G-1.2.")]
 #[case::hyphenated_multilevel("  - Requires RFC-0002 G-2.1.1.\n", "G-2.1.1.")]
 #[case::hyphenated_existing_anchor("  - Requires RFC-0002 G-1.1.1.\n", "G-1.1.1.")]
+#[case::spaced_hyphen_multilevel("  - Requires RFC -0002 G-2.1.1.\n", "G-2.1.1.")]
+#[case::spaced_hyphen_existing_anchor("  - Requires RFC -0002 G-1.1.1.\n", "G-1.1.1.")]
 fn a_dotted_internal_reference_is_not_exported_as_a_prefix(
     workspace: TestResult<Workspace>,
     #[case] clause: &str,

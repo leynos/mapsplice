@@ -341,32 +341,33 @@ contract behind C3.
 - **External design documents.** A clause may name an external design
   document such as an RFC or an ADR instead of, or alongside, roadmap anchors.
   An external reference is `RFC` or `ADR`, matched case-sensitively, followed
-  by a hyphen or whitespace and a number that may be zero-padded (`RFC-0002`,
-  `RFC 0002`, `ADR-003`, `ADR 007`). Optional internal references follow the
-  number: ASCII letters, an optional hyphen, then digits (`G1`, `G-2`),
-  separated by whitespace or a comma. A document type always begins its own
-  external reference, so `RFC-0002 G1, ADR-003 H2` names two documents rather
-  than reading `ADR-003` as a reference of the first. A document number and an
-  internal reference must be complete: a dotted citation (`RFC 1.1.3`) is not
-  read as `RFC-1`, and `G1.2` is not read as `G1`; such text stays prose.
-  Documentary context takes precedence over a hyphen-prefixed word connected
-  only by whitespace, commas, or `and`: the suffix in `RFC-0002,task-2.1.1` is
-  prose, while an intervening word ends that context and the base anchor
-  scanner applies; standalone `task-2.1.1` remains a base-scanning case.
-  External references may appear anywhere in the clause, including with prose
-  around them and across a hard line break, which the scanner flattens before
-  matching. They are lexical: they never resolve against the roadmap, never
-  take part in renumbering, and no rewrite edits their text. Rewriting a parent
-  summary re-renders it, so whitespace inside a reference can normalize (a CRLF
-  hard break becomes a single space) exactly as it does for any other text; the
-  reference's characters, padding and internal references are never altered.
-  The JSON export records them separately in `design_document_requires`,
-  normalizing the document to the hyphenated form while keeping source padding
-  and echoing references as written. A range of internal references (`H4-H5`)
-  is rejected by export and by rewriting with a source location rather than
-  guessed at. Anchor scanning and validation are unchanged, so the clause
-  scanner consumes a whole external reference before considering anchors and a
-  bare zero-padded number still fails as a malformed anchor.
+  by a hyphen or whitespace (optionally followed by a hyphen) and a number that
+  may be zero-padded (`RFC-0002`, `RFC 0002`, `RFC -0002`, `ADR-003`,
+  `ADR 007`). Optional internal references follow the number: ASCII letters, an
+  optional hyphen, then digits (`G1`, `G-2`), separated by whitespace or a
+  comma. A document type always begins its own external reference, so
+  `RFC-0002 G1, ADR-003 H2` names two documents rather than reading `ADR-003`
+  as a reference of the first. A document number and an internal reference must
+  be complete: a dotted citation (`RFC 1.1.3`) is not read as `RFC-1`, and
+  `G1.2` is not read as `G1`; such text stays prose. Documentary context takes
+  precedence over a hyphen-prefixed word connected only by whitespace, commas,
+  or `and`: the suffix in `RFC-0002,task-2.1.1` is prose, while an intervening
+  word ends that context and the base anchor scanner applies; standalone
+  `task-2.1.1` remains a base-scanning case. External references may appear
+  anywhere in the clause, including with prose around them and across a hard
+  line break, which the scanner flattens before matching. They are lexical:
+  they never resolve against the roadmap, never take part in renumbering, and
+  no rewrite edits their text. Rewriting a parent summary re-renders it, so
+  whitespace inside a reference can normalize (a CRLF hard break becomes a
+  single space) exactly as it does for any other text; the reference's
+  characters, padding and internal references are never altered. The JSON
+  export records them separately in `design_document_requires`, normalizing the
+  document to the hyphenated form while keeping source padding and echoing
+  references as written. A range of internal references (`H4-H5`) is rejected
+  by export and by rewriting with a source location rather than guessed at.
+  Anchor scanning and validation are unchanged, so the clause scanner consumes
+  a whole external reference before considering anchors and a bare zero-padded
+  number still fails as a malformed anchor.
   [ADR 0006](adrs/adr-0006-external-design-document-requirements.md) records
   why external references are recognized in one interleaved scan and recorded
   in a separate `design_document_requires` array.

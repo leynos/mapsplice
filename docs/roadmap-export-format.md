@@ -199,8 +199,9 @@ rewriter's scanner.
 A `Requires` clause may also name an external design document, such as an RFC
 or an architectural decision record (ADR). An external reference is a document
 type, `RFC` or `ADR`, followed by its number. The type match is case-sensitive.
-The number follows either a hyphen or whitespace and may be zero-padded, so
-`RFC-0002` (preferred), `RFC 0002`, `ADR-003`, and `ADR 007` are all accepted.
+The number follows a hyphen or whitespace and may be zero-padded, so `RFC-0002`
+(preferred), `RFC 0002`, `ADR-003`, and `ADR 007` are all accepted; whitespace
+may be followed by a hyphen, as in `RFC -0002`, which normalizes to `RFC-0002`.
 One or more internal references may follow the number, naming a gate, decision
 or section: ASCII letters followed by digits, with or without a hyphen (`G1` or
 `G-2`). References are separated by whitespace or a comma, as in

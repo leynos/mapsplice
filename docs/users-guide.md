@@ -316,12 +316,13 @@ dangling dependency.
 
 A clause may also name an external design document, such as an RFC or an ADR.
 Write the type, `RFC` or `ADR` (matched case-sensitively), then the number,
-with a hyphen (`RFC-0002`) or a space (`RFC 0002`). Zero padding is kept, so
-`ADR 007` and `ADR-007` both name ADR 7. One or more internal references may
-follow the number, naming a gate, decision or section: letters followed by
-digits, with or without a hyphen (`G1` or `G-2`), separated by spaces or
-commas. External references may appear anywhere in the clause, before, between,
-or after roadmap anchors, with prose around them, as in
+with a hyphen (`RFC-0002`) or a space, optionally followed by a hyphen
+(`RFC 0002`, `RFC -0002`). Zero padding is kept, so `ADR 007` and `ADR-007`
+both name ADR 7. One or more internal references may follow the number, naming
+a gate, decision or section: letters followed by digits, with or without a
+hyphen (`G1` or `G-2`), separated by spaces or commas. External references may
+appear anywhere in the clause, before, between, or after roadmap anchors, with
+prose around them, as in
 `Requires 1.1.1 and the scope foundation from RFC 0002`. They never resolve
 against the roadmap, are never renumbered, and no edit alters their text.
 Rewriting an item re-renders its summary, so whitespace inside a reference can
