@@ -3,8 +3,8 @@
 //! Replacing a step or phase rescues the section's standalone definitions so
 //! surviving citations keep their source. When the fragment supplies its own
 //! definition for a label, the fragment's copy wins and the rescued copy is
-//! dropped, while non-conflicting nested definitions survive as standalone
-//! definitions. Repeated replacements must not accumulate copies.
+//! dropped, while non-conflicting nested definitions survive in their original
+//! order. Repeated replacements must not accumulate copies.
 
 use super::*;
 
@@ -297,5 +297,100 @@ fn replacing_a_phase_keeps_a_non_conflicting_nested_definition(
     assert_contains(&output, "- [ ] 2.1.1. Task two.[^n]");
     assert_definition_count_for(&output, "^outer", 1);
     assert_definition_count_for(&output, "^n", 1);
+    Ok(())
+}
+
+/// Replacing a step keeps a promoted definition ahead of a later duplicate.
+///
+/// The fragment replaces `[^drop]`, whose nested `[^x]` precedes the surviving
+/// `[^x]` under `[^keep]`. Splitting the promoted definition out after
+/// `[^keep]` would reverse the two definitions and rebind `[^x]` to the later
+/// source.
+#[rstest]
+fn replacing_a_step_preserves_promoted_definition_precedence(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Doomed step\n\n",
+        "- [ ] 1.1.1. Task one.[^keep]\n\n",
+        "[^keep]: Keep.\n\n",
+        "    [^drop]: Old.\n\n",
+        "        [^x]: First source.\n\n",
+        "    [^x]: Second source.\n\n",
+        "### 1.2. Survivor step\n\n",
+        "- [ ] 1.2.1. Task two.[^x]\n",
+    ))?;
+    test_workspace.write_fragment(concat!(
+        "### 9.9. Replacement step\n\n",
+        "- [ ] 9.9.1. Replacement task.[^drop]\n\n",
+        "[^drop]: New drop.\n",
+    ))?;
+
+    let output = run_from_args([
+        "mapsplice",
+        "replace",
+        test_workspace.target.as_str(),
+        "1.1",
+        test_workspace.fragment.as_str(),
+    ])?
+    .stdout
+    .unwrap_or_default();
+
+    assert_contains(&output, "[^drop]: New drop.");
+    assert_absent(&output, "[^drop]: Old.");
+    assert_contains(&output, "- [ ] 1.2.1. Task two.[^x]");
+    assert_appears_before(&output, "[^x]: First source.", "[^x]: Second source.")?;
+    assert_definition_count_for(&output, "^keep", 1);
+    assert_definition_count_for(&output, "^drop", 1);
+    assert_definition_count_for(&output, "^x", 2);
+    Ok(())
+}
+
+/// Replacing a phase keeps a promoted definition ahead of a later duplicate.
+#[rstest]
+fn replacing_a_phase_preserves_promoted_definition_precedence(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Doomed phase\n\n",
+        "### 1.1. Doomed step\n\n",
+        "- [ ] 1.1.1. Task one.[^keep]\n\n",
+        "[^keep]: Keep.\n\n",
+        "    [^drop]: Old.\n\n",
+        "        [^x]: First source.\n\n",
+        "    [^x]: Second source.\n\n",
+        "## 2. Survivor phase\n\n",
+        "### 2.1. Survivor step\n\n",
+        "- [ ] 2.1.1. Task two.[^x]\n",
+    ))?;
+    test_workspace.write_fragment(concat!(
+        "## 9. Replacement phase\n\n",
+        "### 9.1. Replacement step\n\n",
+        "- [ ] 9.1.1. Replacement task.[^drop]\n\n",
+        "[^drop]: New drop.\n",
+    ))?;
+
+    let output = run_from_args([
+        "mapsplice",
+        "replace",
+        test_workspace.target.as_str(),
+        "1",
+        test_workspace.fragment.as_str(),
+    ])?
+    .stdout
+    .unwrap_or_default();
+
+    assert_contains(&output, "[^drop]: New drop.");
+    assert_absent(&output, "[^drop]: Old.");
+    assert_contains(&output, "- [ ] 2.1.1. Task two.[^x]");
+    assert_appears_before(&output, "[^x]: First source.", "[^x]: Second source.")?;
+    assert_definition_count_for(&output, "^keep", 1);
+    assert_definition_count_for(&output, "^drop", 1);
+    assert_definition_count_for(&output, "^x", 2);
     Ok(())
 }
