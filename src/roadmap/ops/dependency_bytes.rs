@@ -25,31 +25,14 @@ pub(super) fn consume_digits(bytes: &[u8], index: usize) -> usize {
 
 /// Return whether `index` starts a word rather than continuing one.
 ///
-/// A digit after `.<digit>` continues a dotted number such as `G1.2`, and a
-/// digit after a letter-hyphen prefix continues a reference or hyphenated word
-/// such as `G-1` or `RFC-1`. Neither starts a word, so their digits are not
-/// read as roadmap anchors.
+/// Alphanumeric continuation is the only word boundary here, matching the
+/// pre-change anchor scanner. A digit after a hyphen such as `task-2.1.1`
+/// still starts an anchor; document citations are protected by the external
+/// lexer and non-local context instead of by narrowing this boundary.
 pub(super) fn is_word_start(bytes: &[u8], index: usize) -> bool {
-    !is_word_continuation(bytes, index)
-}
-
-/// Return whether the byte before `index` continues a word or dotted number.
-fn is_word_continuation(bytes: &[u8], index: usize) -> bool {
-    let previous = bytes.get(index.wrapping_sub(1)).copied();
-    if previous.is_some_and(|byte| byte.is_ascii_alphanumeric()) {
-        return true;
-    }
-    if previous == Some(b'.')
-        && bytes
-            .get(index.wrapping_sub(2))
-            .is_some_and(u8::is_ascii_digit)
-    {
-        return true;
-    }
-    previous == Some(b'-')
-        && bytes
-            .get(index.wrapping_sub(2))
-            .is_some_and(u8::is_ascii_alphabetic)
+    !bytes
+        .get(index.wrapping_sub(1))
+        .is_some_and(u8::is_ascii_alphanumeric)
 }
 
 /// Return whether a dot is part of a dotted numeric token.

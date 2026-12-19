@@ -85,17 +85,25 @@ fn insert_preserves_an_external_reference_while_renumbering_anchors(
 /// The dotted numbers are citations, not document numbers or local anchors, so
 /// only the roadmap anchor beside them may be renumbered.
 #[rstest]
+#[case::spaced("RFC 1.1.3 and ADR 1.1.4")]
+#[case::hyphenated("RFC-1.1.3 and ADR-1.1.4")]
 #[serial_test::serial(observability_metrics)]
-fn delete_preserves_dotted_rfc_and_adr_citations(workspace: TestResult<Workspace>) -> TestResult {
+fn delete_preserves_dotted_rfc_and_adr_citations(
+    workspace: TestResult<Workspace>,
+    #[case] citations: &str,
+) -> TestResult {
     let test_workspace = workspace?;
-    test_workspace.write_target(concat!(
-        "# Example\n\n",
-        "## 1. Phase one\n\n",
-        "### 1.1. Step one\n\n",
-        "- [ ] 1.1.1. First task.\n\n",
-        "## 2. Phase two\n\n",
-        "### 2.1. Step two\n\n",
-        "- [ ] 2.1.1. Consumer. Requires 2.1.1 and RFC 1.1.3 and ADR 1.1.4.\n",
+    test_workspace.write_target(&format!(
+        concat!(
+            "# Example\n\n",
+            "## 1. Phase one\n\n",
+            "### 1.1. Step one\n\n",
+            "- [ ] 1.1.1. First task.\n\n",
+            "## 2. Phase two\n\n",
+            "### 2.1. Step two\n\n",
+            "- [ ] 2.1.1. Consumer. Requires 2.1.1 and {}.\n",
+        ),
+        citations
     ))?;
 
     let outcome = run_from_args(["mapsplice", "delete", test_workspace.target.as_str(), "1"])
@@ -104,7 +112,7 @@ fn delete_preserves_dotted_rfc_and_adr_citations(workspace: TestResult<Workspace
 
     assert_contains(
         &stdout,
-        "- [ ] 1.1.1. Consumer. Requires 1.1.1 and RFC 1.1.3 and ADR 1.1.4.",
+        &format!("- [ ] 1.1.1. Consumer. Requires 1.1.1 and {citations}."),
     );
     Ok(())
 }

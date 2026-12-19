@@ -65,6 +65,16 @@ enum ExpectedClassification {
     "1.2.17.1",
     ExpectedClassification::Reference("1.2.17.1")
 )]
+#[case::hyphenated_prefix(
+    "Requires task-2.1.1",
+    "2.1.1",
+    ExpectedClassification::Reference("2.1.1")
+)]
+#[case::hyphenated_zero_padded(
+    "Requires task-007",
+    "007",
+    ExpectedClassification::InvalidDependencyToken
+)]
 fn dependency_reference_classification_handles_candidate_context(
     #[case] value: &str,
     #[case] candidate: &str,

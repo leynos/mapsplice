@@ -411,6 +411,13 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   - Corrected `docs/roadmap-export-format.md` to describe identical
     `(document, refs)` deduplication (D14), and corrected this plan's recovery
     baseline to version 4.
+- [x] (2026-12-19) CodeRabbit's ExecPlan follow-up on `e980206` found an
+  anchor-parity regression from narrowing `is_word_start` after a letter and
+  hyphen. Restored the pre-change alphanumeric boundary so
+  `Requires task-2.1.1.` still exports and renumbers its dependency and
+  `Requires task-007.` still fails as an invalid anchor token; dotted RFC/ADR
+  citations remain protected by the external lexer and non-local context. Added
+  unit, export, and delete-rewrite regressions for the hyphenated boundary.
 - [ ] Remaining: re-run the seven gates and hosted CI on the new head, obtain
   clear ExecPlan, original-issue, and proof assessments, then mark ready and
   merge.
@@ -895,3 +902,11 @@ merge.
   tests; `docs/roadmap-export-format.md`, `docs/users-guide.md`, and
   `docs/mapsplice-design.md` now describe complete-number boundaries and
   rewrite-time range rejection.
+
+- 2026-12-19: Reassessed after the ExecPlan follow-up on `e980206` found an
+  anchor-parity regression where digits after a letter-hyphen prefix were
+  skipped. `is_word_start` again matches the base alphanumeric-only boundary, so
+  `task-2.1.1` scans as a dependency and `task-007` keeps the base validation
+  failure. Dotted RFC/ADR citations remain protected by the external lexer and
+  non-local context; export, unit, and rewrite regressions cover the restored
+  boundary.

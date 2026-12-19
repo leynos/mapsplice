@@ -380,6 +380,8 @@ fn export_emits_literal_text_without_markdown_escapes(
     Ok(())
 }
 
+#[path = "roadmap_export/anchor_parity.rs"]
+mod anchor_parity;
 #[path = "roadmap_export/diagnostics.rs"]
 mod diagnostics;
 #[path = "roadmap_export/drift.rs"]
