@@ -156,6 +156,7 @@ fn the_scanner_reports_the_offset_after_the_reference() {
 #[rstest]
 #[case::plain_reference("RFC-0002 G1.2.")]
 #[case::hyphenated_reference("RFC-0002 G-1.2.")]
+#[case::hyphenated_multilevel("RFC-0002 G-2.1.1.")]
 fn a_dotted_internal_reference_is_not_consumed_as_a_prefix(#[case] value: &str) {
     let scanned = scan(value, 0)
         .expect("a dotted continuation is not a range error")

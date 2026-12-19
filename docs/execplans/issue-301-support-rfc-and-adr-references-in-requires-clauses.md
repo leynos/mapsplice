@@ -418,6 +418,13 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   `Requires task-007.` still fails as an invalid anchor token; dotted RFC/ADR
   citations remain protected by the external lexer and non-local context. Added
   unit, export, and delete-rewrite regressions for the hyphenated boundary.
+- [x] (2026-12-19) CodeRabbit's follow-up on `60935dc` found that hyphenated
+  dotted internal references such as `RFC-0002 G-2.1.1` still let their numeric
+  suffix scan as a local anchor after the base boundary was restored.
+  `ReferenceContext` now recognizes a trailing internal-reference prefix (`G-`)
+  after a document reference without narrowing ordinary `task-2.1.1` anchors;
+  restored the `G-1.2` export regression and added export and rewrite cases for
+  `G-2.1.1` and an existing local anchor.
 - [ ] Remaining: re-run the seven gates and hosted CI on the new head, obtain
   clear ExecPlan, original-issue, and proof assessments, then mark ready and
   merge.
@@ -910,3 +917,9 @@ merge.
   failure. Dotted RFC/ADR citations remain protected by the external lexer and
   non-local context; export, unit, and rewrite regressions cover the restored
   boundary.
+
+- 2026-12-19: Reassessed again after the follow-up on `60935dc` found
+  hyphenated dotted internal references (`RFC-0002 G-2.1.1`) could yield a
+  local anchor suffix. Documentary reference context now protects such suffixes
+  while preserving `task-2.1.1` and `task-007` parity; the `G-1.2` export
+  regression and `G-2.1.1` export and rewrite cases are restored.

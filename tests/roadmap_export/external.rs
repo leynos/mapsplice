@@ -268,20 +268,24 @@ fn a_dotted_citation_is_not_exported_as_a_document_prefix(
 
 /// An internal reference must not be consumed as a prefix of a dotted number.
 #[rstest]
+#[case::plain("  - Requires RFC-0002 G1.2.\n", "G1.2.")]
+#[case::hyphenated("  - Requires RFC-0002 G-1.2.\n", "G-1.2.")]
+#[case::hyphenated_multilevel("  - Requires RFC-0002 G-2.1.1.\n", "G-2.1.1.")]
+#[case::hyphenated_existing_anchor("  - Requires RFC-0002 G-1.1.1.\n", "G-1.1.1.")]
 fn a_dotted_internal_reference_is_not_exported_as_a_prefix(
     workspace: TestResult<Workspace>,
+    #[case] clause: &str,
+    #[case] expected_prose: &str,
 ) -> TestResult {
     let test_workspace = workspace?;
-    let exported = export_document(
-        &test_workspace,
-        concat!(
-            "## 1. Phase\n\n",
-            "### 1.1. Step\n\n",
-            "- [ ] 1.1.1. First.\n",
-            "  - Requires RFC-0002 G1.2.\n",
-        ),
-    )?;
+    let source = format!("## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. First.\n{clause}");
+    let exported = export_document(&test_workspace, &source)?;
 
+    require_equal(
+        &task_anchor_requires(&exported, 0)?,
+        &serde_json::json!([]),
+        "a dotted internal reference must not add a local dependency",
+    )?;
     require_equal(
         task_external(&exported, 0)?,
         &serde_json::json!([{ "document": "RFC-0002", "refs": [] }]),
@@ -290,7 +294,7 @@ fn a_dotted_internal_reference_is_not_exported_as_a_prefix(
     let task = task_value(&exported, 0)?;
     require_equal(
         &task.pointer("/entries/0/value"),
-        &Some(&serde_json::json!("G1.2.")),
+        &Some(&serde_json::json!(expected_prose)),
         "the dotted reference should remain in recovered prose",
     )
 }

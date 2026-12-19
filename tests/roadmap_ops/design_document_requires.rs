@@ -118,29 +118,41 @@ fn delete_preserves_dotted_rfc_and_adr_citations(
 }
 
 /// A dotted internal reference is left outside the document token during a
-/// rewrite rather than being truncated to its reference prefix.
+/// rewrite rather than being truncated to its prefix or renumbered.
 #[rstest]
+#[case::plain(
+    "Requires 2.1.1 and RFC-0002 G1.2.",
+    "Requires 1.1.1 and RFC-0002 G1.2."
+)]
+#[case::hyphenated(
+    "Requires 2.1.1 and RFC-0002 G-2.1.1.",
+    "Requires 1.1.1 and RFC-0002 G-2.1.1."
+)]
 #[serial_test::serial(observability_metrics)]
-fn delete_preserves_a_dotted_internal_reference(workspace: TestResult<Workspace>) -> TestResult {
+fn delete_preserves_a_dotted_internal_reference(
+    workspace: TestResult<Workspace>,
+    #[case] clause: &str,
+    #[case] expected: &str,
+) -> TestResult {
     let test_workspace = workspace?;
-    test_workspace.write_target(concat!(
-        "# Example\n\n",
-        "## 1. Phase one\n\n",
-        "### 1.1. Step one\n\n",
-        "- [ ] 1.1.1. First task.\n\n",
-        "## 2. Phase two\n\n",
-        "### 2.1. Step two\n\n",
-        "- [ ] 2.1.1. Consumer. Requires 2.1.1 and RFC-0002 G1.2.\n",
+    test_workspace.write_target(&format!(
+        concat!(
+            "# Example\n\n",
+            "## 1. Phase one\n\n",
+            "### 1.1. Step one\n\n",
+            "- [ ] 1.1.1. First task.\n\n",
+            "## 2. Phase two\n\n",
+            "### 2.1. Step two\n\n",
+            "- [ ] 2.1.1. Consumer. {}\n",
+        ),
+        clause
     ))?;
 
     let outcome = run_from_args(["mapsplice", "delete", test_workspace.target.as_str(), "1"])
         .expect("delete command should succeed");
     let stdout = outcome.stdout.unwrap_or_default();
 
-    assert_contains(
-        &stdout,
-        "- [ ] 1.1.1. Consumer. Requires 1.1.1 and RFC-0002 G1.2.",
-    );
+    assert_contains(&stdout, &format!("- [ ] 1.1.1. Consumer. {expected}"));
     Ok(())
 }
 
