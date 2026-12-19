@@ -16,6 +16,8 @@ mod continuity;
 
 mod dependency_containers;
 
+mod dependency_locations;
+
 mod dependency_text;
 
 mod dependency_text_group;

@@ -72,3 +72,54 @@ fn candidate_spanning_text_nodes_does_not_silence_keyword() {
         "the split candidate should not produce an unresolved reference: {unresolved:?}"
     );
 }
+
+/// Number of clauses in the scaling regression paragraph.
+const SCALING_CLAUSES: usize = 10_000;
+
+/// One repeatable anchorless clause for the scaling regression.
+const SCALING_CLAUSE: &str = "Requires none. ";
+
+#[test]
+fn many_anchorless_clauses_in_one_text_node_map_in_one_pass() {
+    let source = SCALING_CLAUSE.repeat(SCALING_CLAUSES);
+    let mut nodes = [text_node(&source, 0)];
+    let plan = RenumberPlan::default();
+    let mut rewrite_count = 0_u64;
+    let mut unresolved = Vec::new();
+    let mut unresolved_location = None;
+    let mut anchorless = Vec::new();
+    visit_dependency_nodes(
+        &mut nodes,
+        &mut DependencyVisitMode::Rewrite {
+            source: SourceId::Target,
+            source_text: Some(source.as_str()),
+            plan: &plan,
+            rewrite_count: &mut rewrite_count,
+            unresolved: &mut unresolved,
+            unresolved_location: &mut unresolved_location,
+            anchorless: &mut anchorless,
+        },
+    );
+
+    assert_eq!(
+        anchorless.len(),
+        SCALING_CLAUSES,
+        "every clause in the paragraph should produce one anchorless warning"
+    );
+    for (index, location) in anchorless.iter().enumerate() {
+        let column = index * SCALING_CLAUSE.len() + 1;
+        let expected = Some(SourceLocation { line: 1, column });
+        assert_eq!(
+            *location, expected,
+            "clause {index} should map to its source column"
+        );
+    }
+    assert_eq!(
+        rewrite_count, 0,
+        "anchorless clauses should not be rewritten"
+    );
+    assert!(
+        unresolved.is_empty(),
+        "anchorless clauses should not produce unresolved anchors: {unresolved:?}"
+    );
+}

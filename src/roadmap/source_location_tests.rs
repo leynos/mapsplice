@@ -1,5 +1,7 @@
 //! Unit checks for source-coordinate mapping across decoded and wrapped text.
 
+use std::ops::Range;
+
 use markdown::{
     ParseOptions,
     mdast::{Node, Text},
@@ -7,7 +9,7 @@ use markdown::{
 };
 use proptest::prelude::*;
 
-use super::{SourceLocation, source_location_at};
+use super::{SourceLocation, source_locations_at};
 
 /// Return the offset of the second occurrence of `token`, when present.
 fn second_occurrence(value: &str, token: &str) -> Option<usize> {
@@ -41,23 +43,64 @@ fn node_text(source: &str) -> Text {
         .expect("the second block should contain text")
 }
 
+/// Return the byte ranges of every occurrence of `token` in `value`.
+fn token_ranges(value: &str, token: &str) -> Vec<Range<usize>> {
+    value
+        .match_indices(token)
+        .map(|(start, _)| start..start + token.len())
+        .collect()
+}
+
 /// Return the location of every `Requires` occurrence in the second block.
 fn requires_locations(source: &str, mapping_source: Option<&str>) -> Vec<SourceLocation> {
     let text = node_text(source);
-    let mut locations = Vec::new();
-    let mut search_start = 0usize;
-    while let Some(relative) = text
-        .value
-        .get(search_start..)
-        .and_then(|remainder| remainder.find("Requires"))
-    {
-        let start = search_start + relative;
-        let location = source_location_at(&text, mapping_source, start..start + 8)
-            .expect("a keyword in the node should have a location");
-        locations.push(location);
-        search_start = start + 8;
-    }
-    locations
+    let ranges = token_ranges(&text.value, "Requires");
+    source_locations_at(&text, mapping_source, &ranges)
+        .into_iter()
+        .map(|location| location.expect("a keyword in the node should have a location"))
+        .collect()
+}
+
+/// Map one byte range through the batched locator.
+fn single_location(
+    text: &Text,
+    source: Option<&str>,
+    range: Range<usize>,
+) -> Option<SourceLocation> {
+    source_locations_at(text, source, std::slice::from_ref(&range))
+        .into_iter()
+        .next()
+        .flatten()
+}
+
+#[test]
+fn batched_locations_map_crlf_wrapped_clauses() {
+    let source = "Intro.\r\n\r\nRequires none.\r\n  Requires none.\r\n";
+    assert_eq!(
+        requires_locations(source, Some(source)),
+        vec![
+            SourceLocation { line: 3, column: 1 },
+            SourceLocation { line: 4, column: 3 },
+        ],
+        "both CRLF-wrapped clauses should report their own source columns"
+    );
+}
+
+#[test]
+fn batch_mapping_falls_back_for_invalid_ranges() {
+    let source = "Intro.\n\nα Requires none.\n";
+    let text = node_text(source);
+    let ranges = [1..1, 5..5, 100..104];
+    let batched = source_locations_at(&text, Some(source), &ranges);
+    assert_eq!(
+        batched,
+        vec![
+            Some(SourceLocation { line: 3, column: 2 }),
+            Some(SourceLocation { line: 3, column: 6 }),
+            None,
+        ],
+        "invalid ranges should fall back independently to decoded-value columns"
+    );
 }
 
 #[test]
@@ -235,7 +278,7 @@ proptest! {
         let text = node_text(&source);
         let start = second_occurrence(&text.value, token)
             .expect("the generated clause should repeat its token");
-        let location = source_location_at(&text, Some(&source), start..start + token.len())
+        let location = single_location(&text, Some(&source), start..start + token.len())
             .expect("a token inside the node's span should have a location");
         prop_assert_eq!(location.line, 4);
         prop_assert_eq!(location.column, indent + 5);

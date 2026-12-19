@@ -16,6 +16,7 @@ pub(crate) mod preservation_events;
 mod render;
 mod renumber_plan;
 pub(crate) mod source_location;
+mod source_location_alignment;
 pub(crate) mod source_preservation;
 mod source_span_kernel;
 mod step_section;

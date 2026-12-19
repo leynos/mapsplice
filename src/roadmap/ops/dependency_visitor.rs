@@ -8,9 +8,10 @@ use super::{
     super::{
         RoadmapAnchor,
         model::{RenumberPlan, SourceId},
-        source_location::source_location_at,
+        source_location::source_locations_at,
     },
     dependency_containers::visit_container_node,
+    dependency_locations::locate_group_ranges,
     dependency_text::{
         anchorless_dependency_keywords,
         dependency_candidates,
@@ -160,16 +161,50 @@ fn record_group_candidates(
     segments: &[TextSegment],
 ) {
     let mut recorded = Vec::new();
+    let mut candidates = Vec::new();
     for candidate in dependency_candidates(flattened) {
         let Some((segment_index, local_range)) = candidate_text_segment(&candidate.range, segments)
         else {
             continue;
         };
-        visitor.record_candidate(&candidate, segment_index, local_range);
-        recorded.push(candidate);
+        recorded.push(candidate.clone());
+        candidates.push((candidate, segment_index, local_range));
     }
-    let anchorless = anchorless_dependency_keywords(flattened, &recorded);
-    visitor.record_anchorless_keywords(&anchorless, segments);
+    let mut requests: Vec<(usize, Range<usize>)> = candidates
+        .iter()
+        .map(|(_, segment_index, local_range)| (*segment_index, local_range.clone()))
+        .collect();
+    let keyword_placements = if matches!(visitor.mode, DependencyVisitMode::Rewrite { .. }) {
+        let anchorless = anchorless_dependency_keywords(flattened, &recorded);
+        let placements: Vec<Option<(usize, Range<usize>)>> = anchorless
+            .iter()
+            .map(|keyword| candidate_text_segment(keyword, segments))
+            .collect();
+        requests.extend(placements.iter().flatten().cloned());
+        Some(placements)
+    } else {
+        None
+    };
+    let mut locations =
+        locate_group_ranges(visitor.nodes, mode_source_text(visitor.mode), &requests).into_iter();
+    for (candidate, segment_index, local_range) in candidates {
+        let location = locations.next().flatten();
+        visitor.record_candidate(
+            candidate.anchor,
+            ReplacementTarget {
+                segment_index,
+                range: local_range,
+            },
+            location,
+        );
+    }
+    if let Some(placements) = keyword_placements {
+        let keyword_locations = placements
+            .into_iter()
+            .map(|placement| placement.and_then(|_| locations.next().flatten()))
+            .collect();
+        visitor.record_anchorless_locations(keyword_locations);
+    }
 }
 
 /// Visitor state for a flattened adjacent-text group.
@@ -194,28 +229,17 @@ impl TextGroupVisitor<'_, '_, '_> {
     /// Collect a candidate or record its rewrite outcome at its source node.
     fn record_candidate(
         &mut self,
-        candidate: &super::dependency_text::DependencyCandidate,
-        segment_index: usize,
-        local_range: Range<usize>,
+        candidate_anchor: Option<RoadmapAnchor>,
+        target: ReplacementTarget,
+        location: Option<SourceLocation>,
     ) {
-        let Some(Node::Text(text)) = self.nodes.get_mut(segment_index) else {
-            return;
-        };
-        let location = source_location_at(text, mode_source_text(self.mode), local_range.clone());
         match self.mode {
             DependencyVisitMode::Rewrite { .. } => {
-                self.record_rewrite(
-                    candidate.anchor,
-                    ReplacementTarget {
-                        segment_index,
-                        range: local_range,
-                    },
-                    location,
-                );
+                self.record_rewrite(candidate_anchor, target, location);
             }
             DependencyVisitMode::Collect { references, .. } => {
                 references.push(CollectedDependency {
-                    anchor: candidate.anchor,
+                    anchor: candidate_anchor,
                     location,
                 });
             }
@@ -259,19 +283,9 @@ impl TextGroupVisitor<'_, '_, '_> {
     }
 
     /// Record source locations for anchorless keywords in a flattened group.
-    fn record_anchorless_keywords(&mut self, keywords: &[Range<usize>], segments: &[TextSegment]) {
-        let DependencyVisitMode::Rewrite {
-            anchorless,
-            source_text,
-            ..
-        } = self.mode
-        else {
-            return;
-        };
-        let document = *source_text;
-        let nodes: &[Node] = self.nodes;
-        for keyword in keywords {
-            anchorless.push(keyword_location(nodes, document, keyword, segments));
+    fn record_anchorless_locations(&mut self, locations: Vec<Option<SourceLocation>>) {
+        if let DependencyVisitMode::Rewrite { anchorless, .. } = self.mode {
+            anchorless.extend(locations);
         }
     }
 
@@ -283,20 +297,6 @@ impl TextGroupVisitor<'_, '_, '_> {
             }
         }
     }
-}
-
-/// Locate an anchorless keyword in the text node that holds its range.
-fn keyword_location(
-    nodes: &[Node],
-    document: Option<&str>,
-    keyword: &Range<usize>,
-    segments: &[TextSegment],
-) -> Option<SourceLocation> {
-    let (segment_index, local_range) = candidate_text_segment(keyword, segments)?;
-    let Node::Text(text) = nodes.get(segment_index)? else {
-        return None;
-    };
-    source_location_at(text, document, local_range)
 }
 
 /// Apply one text node's replacements from right to left.
@@ -327,17 +327,19 @@ fn visit_single_text(text: &mut Text, mode: &mut DependencyVisitMode<'_>) {
             let report = rewrite_text_value(&text.value, *source, plan);
             // A recorded range exists exactly when the report found an
             // unresolved anchor, so it alone decides whether to report one.
-            if unresolved_location.is_none()
-                && let Some(range) = report.first_unresolved_range.clone()
-            {
-                **unresolved_location = source_location_at(text, *source_text, range);
+            let has_unresolved =
+                unresolved_location.is_none() && report.first_unresolved_range.is_some();
+            let mut ranges =
+                Vec::with_capacity(report.anchorless_keywords.len() + usize::from(has_unresolved));
+            if has_unresolved && let Some(range) = report.first_unresolved_range.as_ref() {
+                ranges.push(range.clone());
             }
-            anchorless.extend(
-                report
-                    .anchorless_keywords
-                    .iter()
-                    .map(|range| source_location_at(text, *source_text, range.clone())),
-            );
+            ranges.extend(report.anchorless_keywords.iter().cloned());
+            let mut locations = source_locations_at(text, *source_text, &ranges).into_iter();
+            if has_unresolved {
+                **unresolved_location = locations.next().flatten();
+            }
+            anchorless.extend(locations);
             unresolved.extend(report.unresolved);
             text.value = report.value;
             **rewrite_count += report.rewrite_count;
@@ -347,14 +349,18 @@ fn visit_single_text(text: &mut Text, mode: &mut DependencyVisitMode<'_>) {
             source_text,
             ..
         } => {
-            references.extend(
-                dependency_candidates(&text.value)
-                    .into_iter()
-                    .map(|candidate| CollectedDependency {
-                        anchor: candidate.anchor,
-                        location: source_location_at(text, *source_text, candidate.range),
-                    }),
-            );
+            let candidates = dependency_candidates(&text.value);
+            let ranges: Vec<Range<usize>> = candidates
+                .iter()
+                .map(|candidate| candidate.range.clone())
+                .collect();
+            let locations = source_locations_at(text, *source_text, &ranges);
+            references.extend(candidates.into_iter().zip(locations).map(
+                |(candidate, location)| CollectedDependency {
+                    anchor: candidate.anchor,
+                    location,
+                },
+            ));
         }
     }
 }

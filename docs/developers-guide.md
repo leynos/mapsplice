@@ -349,6 +349,14 @@ Anchorless detection lives only in the rewrite traversal
 `anchorless_dependency_keywords`); do not add a second scanner or diagnostic
 walk that can drift from it.
 
+Source-location mapping is batched: `source_locations_at` in
+`src/roadmap/source_location.rs` aligns a text node's decoded value with its
+raw source span once and folds every requested range in one pass. Alignment
+internals live in `src/roadmap/source_location_alignment.rs`, and grouped
+dependency requests are bucketed by owning text node in
+`src/roadmap/ops/dependency_locations.rs` so each node is aligned once. Use the
+batch entry point when recording more than one range from the same text node.
+
 Property tests should construct valid inputs rather than filter invalid data
 after generation. Any shrunk failure should be promoted to a named regression
 test when it captures a real bug.

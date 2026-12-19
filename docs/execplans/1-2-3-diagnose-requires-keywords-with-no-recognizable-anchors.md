@@ -367,6 +367,25 @@ its rationale are recorded in D20 and reported on PR #242.
   0 issues), nixie (8s), and spelling (8s) pass; local `cs delta 6a532b9` is
   clear of introduced issues. D20 was re-measured after this repair (66 files,
   3,715 code lines, 830 `src/` lines, 53 configuration, 384 documentation).
+- [x] (2026-12-19) Fourth PR #242 assessment repair completed after
+  `EP242-COMPLETE-20261218-4` found quadratic source alignment for many
+  anchorless clauses in one text node: `source_locations_at` now aligns each
+  node once and folds every requested range in a single pass, both single-text
+  and grouped-text visitor paths batch their locations, and the alignment
+  internals moved to `src/roadmap/source_location_alignment.rs` with grouped
+  lookup in `src/roadmap/ops/dependency_locations.rs`. Focused
+  `source_location` unit tests (10, including the CRLF batch regression and
+  invalid-range fallback), `dependency_visitor` tests (2, including a 10,000
+  clause scaling regression), and `roadmap_warnings` integration tests (7)
+  pass. The first gate run passed check-fmt (4s), typecheck (141s), test
+  (1,828s; 1,458 nextest tests, 16 doctests passed and 5 ignored), markdownlint
+  (15s), nixie (20s), and spelling (29s), and failed lint because
+  `FoldCursor::new` and `FoldCursor::advance_line` could be `const fn`; a
+  second lint run then flagged `FoldCursor::fold_byte`. All three are now
+  `const fn`, and the full gates pass: check-fmt (8s), lint (967s), typecheck
+  (133s), test (454s; 1,458 nextest tests, 16 doctests passed and 5 ignored),
+  markdownlint (9s), nixie (22s), and spelling (7s). Local `cs delta 6a532b9`
+  is clear of introduced issues. D20 re-measurement is recorded in D20.
 
 ## Surprises & discoveries
 
@@ -587,10 +606,10 @@ Observations from PR #242 completeness-assessment repairs (2026-12-18):
   line endings keep their raw CR/LF bytes, continuation indentation and
   trailing whitespace are stripped, and heading titles are suffix-stripped
   without advancing `position.start`. Evidence: a temporary parser probe and
-  the new `source_location` unit cases. Impact: `source_location_at` aligns the
-  decoded value back to suffix starts of the raw span instead of matching the
-  literal token text, and folds byte columns and four-column tab stops.
-- Observation: the previous `source_location_at` fallback counted Unicode
+  the new `source_location` unit cases. Impact: `source_locations_at` aligns
+  the decoded value back to suffix starts of the raw span instead of matching
+  the literal token text, and folds byte columns and four-column tab stops.
+- Observation: the earlier single-range fallback counted Unicode
   scalars and its literal occurrence search could point the first of two
   `Requires` keywords at the second when the first was entity-encoded. Impact:
   `docs/verification.md`, `tests/data/verification_ledger/real.md`, and
@@ -624,10 +643,10 @@ Observations from PR #242 completeness-assessment repairs (2026-12-18):
   the span; the local delta has no new issue at this head.
 - Observation: the second PR #242 assessment reply (`EP242-COMPLETE-20261218-2`)
   found that a multiline blockquote text node's raw span still contains the
-  continuation `>` markers. Impact: `source_location_at` now skips blockquote
-  markers and surrounding stripped whitespace at continuation line starts while
-  mapping decoded offsets back to raw bytes; unit and integration regressions
-  pin both keyword columns in a multiline blockquote.
+  continuation `>` markers. Impact: the source-location mapper now skips
+  blockquote markers and surrounding stripped whitespace at continuation line
+  starts while mapping decoded offsets back to raw bytes; unit and integration
+  regressions pin both keyword columns in a multiline blockquote.
 - Observation: the third PR #242 assessment reply (`EP242-COMPLETE-20261218-3`)
   found that stripped continuation whitespace matched a decoded space produced
   by a following character reference (`> &#32;Requires`) and shifted the second
@@ -636,6 +655,16 @@ Observations from PR #242 completeness-assessment repairs (2026-12-18):
   whitespace that survives in the decoded value; unit and integration
   regressions pin `&#32;` after a blockquote prefix, tab-prefixed
   continuations, and the indented warning case.
+- Observation: the fourth PR #242 assessment reply (`EP242-COMPLETE-20261218-4`)
+  found that `visit_single_text` aligned the whole text node once per
+  anchorless keyword, making warnings quadratic in paragraph length. Impact:
+  `source_locations_at` aligns a node once and folds all warning, candidate,
+  and unresolved ranges in a sorted forward pass; grouped text requests are
+  bucketed by owning text node in `src/roadmap/ops/dependency_locations.rs`,
+  and alignment internals live in `src/roadmap/source_location_alignment.rs`. A
+  10,000-clause single-node regression pins linear mapping. The single-range
+  `source_location_at` helper was folded into the batch API so no unused
+  wrapper remains.
 
 ## Decision log
 
@@ -845,21 +874,23 @@ Observations from PR #242 completeness-assessment repairs (2026-12-18):
   after the `6a532b9` rebase.
 - D20. Decision: rebaseline the size tolerances at delivery instead of deleting
   required coverage or leaving the plan unclosed. Measured from `6a532b9` with
-  the command in `Tolerances` (including the new tracked test modules): 66
-  non-ExecPlan files against a budget of 52; 3,715 net code lines against
-  1,400; 830 net lines under `src/` outside `*_tests.rs` against 450; 53 net
-  configuration lines against 60 and 384 net documentation lines against 500,
+  the command in `Tolerances` (including the new tracked test modules): 68
+  non-ExecPlan files against a budget of 52; 4,479 net code lines against
+  1,400; 1,055 net lines under `src/` outside `*_tests.rs` against 450; 53 net
+  configuration lines against 60 and 392 net documentation lines against 500,
   both within budget. The overrun is required evidence, not scope growth: the
-  repository's 400-line file limit forces new test modules into new files, and
-  the PR #242 completeness assessment added decoded-text coordinate mapping,
-  the split-node regression, the missing-anchor scenario, and the
-  classification oracle. Reducing files or lines would remove coverage the
+  repository's 400-line file limit forces new test modules and extracted
+  alignment/lookup modules into new files, and the PR #242 completeness
+  assessment added decoded-text coordinate mapping, the split-node regression,
+  the missing-anchor scenario, and the classification oracle; the fourth
+  assessment repair added batched per-node alignment and the 10,000-clause
+  scaling regression. Reducing files or lines would remove coverage the
   approved verification plan requires. Rationale: follow the
   delivery-rebaseline precedent of issue-228 D7 and issue-295 D4 — record the
   measured scope and report it on PR #242 rather than silently widening the
-  budget. No dependency, interface, or architecture boundary changes.
-  Date/Author: 2026-12-18, implementation agent after the PR #242 completeness
-  assessment.
+  budget. No dependency or external interface boundary changes. Date/Author:
+  2026-12-18, implementation agent after the PR #242 completeness assessment;
+  counts updated 2026-12-19 after the fourth repair.
 
 ## Outcomes & retrospective
 
@@ -974,11 +1005,11 @@ written there. After `renumber_document`, each item's current number is
   count, unresolved anchors, first unresolved range in the original value).
 - `DependencyReferenceClassification` derives `Copy`.
 
-`src/roadmap/ops/dependency_visitor.rs` (400 lines) is the shared traversal
-used by rewriting and by JSON export collection. `visit_dependency_nodes`
-groups adjacent `Text`, `Break`, and `FootnoteReference` nodes, flattens each
-group with `flatten_text_group` (a `Break` or footnote reference becomes one
-space), and records only candidates lying wholly inside one text node
+`src/roadmap/ops/dependency_visitor.rs` is the shared traversal used by
+rewriting and by JSON export collection. `visit_dependency_nodes` groups
+adjacent `Text`, `Break`, and `FootnoteReference` nodes, flattens each group
+with `flatten_text_group` (a `Break` or footnote reference becomes one space),
+and records only candidates lying wholly inside one text node
 (`candidate_text_segment`); the anchorless check receives only those recorded
 candidates. A single text node takes the fast path `visit_single_text`, which
 calls `rewrite_text_value` in `Rewrite` mode. Containers are descended by
@@ -987,12 +1018,15 @@ calls `rewrite_text_value` in `Rewrite` mode. Containers are descended by
 and footnote definitions are leaves and are never scanned. The visit modes are
 `DependencyVisitMode::Rewrite` and `DependencyVisitMode::Collect`; `Collect`
 skips checked items, `Rewrite` does not. Replacements in a group are applied
-after all candidates are recorded (`apply_replacements`). `source_location_at`
-(`src/roadmap/source_location.rs`) maps a decoded byte range in a text node to
-one-based byte-column `SourceLocation { line, column }` coordinates by aligning
-decoded text back to the node's raw source span, including character
-references, backslash escapes, stripped indentation, and suffix-stripped
-headings, and expanding tabs at four-column tab stops.
+after all candidates are recorded (`apply_replacements`). `source_locations_at`
+(`src/roadmap/source_location.rs`) maps requested decoded byte ranges in a text
+node to one-based byte-column `SourceLocation { line, column }` coordinates,
+aligning the decoded value back to the node's raw source span once
+(`src/roadmap/source_location_alignment.rs`) and folding every range in one
+forward pass, including character references, backslash escapes, stripped
+indentation, and suffix-stripped headings, and expanding tabs at four-column
+tab stops. Grouped dependency requests are bucketed by owning text node in
+`src/roadmap/ops/dependency_locations.rs` so each node is aligned once.
 
 ### Tests, proofs, and gates available
 
@@ -1156,9 +1190,10 @@ rewrite pass visits each dependency region `r` with an owner `o(r)` (the
 containing item's identity and post-edit number, or none for the preamble). The
 pass produces, alongside its rewrites, one
 `AnchorlessClause { owner: o(r), location }` for each element of `A(t)` of
-every text group `t` it visits, where `location` is `source_location_at` of the
-keyword range within its text node, computed before any replacement in that
-node. The emitted list is then sorted by the D7 key.
+every text group `t` it visits, where `location` is the source location from
+`source_locations_at` of the keyword range within its text node, computed
+before any replacement in that node. The emitted list is then sorted by the D7
+key.
 
 Preconditions: `D` is the staged document after a successful operation and
 renumbering. If parsing, the operation, or rewriting fails, no warning list
@@ -1646,11 +1681,11 @@ Green:
    `DependencyVisitMode::Rewrite`. In `record_group_candidates`, after
    recording candidates and before `apply_replacements`, compute
    `anchorless_dependency_keywords(&flattened, &recorded)`, map each keyword
-   range to its text segment with `candidate_text_segment`, and push
-   `source_location_at(text, source_text, local_range)`. In
+   range to its text segment with `candidate_text_segment`, and resolve the
+   local ranges through `source_locations_at(text, source_text, &ranges)`. In
    `visit_single_text`, add `anchorless_keywords: Vec<Range<usize>>` to
    `DependencyRewriteReport` (computed in `rewrite_text_value` from the same
-   candidate list) and push their locations before assigning the new value.
+   candidate list) and resolve their locations before assigning the new value.
 2. In `src/roadmap/ops/rewrite.rs`, add `anchorless: Vec<AnchorlessClause>` to
    `DependencyRewriteContext`, and replace the `source: SourceId` parameter of
    `rewrite_markdown_nodes` with a small `Copy` struct
