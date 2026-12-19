@@ -37,10 +37,32 @@ pub(super) fn delete_phase(
     target: PhaseNumber,
 ) -> RoadmapResult<()> {
     let index = find_phase_index(roadmap, target)?;
-    let mut removed = roadmap.phases.remove(index);
-    let rescued = take_phase_definitions(&mut removed);
+    let rescued = remove_and_rescue(&mut roadmap.phases, index);
     place_phase_definitions(roadmap, index, rescued);
     Ok(())
+}
+
+/// Remove the section at `index` and return its standalone definitions.
+fn remove_and_rescue<T: DefinitionSection>(
+    sections: &mut Vec<T>,
+    index: usize,
+) -> Vec<(Node, Option<String>)> {
+    let mut section = sections.remove(index);
+    section.take_definitions()
+}
+
+/// A section whose standalone definitions are rescued when it is deleted.
+trait DefinitionSection {
+    /// Remove and return the section's standalone definitions.
+    fn take_definitions(&mut self) -> Vec<(Node, Option<String>)>;
+}
+
+impl DefinitionSection for PhaseSection {
+    fn take_definitions(&mut self) -> Vec<(Node, Option<String>)> { take_phase_definitions(self) }
+}
+
+impl DefinitionSection for StepSection {
+    fn take_definitions(&mut self) -> Vec<(Node, Option<String>)> { take_step_definitions(self) }
 }
 
 /// Remove and return every standalone definition a phase owns.
@@ -119,8 +141,7 @@ fn place_phase_definitions(
 /// with it.
 pub(super) fn delete_step(roadmap: &mut RoadmapDocument, target: StepNumber) -> RoadmapResult<()> {
     let (_, phase, step_index) = find_step_parent_mut(roadmap, target)?;
-    let mut removed = phase.steps.remove(step_index);
-    let rescued = take_step_definitions(&mut removed);
+    let rescued = remove_and_rescue(&mut phase.steps, step_index);
     place_rescued_definitions(phase, step_index, rescued);
     Ok(())
 }

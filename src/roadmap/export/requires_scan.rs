@@ -93,31 +93,62 @@ impl ClauseRender {
 /// scan. Keeping the original byte length means a boundary found in the result
 /// is also a byte offset into `rendered`.
 fn blank_marker_spans(rendered: &str, markers: &[(usize, String)]) -> String {
-    let spans: Vec<(usize, usize)> = markers
-        .iter()
-        .map(|(position, marker)| {
-            let collapsed_length = collapse_whitespace(marker).len();
-            (*position, position.saturating_add(collapsed_length))
-        })
-        .collect();
+    let spans = marker_spans(markers);
+    let mut cursor = SpanCursor::new(&spans);
     let mut boundary = String::with_capacity(rendered.len());
-    let mut span_index = 0usize;
     for (index, character) in rendered.char_indices() {
-        while spans.get(span_index).is_some_and(|(_, end)| *end <= index) {
-            span_index += 1;
-        }
-        let inside_marker = spans
-            .get(span_index)
-            .is_some_and(|(start, end)| *start <= index && index < *end);
-        if inside_marker {
-            for _ in 0..character.len_utf8() {
-                boundary.push(' ');
-            }
+        if cursor.covers(index) {
+            push_blank(&mut boundary, character);
         } else {
             boundary.push(character);
         }
     }
     boundary
+}
+
+/// Convert each marker into the byte span it occupies in the collapsed text.
+fn marker_spans(markers: &[(usize, String)]) -> Vec<(usize, usize)> {
+    markers
+        .iter()
+        .map(|(position, marker)| {
+            let collapsed_length = collapse_whitespace(marker).len();
+            (*position, position.saturating_add(collapsed_length))
+        })
+        .collect()
+}
+
+/// Push spaces equal to the character's UTF-8 width, preserving byte offsets.
+fn push_blank(boundary: &mut String, character: char) {
+    for _ in 0..character.len_utf8() {
+        boundary.push(' ');
+    }
+}
+
+/// Advance through ordered marker spans as the rendered text is scanned.
+struct SpanCursor<'spans> {
+    /// Marker spans in rendered byte order.
+    spans: &'spans [(usize, usize)],
+    /// Index of the first span that may still cover the current byte.
+    next: usize,
+}
+
+impl<'spans> SpanCursor<'spans> {
+    /// Start before the first marker span.
+    const fn new(spans: &'spans [(usize, usize)]) -> Self { Self { spans, next: 0 } }
+
+    /// Return whether byte `position` is inside a marker span.
+    fn covers(&mut self, position: usize) -> bool {
+        while self
+            .spans
+            .get(self.next)
+            .is_some_and(|(_, end)| *end <= position)
+        {
+            self.next += 1;
+        }
+        self.spans
+            .get(self.next)
+            .is_some_and(|(start, end)| *start <= position && position < *end)
+    }
 }
 
 /// Collapse whitespace and translate byte offsets in `raw` to the result.

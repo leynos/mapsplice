@@ -8,49 +8,85 @@
 
 use super::*;
 
-/// Assert `needle` does not appear in the command output.
-fn assert_absent(output: &str, needle: &str) {
-    assert!(
-        !output.contains(needle),
-        "unexpected {needle:?} in output:\n{output}"
-    );
+/// Expected substrings, lines, order and definition counts for replacement output.
+struct ReplacementExpectations<'a> {
+    /// Substrings that must appear in the output.
+    present: &'a [&'a str],
+    /// Substrings that must not appear in the output.
+    absent: &'a [&'a str],
+    /// Lines that must appear exactly as written.
+    exact_lines: &'a [&'a str],
+    /// Ordered text pairs that must appear in sequence.
+    ordered: &'a [(&'a str, &'a str)],
+    /// Definition label and expected definition count pairs.
+    definition_counts: &'a [(&'a str, usize)],
 }
 
-/// Assert `output` carries exactly `expected` definitions for `label`.
-fn assert_definition_count_for(output: &str, label: &str, expected: usize) {
-    let opener = format!("[{label}]:");
-    let count = output.matches(&opener).count();
-    assert_eq!(
-        count, expected,
-        "expected {expected} definition(s) for {label}, got {count}:\n{output}"
-    );
+/// One replacement fixture and the checks applied to its output.
+struct ReplacementCase<'a> {
+    /// Target roadmap source.
+    target: &'a str,
+    /// Fragment roadmap source.
+    fragment: &'a str,
+    /// Step or phase anchor to replace.
+    anchor: &'a str,
+    /// Checks applied to the command output.
+    expected: ReplacementExpectations<'a>,
 }
 
-/// Assert `output` carries a standalone line equal to `expected`.
-fn assert_exact_line(output: &str, expected: &str) {
-    assert!(
-        output.lines().any(|line| line == expected),
-        "expected a line {expected:?} in output:\n{output}"
-    );
+/// Run `mapsplice replace` for one case and return its standard output.
+fn replace_case(test_workspace: &Workspace, case: &ReplacementCase<'_>) -> TestResult<String> {
+    test_workspace.write_target(case.target)?;
+    test_workspace.write_fragment(case.fragment)?;
+    Ok(run_from_args([
+        "mapsplice",
+        "replace",
+        test_workspace.target.as_str(),
+        case.anchor,
+        test_workspace.fragment.as_str(),
+    ])?
+    .stdout
+    .unwrap_or_default())
 }
 
-/// Assert `output` carries exactly `expected` definitions for `[^1]`.
-fn assert_definition_count(output: &str, expected: usize) {
-    assert_definition_count_for(output, "^1", expected);
+/// Assert the non-order expectations against `output`.
+fn assert_replacement_expectations(output: &str, expected: &ReplacementExpectations<'_>) {
+    for needle in expected.absent {
+        assert!(
+            !output.contains(needle),
+            "unexpected {needle:?} in output:\n{output}"
+        );
+    }
+    for needle in expected.present {
+        assert_contains(output, needle);
+    }
+    for line in expected.exact_lines {
+        assert!(
+            output.lines().any(|output_line| output_line == *line),
+            "expected a line {line:?} in output:\n{output}"
+        );
+    }
+    for (label, count) in expected.definition_counts {
+        let opener = format!("[{label}]:");
+        let actual = output.matches(&opener).count();
+        assert_eq!(
+            actual, *count,
+            "expected {count} definition(s) for {label}, got {actual}:\n{output}"
+        );
+    }
 }
 
-/// Replacing a step lets the fragment's definition win over the rescued copy.
-///
-/// The fragment supplies `[^1]` again. Keeping the rescued copy would place it
-/// first, so the author's edited definition would never bind a citation under
-/// GFM's first-definition-wins rule and every replacement would add another
-/// copy.
+/// Assert each expected ordering pair appears in sequence.
+fn assert_replacement_order(output: &str, ordered: &[(&str, &str)]) -> TestResult {
+    for &(first, second) in ordered {
+        assert_appears_before(output, ExpectedOrder { first, second })?;
+    }
+    Ok(())
+}
+
 #[rstest]
-fn replacing_a_step_with_a_definition_uses_the_fragment_copy(
-    workspace: TestResult<Workspace>,
-) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(concat!(
+#[case::step_fragment_definition_wins(ReplacementCase {
+    target: concat!(
         "# Roadmap\n\n",
         "## 1. Phase\n\n",
         "### 1.1. Doomed step\n\n",
@@ -58,37 +94,23 @@ fn replacing_a_step_with_a_definition_uses_the_fragment_copy(
         "[^1]: Old definition.\n\n",
         "### 1.2. Survivor step\n\n",
         "- [ ] 1.2.1. Task two.[^1]\n",
-    ))?;
-    test_workspace.write_fragment(concat!(
+    ),
+    fragment: concat!(
         "### 9.9. Replacement step\n\n",
         "- [ ] 9.9.1. Replacement task.[^1]\n\n",
         "[^1]: New definition.\n",
-    ))?;
-
-    let output = run_from_args([
-        "mapsplice",
-        "replace",
-        test_workspace.target.as_str(),
-        "1.1",
-        test_workspace.fragment.as_str(),
-    ])?
-    .stdout
-    .unwrap_or_default();
-
-    assert_contains(&output, "[^1]: New definition.");
-    assert_absent(&output, "[^1]: Old definition.");
-    assert_definition_count(&output, 1);
-    assert_contains(&output, "- [ ] 1.2.1. Task two.[^1]");
-    Ok(())
-}
-
-/// Replacing a phase lets the fragment's definition win over the rescued copy.
-#[rstest]
-fn replacing_a_phase_with_a_definition_uses_the_fragment_copy(
-    workspace: TestResult<Workspace>,
-) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(concat!(
+    ),
+    anchor: "1.1",
+    expected: ReplacementExpectations {
+        present: &["[^1]: New definition.", "- [ ] 1.2.1. Task two.[^1]"],
+        absent: &["[^1]: Old definition."],
+        exact_lines: &[],
+        ordered: &[],
+        definition_counts: &[("^1", 1)],
+    },
+})]
+#[case::phase_fragment_definition_wins(ReplacementCase {
+    target: concat!(
         "# Roadmap\n\n",
         "## 1. Doomed phase\n\n",
         "### 1.1. Doomed step\n\n",
@@ -97,28 +119,172 @@ fn replacing_a_phase_with_a_definition_uses_the_fragment_copy(
         "## 2. Survivor phase\n\n",
         "### 2.1. Survivor step\n\n",
         "- [ ] 2.1.1. Task two.[^1]\n",
-    ))?;
-    test_workspace.write_fragment(concat!(
+    ),
+    fragment: concat!(
         "## 9. Replacement phase\n\n",
         "### 9.1. Replacement step\n\n",
         "- [ ] 9.1.1. Replacement task.[^1]\n\n",
         "[^1]: New definition.\n",
-    ))?;
-
-    let output = run_from_args([
-        "mapsplice",
-        "replace",
-        test_workspace.target.as_str(),
-        "1",
-        test_workspace.fragment.as_str(),
-    ])?
-    .stdout
-    .unwrap_or_default();
-
-    assert_contains(&output, "[^1]: New definition.");
-    assert_absent(&output, "[^1]: Old definition.");
-    assert_definition_count(&output, 1);
-    Ok(())
+    ),
+    anchor: "1",
+    expected: ReplacementExpectations {
+        present: &["[^1]: New definition."],
+        absent: &["[^1]: Old definition."],
+        exact_lines: &[],
+        ordered: &[],
+        definition_counts: &[("^1", 1)],
+    },
+})]
+#[case::step_nested_collision_keeps_outer(ReplacementCase {
+    target: concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Doomed step\n\n",
+        "- [ ] 1.1.1. Task one.[^outer]\n\n",
+        "[^outer]: Outer cites [^n].\n\n",
+        "    [^n]: Old nested definition.\n\n",
+        "### 1.2. Survivor step\n\n",
+        "- [ ] 1.2.1. Task two.[^outer]\n",
+    ),
+    fragment: concat!(
+        "### 9.9. Replacement step\n\n",
+        "- [ ] 9.9.1. Replacement task.[^n]\n\n",
+        "[^n]: New nested definition.\n",
+    ),
+    anchor: "1.1",
+    expected: ReplacementExpectations {
+        present: &[
+            "[^outer]: Outer cites [^n].",
+            "[^n]: New nested definition.",
+        ],
+        absent: &["Old nested definition."],
+        exact_lines: &[],
+        ordered: &[],
+        definition_counts: &[("^n", 1), ("^outer", 1)],
+    },
+})]
+#[case::step_outer_collision_keeps_nested(ReplacementCase {
+    target: concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Doomed step\n\n",
+        "- [ ] 1.1.1. Task one.[^outer]\n\n",
+        "[^outer]: Old outer definition.\n\n",
+        "    [^n]: Nested source.\n\n",
+        "### 1.2. Survivor step\n\n",
+        "- [ ] 1.2.1. Task two.[^n]\n",
+    ),
+    fragment: concat!(
+        "### 9.9. Replacement step\n\n",
+        "- [ ] 9.9.1. Replacement task.[^outer]\n\n",
+        "[^outer]: New outer definition.\n",
+    ),
+    anchor: "1.1",
+    expected: ReplacementExpectations {
+        present: &[
+            "[^outer]: New outer definition.",
+            "- [ ] 1.2.1. Task two.[^n]",
+        ],
+        absent: &["Old outer definition."],
+        exact_lines: &["[^n]: Nested source."],
+        ordered: &[],
+        definition_counts: &[("^outer", 1), ("^n", 1)],
+    },
+})]
+#[case::phase_outer_collision_keeps_nested(ReplacementCase {
+    target: concat!(
+        "# Roadmap\n\n",
+        "## 1. Doomed phase\n\n",
+        "### 1.1. Doomed step\n\n",
+        "- [ ] 1.1.1. Task one.[^outer]\n\n",
+        "[^outer]: Old outer definition.\n\n",
+        "    [^n]: Nested source.\n\n",
+        "## 2. Survivor phase\n\n",
+        "### 2.1. Survivor step\n\n",
+        "- [ ] 2.1.1. Task two.[^n]\n",
+    ),
+    fragment: concat!(
+        "## 9. Replacement phase\n\n",
+        "### 9.1. Replacement step\n\n",
+        "- [ ] 9.1.1. Replacement task.[^outer]\n\n",
+        "[^outer]: New outer definition.\n",
+    ),
+    anchor: "1",
+    expected: ReplacementExpectations {
+        present: &[
+            "[^outer]: New outer definition.",
+            "- [ ] 2.1.1. Task two.[^n]",
+        ],
+        absent: &["Old outer definition."],
+        exact_lines: &["[^n]: Nested source."],
+        ordered: &[],
+        definition_counts: &[("^outer", 1), ("^n", 1)],
+    },
+})]
+#[case::step_promoted_definition_precedence(ReplacementCase {
+    target: concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Doomed step\n\n",
+        "- [ ] 1.1.1. Task one.[^keep]\n\n",
+        "[^keep]: Keep.\n\n",
+        "    [^drop]: Old.\n\n",
+        "        [^x]: First source.\n\n",
+        "    [^x]: Second source.\n\n",
+        "### 1.2. Survivor step\n\n",
+        "- [ ] 1.2.1. Task two.[^x]\n",
+    ),
+    fragment: concat!(
+        "### 9.9. Replacement step\n\n",
+        "- [ ] 9.9.1. Replacement task.[^drop]\n\n",
+        "[^drop]: New drop.\n",
+    ),
+    anchor: "1.1",
+    expected: ReplacementExpectations {
+        present: &["[^drop]: New drop.", "- [ ] 1.2.1. Task two.[^x]"],
+        absent: &["[^drop]: Old."],
+        exact_lines: &[],
+        ordered: &[("[^x]: First source.", "[^x]: Second source.")],
+        definition_counts: &[("^keep", 1), ("^drop", 1), ("^x", 2)],
+    },
+})]
+#[case::phase_promoted_definition_precedence(ReplacementCase {
+    target: concat!(
+        "# Roadmap\n\n",
+        "## 1. Doomed phase\n\n",
+        "### 1.1. Doomed step\n\n",
+        "- [ ] 1.1.1. Task one.[^keep]\n\n",
+        "[^keep]: Keep.\n\n",
+        "    [^drop]: Old.\n\n",
+        "        [^x]: First source.\n\n",
+        "    [^x]: Second source.\n\n",
+        "## 2. Survivor phase\n\n",
+        "### 2.1. Survivor step\n\n",
+        "- [ ] 2.1.1. Task two.[^x]\n",
+    ),
+    fragment: concat!(
+        "## 9. Replacement phase\n\n",
+        "### 9.1. Replacement step\n\n",
+        "- [ ] 9.1.1. Replacement task.[^drop]\n\n",
+        "[^drop]: New drop.\n",
+    ),
+    anchor: "1",
+    expected: ReplacementExpectations {
+        present: &["[^drop]: New drop.", "- [ ] 2.1.1. Task two.[^x]"],
+        absent: &["[^drop]: Old."],
+        exact_lines: &[],
+        ordered: &[("[^x]: First source.", "[^x]: Second source.")],
+        definition_counts: &[("^keep", 1), ("^drop", 1), ("^x", 2)],
+    },
+})]
+fn replacing_a_section_preserves_definition_rules(
+    workspace: TestResult<Workspace>,
+    #[case] case: ReplacementCase<'_>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    let output = replace_case(&test_workspace, &case)?;
+    assert_replacement_expectations(&output, &case.expected);
+    assert_replacement_order(&output, case.expected.ordered)
 }
 
 /// Repeated replacements must not accumulate copies of the same definition.
@@ -153,244 +319,24 @@ fn repeated_replacements_keep_one_definition_for_the_label(
             test_workspace.fragment.as_str(),
         ])?;
         let written = test_workspace.dir.read_to_string("target.md")?;
-        assert_contains(&written, &format!("[^1]: {replacement}"));
-        assert_definition_count(&written, 1);
+        let definition = format!("[^1]: {replacement}");
+        let expectations = ReplacementExpectations {
+            present: &[definition.as_str()],
+            absent: &[],
+            exact_lines: &[],
+            ordered: &[],
+            definition_counts: &[("^1", 1)],
+        };
+        assert_replacement_expectations(&written, &expectations);
     }
     let written = test_workspace.dir.read_to_string("target.md")?;
-    assert_absent(&written, "Original definition.");
-    assert_absent(&written, "Second definition.");
-    Ok(())
-}
-
-/// Replacing a section keeps a non-conflicting outer definition when only a
-/// nested definition collides with the fragment.
-///
-/// The rescued `[^outer]` definition contains `[^n]`, which the fragment
-/// replaces. Dropping the whole outer subtree would orphan the surviving
-/// `[^outer]` citation, so only the nested definition is removed and the outer
-/// definition survives. Its preserved bytes are discarded because they still
-/// contain the removed nested definition, so the outer definition re-renders
-/// canonically.
-#[rstest]
-fn replacing_a_step_keeps_the_outer_definition_when_only_a_nested_label_collides(
-    workspace: TestResult<Workspace>,
-) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(concat!(
-        "# Roadmap\n\n",
-        "## 1. Phase\n\n",
-        "### 1.1. Doomed step\n\n",
-        "- [ ] 1.1.1. Task one.[^outer]\n\n",
-        "[^outer]: Outer cites [^n].\n\n",
-        "    [^n]: Old nested definition.\n\n",
-        "### 1.2. Survivor step\n\n",
-        "- [ ] 1.2.1. Task two.[^outer]\n",
-    ))?;
-    test_workspace.write_fragment(concat!(
-        "### 9.9. Replacement step\n\n",
-        "- [ ] 9.9.1. Replacement task.[^n]\n\n",
-        "[^n]: New nested definition.\n",
-    ))?;
-
-    let output = run_from_args([
-        "mapsplice",
-        "replace",
-        test_workspace.target.as_str(),
-        "1.1",
-        test_workspace.fragment.as_str(),
-    ])?
-    .stdout
-    .unwrap_or_default();
-
-    assert_contains(&output, "[^outer]: Outer cites [^n].");
-    assert_contains(&output, "[^n]: New nested definition.");
-    assert_absent(&output, "Old nested definition.");
-    assert_definition_count_for(&output, "^n", 1);
-    assert_definition_count_for(&output, "^outer", 1);
-    Ok(())
-}
-
-/// Replacing a step whose outer definition collides keeps a non-conflicting
-/// nested definition for a surviving citation.
-///
-/// The fragment replaces `[^outer]`, so the rescued outer copy is dropped, but
-/// its non-conflicting `[^n]` definition must survive to keep binding the
-/// citation in the surviving step.
-#[rstest]
-fn replacing_a_step_keeps_a_non_conflicting_nested_definition(
-    workspace: TestResult<Workspace>,
-) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(concat!(
-        "# Roadmap\n\n",
-        "## 1. Phase\n\n",
-        "### 1.1. Doomed step\n\n",
-        "- [ ] 1.1.1. Task one.[^outer]\n\n",
-        "[^outer]: Old outer definition.\n\n",
-        "    [^n]: Nested source.\n\n",
-        "### 1.2. Survivor step\n\n",
-        "- [ ] 1.2.1. Task two.[^n]\n",
-    ))?;
-    test_workspace.write_fragment(concat!(
-        "### 9.9. Replacement step\n\n",
-        "- [ ] 9.9.1. Replacement task.[^outer]\n\n",
-        "[^outer]: New outer definition.\n",
-    ))?;
-
-    let output = run_from_args([
-        "mapsplice",
-        "replace",
-        test_workspace.target.as_str(),
-        "1.1",
-        test_workspace.fragment.as_str(),
-    ])?
-    .stdout
-    .unwrap_or_default();
-
-    assert_contains(&output, "[^outer]: New outer definition.");
-    assert_absent(&output, "Old outer definition.");
-    assert_exact_line(&output, "[^n]: Nested source.");
-    assert_contains(&output, "- [ ] 1.2.1. Task two.[^n]");
-    assert_definition_count_for(&output, "^outer", 1);
-    assert_definition_count_for(&output, "^n", 1);
-    Ok(())
-}
-
-/// Replacing a phase whose outer definition collides keeps a non-conflicting
-/// nested definition for a surviving citation.
-#[rstest]
-fn replacing_a_phase_keeps_a_non_conflicting_nested_definition(
-    workspace: TestResult<Workspace>,
-) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(concat!(
-        "# Roadmap\n\n",
-        "## 1. Doomed phase\n\n",
-        "### 1.1. Doomed step\n\n",
-        "- [ ] 1.1.1. Task one.[^outer]\n\n",
-        "[^outer]: Old outer definition.\n\n",
-        "    [^n]: Nested source.\n\n",
-        "## 2. Survivor phase\n\n",
-        "### 2.1. Survivor step\n\n",
-        "- [ ] 2.1.1. Task two.[^n]\n",
-    ))?;
-    test_workspace.write_fragment(concat!(
-        "## 9. Replacement phase\n\n",
-        "### 9.1. Replacement step\n\n",
-        "- [ ] 9.1.1. Replacement task.[^outer]\n\n",
-        "[^outer]: New outer definition.\n",
-    ))?;
-
-    let output = run_from_args([
-        "mapsplice",
-        "replace",
-        test_workspace.target.as_str(),
-        "1",
-        test_workspace.fragment.as_str(),
-    ])?
-    .stdout
-    .unwrap_or_default();
-
-    assert_contains(&output, "[^outer]: New outer definition.");
-    assert_absent(&output, "Old outer definition.");
-    assert_exact_line(&output, "[^n]: Nested source.");
-    assert_contains(&output, "- [ ] 2.1.1. Task two.[^n]");
-    assert_definition_count_for(&output, "^outer", 1);
-    assert_definition_count_for(&output, "^n", 1);
-    Ok(())
-}
-
-/// Replacing a step keeps a promoted definition ahead of a later duplicate.
-///
-/// The fragment replaces `[^drop]`, whose nested `[^x]` precedes the surviving
-/// `[^x]` under `[^keep]`. Splitting the promoted definition out after
-/// `[^keep]` would reverse the two definitions and rebind `[^x]` to the later
-/// source.
-#[rstest]
-fn replacing_a_step_preserves_promoted_definition_precedence(
-    workspace: TestResult<Workspace>,
-) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(concat!(
-        "# Roadmap\n\n",
-        "## 1. Phase\n\n",
-        "### 1.1. Doomed step\n\n",
-        "- [ ] 1.1.1. Task one.[^keep]\n\n",
-        "[^keep]: Keep.\n\n",
-        "    [^drop]: Old.\n\n",
-        "        [^x]: First source.\n\n",
-        "    [^x]: Second source.\n\n",
-        "### 1.2. Survivor step\n\n",
-        "- [ ] 1.2.1. Task two.[^x]\n",
-    ))?;
-    test_workspace.write_fragment(concat!(
-        "### 9.9. Replacement step\n\n",
-        "- [ ] 9.9.1. Replacement task.[^drop]\n\n",
-        "[^drop]: New drop.\n",
-    ))?;
-
-    let output = run_from_args([
-        "mapsplice",
-        "replace",
-        test_workspace.target.as_str(),
-        "1.1",
-        test_workspace.fragment.as_str(),
-    ])?
-    .stdout
-    .unwrap_or_default();
-
-    assert_contains(&output, "[^drop]: New drop.");
-    assert_absent(&output, "[^drop]: Old.");
-    assert_contains(&output, "- [ ] 1.2.1. Task two.[^x]");
-    assert_appears_before(&output, "[^x]: First source.", "[^x]: Second source.")?;
-    assert_definition_count_for(&output, "^keep", 1);
-    assert_definition_count_for(&output, "^drop", 1);
-    assert_definition_count_for(&output, "^x", 2);
-    Ok(())
-}
-
-/// Replacing a phase keeps a promoted definition ahead of a later duplicate.
-#[rstest]
-fn replacing_a_phase_preserves_promoted_definition_precedence(
-    workspace: TestResult<Workspace>,
-) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(concat!(
-        "# Roadmap\n\n",
-        "## 1. Doomed phase\n\n",
-        "### 1.1. Doomed step\n\n",
-        "- [ ] 1.1.1. Task one.[^keep]\n\n",
-        "[^keep]: Keep.\n\n",
-        "    [^drop]: Old.\n\n",
-        "        [^x]: First source.\n\n",
-        "    [^x]: Second source.\n\n",
-        "## 2. Survivor phase\n\n",
-        "### 2.1. Survivor step\n\n",
-        "- [ ] 2.1.1. Task two.[^x]\n",
-    ))?;
-    test_workspace.write_fragment(concat!(
-        "## 9. Replacement phase\n\n",
-        "### 9.1. Replacement step\n\n",
-        "- [ ] 9.1.1. Replacement task.[^drop]\n\n",
-        "[^drop]: New drop.\n",
-    ))?;
-
-    let output = run_from_args([
-        "mapsplice",
-        "replace",
-        test_workspace.target.as_str(),
-        "1",
-        test_workspace.fragment.as_str(),
-    ])?
-    .stdout
-    .unwrap_or_default();
-
-    assert_contains(&output, "[^drop]: New drop.");
-    assert_absent(&output, "[^drop]: Old.");
-    assert_contains(&output, "- [ ] 2.1.1. Task two.[^x]");
-    assert_appears_before(&output, "[^x]: First source.", "[^x]: Second source.")?;
-    assert_definition_count_for(&output, "^keep", 1);
-    assert_definition_count_for(&output, "^drop", 1);
-    assert_definition_count_for(&output, "^x", 2);
+    let expectations = ReplacementExpectations {
+        present: &[],
+        absent: &["Original definition.", "Second definition."],
+        exact_lines: &[],
+        ordered: &[],
+        definition_counts: &[],
+    };
+    assert_replacement_expectations(&written, &expectations);
     Ok(())
 }

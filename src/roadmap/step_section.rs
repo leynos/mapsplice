@@ -111,12 +111,16 @@ pub(crate) const fn definition_label(node: &Node) -> Option<&str> {
 }
 
 /// Collect every footnote label defined anywhere beneath `nodes`.
+///
+/// The walk descends into footnote definitions themselves because a nested
+/// definition still competes for the same citation label. That differs from
+/// `export::requires::node_children`, which treats definitions as leaves.
 pub(crate) fn collect_definition_labels(nodes: &[Node], labels: &mut BTreeSet<String>) {
     for node in nodes {
         if let Some(label) = definition_label(node) {
             labels.insert(label.to_owned());
         }
-        if let Some(children) = child_nodes(node) {
+        if let Some(children) = node.children() {
             collect_definition_labels(children, labels);
         }
     }
@@ -166,7 +170,7 @@ fn harvest_replaced_definition(node: Node, replacement_labels: &BTreeSet<String>
 /// definitions from a removed nested definition are spliced in place so a
 /// duplicate label keeps its original precedence.
 fn prune_children(mut node: Node, replacement_labels: &BTreeSet<String>) -> (Node, bool) {
-    let Some(children) = child_nodes_mut(&mut node) else {
+    let Some(children) = node.children_mut() else {
         return (node, false);
     };
     let (retained, changed) = prune_node_list(std::mem::take(children), replacement_labels);
@@ -209,68 +213,10 @@ fn harvest_surviving_definitions(
         } else if is_footnote_definition(&node) {
             let (pruned, _) = prune_children(node, replacement_labels);
             surviving.push(pruned);
-        } else if let Some(children) = child_nodes_mut(&mut node) {
+        } else if let Some(children) = node.children_mut() {
             let taken = std::mem::take(children);
             surviving.extend(harvest_surviving_definitions(taken, replacement_labels));
         }
     }
     surviving
-}
-
-/// Return a node's child nodes, for every container a definition can nest in.
-///
-/// This deliberately differs from `export::requires::node_children`, which
-/// treats a footnote definition as a leaf so a bold `Requires` inside citation
-/// text is not read as roadmap content. Here the opposite is required: a
-/// definition can contain further definitions, and a label nested inside one
-/// still competes for the same citation, so the walk must descend into
-/// `FootnoteDefinition` rather than stopping at its outer label. The two walks
-/// are not interchangeable, which is why they are separate rather than shared.
-fn child_nodes(node: &Node) -> Option<&[Node]> {
-    match node {
-        Node::Root(value) => Some(&value.children),
-        Node::Paragraph(value) => Some(&value.children),
-        Node::Heading(value) => Some(&value.children),
-        Node::Blockquote(value) => Some(&value.children),
-        Node::List(value) => Some(&value.children),
-        Node::ListItem(value) => Some(&value.children),
-        Node::Emphasis(value) => Some(&value.children),
-        Node::Strong(value) => Some(&value.children),
-        Node::Delete(value) => Some(&value.children),
-        Node::Link(value) => Some(&value.children),
-        Node::LinkReference(value) => Some(&value.children),
-        Node::Table(value) => Some(&value.children),
-        Node::TableRow(value) => Some(&value.children),
-        Node::TableCell(value) => Some(&value.children),
-        Node::MdxJsxFlowElement(value) => Some(&value.children),
-        Node::MdxJsxTextElement(value) => Some(&value.children),
-        // A definition may itself contain definitions, so the scan has to
-        // descend into it rather than stopping at its outer label.
-        Node::FootnoteDefinition(value) => Some(&value.children),
-        _ => None,
-    }
-}
-
-/// Return a node's mutable children for the containers [`child_nodes`] walks.
-const fn child_nodes_mut(node: &mut Node) -> Option<&mut Vec<Node>> {
-    match node {
-        Node::Root(value) => Some(&mut value.children),
-        Node::Paragraph(value) => Some(&mut value.children),
-        Node::Heading(value) => Some(&mut value.children),
-        Node::Blockquote(value) => Some(&mut value.children),
-        Node::List(value) => Some(&mut value.children),
-        Node::ListItem(value) => Some(&mut value.children),
-        Node::Emphasis(value) => Some(&mut value.children),
-        Node::Strong(value) => Some(&mut value.children),
-        Node::Delete(value) => Some(&mut value.children),
-        Node::Link(value) => Some(&mut value.children),
-        Node::LinkReference(value) => Some(&mut value.children),
-        Node::Table(value) => Some(&mut value.children),
-        Node::TableRow(value) => Some(&mut value.children),
-        Node::TableCell(value) => Some(&mut value.children),
-        Node::MdxJsxFlowElement(value) => Some(&mut value.children),
-        Node::MdxJsxTextElement(value) => Some(&mut value.children),
-        Node::FootnoteDefinition(value) => Some(&mut value.children),
-        _ => None,
-    }
 }
