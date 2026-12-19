@@ -199,7 +199,7 @@ Feature: Mapsplice roadmap editing
     When I delete task 1.1.1 in place
     Then the command succeeds
     And stdout is empty
-    And stderr warns that task 1.1.1 (was 1.1.2) has an anchorless Requires clause at line 10, column 5
+    And stderr warns that task 1.1.1 (was 1.1.2) has an anchorless clause at line 10, column 5
     And the target file keeps the anchor-free clause under task 1.1.1
 
   Scenario: Anchor-free Requires clause warns while previewing to stdout

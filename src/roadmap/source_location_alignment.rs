@@ -78,18 +78,52 @@ impl<'a> Aligner<'a> {
     /// Skip stripped indentation and blockquote markers at a continuation line
     /// start, stopping before raw whitespace that appears in the decoded value.
     fn skip_continuation_prefix(&self, mut raw_index: usize, decoded_remaining: &[u8]) -> usize {
+        let mut saw_marker = false;
         while let Some(byte) = self.raw.get(raw_index).copied() {
             let is_prefix = match byte {
-                b'>' => true,
+                b'>' => saw_marker || self.allows_blockquote_marker(raw_index),
                 b' ' | b'\t' => !self.retains_whitespace(raw_index, decoded_remaining),
                 _ => false,
             };
             if !is_prefix {
                 break;
             }
+            if byte == b'>' {
+                saw_marker = true;
+            }
             raw_index += 1;
         }
         raw_index
+    }
+
+    /// Return whether the `>` at `raw_index` can open a blockquote marker.
+    ///
+    /// The parser strips a `>` at a continuation line start only when it is
+    /// indented by at most three columns. A deeper indented paragraph
+    /// continuation keeps its `>` as literal decoded text.
+    fn allows_blockquote_marker(&self, raw_index: usize) -> bool {
+        let line_start = self
+            .raw
+            .get(..raw_index)
+            .and_then(|prefix| {
+                prefix
+                    .iter()
+                    .rposition(|&byte| byte == b'\n' || byte == b'\r')
+            })
+            .map_or(0, |newline| newline + 1);
+        let mut width = 0usize;
+        for &byte in self.raw.get(line_start..raw_index).unwrap_or_default() {
+            if byte != b' ' {
+                // A tab advances to column 4, and any other byte is not
+                // indentation.
+                return false;
+            }
+            width += 1;
+            if width > 3 {
+                return false;
+            }
+        }
+        true
     }
 
     /// Return whether raw whitespace at `raw_index` survives as decoded content.

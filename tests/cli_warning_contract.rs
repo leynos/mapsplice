@@ -46,8 +46,11 @@ fn golden_fixture_writes_exact_stdout_and_warning_stderr() -> TestResult {
     let stdout = String::from_utf8(output.stdout)?;
     let stderr = String::from_utf8(output.stderr)?;
     let expected_stderr = format!(
-        "fragment.md:5:31: warning: task 1.1.1: {ANCHORLESS_MESSAGE}\ntarget.md:8:27: warning: \
-         task 2.1.2 (was 1.1.2): {ANCHORLESS_MESSAGE}\n"
+        concat!(
+            "fragment.md:5:31: warning: task 1.1.1: {message}\n",
+            "target.md:8:27: warning: task 2.1.2 (was 1.1.2): {message}\n"
+        ),
+        message = ANCHORLESS_MESSAGE,
     );
 
     verify(

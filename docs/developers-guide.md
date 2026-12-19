@@ -841,7 +841,10 @@ format or lint. Use `make markdownfmt` for narrow Markdown maintenance;
 The `make fmt` and `make check-fmt` targets select tracked and unignored
 untracked Markdown files directly through mdtablefix. The two indented-code
 golden fixtures that are not formatter-stable have `.txt` extensions; their
-contents remain byte-identical to the authored test data.
+contents remain byte-identical to the authored test data. Markdown linting
+excludes `tests/fixtures/golden/**/*.md` through `.markdownlint-cli2.jsonc`; a
+`fragment.md` fixture intentionally begins at the phase, step, or task heading
+or list level it inserts rather than at a level 1 document title.
 
 `make nixie` validates Mermaid diagrams in tracked Markdown files through the
 CI-installed `merman-cli` renderer. The target runs one Markdown file at a time

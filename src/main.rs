@@ -56,12 +56,15 @@ fn emit_outcome_with(
     ExitCode::SUCCESS
 }
 
-/// Write rendered roadmap bytes, treating a closed pipe as success.
+/// Write and flush rendered roadmap bytes, treating a closed pipe as success.
 ///
-/// For example, a broken pipe returns `Ok(())` while any other write failure is
-/// returned for the caller to report.
+/// For example, a broken pipe returns `Ok(())` while any other write or flush
+/// failure is returned for the caller to report.
 fn write_stdout(stdout: &mut impl Write, rendered: &str) -> io::Result<()> {
-    match stdout.write_all(rendered.as_bytes()) {
+    let result = stdout
+        .write_all(rendered.as_bytes())
+        .and_then(|()| stdout.flush());
+    match result {
         Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
         other => other,
     }

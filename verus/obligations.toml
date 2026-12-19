@@ -1030,10 +1030,10 @@ demonstrates = "Every lexeme sequence up to five tokens classified by the produc
 id = "W-ANCHORLESS-PROPERTY"
 claim = "ANCHORLESS-SAMPLED"
 kind = "property"
-file = "src/roadmap/ops/anchorless_enumeration_tests.rs"
+file = "src/roadmap/ops/anchorless_enumeration_property_tests.rs"
 function = "anchorless_property_matches_metamorphic_oracle"
 attribute = "test"
-registered_by = "src/roadmap/ops/dependency_text.rs"
+registered_by = "src/roadmap/ops/anchorless_enumeration_tests.rs"
 demonstrates = "Generated token sequences agree with the metamorphic oracle beyond the bounded enumeration."
 
 [[witness]]
@@ -1046,7 +1046,7 @@ attribute = "rstest"
 registered_by = "tests/roadmap_golden.rs"
 cargo_target = "roadmap_golden"
 cargo_filter = "contracts::c3_anchorless_requires_warning"
-demonstrates = "An edit over the golden anchorless fixture warns on standard error while preserving the clause and standard output."
+demonstrates = "An edit over the golden anchorless fixture returns the anchorless-clause warning while preserving the clause and standard output."
 
 [[witness]]
 id = "W-TASK-SOURCE-PROPERTY"

@@ -899,9 +899,11 @@ roadmap edits, not to guess what a malformed document might have meant.
 Successful `append`, `insert`, `delete`, and `replace` runs now write a warning
 to standard error for each `Requires` keyword with no recognizable anchor (see
 [Warnings](#warnings)). Standard output, the rendered document, and the exit
-status are unchanged, and `complete` and `export` do not warn. Scripts that
-treated any standard-error text as a failure should match the
-`<path>:<line>:<column>: warning:` prefix or keep the two streams separate.
+status are unchanged, and `complete` and `export` do not warn. Scripts must use
+the exit status to determine success or failure and must not treat any
+standard-error text as failure. A warning line contains the `: warning:`
+marker, with optional line and column coordinates before it, so scripts that
+inspect warnings should match that marker or keep the two streams separate.
 There is no suppression flag.
 
 ### Nested task-body `Requires` clauses

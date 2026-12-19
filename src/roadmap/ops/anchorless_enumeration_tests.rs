@@ -5,13 +5,7 @@
 //! box: replacing a keyword with eight `;` bytes must remove exactly the
 //! recognized tokens it owns, and change nothing else.
 
-use std::{cell::Cell, ops::Range};
-
-use proptest::{
-    prelude::*,
-    sample::select,
-    test_runner::{Config, TestRunner},
-};
+use std::ops::Range;
 
 use super::{
     DependencyCandidate,
@@ -127,8 +121,13 @@ fn oracle_anchorless(value: &str) -> Vec<Range<usize>> {
         let owner = owner_offset(*classification).expect("recognized token should have an owner");
         assert!(
             keywords.iter().any(|keyword| keyword.start == owner),
-            "recognized token {range:?} in {value:?} names owner offset {owner}, which is not a \
-             keyword occurrence"
+            concat!(
+                "recognized token {range:?} in {value:?} names owner offset {owner}, ",
+                "which is not a keyword occurrence"
+            ),
+            range = range,
+            value = value,
+            owner = owner,
         );
     }
     keywords
@@ -143,8 +142,13 @@ fn oracle_anchorless(value: &str) -> Vec<Range<usize>> {
                 if owner_offset(*classification) == Some(keyword.start) {
                     assert!(
                         removed.start > keyword.end,
-                        "neutralizing {keyword:?} in {value:?} removed token {removed:?} owned by \
-                         it, which does not start after the keyword"
+                        concat!(
+                            "neutralizing {keyword:?} in {value:?} removed token {removed:?} ",
+                            "owned by it, which does not start after the keyword"
+                        ),
+                        keyword = keyword,
+                        value = value,
+                        removed = removed,
                     );
                 }
             }
@@ -152,8 +156,12 @@ fn oracle_anchorless(value: &str) -> Vec<Range<usize>> {
             assert_eq!(
                 recognized(&after),
                 expected_after,
-                "neutralizing {keyword:?} in {value:?} should remove exactly the tokens it owns \
-                 and keep every other token and its classification"
+                concat!(
+                    "neutralizing {keyword:?} in {value:?} should remove exactly the tokens it ",
+                    "owns and keep every other token and its classification"
+                ),
+                keyword = keyword,
+                value = value,
             );
             expected_after.len() == recognized_before.len()
         })
@@ -175,14 +183,21 @@ fn assert_anchorless_agrees(value: &str) {
     let actual = anchorless_dependency_keywords(value, &recorded);
     let expected = oracle_anchorless(value);
     assert_eq!(
-        actual, expected,
-        "anchorless keywords for {value:?} should match the ordinary boundary-checked keywords \
-         for which neutralization leaves recognized tokens unchanged"
+        actual,
+        expected,
+        concat!(
+            "anchorless keywords for {value:?} should match the ordinary boundary-checked ",
+            "keywords for which neutralization leaves recognized tokens unchanged"
+        ),
+        value = value,
     );
     assert!(
         dependency_keywords(value) == keyword_occurrences(value),
-        "production keyword occurrences for {value:?} should match the ordinary boundary-checked \
-         search"
+        concat!(
+            "production keyword occurrences for {value:?} should match the ordinary ",
+            "boundary-checked search"
+        ),
+        value = value,
     );
 }
 
@@ -267,8 +282,11 @@ fn anchorless_enumeration_matches_metamorphic_oracle() {
     let stats = enumerate_all();
     assert!(
         stats.with_keyword >= MIN_STRINGS_WITH_KEYWORD,
-        "enumeration should find at least {MIN_STRINGS_WITH_KEYWORD} strings with a keyword, \
-         found {}",
+        concat!(
+            "enumeration should find at least {} strings with a ",
+            "keyword, found {}"
+        ),
+        MIN_STRINGS_WITH_KEYWORD,
         stats.with_keyword
     );
     assert!(
@@ -280,98 +298,6 @@ fn anchorless_enumeration_matches_metamorphic_oracle() {
         stats.anchorless > 0,
         "enumeration should include anchorless outcomes, found {}",
         stats.anchorless
-    );
-}
-
-/// Arbitrary sequence of up to twenty-four lexemes.
-fn lexeme_sequence_strategy() -> impl Strategy<Value = Vec<&'static str>> {
-    prop::collection::vec(select(LEXEMES.to_vec()), 0..=24)
-}
-
-/// Draw an arbitrary prefix plus one of three weighted suffix shapes.
-///
-/// Arm `0` is empty; `1` appends ` Requires 1.2`, `2` appends ` Requires none.`,
-/// and `3` appends ` Requires RFC 1.2`. The weighted suffix keeps the anchored,
-/// anchorless, and non-local-only counters non-vacuous.
-fn structured_sequence_strategy() -> impl Strategy<Value = Vec<&'static str>> {
-    (
-        0u8..4,
-        prop::collection::vec(select(LEXEMES.to_vec()), 0..=24),
-    )
-        .prop_map(|(arm, mut prefix)| {
-            let suffix: &[&'static str] = match arm {
-                0 => &[],
-                1 => &[" ", "Requires", " ", "1.2"],
-                2 => &[" ", "Requires", " ", "none", "."],
-                _ => &[" ", "Requires", " ", "RFC", " ", "1.2"],
-            };
-            prefix.truncate(24usize.saturating_sub(suffix.len()));
-            prefix.extend_from_slice(suffix);
-            prefix
-        })
-}
-
-#[test]
-fn anchorless_property_matches_metamorphic_oracle() {
-    let has_keyword = Cell::new(0usize);
-    let anchorless = Cell::new(0usize);
-    let anchored = Cell::new(0usize);
-    let nonlocal_only = Cell::new(0usize);
-
-    let strategy = (structured_sequence_strategy(), lexeme_sequence_strategy());
-
-    let config = Config {
-        cases: 256,
-        failure_persistence: None,
-        ..Config::default()
-    };
-    let mut runner = TestRunner::new(config);
-    let result = runner.run(&strategy, |(structured, uniform)| {
-        for sequence in [structured, uniform] {
-            let value = sequence.concat();
-            assert_anchorless_agrees(&value);
-            let keywords = dependency_keywords(&value);
-            let recorded = dependency_candidates(&value);
-            let unowned = anchorless_dependency_keywords(&value, &recorded);
-            let expected_anchorless = oracle_anchorless(&value);
-
-            if !keywords.is_empty() {
-                has_keyword.set(has_keyword.get() + 1);
-            }
-            if !unowned.is_empty() {
-                anchorless.set(anchorless.get() + 1);
-            }
-            if !recorded.is_empty() {
-                anchored.set(anchored.get() + 1);
-            }
-            if is_nonlocal_only(&keywords, &recorded, &unowned) {
-                nonlocal_only.set(nonlocal_only.get() + 1);
-            }
-            assert!(
-                expected_anchorless == unowned,
-                "oracle anchorless prediction for {value:?} should match the production unowned \
-                 keywords"
-            );
-        }
-        Ok(())
-    });
-    result.expect("structured and uniform lexeme sequences should satisfy the oracle");
-
-    assert!(
-        has_keyword.get() > 0,
-        "property run should generate strings with a keyword"
-    );
-    assert!(
-        anchorless.get() > 0,
-        "property run should generate anchorless outcomes"
-    );
-    assert!(
-        anchored.get() > 0,
-        "property run should generate anchored outcomes"
-    );
-    assert!(
-        nonlocal_only.get() > 0,
-        "property run should generate non-local-only outcomes"
     );
 }
 
@@ -391,3 +317,6 @@ fn anchorless_witnesses_are_distinguishable() {
         );
     }
 }
+
+#[path = "anchorless_enumeration_property_tests.rs"]
+mod property_tests;

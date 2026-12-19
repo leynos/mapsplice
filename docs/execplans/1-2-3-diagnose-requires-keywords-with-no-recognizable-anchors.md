@@ -400,6 +400,25 @@ its rationale are recorded in D20 and reported on PR #242.
   was rerun), markdownlint (3s), nixie (7s), and spelling (7s). Local
   `cs delta 6a532b9` is clear of introduced issues. D20 re-measurement is
   recorded in D20.
+- [x] (2026-12-19) Formal CodeRabbit review repair completed: all 15 inline
+  findings were dispositioned. `write_stdout` now flushes before warnings with
+  non-pipe flush failures reported and warnings suppressed;
+  `skip_continuation_prefix` leaves a deeply indented literal `>` in place with
+  a column-7 regression; `anchorless_outcome` is a fallible `rstest` fixture
+  consumed through `?`; long diagnostics use `concat!()` with explicit format
+  arguments; and the migration, script guidance, failure-silence invariant,
+  doctests, fixture-heading exception, and golden witness wording are
+  corrected. The property tests moved to
+  `anchorless_enumeration_property_tests.rs` to keep the enumeration test
+  module under 400 lines, with W-ANCHORLESS-PROPERTY registration updated, and
+  the binary warning tests use parameterized failure-stage cases so CodeScene
+  reports no duplication. Full gates passed: check-fmt (12s), lint (171s;
+  verification ledger, verification manifest, domain purity, `cargo doc`,
+  Clippy, Whitaker, yamllint, actionlint), typecheck (36s), test (1,143s; 1,462
+  nextest tests passed, 0 skipped; compile_time 1 passed with 7 fixtures; 21
+  doctests with 16 passed and 5 ignored), markdownlint (46s), nixie (48s), and
+  spelling (74s). Local `cs delta 6a532b9` is clear of introduced issues. D20
+  re-measurement is recorded in D20.
 
 ## Surprises & discoveries
 
@@ -888,10 +907,10 @@ Observations from PR #242 completeness-assessment repairs (2026-12-18):
   after the `6a532b9` rebase.
 - D20. Decision: rebaseline the size tolerances at delivery instead of deleting
   required coverage or leaving the plan unclosed. Measured from `6a532b9` with
-  the command in `Tolerances` (including the new tracked test modules): 73
-  non-ExecPlan files against a budget of 52; 4,088 net code lines against
-  1,400; 1,055 net lines under `src/` outside `*_tests.rs` against 450; 53 net
-  configuration lines against 60 and 392 net documentation lines against 500,
+  the command in `Tolerances` (including the new tracked test modules): 74
+  non-ExecPlan files against a budget of 52; 4,359 net code lines against
+  1,400; 1,097 net lines under `src/` outside `*_tests.rs` against 450; 53 net
+  configuration lines against 60 and 398 net documentation lines against 500,
   both within budget. The overrun is required evidence, not scope growth: the
   repository's 400-line file limit forces new test modules and extracted
   alignment/lookup modules into new files, and the PR #242 completeness
@@ -899,13 +918,16 @@ Observations from PR #242 completeness-assessment repairs (2026-12-18):
   the missing-anchor scenario, and the classification oracle; the fourth
   assessment repair added batched per-node alignment and the 10,000-clause
   scaling regression; the compile-time review added the two non-exhaustive
-  contract fixtures. Reducing files or lines would remove coverage the approved
-  verification plan requires. Rationale: follow the delivery-rebaseline
-  precedent of issue-228 D7 and issue-295 D4 — record the measured scope and
-  report it on PR #242 rather than silently widening the budget. No dependency
-  or external interface boundary changes. Date/Author: 2026-12-18,
-  implementation agent after the PR #242 completeness assessment; counts
-  updated 2026-12-19 after the compile-time fixture repair.
+  contract fixtures; and the formal review added the stdout-flush and
+  literal-marker regressions together with their documentation, plus the
+  property-test module split that keeps `anchorless_enumeration_tests.rs` under
+  the 400-line limit after the `concat!()` diagnostics. Reducing files or lines
+  would remove coverage the approved verification plan requires. Rationale:
+  follow the delivery-rebaseline precedent of issue-228 D7 and issue-295 D4 —
+  record the measured scope and report it on PR #242 rather than silently
+  widening the budget. No dependency or external interface boundary changes.
+  Date/Author: 2026-12-18, implementation agent after the PR #242 completeness
+  assessment; counts updated 2026-12-19 after the formal review repair.
 
 ## Outcomes & retrospective
 
@@ -1250,7 +1272,8 @@ exists (the `Result` is `Err`).
 - `INV-stream-separation` (establishes `REQ-succeed`): warnings appear only on
   standard error; standard output contains only the rendered roadmap.
 - `INV-failure-silence` (establishes `REQ-failclosed`): a failed edit, or a
-  successful edit whose standard-output write fails, emits no warning lines.
+  successful edit whose standard-output write or flush fails with an error
+  other than a broken pipe, emits no warning lines.
 - `INV-order` (establishes `REQ-pin`): warnings are emitted in the D7 order.
 - `INV-location` (establishes `REQ-name`): the reported line and column are
   the position of the keyword's `R` in the item's own source file, including

@@ -34,7 +34,8 @@ impl WarningKind {
     ///
     /// assert_eq!(
     ///     WarningKind::AnchorlessDependencyClause.code(),
-    ///     "mapsplice::dependency::anchorless_clause"
+    ///     "mapsplice::dependency::anchorless_clause",
+    ///     "warning kind code should remain namespaced"
     /// );
     /// ```
     #[must_use]
@@ -50,27 +51,28 @@ impl WarningKind {
 /// # Examples
 ///
 /// ```rust
-/// use std::fs;
-///
+/// use cap_std::{ambient_authority, fs_utf8::Dir};
 /// use mapsplice::run_from_args;
 ///
 /// # use camino::Utf8PathBuf;
-/// # use tempfile::{TempDir, tempdir};
-/// # fn temp_path(temp: &TempDir, name: &str) -> Result<Utf8PathBuf, std::io::Error> {
-/// #     Utf8PathBuf::from_path_buf(temp.path().join(name)).map_err(|_| {
-/// #         std::io::Error::new(std::io::ErrorKind::InvalidData, "temporary path was not UTF-8")
-/// #     })
-/// # }
+/// # use tempfile::tempdir;
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let temp = tempdir()?;
-/// let target = temp_path(&temp, "target.md")?;
-/// fs::write(
-///     &target,
+/// let root = Utf8PathBuf::from_path_buf(temp.path().to_path_buf()).map_err(|_| {
+///     std::io::Error::new(
+///         std::io::ErrorKind::InvalidData,
+///         "temporary path was not UTF-8",
+///     )
+/// })?;
+/// let dir = Dir::open_ambient_dir(&root, ambient_authority())?;
+/// dir.write(
+///     "target.md",
 ///     concat!(
 ///         "# Roadmap\n\n## 1. One\n\n### 1.1. Step\n\n",
 ///         "- [ ] 1.1.1. First.\n- [ ] 1.1.2. Second.\n\n  - Requires none.\n",
 ///     ),
 /// )?;
+/// let target = root.join("target.md");
 /// let outcome = run_from_args([
 ///     "mapsplice".to_owned(),
 ///     "delete".to_owned(),
@@ -81,10 +83,13 @@ impl WarningKind {
 ///     .warnings
 ///     .first()
 ///     .ok_or("expected one anchorless-clause warning")?;
-/// assert!(warning.to_string().ends_with(concat!(
-///     ":10:5: warning: task 1.1.1 (was 1.1.2): ",
-///     "`Requires` clause has no recognizable dependency anchors",
-/// )));
+/// assert!(
+///     warning.to_string().ends_with(concat!(
+///         ":10:5: warning: task 1.1.1 (was 1.1.2): ",
+///         "`Requires` clause has no recognizable dependency anchors",
+///     )),
+///     "warning display should use the D6 format and message"
+/// );
 /// # Ok(())
 /// # }
 /// ```

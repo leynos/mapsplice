@@ -152,8 +152,10 @@ fn complete_and_export_do_not_report_anchorless_warnings() -> TestResult {
     let deleted = run_from_args(["mapsplice", "delete", workspace.target.as_str(), "1.1.1"])?;
     if deleted.warnings.len() != 1 {
         return Err(format!(
-            "non-vacuity: an edit on the same roadmap should report the anchorless clause, got \
-             {:?}",
+            concat!(
+                "non-vacuity: an edit on the same roadmap should report the anchorless clause, ",
+                "got {:?}"
+            ),
             deleted.warnings
         )
         .into());
@@ -263,8 +265,12 @@ fn decoded_clauses_report_their_own_source_columns(
         .join("\n");
     if rendered != expected {
         return Err(format!(
-            "both clauses should point at their own keyword columns: expected {expected:?}, got \
-             {rendered:?}"
+            concat!(
+                "both clauses should point at their own keyword columns: expected {expected:?}, ",
+                "got {rendered:?}"
+            ),
+            expected = expected,
+            rendered = rendered,
         )
         .into());
     }
@@ -277,8 +283,12 @@ fn multibyte_prefix_reports_byte_column() -> TestResult {
     let expected = format!("<workspace>/target.md:10:8: warning: task 1.1.2: {ANCHORLESS_MESSAGE}");
     if rendered != expected {
         return Err(format!(
-            "the keyword column should count the bytes of α: expected {expected:?}, got \
-             {rendered:?}"
+            concat!(
+                "the keyword column should count the bytes of α: expected {expected:?}, ",
+                "got {rendered:?}"
+            ),
+            expected = expected,
+            rendered = rendered,
         )
         .into());
     }

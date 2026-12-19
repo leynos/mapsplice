@@ -39,10 +39,7 @@ fn delete_task_in_place(cli_state: &mut CliFixture) -> TestResult {
     state.run(["--in-place", "delete", target.as_str(), "1.1.1"])
 }
 
-#[then(
-    "stderr warns that task 1.1.1 (was 1.1.2) has an anchorless Requires clause at line 10, \
-     column 5"
-)]
+#[then("stderr warns that task 1.1.1 (was 1.1.2) has an anchorless clause at line 10, column 5")]
 fn stderr_warns_renumbered_task(cli_state: &mut CliFixture) -> TestResult {
     assert_single_warning(
         cli_state,

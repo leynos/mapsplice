@@ -207,6 +207,16 @@ fn blockquote_continuation_markers_map_to_source_columns() {
 }
 
 #[test]
+fn indented_literal_marker_maps_to_source_column() {
+    let source = "Intro.\n\nLead.\n    > Requires none.\n";
+    assert_eq!(
+        requires_locations(source, Some(source)),
+        vec![SourceLocation { line: 4, column: 7 }],
+        "an indented literal > should stay in the decoded value and map to its source column"
+    );
+}
+
+#[test]
 fn stripped_continuation_whitespace_precedes_decoded_references() {
     let cases = [
         (

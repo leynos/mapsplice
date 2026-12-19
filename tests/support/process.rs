@@ -88,8 +88,13 @@ pub(crate) fn collect_child_output(mut child: Child) -> io::Result<Output> {
             return Err(io::Error::new(
                 io::ErrorKind::TimedOut,
                 format!(
-                    "CLI child exceeded {CHILD_TIMEOUT:?}; kill: {kill_result:?}; reap: \
-                     {reap_result:?}"
+                    concat!(
+                        "CLI child exceeded {timeout:?}; kill: {kill_result:?}; ",
+                        "reap: {reap_result:?}"
+                    ),
+                    timeout = CHILD_TIMEOUT,
+                    kill_result = kill_result,
+                    reap_result = reap_result,
                 ),
             ));
         }
@@ -97,8 +102,13 @@ pub(crate) fn collect_child_output(mut child: Child) -> io::Result<Output> {
             let kill_result = child.kill();
             let reap_result = child.wait();
             return Err(io::Error::other(format!(
-                "waiting for CLI child failed: {error}; kill: {kill_result:?}; reap: \
-                 {reap_result:?}"
+                concat!(
+                    "waiting for CLI child failed: {error}; kill: {kill_result:?}; ",
+                    "reap: {reap_result:?}"
+                ),
+                error = error,
+                kill_result = kill_result,
+                reap_result = reap_result,
             )));
         }
     }
