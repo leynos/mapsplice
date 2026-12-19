@@ -237,7 +237,9 @@ Untouched gate-clean content remains byte-exact.
   pass produces no diff.
 - **F5 — Fail closed.** Malformed input is rejected with a typed, user-facing
   error before any output is produced. `mapsplice` never emits a partially
-  rewritten or mangled document, and `--in-place` writes only on success.
+  rewritten or mangled document, and `--in-place` writes only on success. A
+  non-fatal warning is not a failure: it accompanies a successful edit and
+  leaves the output and exit status unchanged.
 
 ## 6. Functional and contract guarantees
 
@@ -309,7 +311,9 @@ Untouched gate-clean content remains byte-exact.
   target's source bytes and performs no in-place write, so an identical-item
   replacement is byte-identical even for CRLF input or input without a final
   newline. Content the renderer would normalize still renders, preserving the
-  F4 normalization boundary.
+  F4 normalization boundary. Non-fatal warnings are written to standard error
+  after standard output in both output modes, and never alter the rendered
+  document or the exit status.
 
 ## 7. The dependency-reference model (normative)
 
@@ -358,6 +362,23 @@ contract behind C3.
   exactly as written. Scoping rewriting to dependency contexts — rather than
   substituting every number-shaped token in the document — is what upholds F1
   and C3.
+- **Anchorless clauses.** A `Requires` keyword occurrence whose neighbouring
+  bytes are not ASCII alphanumeric is *anchorless* when no dependency candidate
+  and no non-local reference is owned by it. An anchorless keyword is reported
+  as a non-fatal warning naming its file, source position, and owning item, in
+  preamble-first document order; it is never an error, and the clause is
+  preserved byte-for-byte. A clause whose only tokens are malformed dependency
+  tokens such as `Requires 1.4.0` or `Requires 1.2.3.4.5` owns its keyword and
+  is silent until roadmap item 6.1.2. A clause whose only tokens are non-local
+  references — a document citation such as `Requires RFC 9110.` or a
+  foreign-project selector — also owns its keyword and is silent. Warnings are
+  reported in every dependency region the rewriter scans (D11): the preamble,
+  phase and step titles, bodies, and trailing blocks, task and sub-task text,
+  and table cells. `append`, `insert`, `delete`, and `replace` warn; `complete`
+  and `export` do not. Export diverges on purpose: it already rejects
+  `**Requires**` and records `Requires none.` as a clause plus prose, and the
+  two paths stay separate until phase 6 unifies validation. See
+  [ADR 0032](adrs/adr-0032-non-fatal-edit-warnings.md).
 - **Resolution.** A dependency reference is resolved against the renumber plan:
   the source-local mapping first, then, for a reference written in the
   **fragment**, a unique cross-source mapping when the anchor is defined
@@ -454,6 +475,7 @@ inspection.
   | Addendum render fidelity        | nesting and indentation preserved (C4, F1) |
   | `Requires` lists                | every id in a multi-id clause is rewritten |
   | Dangling `Requires`             | unresolved valid anchors fail closed       |
+  | Anchorless `Requires`           | warned, preserved, edit succeeds           |
   | Completion preservation         | only checkbox and marker bytes change (F2) |
 
   *Table 2: Required adversarial fixtures for the fidelity and reference
@@ -483,6 +505,11 @@ fixture corpus and round-trip guarantees that pin the contract mechanically.
 - **Reference contexts (current limit).** Only `Requires` is a dependency
   context today. `Blocks`, `See`, and similar clauses are future extensions and
   must each be added to section 7 before the rewriter acts on them.
+- **Partially hidden clauses (current limit).** A clause that hides one of its
+  anchors from dependency text, such as `Requires 1.2.1 and **1.2.2**`, owns
+  `1.2.1` and therefore produces no anchorless-clause warning; the hidden
+  number is neither renumbered nor validated. Diagnosing those clauses is
+  tracked by roadmap item 1.2.4.
 - **One edit per invocation (current limit).** Batched multi-edit transactions
   are a possible future extension; until then, compose edits as a pipeline and
   review the standard-output diff between steps.

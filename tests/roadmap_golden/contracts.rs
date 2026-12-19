@@ -235,3 +235,31 @@ fn f5_missing_anchor_in_place_failure(workspace: TestResult<GoldenWorkspace>) ->
     )
 }
 // to verify your resolution
+/// Run a successful insert golden case that verifies the in-place result.
+fn assert_insert_case(
+    workspace: TestResult<GoldenWorkspace>,
+    name: &'static str,
+    command: GoldenCommand,
+) -> TestResult {
+    assert_golden_case(&workspace?, golden_success_case(name, command, true))
+}
+
+#[rstest]
+fn c3_anchorless_requires_warning(workspace: TestResult<GoldenWorkspace>) -> TestResult {
+    assert_insert_case(
+        workspace,
+        "c3_anchorless_requires_warning",
+        GoldenCommand::InsertBefore { anchor: "1" },
+    )
+}
+
+#[rstest]
+fn c3_requires_outside_dependency_text_no_warning(
+    workspace: TestResult<GoldenWorkspace>,
+) -> TestResult {
+    assert_insert_case(
+        workspace,
+        "c3_requires_outside_dependency_text_no_warning",
+        GoldenCommand::InsertAfter { anchor: "1.1.1" },
+    )
+}

@@ -1,0 +1,10 @@
+error[E0639]: cannot create non-exhaustive struct using struct expression
+  --> tests/ui/run_outcome_non_exhaustive.rs:6:20
+   |
+ 6 |       let _outcome = RunOutcome {
+   |  ____________________^
+ 7 | |         stdout: None,
+ 8 | |         written_path: None,
+ 9 | |         warnings: Vec::new(),
+10 | |     };
+   | |_____^

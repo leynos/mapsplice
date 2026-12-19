@@ -255,7 +255,11 @@ Findings are collected in three passes.
 2. **Dependency pass:** inspect `Requires` clauses using the existing
    dependency-reference predicate. Valid unresolved anchors are errors.
    Version-like or invalid dependency tokens are warnings when they appear in a
-   dependency context.
+   dependency context. An edit-time warning for a `Requires` keyword with no
+   recognizable anchor already exists from roadmap item 1.2.3 with code
+   `mapsplice::dependency::anchorless_clause`; the phase 6 dependency pass
+   should report the same condition as a `warning`-severity finding with that
+   code, reusing the domain collection rather than rescanning text.
 3. **Link pass:** inspect local Markdown links. The document root is the git
    repository root containing the validated file. Relative file paths must stay
    inside that root and resolve from the linking document's directory. Fragment

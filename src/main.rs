@@ -12,33 +12,59 @@ use mapsplice::{MapspliceError, RunOutcome};
 fn main() -> ExitCode {
     init_tracing();
     match mapsplice::run_from_args(std::env::args_os()) {
-        Ok(outcome) => emit_outcome(outcome),
+        Ok(outcome) => emit_outcome(&outcome),
         Err(MapspliceError::Clap(error)) => emit_clap_display(&error),
         Err(error) => report_error(&error),
     }
 }
 
-/// Emit optional CLI output and return its write status.
+/// Emit optional CLI output, warnings, and return the write status.
 ///
-/// For example, an outcome without stdout exits successfully without writing.
-fn emit_outcome(outcome: RunOutcome) -> ExitCode {
-    outcome
-        .stdout
-        .map_or(ExitCode::SUCCESS, |stdout| write_stdout(&stdout))
+/// For example, an outcome without stdout still writes any warnings.
+fn emit_outcome(outcome: &RunOutcome) -> ExitCode {
+    let stdout = io::stdout();
+    let stderr = io::stderr();
+    let mut locked_stdout = stdout.lock();
+    let mut locked_stderr = stderr.lock();
+    emit_outcome_with(outcome, &mut locked_stdout, &mut locked_stderr)
 }
 
-/// Write CLI output, treating a closed pipe as a successful exit.
+/// Write standard output and then warnings to the injected streams.
 ///
-/// For example, a consumer that closes the pipe early does not report a CLI failure.
-fn write_stdout(stdout: &str) -> ExitCode {
-    if let Err(error) = io::stdout().write_all(stdout.as_bytes()) {
-        if error.kind() == io::ErrorKind::BrokenPipe {
-            return ExitCode::SUCCESS;
-        }
-        report_stdout_write_failure(&error);
+/// A closed stdout pipe is a successful exit and warnings still follow; any
+/// other stdout failure reports one diagnostic and suppresses the warnings.
+fn emit_outcome_with(
+    outcome: &RunOutcome,
+    stdout: &mut impl Write,
+    stderr: &mut impl Write,
+) -> ExitCode {
+    if let Some(rendered) = outcome.stdout.as_deref()
+        && let Err(error) = write_stdout(stdout, rendered)
+    {
+        report_stdout_write_failure(stderr, &error);
         return ExitCode::FAILURE;
     }
+    for warning in &outcome.warnings {
+        tracing::warn!(
+            warning_code = warning.kind().code(),
+            "mapsplice command warning"
+        );
+        if let Err(error) = write_stderr_line(stderr, warning) {
+            report_stderr_write_failure(&error);
+        }
+    }
     ExitCode::SUCCESS
+}
+
+/// Write rendered roadmap bytes, treating a closed pipe as success.
+///
+/// For example, a broken pipe returns `Ok(())` while any other write failure is
+/// returned for the caller to report.
+fn write_stdout(stdout: &mut impl Write, rendered: &str) -> io::Result<()> {
+    match stdout.write_all(rendered.as_bytes()) {
+        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+        other => other,
+    }
 }
 
 /// Print a Clap display message and map its exit status to the process result.
@@ -68,9 +94,11 @@ fn report_error(error: &MapspliceError) -> ExitCode {
 /// Trace a stdout write failure and report it through stderr.
 ///
 /// For example, a non-pipe stdout failure keeps the CLI exit status unsuccessful.
-fn report_stdout_write_failure(error: &io::Error) {
+fn report_stdout_write_failure(stderr: &mut impl Write, error: &io::Error) {
     tracing::error!(error = %error, error_class = "stdout", "failed to write CLI output");
-    report_stderr_diagnostic(error);
+    if let Err(write_error) = write_stderr_line(stderr, error) {
+        report_stderr_write_failure(&write_error);
+    }
 }
 
 /// Trace a failed Clap display and report its write error through stderr.
@@ -191,10 +219,10 @@ mod diagnostic_tracing_tests {
 
     /// Shared bytes captured from the scoped tracing subscriber.
     #[derive(Clone)]
-    struct SharedWriter(Arc<Mutex<Vec<u8>>>);
+    pub(super) struct SharedWriter(pub(super) Arc<Mutex<Vec<u8>>>);
 
     /// Write guard that appends one event's formatted bytes to shared storage.
-    struct SharedWriterGuard(Arc<Mutex<Vec<u8>>>);
+    pub(super) struct SharedWriterGuard(pub(super) Arc<Mutex<Vec<u8>>>);
 
     impl<'a> MakeWriter<'a> for SharedWriter {
         type Writer = SharedWriterGuard;
@@ -258,3 +286,7 @@ mod diagnostic_tracing_tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "main_warning_tests.rs"]
+mod warning_output_tests;

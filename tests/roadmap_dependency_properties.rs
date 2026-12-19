@@ -15,7 +15,10 @@
 //!   that really is stranded;
 //! - a rejected edit leaves the target byte-identical, terminators included;
 //! - unrelated numeric prose, section references, versions, and fenced code examples are not
-//!   rewritten.
+//!   rewritten;
+//! - an anchorless `Requires` bullet in one generated task stays verbatim and yields exactly one
+//!   warning naming the task's post-edit anchor while the task survives, and none when it is
+//!   removed or no task is flagged.
 //!
 //! Both supported line endings are reachable, singly and in mixed documents;
 //! each case samples its ending, so neither is guaranteed to appear in a given
@@ -63,10 +66,15 @@ mod rendered_block;
 #[path = "support/workspace.rs"]
 mod workspace_support;
 
+use std::cell::Cell;
+
 use dependency_assertions::{assert_generated_edit, assert_incidental_text_survives};
-use dependency_case::{CASES, Mode, build_case};
-use oracle::STEP_COUNT;
-use proptest::prelude::*;
+use dependency_case::{CASES, Case, CaseInputs, Mode, build_case};
+use oracle::{Expectation, STEP_COUNT};
+use proptest::{
+    prelude::*,
+    test_runner::{Config, TestCaseResult, TestRunner},
+};
 
 proptest! {
     #![proptest_config(ProptestConfig {
@@ -81,8 +89,15 @@ proptest! {
         shape_options in any::<u8>(),
         in_place in any::<bool>(),
         crlf in any::<bool>(),
+        anchorless_selector in any::<u8>(),
     ) {
-        let case = build_case(&step_selectors, edit_selector, shape_options, crlf)?;
+        let case = build_case(CaseInputs {
+            step_selectors: &step_selectors,
+            edit_selector,
+            shape_options,
+            crlf,
+            anchorless_selector,
+        })?;
         assert_generated_edit(&case, Mode::from(in_place))?;
     }
 
@@ -93,8 +108,115 @@ proptest! {
         shape_options in any::<u8>(),
         in_place in any::<bool>(),
         crlf in any::<bool>(),
+        anchorless_selector in any::<u8>(),
     ) {
-        let case = build_case(&step_selectors, edit_selector, shape_options, crlf)?;
+        let case = build_case(CaseInputs {
+            step_selectors: &step_selectors,
+            edit_selector,
+            shape_options,
+            crlf,
+            anchorless_selector,
+        })?;
         assert_incidental_text_survives(&case, Mode::from(in_place))?;
     }
+}
+
+/// Counter set proving the anchorless dimension is exercised.
+#[derive(Default)]
+struct AnchorlessCounts {
+    /// Cases whose model flags a task with an anchorless bullet.
+    flagged: Cell<u32>,
+    /// Flagged tasks that survived an accepted edit.
+    surviving: Cell<u32>,
+    /// Flagged tasks that an accepted edit removed.
+    deleted: Cell<u32>,
+    /// Un-flagged models that still carried an anchored clause.
+    unflagged_anchored: Cell<u32>,
+}
+
+impl AnchorlessCounts {
+    /// Record one generated case and enforce the un-flagged invariant.
+    fn record(&self, case: &Case) -> TestCaseResult {
+        if let Some(task) = case.generated.model.anchorless {
+            self.flagged.set(self.flagged.get() + 1);
+            match &case.expectation {
+                Expectation::Accept { anchors, .. } if anchors.contains_key(&task) => {
+                    self.surviving.set(self.surviving.get() + 1);
+                }
+                Expectation::Accept { .. } => {
+                    self.deleted.set(self.deleted.get() + 1);
+                }
+                Expectation::Reject { .. } => {}
+            }
+        } else {
+            prop_assert!(
+                !case.generated.model.edges.is_empty(),
+                "an un-flagged model must carry at least one anchored clause"
+            );
+            self.unflagged_anchored
+                .set(self.unflagged_anchored.get() + 1);
+        }
+        Ok(())
+    }
+}
+
+/// Sample generated cases and tally the anchorless dimension.
+fn sample_anchorless_dimension() -> Result<AnchorlessCounts, TestCaseError> {
+    let counts = AnchorlessCounts::default();
+    let mut runner = TestRunner::new(Config {
+        cases: CASES,
+        failure_persistence: None,
+        ..ProptestConfig::default()
+    });
+    let strategy = (
+        prop::collection::vec(any::<u8>(), STEP_COUNT),
+        any::<u8>(),
+        any::<u8>(),
+        any::<bool>(),
+        any::<u8>(),
+    );
+    runner
+        .run(
+            &strategy,
+            |(step_selectors, edit_selector, shape_options, crlf, selector)| {
+                let case = build_case(CaseInputs {
+                    step_selectors: &step_selectors,
+                    edit_selector,
+                    shape_options,
+                    crlf,
+                    anchorless_selector: selector,
+                })?;
+                counts.record(&case)
+            },
+        )
+        .map_err(|error| TestCaseError::fail(error.to_string()))?;
+    Ok(counts)
+}
+
+/// The generator must keep the anchorless dimension reachable in every mode.
+///
+/// A flagged task must occur, must survive some edits, and must be removed by
+/// others; and an un-flagged model must carry an anchored clause, so its
+/// silence proves false-positive freedom rather than emptiness.
+#[test]
+fn generated_anchorless_cases_are_non_vacuous() {
+    let counts =
+        sample_anchorless_dimension().expect("anchorless non-vacuity sampling should succeed");
+
+    assert!(
+        counts.flagged.get() > 0,
+        "no generated case flagged an anchorless task"
+    );
+    assert!(
+        counts.surviving.get() > 0,
+        "no generated case kept the flagged anchorless task alive"
+    );
+    assert!(
+        counts.deleted.get() > 0,
+        "no generated case removed the flagged anchorless task"
+    );
+    assert!(
+        counts.unflagged_anchored.get() > 0,
+        "no generated case produced an un-flagged anchored model"
+    );
 }

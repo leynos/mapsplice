@@ -51,6 +51,11 @@ pub(crate) fn assert_golden_case(workspace: &GoldenWorkspace, case: GoldenCase) 
     }
 }
 
+/// Return whether an outcome emitted no output and no warnings.
+fn is_silent_outcome(outcome: &RunOutcome) -> bool {
+    outcome.stdout.is_none() && outcome.written_path.is_none() && outcome.warnings.is_empty()
+}
+
 /// Repeat an in-place command and require a silent, byte-identical no-op.
 ///
 /// The workspace is deliberately not reset: the second run must observe the
@@ -64,7 +69,7 @@ fn assert_second_run_is_noop(context: &RunContext<'_>) -> TestResult {
                 context.case.name
             )
         })?;
-    if outcome.stdout.is_some() || outcome.written_path.is_some() {
+    if !is_silent_outcome(&outcome) {
         return Err(format!(
             "golden fixture `{}` second run should be a silent no-op: {outcome:?}",
             context.case.name

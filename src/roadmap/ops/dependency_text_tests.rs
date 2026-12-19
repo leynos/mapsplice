@@ -76,11 +76,12 @@ fn dependency_reference_classification_handles_candidate_context(
         .expect("test candidate should appear in the value");
     let end = start + candidate.len();
     let expected = match expected_case {
-        ExpectedClassification::Reference(raw) => DependencyReferenceClassification::Reference(
-            parse_anchor(raw).expect("test anchor should parse"),
-        ),
+        ExpectedClassification::Reference(raw) => DependencyReferenceClassification::Reference {
+            anchor: parse_anchor(raw).expect("test anchor should parse"),
+            keyword: 0,
+        },
         ExpectedClassification::InvalidDependencyToken => {
-            DependencyReferenceClassification::InvalidDependencyToken
+            DependencyReferenceClassification::InvalidDependencyToken { keyword: 0 }
         }
         ExpectedClassification::NotDependencyReference => {
             DependencyReferenceClassification::NotDependencyReference
