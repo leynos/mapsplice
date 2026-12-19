@@ -74,17 +74,19 @@ where a step or phase is later deleted or replaced is carried into the
 surviving section, so a citation elsewhere does not lose its source. When the
 replacement fragment defines the same label, the fragment's definition wins and
 the rescued copy is dropped; any nested definition inside the dropped copy
-whose own label does not collide is kept as a standalone definition, so a
-citation to it keeps its source. If the fragment replaces only a nested
-definition inside a rescued outer definition, the nested copy is removed and
-the outer definition survives; any non-conflicting definition nested deeper
-inside the removed copy is likewise kept standalone. An affected subtree is
-re-rendered canonically because its preserved bytes still contain the removed
-definition. A definition inside a task body belongs to that task and leaves
-with it when the task is deleted or replaced. An untouched definition also
-keeps its exact bytes when a sibling dependency reference is rewritten,
-including content the canonical renderer could not reproduce, such as an inline
-image.
+whose own label does not collide takes its place, so a citation to it keeps its
+source. If the fragment replaces only a nested definition inside a rescued
+outer definition, the nested copy is removed and the outer definition survives;
+any non-conflicting definition nested inside the removed copy takes its place
+inside the surviving definition, preserving the original order between
+surviving duplicate labels. An affected subtree is re-rendered canonically
+because its preserved bytes still contain the removed definition; the canonical
+renderer cannot reproduce an inline image in such a subtree until
+[issue #315](https://github.com/leynos/mapsplice/issues/315) is resolved. A
+definition inside a task body belongs to that task and leaves with it when the
+task is deleted or replaced. An untouched definition also keeps its exact bytes
+when a sibling dependency reference is rewritten, including content the
+canonical renderer could not reproduce, such as an inline image.
 
 Byte preservation is tracked per block. A definition written as its own block
 is therefore untouched by a rewrite of a neighbouring block, but a definition

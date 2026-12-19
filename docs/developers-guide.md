@@ -197,14 +197,18 @@ helper drops a rescued definition whose own label the replacement fragment
 defines and removes colliding nested definitions from a surviving outer
 definition, so the fragment's definition wins while a non-conflicting outer
 definition stays. A dropped or edited definition yields its surviving
-non-conflicting descendants as standalone definitions, so a surviving citation
-to a nested label does not lose its source; an affected subtree loses its
-preserved bytes and renders canonically, because the bytes still contain the
-removed nested definition. Because GFM binds a citation to the *first*
-definition carrying its label, a definition whose normalized label is already
-defined by a task or sub-task body stays in `trailing`, where it renders after
-the task list and cannot displace that binding; every later definition sharing
-a retained subtree's label stays behind it for the same reason.
+non-conflicting descendants in place: for a dropped definition they are
+promoted to the enclosing list, and inside a surviving parent they replace the
+removed nested definition, preserving the original relative order of surviving
+duplicate labels so a citation to a nested label keeps its source. An affected
+subtree loses its preserved bytes and renders canonically, because the bytes
+still contain the removed nested definition; the canonical renderer rejects
+inline images in such a subtree (issue #315). Because GFM binds a citation to
+the *first* definition carrying its label, a definition whose normalized label
+is already defined by a task or sub-task body stays in `trailing`, where it
+renders after the task list and cannot displace that binding; every later
+definition sharing a retained subtree's label stays behind it for the same
+reason.
 
 Placement follows source order, not convenience. A phase now at the removed
 slot came *after* the removed one, so its rescued definitions are prepended to
