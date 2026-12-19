@@ -299,6 +299,37 @@ fn a_dotted_internal_reference_is_not_exported_as_a_prefix(
     )
 }
 
+/// A compact comma does not hide a dotted internal reference from protection.
+#[rstest]
+#[case::hyphenated_multilevel("  - Requires RFC-0002 G1,G-2.1.1.\n", "G-2.1.1.")]
+#[case::hyphenated_existing_anchor("  - Requires RFC-0002 G1,G-1.1.1.\n", "G-1.1.1.")]
+fn a_compact_comma_dotted_reference_is_not_exported_as_a_prefix(
+    workspace: TestResult<Workspace>,
+    #[case] clause: &str,
+    #[case] expected_prose: &str,
+) -> TestResult {
+    let test_workspace = workspace?;
+    let source = format!("## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. First.\n{clause}");
+    let exported = export_document(&test_workspace, &source)?;
+
+    require_equal(
+        &task_anchor_requires(&exported, 0)?,
+        &serde_json::json!([]),
+        "a dotted internal reference must not add a local dependency",
+    )?;
+    require_equal(
+        task_external(&exported, 0)?,
+        &serde_json::json!([{ "document": "RFC-0002", "refs": ["G1"] }]),
+        "only the complete reference before the comma should export",
+    )?;
+    let task = task_value(&exported, 0)?;
+    require_equal(
+        &task.pointer("/entries/0/value"),
+        &Some(&serde_json::json!(expected_prose)),
+        "the dotted reference should remain in recovered prose",
+    )
+}
+
 /// A range of internal references is rejected with a located message.
 #[rstest]
 fn an_internal_reference_range_is_rejected(workspace: TestResult<Workspace>) -> TestResult {

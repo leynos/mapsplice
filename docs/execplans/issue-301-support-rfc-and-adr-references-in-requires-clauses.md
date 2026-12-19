@@ -425,6 +425,12 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   after a document reference without narrowing ordinary `task-2.1.1` anchors;
   restored the `G-1.2` export regression and added export and rewrite cases for
   `G-2.1.1` and an existing local anchor.
+- [x] (2026-12-19) Follow-up on `1600c88` found that the compact comma form
+  `RFC-0002 G1,G-2.1.1` escaped protection because the context split only on
+  whitespace. `ReferenceContext` now treats whitespace and commas as
+  separators, matching the external lexer; unit, lexer, export, and rewrite
+  regressions cover the no-space form while ordinary `task-2.1.1` and
+  `task-007` remain unchanged.
 - [ ] Remaining: re-run the seven gates and hosted CI on the new head, obtain
   clear ExecPlan, original-issue, and proof assessments, then mark ready and
   merge.
@@ -923,3 +929,9 @@ merge.
   local anchor suffix. Documentary reference context now protects such suffixes
   while preserving `task-2.1.1` and `task-007` parity; the `G-1.2` export
   regression and `G-2.1.1` export and rewrite cases are restored.
+
+- 2026-12-19: Reassessed after the follow-up on `1600c88` found the compact
+  comma form (`RFC-0002 G1,G-2.1.1`) still yielded a local anchor. Context
+  tokenization now treats whitespace and commas as separators, matching the
+  external lexer; unit, lexer, export, and rewrite regressions cover the
+  no-space form.

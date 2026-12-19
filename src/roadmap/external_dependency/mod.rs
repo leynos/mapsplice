@@ -210,19 +210,22 @@ impl ReferenceContext<'_> {
     /// A document reference followed by an incomplete internal-reference prefix
     /// such as `G-` owns the digits after that hyphen, so `RFC-0002 G-2.1.1`
     /// stays documentary prose instead of yielding a local `2.1.1` anchor.
+    /// Whitespace and commas separate reference-list tokens, matching the
+    /// external lexer even in compact forms such as `RFC-0002 G1,G-2.1.1`.
     /// Ordinary hyphenated text such as `task-2.1.1` has no preceding document
     /// reference and is left to the base anchor scanner.
     fn has_document_reference_prefix(self) -> bool {
-        let trimmed = self.0.trim_end();
-        let Some((remainder, prefix)) =
-            trimmed.rsplit_once(|character: char| character.is_whitespace())
-        else {
+        let mut words: Vec<&str> = self
+            .0
+            .split(|character: char| character.is_whitespace() || character == ',')
+            .filter(|word| !word.is_empty())
+            .collect();
+        let Some(prefix) = words.pop() else {
             return false;
         };
         if !is_reference_prefix(prefix) {
             return false;
         }
-        let mut words: Vec<&str> = remainder.split_whitespace().collect();
         while let Some(word) = words.pop() {
             let token = word.trim_matches(|character| character == ',' || character == ':');
             if is_document_token(token) || is_spaced_document_tail(&words, token) {

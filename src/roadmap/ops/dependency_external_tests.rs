@@ -21,6 +21,7 @@ fn recognized(value: &str) -> (String, Vec<String>) {
 #[case::with_hyphenated_reference("RFC-0002 G1", "RFC-0002", &["G1"])]
 #[case::with_plain_reference("RFC 0002 G1", "RFC-0002", &["G1"])]
 #[case::with_reference_list("RFC 0002 G1, G-2", "RFC-0002", &["G1", "G-2"])]
+#[case::with_compact_comma_reference_list("RFC-0002 G1,G-2", "RFC-0002", &["G1", "G-2"])]
 #[case::with_spaced_reference_list("RFC-0002 G1 G-2", "RFC-0002", &["G1", "G-2"])]
 // `and` is a permitted connector between internal references, so `G-2` is a
 // reference and its `2` must never be read as a roadmap anchor.
@@ -173,6 +174,34 @@ fn a_dotted_internal_reference_is_not_consumed_as_a_prefix(#[case] value: &str) 
     assert_eq!(
         scanned.end, 8,
         "the scan should stop after the document number in {value:?}"
+    );
+}
+
+/// A compact comma is a reference separator, but a dotted continuation after
+/// it still stops the reference list before the complete prefix.
+#[test]
+fn a_compact_comma_dotted_reference_stops_after_the_complete_prefix() {
+    let value = "RFC-0002 G1,G-2.1.1.";
+    let scanned = scan(value, 0)
+        .expect("a dotted continuation is not a range error")
+        .expect("the document itself is still recognized");
+
+    assert_eq!(
+        scanned.reference,
+        super::ExternalReference {
+            document: "RFC-0002".to_owned(),
+            refs: vec!["G1".to_owned()],
+        },
+        "only the complete reference before the comma should be consumed"
+    );
+    assert_eq!(
+        scanned.end, 11,
+        "the scan should stop after G1 in {value:?}"
+    );
+    assert_eq!(
+        value.get(scanned.end..),
+        Some(",G-2.1.1."),
+        "the dotted reference should remain as trailing prose"
     );
 }
 
