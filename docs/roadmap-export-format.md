@@ -217,7 +217,9 @@ prose when connected to the document only by whitespace, commas, or `and`. An
 intervening word such as `the` ends that context, so in
 `RFC-0002 and the task-2.1.1` the base anchor scanner sees `2.1.1`. Outside a
 document context, `task-2.1.1` keeps the base scanning behaviour and `2.1.1` is
-an anchor candidate. A document written after a section sigil, such as
+an anchor candidate. Punctuation around a reference does not hide its context,
+so `(RFC-0002 G-2.1.1)` protects the dotted suffix just as the unparenthesized
+form does. A document written after a section sigil, such as
 `Requires §RFC-0002`, is a section pointer rather than a dependency and
 contributes no entry.
 

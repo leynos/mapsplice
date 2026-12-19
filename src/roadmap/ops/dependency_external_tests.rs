@@ -93,6 +93,33 @@ fn a_document_type_that_continues_a_word_is_not_recognized() {
     );
 }
 
+/// An opening parenthesis is a word boundary for the document type.
+#[test]
+fn a_parenthesized_document_is_recognized_at_its_word_start() {
+    let value = "(RFC-0002 G-2.1.1).";
+    let scanned = scan(value, 1)
+        .expect("a parenthesized document is not an error")
+        .expect("the document should be recognized after the parenthesis");
+
+    assert_eq!(
+        scanned.reference,
+        super::ExternalReference {
+            document: "RFC-0002".to_owned(),
+            refs: Vec::new(),
+        },
+        "the document should be recognized after the opening parenthesis"
+    );
+    assert_eq!(
+        scanned.end, 9,
+        "the scan should stop after the document number in {value:?}"
+    );
+    assert_eq!(
+        value.get(scanned.end..),
+        Some(" G-2.1.1)."),
+        "the dotted reference should remain after the document"
+    );
+}
+
 /// A document type after another document's reference list starts a new
 /// document rather than becoming an internal reference.
 #[test]

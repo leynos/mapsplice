@@ -442,6 +442,11 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   spaced document tail now accepts an optional hyphen, matching lexer
   normalization to `RFC-0002`; documented the spelling and added unit, lexer,
   export, and rewrite regressions.
+- [x] (2026-12-19) Follow-up on `f0d5e3f` found punctuation such as an opening
+  parenthesis hid documentary context (`(RFC-0002 G-2.1.1)`). Context tokens
+  now strip surrounding punctuation while keeping a meaningful hyphen, matching
+  the lexer boundary; documented and covered by unit, lexer, export, and
+  rewrite regressions.
 - [ ] Remaining: re-run the seven gates and hosted CI on the new head, obtain
   clear ExecPlan, original-issue, and proof assessments, then mark ready and
   merge.
@@ -956,3 +961,9 @@ merge.
   drift for `RFC -0002`. Context now accepts the optional hyphen after
   whitespace just as the lexer does; documented and covered by unit, lexer,
   export, and rewrite regressions.
+
+- 2026-12-19: Reassessed after the follow-up on `f0d5e3f` found punctuation
+  (`(RFC-0002 G-2.1.1)`) hid documentary context. Context token normalization
+  now strips surrounding punctuation while preserving meaningful hyphens,
+  matching the lexer boundary; documented and covered by unit, lexer, export,
+  and rewrite regressions.

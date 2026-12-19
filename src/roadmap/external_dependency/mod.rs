@@ -211,13 +211,16 @@ impl ReferenceContext<'_> {
     /// such as `G-` owns the digits after that hyphen, so `RFC-0002 G-2.1.1`
     /// stays documentary prose instead of yielding a local `2.1.1` anchor.
     /// Whitespace and commas separate reference-list tokens, matching the
-    /// external lexer even in compact forms such as `RFC-0002 G1,G-2.1.1`.
-    /// Ordinary hyphenated text such as `task-2.1.1` has no preceding document
-    /// reference and is left to the base anchor scanner.
+    /// external lexer even in compact forms such as `RFC-0002 G1,G-2.1.1`, and
+    /// punctuation around a token is ignored just as the lexer's word boundary
+    /// ignores it, so `(RFC-0002 G-2.1.1)` is protected too. Ordinary
+    /// hyphenated text such as `task-2.1.1` has no preceding document reference
+    /// and is left to the base anchor scanner.
     fn has_document_reference_prefix(self) -> bool {
         let mut words: Vec<&str> = self
             .0
             .split(|character: char| character.is_whitespace() || character == ',')
+            .map(normalize_context_token)
             .filter(|word| !word.is_empty())
             .collect();
         let Some(prefix) = words.pop() else {
@@ -227,11 +230,10 @@ impl ReferenceContext<'_> {
             return false;
         }
         while let Some(word) = words.pop() {
-            let token = word.trim_matches(|character| character == ',' || character == ':');
-            if is_document_token(token) || is_spaced_document_tail(&words, token) {
+            if is_document_token(word) || is_spaced_document_tail(&words, word) {
                 return true;
             }
-            if is_reference_list_filler(token) || is_internal_reference_token(token) {
+            if is_reference_list_filler(word) || is_internal_reference_token(word) {
                 continue;
             }
             return false;
@@ -259,6 +261,17 @@ impl ReferenceContext<'_> {
         }
         self.has_archive_work_prefix()
     }
+}
+
+/// Strip punctuation around a context token without losing a hyphen that
+/// belongs to a spaced number or an incomplete internal-reference prefix.
+fn normalize_context_token(token: &str) -> &str {
+    if !token.bytes().any(|byte| byte.is_ascii_alphanumeric()) {
+        return token;
+    }
+    token
+        .trim_start_matches(|character: char| !character.is_ascii_alphanumeric())
+        .trim_end_matches(|character: char| !character.is_ascii_alphanumeric() && character != '-')
 }
 
 /// Return whether `token` is a letters-then-hyphen prefix such as `G-`.
