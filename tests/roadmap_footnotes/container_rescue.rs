@@ -72,6 +72,7 @@ fn assert_rescued_source(output: &str) {
 /// Replacing the first child of a list item must keep the list opener,
 /// without repeating it on a promoted definition's continuation lines.
 #[rstest]
+#[case::tab_indented_paragraph("\t  Keep this list item.", &["Keep this list item."])]
 #[case::surviving_paragraph("      Keep this list item.", &["Keep this list item."])]
 #[case::promoted_definition(
     "          [^keep]: First.\n\n              Second.",

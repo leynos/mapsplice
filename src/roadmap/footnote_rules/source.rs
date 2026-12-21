@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use markdown::mdast::Node;
 
 use super::labels::definition_label;
-use crate::roadmap::render::dedent_definition;
+use crate::roadmap::render::{continuation_cut, dedent_definition};
 
 /// Source fragments keyed by the original definition's unique source offset.
 #[derive(Default)]
@@ -246,9 +246,9 @@ fn restore_list_marker(raw: &mut String, offset: usize, marker: &str) {
         return;
     };
     let following = tail.trim_start_matches(['\r', '\n']);
-    if following.starts_with(&continuation) {
-        let end = raw.len() - following.len() + continuation.len();
-        raw.replace_range(offset..end, marker);
+    if let Some((bytes, remainder)) = continuation_cut(following, &continuation) {
+        let end = raw.len() - following.len() + bytes;
+        raw.replace_range(offset..end, &format!("{marker}{}", " ".repeat(remainder)));
     }
 }
 

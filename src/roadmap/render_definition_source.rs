@@ -145,7 +145,28 @@ fn indentation_width(prefix: &[u8]) -> usize { prefix.iter().copied().fold(0, ad
 
 /// Remove container columns, retaining the unconsumed portion of a tab.
 fn remove_indent_columns(line: &str, width: usize) -> String {
-    let mut column = 0;
+    let (bytes, column) = indentation_cut(line, 0, width);
+    format!(
+        "{}{}",
+        " ".repeat(column.saturating_sub(width)),
+        line.get(bytes..).unwrap_or(line)
+    )
+}
+
+/// Match a list continuation by column after any enclosing quote markers.
+/// Return the byte boundary and the unused columns of a straddling tab.
+pub(crate) fn continuation_cut(line: &str, prefix: &str) -> Option<(usize, usize)> {
+    let quotes = prefix
+        .rfind('>')
+        .map_or("", |end| prefix.get(..=end).unwrap_or_default());
+    let tail = line.strip_prefix(quotes)?;
+    let width = indentation_width(prefix.as_bytes());
+    let (bytes, column) = indentation_cut(tail, indentation_width(quotes.as_bytes()), width);
+    Some((quotes.len() + bytes, column.checked_sub(width)?))
+}
+
+/// Consume horizontal whitespace until the target column or the first content byte.
+fn indentation_cut(line: &str, mut column: usize, width: usize) -> (usize, usize) {
     let mut bytes = 0;
     for byte in line.bytes() {
         if column >= width || !matches!(byte, b' ' | b'\t') {
@@ -154,11 +175,7 @@ fn remove_indent_columns(line: &str, width: usize) -> String {
         column = advance_column(column, byte);
         bytes += 1;
     }
-    format!(
-        "{}{}",
-        " ".repeat(column.saturating_sub(width)),
-        line.get(bytes..).unwrap_or(line)
-    )
+    (bytes, column)
 }
 
 #[cfg(test)]
@@ -169,6 +186,21 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+
+    #[rstest]
+    #[case("\t  text", Some((3, 0)))]
+    #[case("\t\ttext", Some((2, 2)))]
+    #[case("\t text", None)]
+    fn list_continuation_respects_tab_stops(
+        #[case] line: &str,
+        #[case] expected: Option<(usize, usize)>,
+    ) {
+        assert_eq!(
+            continuation_cut(line, "      "),
+            expected,
+            "expected six columns before {line:?}"
+        );
+    }
 
     /// Locate the first nested definition in a parsed Markdown tree.
     fn definition(node: &Node) -> Option<&Node> {

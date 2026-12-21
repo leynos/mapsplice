@@ -2,7 +2,7 @@
 
 #[path = "render_definition_source.rs"]
 mod definition_source;
-pub(crate) use definition_source::{dedent_definition, preserved_definition};
+pub(crate) use definition_source::{continuation_cut, dedent_definition, preserved_definition};
 #[path = "render_inline.rs"]
 pub(super) mod inline;
 #[path = "render_list.rs"]
