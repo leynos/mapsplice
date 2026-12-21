@@ -1,5 +1,7 @@
 //! Removing a section rescues citations from non-task containers in source order.
 
+use markdown::mdast::{ListItem, Node};
+
 use super::*;
 
 const TARGET: &str = concat!(
@@ -65,4 +67,97 @@ fn assert_rescued_source(output: &str) {
         !output.contains("Discard this"),
         "removed prose survived:\n{output}"
     );
+}
+
+/// Replacing the first child of a list item must keep the list opener,
+/// without repeating it on a promoted definition's continuation lines.
+#[rstest]
+#[case::surviving_paragraph("      Keep this list item.", &["Keep this list item."])]
+#[case::promoted_definition(
+    "          [^keep]: First.\n\n              Second.",
+    &["First.", "Second."],
+)]
+fn replacing_a_list_opener_keeps_one_item(
+    workspace: TestResult<Workspace>,
+    #[case] continuation: &str,
+    #[case] paragraphs: &[&str],
+) -> TestResult {
+    let target = format!(
+        concat!(
+            "## 1. Phase\n\n### 1.1. Removed step\n\n",
+            "- [ ] 1.1.1. Task.\n\n",
+            "[^outer]: Outer.\n\n",
+            "    - [^drop]: Old definition.\n\n{}\n\n",
+            "### 1.2. Survivor\n\n- [ ] 1.2.1. Read.[^outer]\n",
+        ),
+        continuation,
+    );
+    let edit = Rewrite {
+        command: "replace",
+        options: &["1.1"],
+        fragment: Some(concat!(
+            "### 9.9. Replacement\n\n- [ ] 9.9.1. Read.[^drop]\n\n",
+            "[^drop]: New definition.\n",
+        )),
+    };
+    let original = outer_list_item(&target)?;
+    let Some(Node::FootnoteDefinition(first)) = original.children.first() else {
+        return Err("fixture must start the list item with a definition".into());
+    };
+    if first.identifier != "drop" {
+        return Err("fixture must replace the opener".into());
+    }
+
+    let output = rewrite(&workspace?, &target, &edit)?;
+    mapsplice::parse_roadmap(&output)?;
+    assert_contains(&output, "[^drop]: New definition.");
+    if output.contains("Old definition.") {
+        return Err(format!("old definition survived in {output}").into());
+    }
+    let item = outer_list_item(&output)?;
+    assert_item_paragraphs(&item, paragraphs)
+}
+
+/// Reparse the outer definition and require exactly one list with one item.
+fn outer_list_item(source: &str) -> TestResult<ListItem> {
+    let root = markdown::to_mdast(source, &markdown::ParseOptions::gfm())
+        .map_err(|error| error.to_string())?;
+    let outer = root
+        .children()
+        .into_iter()
+        .flatten()
+        .find_map(|node| match node {
+            Node::FootnoteDefinition(note) if note.identifier == "outer" => Some(note),
+            _ => None,
+        })
+        .ok_or("missing outer definition")?;
+    let [Node::Paragraph(_), Node::List(list)] = outer.children.as_slice() else {
+        return Err(format!("expected a list inside the outer definition in {source}").into());
+    };
+    let [Node::ListItem(item)] = list.children.as_slice() else {
+        return Err(format!("expected one surviving list item in {source}").into());
+    };
+    Ok(item.clone())
+}
+
+/// Verify the surviving paragraphs belong to the correct parent after pruning.
+fn assert_item_paragraphs(item: &ListItem, expected: &[&str]) -> TestResult {
+    let children = match item.children.as_slice() {
+        [Node::FootnoteDefinition(note)] if note.identifier == "keep" && expected.len() == 2 => {
+            note.children.as_slice()
+        }
+        [Node::Paragraph(_)] if expected.len() == 1 => item.children.as_slice(),
+        _ => return Err(format!("unexpected list item contents: {item:?}").into()),
+    };
+    let actual = children
+        .iter()
+        .map(|child| match child {
+            Node::Paragraph(_) => Ok(child.to_string()),
+            _ => Err("expected a paragraph in the surviving definition"),
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    if actual != expected {
+        return Err(format!("expected paragraphs {expected:?}, found {actual:?}").into());
+    }
+    Ok(())
 }

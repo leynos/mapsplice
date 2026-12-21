@@ -154,15 +154,22 @@ impl Projection<'_> {
         let (start, end, prefix) = self.span(node)?;
         let mut raw = String::new();
         let mut next = start;
+        let mut markers = Vec::new();
         for (child_start, child_end, replacement) in edits {
             raw.push_str(&self.lines.get(next..child_start)?.concat());
-            raw.push_str(&replacement);
-            if !replacement.is_empty() && child_end < end {
-                raw.push_str(line_ending(self.lines.get(child_start)?));
+            let opener = self.lines.get(child_start)?;
+            match replacement.as_str() {
+                "" => markers.push((raw.len(), opener.split_once("[^")?.0)),
+                text if child_end < end => raw.extend([text, line_ending(opener)]),
+                text => raw.push_str(text),
             }
             next = child_end;
         }
         raw.push_str(&self.lines.get(next..end)?.concat());
+        // Work backwards so inserting a marker cannot shift a pending offset.
+        for (offset, marker) in markers.into_iter().rev() {
+            restore_list_marker(&mut raw, offset, marker);
+        }
         let content = raw.strip_prefix(prefix)?;
         Some(
             dedent_definition(content, prefix, 0)
@@ -194,24 +201,55 @@ fn join_survivors(parts: &[Survivor], prefix: &str, opener: &str) -> String {
     } else {
         "\n\n"
     };
-    parts
-        .iter()
-        .map(|part| attach_prefix(&part.raw, prefix))
-        .collect::<Vec<_>>()
-        .join(separator)
+    let continuation = continuation_prefix(prefix);
+    let mut rendered = String::new();
+    for (index, part) in parts.iter().enumerate() {
+        if index != 0 {
+            rendered.push_str(separator);
+        }
+        let first_prefix = if index == 0 { prefix } else { &continuation };
+        append_survivor(&mut rendered, part, first_prefix, &continuation);
+    }
+    rendered
 }
 
-/// Attach ancestor syntax to a projected definition without altering its content.
-fn attach_prefix(raw: &str, prefix: &str) -> String {
-    raw.split_inclusive('\n')
-        .map(|line| {
-            if line.trim_matches(['\r', '\n']).is_empty() {
-                line.to_owned()
-            } else {
-                format!("{prefix}{line}")
-            }
+/// Attach the opener once, then use indentation for later paragraphs.
+fn append_survivor(rendered: &mut String, part: &Survivor, opener: &str, continuation: &str) {
+    for (index, line) in part.raw.split_inclusive('\n').enumerate() {
+        if !line.trim_matches(['\r', '\n']).is_empty() {
+            rendered.push_str(if index == 0 { opener } else { continuation });
+        }
+        rendered.push_str(line);
+    }
+}
+
+/// List and checkbox markers belong only on the first line. Quotes and
+/// whitespace remain part of the prefix on every continuation.
+fn continuation_prefix(prefix: &str) -> String {
+    prefix
+        .chars()
+        .map(|ch| match ch {
+            '>' | ' ' | '\t' => ch,
+            _ => ' ',
         })
         .collect()
+}
+
+/// If the first block of a list item disappears, its marker belongs to the
+/// next surviving block in that item. An outdented sibling starts a new item.
+fn restore_list_marker(raw: &mut String, offset: usize, marker: &str) {
+    let continuation = continuation_prefix(marker);
+    if continuation == marker {
+        return;
+    }
+    let Some(tail) = raw.get(offset..) else {
+        return;
+    };
+    let following = tail.trim_start_matches(['\r', '\n']);
+    if following.starts_with(&continuation) {
+        let end = raw.len() - following.len() + continuation.len();
+        raw.replace_range(offset..end, marker);
+    }
 }
 
 /// Reuse the original line ending at a splice boundary.
