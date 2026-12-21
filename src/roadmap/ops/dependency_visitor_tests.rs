@@ -44,7 +44,7 @@ fn candidate_spanning_text_nodes_does_not_silence_keyword() {
     let mut rewrite_count = 0_u64;
     let mut unresolved = Vec::new();
     let mut unresolved_location = None;
-    let mut unsupported_range_location = None;
+    let mut unsupported_range_error = None;
     let mut anchorless = Vec::new();
     visit_dependency_nodes(
         &mut nodes,
@@ -55,7 +55,7 @@ fn candidate_spanning_text_nodes_does_not_silence_keyword() {
             rewrite_count: &mut rewrite_count,
             unresolved: &mut unresolved,
             unresolved_location: &mut unresolved_location,
-            unsupported_range_location: &mut unsupported_range_location,
+            unsupported_range_error: &mut unsupported_range_error,
             anchorless: &mut anchorless,
         },
     );
@@ -89,7 +89,7 @@ fn many_anchorless_clauses_in_one_text_node_map_in_one_pass() {
     let mut rewrite_count = 0_u64;
     let mut unresolved = Vec::new();
     let mut unresolved_location = None;
-    let mut unsupported_range_location = None;
+    let mut unsupported_range_error = None;
     let mut anchorless = Vec::new();
     visit_dependency_nodes(
         &mut nodes,
@@ -100,7 +100,7 @@ fn many_anchorless_clauses_in_one_text_node_map_in_one_pass() {
             rewrite_count: &mut rewrite_count,
             unresolved: &mut unresolved,
             unresolved_location: &mut unresolved_location,
-            unsupported_range_location: &mut unsupported_range_location,
+            unsupported_range_error: &mut unsupported_range_error,
             anchorless: &mut anchorless,
         },
     );
@@ -125,5 +125,65 @@ fn many_anchorless_clauses_in_one_text_node_map_in_one_pass() {
     assert!(
         unresolved.is_empty(),
         "anchorless clauses should not produce unresolved anchors: {unresolved:?}"
+    );
+}
+
+#[rstest::rstest]
+#[case::single(false)]
+#[case::grouped(true)]
+fn positionless_internal_reference_ranges_still_fail(#[case] grouped: bool) {
+    let mut text = Text {
+        value: "Requires RFC-0002 H4-H5".to_owned(),
+        position: None,
+    };
+    let plan = RenumberPlan::default();
+    let mut rewrite_count = 0;
+    let mut unresolved = Vec::new();
+    let mut unresolved_location = None;
+    let mut unsupported_range_error = None;
+    let mut anchorless = Vec::new();
+    let mut mode = DependencyVisitMode::Rewrite {
+        source: SourceId::Target,
+        source_text: None,
+        plan: &plan,
+        rewrite_count: &mut rewrite_count,
+        unresolved: &mut unresolved,
+        unresolved_location: &mut unresolved_location,
+        unsupported_range_error: &mut unsupported_range_error,
+        anchorless: &mut anchorless,
+    };
+    if grouped {
+        let mut nodes = [
+            Node::Text(text.clone()),
+            Node::Break(markdown::mdast::Break { position: None }),
+            Node::Text(Text {
+                value: " and evidence".to_owned(),
+                position: None,
+            }),
+        ];
+        visit_dependency_nodes(&mut nodes, &mut mode);
+        assert_eq!(
+            nodes[0],
+            Node::Text(text),
+            "the unsupported range must retain its source bytes"
+        );
+    } else {
+        super::visit_single_text(&mut text, &mut mode);
+        assert_eq!(
+            text.value, "Requires RFC-0002 H4-H5",
+            "the unsupported range must retain its source bytes"
+        );
+    }
+    let error = unsupported_range_error.expect("an unlocated range must still record an error");
+    assert!(
+        matches!(
+            error,
+            crate::roadmap::error::RoadmapError::InvalidRoadmap { location: None, .. }
+        ),
+        "the range must be rejected even when its source location is absent: {error:?}"
+    );
+    assert!(
+        error.to_string().contains("each reference separately"),
+        "the diagnostic must explain the supported alternative: {error}"
     );
 }

@@ -999,3 +999,9 @@ merge.
   the sampled verification manifest to follow that caller after the manifest
   gate identified the stale visitor entry. The verified anchor and renumbering
   kernels remain unchanged.
+
+- 2026-12-21: Local review of `22a9358` exposed order reversal when a
+  cross-node citation preceded a contained one. Preserve scan order during
+  batched source recovery. Reject ranges independently of position recovery,
+  require attached digits for internal references, exercise citation controls
+  with a live renumbering, and clarify ADR history and footnote behaviour.

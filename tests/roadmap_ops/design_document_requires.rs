@@ -84,28 +84,28 @@ fn insert_preserves_an_external_reference_while_renumbering_anchors(
 /// renumbering local anchors, including anchors after punctuation.
 #[rstest]
 #[case::citation_spaced(
-    "Requires 2.1.1 and RFC 1.1.3 and ADR 1.1.4.",
-    "Requires 1.1.1 and RFC 1.1.3 and ADR 1.1.4."
+    "Requires 2.1.1 and RFC 2.1.1 and ADR 2.1.1.",
+    "Requires 1.1.1 and RFC 2.1.1 and ADR 2.1.1."
 )]
 #[case::citation_hyphenated(
-    "Requires 2.1.1 and RFC-1.1.3 and ADR-1.1.4.",
-    "Requires 1.1.1 and RFC-1.1.3 and ADR-1.1.4."
+    "Requires 2.1.1 and RFC-2.1.1 and ADR-2.1.1.",
+    "Requires 1.1.1 and RFC-2.1.1 and ADR-2.1.1."
 )]
 #[case::citation_spaced_hyphen(
-    "Requires 2.1.1 and RFC -1.1.3 and ADR -1.1.4.",
-    "Requires 1.1.1 and RFC -1.1.3 and ADR -1.1.4."
+    "Requires 2.1.1 and RFC -2.1.1 and ADR -2.1.1.",
+    "Requires 1.1.1 and RFC -2.1.1 and ADR -2.1.1."
 )]
 #[case::citation_parenthesized_spaced(
-    "Requires 2.1.1 and (RFC 1.1.3) and (ADR 1.1.4).",
-    "Requires 1.1.1 and \\(RFC 1.1.3\\) and \\(ADR 1.1.4\\)."
+    "Requires 2.1.1 and (RFC 2.1.1) and (ADR 2.1.1).",
+    "Requires 1.1.1 and \\(RFC 2.1.1\\) and \\(ADR 2.1.1\\)."
 )]
 #[case::citation_parenthesized_hyphenated(
-    "Requires 2.1.1 and (RFC-1.1.3) and (ADR-1.1.4).",
-    "Requires 1.1.1 and \\(RFC-1.1.3\\) and \\(ADR-1.1.4\\)."
+    "Requires 2.1.1 and (RFC-2.1.1) and (ADR-2.1.1).",
+    "Requires 1.1.1 and \\(RFC-2.1.1\\) and \\(ADR-2.1.1\\)."
 )]
 #[case::citation_parenthesized_spaced_hyphen(
-    "Requires 2.1.1 and (RFC -1.1.3) and (ADR -1.1.4).",
-    "Requires 1.1.1 and \\(RFC -1.1.3\\) and \\(ADR -1.1.4\\)."
+    "Requires 2.1.1 and (RFC -2.1.1) and (ADR -2.1.1).",
+    "Requires 1.1.1 and \\(RFC -2.1.1\\) and \\(ADR -2.1.1\\)."
 )]
 #[case::plain(
     "Requires 2.1.1 and RFC-0002 G1.2.",
@@ -134,6 +134,7 @@ fn insert_preserves_an_external_reference_while_renumbering_anchors(
 #[case::comma_rfc("Requires RFC, 2.1.1.", "Requires RFC, 1.1.1.")]
 #[case::comma_adr("Requires ADR, 2.1.1.", "Requires ADR, 1.1.1.")]
 #[case::spaced_document("Requires 2.1.1 and RFC 0002.", "Requires 1.1.1 and RFC 0002.")]
+#[case::space_after_reference_hyphen("Requires RFC-0002 G- 2.1.1.", "Requires RFC-0002 G- 1.1.1.")]
 #[serial_test::serial(observability_metrics)]
 fn delete_preserves_documents_while_renumbering_local_anchors(
     workspace: TestResult<Workspace>,

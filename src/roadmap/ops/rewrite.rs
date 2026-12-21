@@ -29,8 +29,8 @@ struct DependencyRewriteContext<'plan> {
     unresolved: Vec<RoadmapAnchor>,
     /// Source location of the first unresolved reference.
     unresolved_location: Option<SourceLocation>,
-    /// Source location of the first unsupported internal-reference range.
-    unsupported_range_location: Option<SourceLocation>,
+    /// First unsupported internal-reference range error, with an optional location.
+    unsupported_range_error: Option<RoadmapError>,
     /// Anchorless clauses collected so far.
     anchorless: Vec<AnchorlessClause>,
 }
@@ -43,7 +43,7 @@ impl<'plan> DependencyRewriteContext<'plan> {
             rewrite_count: 0,
             unresolved: Vec::new(),
             unresolved_location: None,
-            unsupported_range_location: None,
+            unsupported_range_error: None,
             anchorless: Vec::new(),
         }
     }
@@ -202,15 +202,8 @@ pub(super) fn rewrite_dependencies(
             }
         }
     }
-    if let Some(location) = context.unsupported_range_location {
-        return Err(RoadmapError::InvalidRoadmap {
-            message: concat!(
-                "an internal reference range such as `H4-H5` is not supported; name each ",
-                "reference separately"
-            )
-            .to_owned(),
-            location: Some(location),
-        });
+    if let Some(error) = context.unsupported_range_error {
+        return Err(error);
     }
     if let Some(anchor) = context.unresolved.into_iter().next() {
         return Err(RoadmapError::DanglingDependency {
@@ -345,7 +338,7 @@ fn rewrite_markdown_nodes(
             rewrite_count: &mut context.rewrite_count,
             unresolved: &mut context.unresolved,
             unresolved_location: &mut context.unresolved_location,
-            unsupported_range_location: &mut context.unsupported_range_location,
+            unsupported_range_error: &mut context.unsupported_range_error,
             anchorless: &mut anchorless,
         },
     );

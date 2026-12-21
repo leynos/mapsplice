@@ -22,7 +22,7 @@ use super::{
     dependency_group::visit_text_group,
     dependency_text::{ClauseTokenKind, clause_tokens, is_clause_text, rewrite_text_value},
 };
-use crate::roadmap::source_location::SourceLocation;
+use crate::roadmap::{error::RoadmapError, source_location::SourceLocation};
 
 /// One clause token collected during an export traversal.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -64,8 +64,8 @@ pub(crate) enum DependencyVisitMode<'a> {
         unresolved: &'a mut Vec<RoadmapAnchor>,
         /// Location of the first unresolved reference.
         unresolved_location: &'a mut Option<SourceLocation>,
-        /// Location of the first unsupported internal-reference range.
-        unsupported_range_location: &'a mut Option<SourceLocation>,
+        /// First unsupported internal-reference range error, with an optional location.
+        unsupported_range_error: &'a mut Option<RoadmapError>,
         /// Source locations of anchorless keywords found in this rewrite pass.
         anchorless: &'a mut Vec<Option<SourceLocation>>,
     },
@@ -174,14 +174,14 @@ pub(super) fn visit_single_text(text: &mut Text, mode: &mut DependencyVisitMode<
             rewrite_count,
             unresolved,
             unresolved_location,
-            unsupported_range_location,
+            unsupported_range_error,
             anchorless,
         } => {
             let report = rewrite_text_value(&text.value, *source, plan);
             let has_unresolved =
                 unresolved_location.is_none() && report.first_unresolved_range.is_some();
             let needs_unsupported =
-                unsupported_range_location.is_none() && report.unsupported_range.is_some();
+                unsupported_range_error.is_none() && report.unsupported_range.is_some();
             let anchorless_count = report.anchorless_keywords.len();
             let ranges: Vec<_> = report
                 .first_unresolved_range
@@ -202,7 +202,8 @@ pub(super) fn visit_single_text(text: &mut Text, mode: &mut DependencyVisitMode<
             }
             anchorless.extend(locations.by_ref().take(anchorless_count));
             if needs_unsupported {
-                **unsupported_range_location = locations.next().flatten();
+                **unsupported_range_error =
+                    Some(RoadmapError::unsupported_range(locations.next().flatten()));
             }
             unresolved.extend(report.unresolved);
             text.value = report.value;

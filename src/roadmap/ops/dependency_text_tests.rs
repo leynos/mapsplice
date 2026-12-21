@@ -242,7 +242,10 @@ fn rewrite_without_a_range_reports_none() {
 
     let report = rewrite_text_value("Requires RFC-0002 G1.", SourceId::Target, &plan);
 
-    assert_eq!(report.unsupported_range, None);
+    assert_eq!(
+        report.unsupported_range, None,
+        "a single internal reference must not produce an unsupported range"
+    );
 }
 
 // A range of internal references is reported at the range, not the document,

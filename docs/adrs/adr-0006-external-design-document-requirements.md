@@ -1,4 +1,6 @@
-# Architectural decision record (ADR) 0006: Record external design-document requirements separately
+# Architectural decision record (ADR) 0006: External design-document requirements
+
+Renumbered from 0005 on 2026-12-14 (duplicate number).
 
 ## Status
 

@@ -57,20 +57,21 @@ and the document is rejected at parse time. Keep addendum sub-tasks in the
 task's own list instead.
 
 GitHub-flavoured Markdown footnotes are supported. A reference such as `[^1]`
-is accepted wherever inline text is — phase and step titles, task titles and
-bodies, entries and checkbox details — and a definition such as
-`[^1]: Background reference.` is accepted wherever a body block is, including
-after the last phase. Definitions are citation material, not roadmap content:
-every rewriting command preserves them byte for byte, the JSON export keeps the
-visible `[^marker]` in the field that cites it but emits no value for the
-definition, and neither a reference nor a definition is scanned for `Requires`
-anchors.
+is accepted in phase and step titles, task titles and bodies, entries and
+checkbox details. A definition such as `[^1]: Background reference.` is
+accepted wherever a body block is, including after the last phase. Definitions
+are citation material, not roadmap content: every rewriting command preserves
+them byte for byte. The JSON export keeps the visible `[^marker]` in the field
+that cites it but emits no value for the definition. Neither a reference nor a
+definition is scanned for `Requires` anchors.
 
-A reference sitting inside a `Requires` clause does not end the clause. The
-export treats the citation as whitespace, so `- Requires 1.1.2[^note], 1.1.3.`
-still requires both `1.1.2` and `1.1.3`; the citation's label is never read as
-an anchor or as an RFC/ADR document, so `Requires RFC-0002[^RFC-0003].` records
-only `RFC-0002` and keeps the `[^RFC-0003]` marker in the exported prose.
+A reference inside a `Requires` clause does not end the clause, and its label
+is never read as an anchor or RFC/ADR document. Inline task titles retain their
+markers. In a separate dependency bullet, export consumes markers before the
+final dependency token along with the clause. For example,
+`- Requires 1.1.2[^note], 1.1.3.` exports both dependencies, but `[^note]` is
+not present in the exported fields. A marker after the final token, as in
+`Requires RFC-0002[^RFC-0003].`, remains in the exported prose.
 
 Anchors on the command line map directly to those levels:
 

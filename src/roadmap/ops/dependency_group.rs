@@ -60,20 +60,21 @@ fn record_group_tokens(
     flattened: &str,
     segments: &[TextSegment],
 ) {
-    let mut contained = Vec::new();
-    let mut spanning = Vec::new();
-    for token in clause_tokens(flattened) {
-        match candidate_text_segment(&token.range, segments) {
-            Some((segment_index, local_range)) => {
-                contained.push((token.kind, segment_index, local_range));
-            }
-            None => spanning.push(token),
-        }
-    }
-
-    let mut requests: Vec<(usize, Range<usize>)> = contained
+    // Batch location recovery without partitioning the collector's source order.
+    let tokens = clause_tokens(flattened);
+    let token_placements: Vec<_> = tokens
         .iter()
-        .map(|(_, segment_index, local_range)| (*segment_index, local_range.clone()))
+        .map(|token| {
+            let target = candidate_text_segment(&token.range, segments);
+            let request = target
+                .clone()
+                .or_else(|| spanning_request(token, segments, visitor.mode));
+            (target, request)
+        })
+        .collect();
+    let mut requests: Vec<_> = token_placements
+        .iter()
+        .filter_map(|(_, request)| request.clone())
         .collect();
     let anchorless_placements = if matches!(visitor.mode, DependencyVisitMode::Rewrite { .. }) {
         let recorded: Vec<_> = dependency_candidates(flattened)
@@ -90,21 +91,22 @@ fn record_group_tokens(
     } else {
         None
     };
-    let spanning_requests: Vec<Option<(usize, Range<usize>)>> = spanning
-        .iter()
-        .map(|token| spanning_request(token, segments, visitor.mode))
-        .collect();
-    requests.extend(spanning_requests.iter().flatten().cloned());
-
     let mut locations =
         locate_group_ranges(visitor.nodes, mode_source_text(visitor.mode), &requests).into_iter();
-    for (kind, segment_index, local_range) in contained {
-        let location = locations.next().flatten();
-        let target = ReplacementTarget {
-            segment_index,
-            range: local_range,
-        };
-        visitor.record_token(target, kind, location);
+    for (token, (target, request)) in tokens.into_iter().zip(token_placements) {
+        let location = request.and_then(|_| locations.next().flatten());
+        if let Some((segment_index, range)) = target {
+            visitor.record_token(
+                ReplacementTarget {
+                    segment_index,
+                    range,
+                },
+                token.kind,
+                location,
+            );
+        } else {
+            visitor.record_spanning_token(&token, location);
+        }
     }
     if let Some(placements) = anchorless_placements {
         let keyword_locations = placements
@@ -112,10 +114,6 @@ fn record_group_tokens(
             .map(|placement| placement.and_then(|_| locations.next().flatten()))
             .collect();
         visitor.record_anchorless_locations(keyword_locations);
-    }
-    for (token, request) in spanning.into_iter().zip(spanning_requests) {
-        let location = request.and_then(|_| locations.next().flatten());
-        visitor.record_spanning_token(&token, location);
     }
 }
 
@@ -200,17 +198,19 @@ impl TextGroupVisitor<'_, '_, '_> {
         }
     }
 
-    /// Record the first unsupported range location during rewriting.
-    const fn record_unsupported_range(&mut self, location: Option<SourceLocation>) {
+    /// Record the first unsupported range error during rewriting.
+    fn record_unsupported_range(&mut self, location: Option<SourceLocation>) {
         let DependencyVisitMode::Rewrite {
-            unsupported_range_location,
+            unsupported_range_error,
             ..
         } = self.mode
         else {
             return;
         };
-        if (**unsupported_range_location).is_none() {
-            **unsupported_range_location = location;
+        if (**unsupported_range_error).is_none() {
+            **unsupported_range_error = Some(
+                crate::roadmap::error::RoadmapError::unsupported_range(location),
+            );
         }
     }
 

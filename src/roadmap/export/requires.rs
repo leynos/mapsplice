@@ -111,14 +111,7 @@ fn requirements(
                 merge_external(&mut collected.design_document_requires, &external);
             }
             CollectedToken::UnsupportedRange { location } => {
-                return Err(RoadmapError::InvalidRoadmap {
-                    message: concat!(
-                        "an internal reference range such as `H4-H5` is not supported; name ",
-                        "each reference separately"
-                    )
-                    .to_owned(),
-                    location,
-                });
+                return Err(RoadmapError::unsupported_range(location));
             }
         }
     }

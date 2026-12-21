@@ -217,6 +217,12 @@ impl ReferenceContext<'_> {
     /// hyphenated text such as `task-2.1.1` has no preceding document reference
     /// and is left to the base anchor scanner.
     fn has_document_reference_prefix(self) -> bool {
+        // The candidate begins immediately after this context. A separator
+        // after the hyphen ends the incomplete reference instead of owning
+        // the candidate's digits.
+        if !self.0.ends_with('-') {
+            return false;
+        }
         let mut words: Vec<ContextToken<'_>> = self
             .0
             .split(|character: char| character.is_whitespace() || character == ',')

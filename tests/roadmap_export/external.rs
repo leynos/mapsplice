@@ -126,6 +126,8 @@ fn a_clause_naming_only_an_rfc_exports(workspace: TestResult<Workspace>) -> Test
 #[rstest]
 #[case::hyphenated_second_document("  - Requires RFC-0002 G1, ADR-003 H2.\n")]
 #[case::spaced_second_document("  - Requires RFC 0002 G1, ADR 003 H2.\n")]
+#[case::spanning_first_reference("  - Requires RFC-0002\\\n    G1 and ADR-003 H2.\n")]
+#[case::spanning_second_reference("  - Requires RFC-0002 G1 and ADR-003\\\n    H2.\n")]
 fn two_documents_in_one_clause_export_separately(
     workspace: TestResult<Workspace>,
     #[case] clause: &str,
@@ -142,7 +144,7 @@ fn two_documents_in_one_clause_export_separately(
             { "document": "RFC-0002", "refs": ["G1"] },
             { "document": "ADR-003", "refs": ["H2"] },
         ]),
-        "each document should export as its own requirement",
+        "each document should export in source order with its own references",
     )?;
     Ok(())
 }
