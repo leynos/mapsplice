@@ -1,6 +1,6 @@
 //! Inline Markdown rendering and mdast names for diagnostics.
 
-use markdown::mdast::{FootnoteReference, Link, Node};
+use markdown::mdast::{FootnoteReference, Image, Link, Node};
 
 use super::text::escape_markdown;
 use crate::roadmap::{
@@ -10,16 +10,26 @@ use crate::roadmap::{
 
 /// Rendering context that decides how plain text and breaks are emitted.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum InlineMode {
+enum InlineMode<'source> {
     /// Re-render canonical Markdown for a rewritten roadmap.
-    Markdown,
+    Markdown(Option<&'source str>),
     /// Emit literal content for the machine-readable export.
     Export,
 }
 
 /// Render inline Markdown nodes into a single canonical Markdown string.
 pub(super) fn render_inline(nodes: &[Node]) -> RoadmapResult<String> {
-    render_inline_nodes(nodes, InlineMode::Markdown)
+    render_inline_nodes(nodes, InlineMode::Markdown(None))
+}
+
+/// Retain the original spelling of citations when their source is available.
+///
+/// For example, a parsed `[^A&amp;B]` keeps both its capitals and entity.
+pub(super) fn render_inline_in(nodes: &[Node], source: Option<&str>) -> RoadmapResult<String> {
+    match source {
+        Some(_) => render_inline_nodes(nodes, InlineMode::Markdown(source)),
+        None => render_inline(nodes),
+    }
 }
 
 /// Render inline nodes for export, replacing hard breaks with whitespace.
@@ -65,7 +75,7 @@ struct RenderOut {
 }
 
 /// Render a sequence of inline nodes in one mode.
-fn render_inline_nodes(nodes: &[Node], mode: InlineMode) -> RoadmapResult<String> {
+fn render_inline_nodes(nodes: &[Node], mode: InlineMode<'_>) -> RoadmapResult<String> {
     let mut out = RenderOut::default();
     render_inline_nodes_into(nodes, mode, &mut out)?;
     Ok(out.text)
@@ -74,7 +84,7 @@ fn render_inline_nodes(nodes: &[Node], mode: InlineMode) -> RoadmapResult<String
 /// Append the rendering of each inline node to `out`.
 fn render_inline_nodes_into(
     nodes: &[Node],
-    mode: InlineMode,
+    mode: InlineMode<'_>,
     out: &mut RenderOut,
 ) -> RoadmapResult<()> {
     for node in nodes {
@@ -86,12 +96,12 @@ fn render_inline_nodes_into(
 /// Append the rendering of one supported inline Markdown node to `out`.
 fn render_inline_node_into(
     node: &Node,
-    mode: InlineMode,
+    mode: InlineMode<'_>,
     out: &mut RenderOut,
 ) -> RoadmapResult<()> {
     match node {
         Node::Text(text) => match mode {
-            InlineMode::Markdown => out.text.push_str(&escape_markdown(&text.value)),
+            InlineMode::Markdown(_) => out.text.push_str(&escape_markdown(&text.value)),
             InlineMode::Export => out.text.push_str(&text.value),
         },
         Node::Emphasis(emphasis) => render_wrapped_into("*", &emphasis.children, mode, out)?,
@@ -104,6 +114,9 @@ fn render_inline_node_into(
         }
         Node::Break(_) if mode == InlineMode::Export => out.text.push(' '),
         Node::Break(_) => out.text.push_str("\\\n"),
+        Node::Image(image) if matches!(mode, InlineMode::Markdown(_)) => {
+            render_image_into(image, &mut out.text);
+        }
         Node::Link(link) => render_link_into(link, mode, out)?,
         Node::FootnoteReference(reference) => {
             let offset = out.text.len();
@@ -124,15 +137,24 @@ fn render_inline_node_into(
 /// modes differ in which spelling they keep.
 ///
 /// Export emits the decoded `label`, because the exported value is data for a
-/// reader rather than source that must reparse. Canonical Markdown emits
-/// [`markdown_footnote_label`], emitted verbatim: the chosen spelling is
-/// already valid source and must not be escaped again.
-fn render_footnote_reference(reference: &FootnoteReference, mode: InlineMode) -> String {
+/// reader rather than source that must reparse. Markdown retains the source
+/// marker verbatim, falling back to [`markdown_footnote_label`] for nodes
+/// without an original source span.
+fn render_footnote_reference(reference: &FootnoteReference, mode: InlineMode<'_>) -> String {
     match mode {
-        InlineMode::Markdown => format!(
-            "[^{}]",
-            markdown_footnote_label(reference.identifier.as_str(), reference.label.as_deref())
-        ),
+        InlineMode::Markdown(source) => {
+            let original = source
+                .zip(reference.position.as_ref())
+                .and_then(|(text, position)| text.get(position.start.offset..position.end.offset));
+            original.map_or_else(
+                || {
+                    let label =
+                        markdown_footnote_label(&reference.identifier, reference.label.as_deref());
+                    format!("[^{label}]")
+                },
+                str::to_owned,
+            )
+        }
         InlineMode::Export => {
             let label = reference
                 .label
@@ -188,7 +210,7 @@ fn normalize_identifier_case(label: &str) -> String {
 fn render_wrapped_into(
     marker: &str,
     children: &[Node],
-    mode: InlineMode,
+    mode: InlineMode<'_>,
     out: &mut RenderOut,
 ) -> RoadmapResult<()> {
     out.text.push_str(marker);
@@ -197,8 +219,41 @@ fn render_wrapped_into(
     Ok(())
 }
 
+/// Render an image with an angle-delimited destination, so spaces and
+/// unbalanced parentheses in a URL cannot end the resource early.
+fn render_image_into(image: &Image, out: &mut String) {
+    out.push_str("![");
+    push_image_field(&image.alt, out, |ch| ch.is_ascii_punctuation());
+    out.push_str("](<");
+    push_image_field(&image.url, out, |ch| matches!(ch, '<' | '>'));
+    out.push('>');
+    if let Some(title) = &image.title {
+        out.push_str(" \"");
+        push_image_field(title, out, |ch| ch == '"');
+        out.push('"');
+    }
+    out.push(')');
+}
+
+/// Protect decoded text from a second round of entity and escape processing.
+/// A line ending inside a field must not start a new block in a nested list.
+fn push_image_field(value: &str, out: &mut String, is_delimiter: impl Fn(char) -> bool) {
+    for ch in value.chars() {
+        match ch {
+            '\n' => out.push_str("&#10;"),
+            '\r' => out.push_str("&#13;"),
+            _ => {
+                if matches!(ch, '\\' | '&') || is_delimiter(ch) {
+                    out.push('\\');
+                }
+                out.push(ch);
+            }
+        }
+    }
+}
+
 /// Render an inline link with its optional quoted title.
-fn render_link_into(link: &Link, mode: InlineMode, out: &mut RenderOut) -> RoadmapResult<()> {
+fn render_link_into(link: &Link, mode: InlineMode<'_>, out: &mut RenderOut) -> RoadmapResult<()> {
     let Link {
         children,
         url,
@@ -268,3 +323,7 @@ pub(super) const fn node_name(node: &Node) -> &'static str {
         Node::Paragraph(_) => "paragraph",
     }
 }
+
+#[cfg(test)]
+#[path = "render_image_tests.rs"]
+mod image_tests;

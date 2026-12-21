@@ -128,19 +128,13 @@ fn entity_bearing_reference_reparses_into_the_same_citation() {
     );
 }
 
-/// A citation with an upper-case entity label stays matched after a canonical
-/// render even though the label case-folds.
-///
-/// Canonical inline rendering case-folds the reference's identifier, so
-/// `[^A&amp;B]` renders as its identifier `[^a&amp;b]` while the definition keeps
-/// `[^A&amp;B]:`. Matching is case-insensitive, so the reference still resolves
-/// to that definition: the render is not byte-exact, which is how plain title
-/// text already normalizes an entity, but it never disconnects the citation.
+/// A decoded label loses the entity spelling and its identifier loses case.
+/// Rendering must retain the source marker even inside emphasis.
 #[test]
 fn upper_case_entity_reference_stays_matched_across_a_render() {
     let source = concat!(
-        "## 1. Phase one [^A&amp;B]\n\n",
-        "### 1.1. Step one\n\n",
+        "## 1. Phase one *[^A&amp;B]*\n\n",
+        "### 1.1. Step one [^A&amp;B]\n\n",
         "- [ ] 1.1.1. Cites a source.[^A&amp;B]\n\n",
         "[^A&amp;B]: An entity-bearing reference.\n",
     );
@@ -154,8 +148,8 @@ fn upper_case_entity_reference_stays_matched_across_a_render() {
         rendered_again, rendered,
         "a later render must not drift the citation further"
     );
-    assert!(
-        rendered.contains("[^a&amp;b]") && rendered.contains("[^A&amp;B]:"),
+    assert_eq!(
+        rendered, source,
         "the reference must keep matching its definition by identifier:\n{rendered}"
     );
 }
@@ -315,7 +309,7 @@ fn definition_as_first_list_item_block_stays_compact() {
         })
         .expect("the fixture should contain a list");
 
-    let rendered = super::render_list(list, 0).expect("the list should render");
+    let rendered = super::render_list(list, 0, None).expect("the list should render");
     let reparsed = markdown::to_mdast(&format!("{rendered}\n"), &markdown::ParseOptions::gfm())
         .expect("the rendered list should reparse");
 
@@ -371,7 +365,7 @@ fn multi_block_definition_as_first_list_item_block_indents_continuations() {
         spread: false,
     };
 
-    let rendered = super::render_list(&list, 0).expect("the list should render");
+    let rendered = super::render_list(&list, 0, None).expect("the list should render");
 
     assert!(
         rendered.contains("1. [^note]:\n       Citation body.\n\n       Second paragraph."),

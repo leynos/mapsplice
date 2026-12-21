@@ -212,9 +212,10 @@ value differs from a supplied snapshot. The earlier `clear_original_blocks`
 helper was removed: it discarded source for every node unconditionally. A
 rewrite must instead clear preserved source only for the nodes it actually
 changed, which is what lets an untouched footnote definition keep its exact
-bytes when a sibling anchor is renumbered. Preservation is recorded per
-top-level block, so a definition *nested* inside a block that itself changes is
-re-rendered canonically along with that block; see issue #320.
+bytes when a sibling anchor is renumbered. Rendering carries source context
+into changed blocks and reuses the original span for unchanged nested
+definitions. Definitions changed, split, or pruned by the operation are
+rendered canonically.
 
 Footnote definitions are citation source rather than roadmap content, so they
 are subject to their own preservation rule. The policy lives in
@@ -247,8 +248,9 @@ they are promoted to the enclosing list, and inside a surviving parent they
 replace the removed nested definition, preserving the original relative order
 of surviving duplicate labels so a citation to a nested label keeps its source.
 An affected or split subtree loses its preserved bytes and renders canonically,
-because the bytes still contain the removed or moved definition; the canonical
-renderer rejects inline images in such a subtree (issue #315).
+because the bytes still contain the removed or moved definition. The canonical
+renderer supports inline images and retains their source, alternative text, and
+title.
 
 Placement follows source order, not convenience. `footnote_rules/rescue.rs`
 prepends definitions rescued from a removed phase to a phase now at the removed

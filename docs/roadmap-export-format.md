@@ -212,11 +212,10 @@ after the last phase, and contributes no export value. Definitions are excluded
 from entry mapping, so one can never become an unlabelled step question, and
 from both export and rewrite dependency scanning, so citation prose cannot
 alter a `requires` array or raise a dangling-anchor error. Their Markdown stays
-in the roadmap document and is preserved byte for byte whenever a rewriting
-command leaves the containing block untouched; a definition nested inside a
-block the command changes is re-rendered canonically, as the
-[users' guide](users-guide.md#the-roadmap-shape-mapsplice-expects) explains.
-Only the non-content classification differs.
+in the roadmap document. Rewriting commands preserve unchanged definition
+source spans byte for byte, including definitions nested inside changed blocks.
+A definition changed, split, or pruned by a rewrite is rendered canonically.
+See the [users' guide](users-guide.md#the-roadmap-shape-mapsplice-expects).
 
 Definitions are not exported as a root-level `footnotes` map. Version 3 kept
 the existing field set, so adding a definition catalogue would be an additive

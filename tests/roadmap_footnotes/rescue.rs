@@ -81,7 +81,7 @@ struct RescueCase<'a> {
         "### 1.1. Step\n\n",
         "- [ ] 1.1.1. Task one.\n\n",
         "  - Body bullet. Requires 1.1.2.\n\n",
-        "    [^n]: Nested citation.\n\n",
+        "    [^n]:   Nested citation.\n\n",
         "- [ ] 1.1.2. Task two.\n",
     ),
     fragment: Some("- [ ] 9.9.9. Inserted task.\n"),
@@ -97,7 +97,7 @@ struct RescueCase<'a> {
             "- [ ] 1.1.1. Inserted task.\n",
             "- [ ] 1.1.2. Task one.\n\n",
             "  - Body bullet. Requires 1.1.3.\n\n",
-            "    [^n]: Nested citation.\n",
+            "    [^n]:   Nested citation.\n",
             "- [ ] 1.1.3. Task two.\n",
         ),
         command: "insert",
@@ -217,20 +217,15 @@ fn rescue_cases_preserve_definition_bytes_and_precedence(
     workspace: TestResult<Workspace>,
     #[case] case: RescueCase<'_>,
 ) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(case.target)?;
-    let mut argv = vec![
-        "mapsplice",
-        case.command,
-        test_workspace.target.as_str(),
-        case.anchor,
-    ];
-    if let Some(source) = case.fragment {
-        test_workspace.write_fragment(source)?;
-        argv.push(test_workspace.fragment.as_str());
-    }
-
-    let output = run_from_args(argv)?.stdout.unwrap_or_default();
+    let output = rewrite(
+        &workspace?,
+        case.target,
+        &Rewrite {
+            command: case.command,
+            options: &[case.anchor],
+            fragment: case.fragment,
+        },
+    )?;
     if let Some(exact) = case.exact {
         assert_exact(&output, exact)?;
     }
@@ -263,5 +258,63 @@ fn deleting_the_only_phase_is_rejected(workspace: TestResult<Workspace>) -> Test
         .ok_or("deleting the only phase must be rejected")?;
 
     assert_contains(&error.to_string(), "at least one numbered phase");
+    Ok(())
+}
+
+/// Three edits force the list containing the image to be rendered again.
+/// Appending a phase leaves the same list untouched as a control.
+#[rstest]
+#[case::insert(Rewrite {
+    command: "insert",
+    options: &["1.1.1"],
+    fragment: Some("- [ ] 9.9.9. New task.\n"),
+}, "1.1.4")]
+#[case::replace(Rewrite {
+    command: "replace",
+    options: &["1.1.1"],
+    fragment: Some("- [ ] 9.9.1. First.\n- [ ] 9.9.2. Second.\n"),
+}, "1.1.4")]
+#[case::delete(Rewrite {
+    command: "delete",
+    options: &["1.1.1"],
+    fragment: None,
+}, "1.1.2")]
+#[case::append(Rewrite {
+    command: "append",
+    options: &[],
+    fragment: Some(PHASE_FRAGMENT),
+}, "1.1.3")]
+fn nested_image_definition_keeps_source_bytes(
+    workspace: TestResult<Workspace>,
+    #[case] edit: Rewrite<'_>,
+    #[case] dependency: &str,
+) -> TestResult {
+    const DEFINITION: &str = concat!(
+        "    [^Fig&amp;A]:   ![A diagram](<figure (1).png> 'The figure')\n",
+        "        See also **diagram one**.",
+    );
+    let target = format!(
+        concat!(
+            "# Roadmap\n\n## 1. Phase\n\n### 1.1. Step\n\n",
+            "- [ ] 1.1.1. Editable task.\n",
+            "- [ ] 1.1.2. Consumer.\n\n",
+            "  - Diagram.[^Fig&amp;A] Requires 1.1.3.\n\n",
+            "{}\n\n",
+            "- [ ] 1.1.3. Prerequisite.\n",
+        ),
+        DEFINITION,
+    );
+    let output = rewrite(&workspace?, &target, &edit)?;
+    assert_contains(
+        &output,
+        &format!("  - Diagram.[^Fig&amp;A] Requires {dependency}.\n\n{DEFINITION}\n"),
+    );
+    if output.matches("[^Fig&amp;A]:").count() != 1 {
+        return Err(format!(
+            "{} duplicated the image definition in {output}",
+            edit.command
+        )
+        .into());
+    }
     Ok(())
 }

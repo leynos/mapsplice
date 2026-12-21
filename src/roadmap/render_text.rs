@@ -32,7 +32,7 @@ pub(super) fn indent_block(block: &str, spaces: usize) -> String {
     }
     let padding = " ".repeat(spaces);
     block
-        .lines()
+        .split_terminator('\n')
         .map(|line| {
             if line.is_empty() {
                 String::new()

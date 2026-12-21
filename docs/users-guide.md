@@ -102,20 +102,17 @@ removed and the outer definition survives; any non-conflicting definition
 nested inside the removed copy takes its place inside the surviving definition,
 preserving the original order between surviving duplicate labels. An affected
 or split subtree is re-rendered canonically because its preserved bytes still
-contain the removed or extracted definition; the canonical renderer cannot
-reproduce an inline image in such a subtree until
-[issue #315](https://github.com/leynos/mapsplice/issues/315) is resolved. A
-definition inside a task body belongs to that task and leaves with it when the
-task is deleted or replaced. An untouched definition also keeps its exact bytes
-when a sibling dependency reference is rewritten, including content the
-canonical renderer could not reproduce, such as an inline image.
+contain the removed or extracted definition. Canonical Markdown rendering
+supports inline images. A definition inside a task body belongs to that task
+and leaves with it when the task is deleted or replaced. An untouched
+definition also keeps its exact bytes when a sibling dependency reference is
+rewritten, including inline images.
 
-Byte preservation is tracked per block. A definition written as its own block
-is therefore untouched by a rewrite of a neighbouring block, but a definition
-nested inside a block that the rewrite itself changes — for example one
-indented under a body bullet whose `Requires` anchor is renumbered — is
-re-rendered canonically. Its content and its citation binding survive; only its
-spelling can normalize, such as collapsing extra spaces after the colon.
+Byte preservation is tracked per block and nested definition. An unchanged
+definition inside a rewritten list keeps its original source bytes. Definitions
+changed, split, or pruned by the command are rendered canonically. Canonical
+inline text also uses the original source spelling for footnote references when
+that source is available.
 
 Anchors on the command line map directly to those levels:
 
@@ -952,7 +949,7 @@ for the upstream rules.
 - a `complete --detail` ordinal is zero or exceeds the item's unnumbered detail
   count
 - unsupported heading structure appears inside the roadmap body
-- an unsupported inline node, such as an image, appears in rendered roadmap text
+- unsupported inline HTML appears in rendered roadmap text
 - a valid `Requires` dependency reference cannot be resolved to a roadmap item
   after a structural edit; `complete` does not validate dependencies
 

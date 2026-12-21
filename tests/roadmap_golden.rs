@@ -43,35 +43,26 @@ pub(crate) fn workspace() -> TestResult<GoldenWorkspace> {
     Ok(workspace)
 }
 
+/// Exercise structural commands with and without a fragment fixture.
 #[rstest]
-fn append_phase(workspace: TestResult<GoldenWorkspace>) -> TestResult {
+#[case::append_phase("append_phase", GoldenCommand::Append)]
+#[case::insert_phase_before("insert_phase_before", GoldenCommand::InsertBefore { anchor: "2" })]
+#[case::insert_task_before("insert_task_before", GoldenCommand::InsertBefore { anchor: "1.1.2" })]
+#[case::delete_task("delete_task", GoldenCommand::Delete { anchor: "1.1.2" })]
+#[case::delete_continuations("delete_task_preserves_two_space_continuations", GoldenCommand::Delete { anchor: "1.1.2" })]
+#[case::replace_step("replace_step", GoldenCommand::Replace { anchor: "1.2" })]
+#[case::replace_continuations("replace_task_preserves_two_space_continuations", GoldenCommand::Replace { anchor: "1.1.2" })]
+#[case::replace_sub_task("replace_sub_task", GoldenCommand::Replace { anchor: "1.1.1.2" })]
+#[case::footnote_citations_preserved("footnote_citations_preserved", GoldenCommand::Delete { anchor: "1.1.2" })]
+fn structural_edits_match_expected_source(
+    workspace: TestResult<GoldenWorkspace>,
+    #[case] fixture_name: &'static str,
+    #[case] command: GoldenCommand,
+) -> TestResult {
+    let has_fragment = !matches!(command, GoldenCommand::Delete { .. });
     assert_golden_case(
         &workspace?,
-        golden_success_case("append_phase", GoldenCommand::Append, true),
-    )
-}
-
-#[rstest]
-fn insert_phase_before(workspace: TestResult<GoldenWorkspace>) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        golden_success_case(
-            "insert_phase_before",
-            GoldenCommand::InsertBefore { anchor: "2" },
-            true,
-        ),
-    )
-}
-
-#[rstest]
-fn insert_step_after(workspace: TestResult<GoldenWorkspace>) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        golden_success_case(
-            "insert_step_after",
-            GoldenCommand::InsertAfter { anchor: "1.1" },
-            true,
-        ),
+        golden_success_case(fixture_name, command, has_fragment),
     )
 }
 
@@ -82,6 +73,19 @@ fn insert_step_after(workspace: TestResult<GoldenWorkspace>) -> TestResult {
 #[case::fenced_ordered_markers("insert_task_preserves_fenced_ordered_markers", "1.1.2")]
 #[case::fence_delimiter_content("insert_task_preserves_fence_delimiter_content", "1.1.2")]
 #[case::fenced_sub_task_sibling("insert_sub_task_preserves_fenced_sibling", "1.1.1.1")]
+#[case::insert_step_after("insert_step_after", "1.1")]
+#[case::insert_continuations("insert_task_preserves_two_space_continuations", "1.1.2")]
+#[case::insert_sub_task_after("insert_sub_task_after", "1.1.1.1")]
+#[case::preamble_preserved("preamble_preserved", "1.1.1")]
+#[case::phase_step_task_surface("phase_step_task_surface", "1")]
+#[case::multi_line_task_body("multi_line_task_body", "1.1.2")]
+#[case::nested_bullets("nested_bullets", "1.1.2")]
+#[case::ordered_list_task_body("ordered_list_task_body", "1.1.2")]
+#[case::tables_preserved("tables_preserved", "1.1.2")]
+#[case::code_blocks_preserved("code_blocks_preserved", "1.1.2")]
+#[case::comment_blocks_preserved("comment_blocks_preserved", "1.1.2")]
+#[case::literal_backslash_escape("literal_backslash_escape", "1.1.1")]
+#[case::addendum_body_surface("addendum_body_surface", "1.1.1")]
 fn standard_insertions_preserve_target_source(
     workspace: TestResult<GoldenWorkspace>,
     #[case] fixture_name: &'static str,
@@ -114,268 +118,14 @@ fn insert_task_preserves_indented_code_markers(
 }
 
 #[rstest]
-fn insert_task_before(workspace: TestResult<GoldenWorkspace>) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        golden_success_case(
-            "insert_task_before",
-            GoldenCommand::InsertBefore { anchor: "1.1.2" },
-            true,
-        ),
-    )
-}
-
-#[rstest]
-fn insert_task_preserves_two_space_continuations(
+#[case::section_reference("section_reference")]
+#[case::version_quantity("version_quantity")]
+#[case::section_reference_outside_requires("section_reference_outside_requires")]
+#[case::substring_non_match("substring_non_match")]
+#[case::multi_id_requires("multi_id_requires")]
+fn phase_deletion_handles_references(
     workspace: TestResult<GoldenWorkspace>,
+    #[case] fixture_name: &'static str,
 ) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        golden_success_case(
-            "insert_task_preserves_two_space_continuations",
-            GoldenCommand::InsertAfter { anchor: "1.1.2" },
-            true,
-        ),
-    )
-}
-
-#[rstest]
-fn insert_sub_task_after(workspace: TestResult<GoldenWorkspace>) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        golden_success_case(
-            "insert_sub_task_after",
-            GoldenCommand::InsertAfter { anchor: "1.1.1.1" },
-            true,
-        ),
-    )
-}
-
-#[rstest]
-fn delete_task(workspace: TestResult<GoldenWorkspace>) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        golden_success_case(
-            "delete_task",
-            GoldenCommand::Delete { anchor: "1.1.2" },
-            false,
-        ),
-    )
-}
-
-#[rstest]
-fn delete_task_preserves_two_space_continuations(
-    workspace: TestResult<GoldenWorkspace>,
-) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        golden_success_case(
-            "delete_task_preserves_two_space_continuations",
-            GoldenCommand::Delete { anchor: "1.1.2" },
-            false,
-        ),
-    )
-}
-
-#[rstest]
-fn replace_step(workspace: TestResult<GoldenWorkspace>) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        golden_success_case(
-            "replace_step",
-            GoldenCommand::Replace { anchor: "1.2" },
-            true,
-        ),
-    )
-}
-
-#[rstest]
-fn replace_task_preserves_two_space_continuations(
-    workspace: TestResult<GoldenWorkspace>,
-) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        golden_success_case(
-            "replace_task_preserves_two_space_continuations",
-            GoldenCommand::Replace { anchor: "1.1.2" },
-            true,
-        ),
-    )
-}
-
-#[rstest]
-fn replace_sub_task(workspace: TestResult<GoldenWorkspace>) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        golden_success_case(
-            "replace_sub_task",
-            GoldenCommand::Replace { anchor: "1.1.1.2" },
-            true,
-        ),
-    )
-}
-
-#[rstest]
-fn preamble_preserved(workspace: TestResult<GoldenWorkspace>) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        golden_success_case(
-            "preamble_preserved",
-            GoldenCommand::InsertAfter { anchor: "1.1.1" },
-            true,
-        ),
-    )
-}
-
-#[rstest]
-fn phase_step_task_surface(workspace: TestResult<GoldenWorkspace>) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        golden_success_case(
-            "phase_step_task_surface",
-            GoldenCommand::InsertAfter { anchor: "1" },
-            true,
-        ),
-    )
-}
-
-#[rstest]
-fn multi_line_task_body(workspace: TestResult<GoldenWorkspace>) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        golden_success_case(
-            "multi_line_task_body",
-            GoldenCommand::InsertAfter { anchor: "1.1.2" },
-            true,
-        ),
-    )
-}
-
-#[rstest]
-fn nested_bullets(workspace: TestResult<GoldenWorkspace>) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        golden_success_case(
-            "nested_bullets",
-            GoldenCommand::InsertAfter { anchor: "1.1.2" },
-            true,
-        ),
-    )
-}
-
-#[rstest]
-fn ordered_list_task_body(workspace: TestResult<GoldenWorkspace>) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        golden_success_case(
-            "ordered_list_task_body",
-            GoldenCommand::InsertAfter { anchor: "1.1.2" },
-            true,
-        ),
-    )
-}
-
-#[rstest]
-fn tables_preserved(workspace: TestResult<GoldenWorkspace>) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        golden_success_case(
-            "tables_preserved",
-            GoldenCommand::InsertAfter { anchor: "1.1.2" },
-            true,
-        ),
-    )
-}
-
-#[rstest]
-fn code_blocks_preserved(workspace: TestResult<GoldenWorkspace>) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        golden_success_case(
-            "code_blocks_preserved",
-            GoldenCommand::InsertAfter { anchor: "1.1.2" },
-            true,
-        ),
-    )
-}
-
-/// HTML comments the renderer already preserves must stay byte for byte while
-/// a structural edit rewrites the surrounding roadmap.
-#[rstest]
-fn comment_blocks_preserved(workspace: TestResult<GoldenWorkspace>) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        golden_success_case(
-            "comment_blocks_preserved",
-            GoldenCommand::InsertAfter { anchor: "1.1.2" },
-            true,
-        ),
-    )
-}
-
-#[rstest]
-fn literal_backslash_escape(workspace: TestResult<GoldenWorkspace>) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        golden_success_case(
-            "literal_backslash_escape",
-            GoldenCommand::InsertAfter { anchor: "1.1.1" },
-            true,
-        ),
-    )
-}
-
-#[rstest]
-fn addendum_body_surface(workspace: TestResult<GoldenWorkspace>) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        golden_success_case(
-            "addendum_body_surface",
-            GoldenCommand::InsertAfter { anchor: "1.1.1" },
-            true,
-        ),
-    )
-}
-
-#[rstest]
-fn footnote_citations_preserved(workspace: TestResult<GoldenWorkspace>) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        golden_success_case(
-            "footnote_citations_preserved",
-            GoldenCommand::Delete { anchor: "1.1.2" },
-            false,
-        ),
-    )
-}
-
-#[rstest]
-fn section_reference(workspace: TestResult<GoldenWorkspace>) -> TestResult {
-    assert_golden_case(&workspace?, reference_delete_case("section_reference", "1"))
-}
-
-#[rstest]
-fn version_quantity(workspace: TestResult<GoldenWorkspace>) -> TestResult {
-    assert_golden_case(&workspace?, reference_delete_case("version_quantity", "1"))
-}
-
-#[rstest]
-fn section_reference_outside_requires(workspace: TestResult<GoldenWorkspace>) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        reference_delete_case("section_reference_outside_requires", "1"),
-    )
-}
-
-#[rstest]
-fn substring_non_match(workspace: TestResult<GoldenWorkspace>) -> TestResult {
-    assert_golden_case(
-        &workspace?,
-        reference_delete_case("substring_non_match", "1"),
-    )
-}
-
-#[rstest]
-fn multi_id_requires(workspace: TestResult<GoldenWorkspace>) -> TestResult {
-    assert_golden_case(&workspace?, reference_delete_case("multi_id_requires", "1"))
+    assert_golden_case(&workspace?, reference_delete_case(fixture_name, "1"))
 }

@@ -193,37 +193,30 @@ definitions sharing a label keep source order. A split subtree promotes its
 nested definitions to the top level of their destination so copies extracted
 from different ancestors keep source order. A split subtree is rendered
 canonically because its preserved bytes still contain the extracted definition;
-canonical rendering cannot yet emit an inline image in such a subtree, which
-issue #315 tracks. Deleting or replacing a step or phase carries its standalone
-definitions — body and trailing alike — into a surviving section, because
-another item may still cite them. When a replacement fragment defines a label
-that was rescued, the fragment's definition wins and the rescued copy is
-dropped, so an edited definition takes effect and repeated replacements do not
-accumulate duplicates. Dropping a replaced definition does not drop
-non-conflicting definitions nested inside it; they take its place so surviving
-citations keep their source and first-definition-wins precedence. When only a
-nested definition inside a rescued definition is replaced, that nested copy is
-removed while the outer definition survives, with non-conflicting definitions
-nested inside the removed copy likewise taking its place so surviving
-duplicates keep their original order. An affected subtree is rendered
-canonically because its preserved bytes still contain the removed copy;
-canonical rendering cannot yet emit an inline image in such a subtree, which
-issue #315 tracks. A dependency rewrite clears preserved source only for blocks
-it actually changed, so a definition that owns an untouched block keeps its
-bytes and never reaches the canonical renderer, which cannot express every
-valid definition body. A definition nested inside a block the rewrite changes
-is re-rendered canonically with that block, so its spelling can normalize; see
-issue #320.
+canonical rendering supports inline images. Deleting or replacing a step or
+phase carries its standalone definitions — body and trailing alike — into a
+surviving section, because another item may still cite them. When a replacement
+fragment defines a label that was rescued, the fragment's definition wins and
+the rescued copy is dropped, so an edited definition takes effect and repeated
+replacements do not accumulate duplicates. Dropping a replaced definition does
+not drop non-conflicting definitions nested inside it; they take its place so
+surviving citations keep their source and first-definition-wins precedence.
+When only a nested definition inside a rescued definition is replaced, that
+nested copy is removed while the outer definition survives, with
+non-conflicting definitions nested inside the removed copy likewise taking its
+place so surviving duplicates keep their original order. An affected subtree is
+rendered canonically because its preserved bytes still contain the removed
+copy; canonical rendering supports inline images. A dependency rewrite clears
+preserved source only for blocks it actually changed, so an unchanged
+definition that owns an untouched block keeps its bytes. An unchanged nested
+definition inside a rewritten block keeps its source span. Definitions changed,
+split, or pruned by the operation render canonically.
 
-A footnote marker inside a title or other canonically rendered inline text
-keeps the citation but not necessarily its byte spelling. Canonical inline
-rendering decodes character references and case-folds the label, exactly as it
-already does for plain text in a title, where `&#40;` renders as `\(`. The
-marker therefore emits the raw `identifier` — the spelling footnote matching
-compares — so an entity- or escape-bearing citation still re-parses to the same
-definition, and emits the written `label` when it differs from that identifier
-only by case, so a plain mixed-case label such as `[^Background]` is kept.
-Byte-exact preservation continues to apply to preserved task and body source.
+A footnote marker inside canonically rendered inline text uses its original
+source spelling when the source span is available. This covers titles,
+summaries, and body text and keeps entity- or escape-bearing labels byte exact.
+When source is unavailable, the renderer emits a label that still matches the
+definition's normalized identifier.
 
 Recognition reads the original source bytes at the item's opening text span,
 not the decoded Markdown value. A backslash-escaped or entity-encoded prefix is

@@ -2,7 +2,7 @@
 
 use markdown::mdast::Node;
 
-use super::render_block;
+use super::render_block_in;
 use crate::roadmap::{
     error::RoadmapResult,
     preservation_events::{CanonicalFallbackReason, PreservationRenderOutcome},
@@ -143,9 +143,10 @@ pub(super) fn render_preserved_or_canonical(
     node: &Node,
     original: &str,
     indent: usize,
+    source: Option<&str>,
 ) -> RoadmapResult<String> {
     if is_formatter_unstable(node, original) {
-        render_block(node, indent)
+        render_block_in(node, indent, source)
     } else {
         Ok(trim_preserved_separator(original).to_owned())
     }

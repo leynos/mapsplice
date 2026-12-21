@@ -135,19 +135,21 @@ struct Rewrite<'a> {
     fragment: Option<&'a str>,
 }
 
-/// Run one rewriting command over the citation fixture and return its stdout.
+/// Run one rewriting command over the supplied roadmap and return its stdout.
 ///
 /// The fragment path always follows the target, matching the command line the
 /// binary documents; a command that takes no fragment omits it.
-fn rewrite(test_workspace: &Workspace, request: &Rewrite<'_>) -> TestResult<String> {
-    test_workspace.write_target(FOOTNOTE_TARGET)?;
+fn rewrite(test_workspace: &Workspace, target: &str, request: &Rewrite<'_>) -> TestResult<String> {
+    test_workspace.write_target(target)?;
     let mut argv = vec!["mapsplice", request.command, test_workspace.target.as_str()];
     argv.extend(request.options);
     if let Some(source) = request.fragment {
         test_workspace.write_fragment(source)?;
         argv.push(test_workspace.fragment.as_str());
     }
-    Ok(run_from_args(argv)?.stdout.unwrap_or_default())
+    run_from_args(argv)?
+        .stdout
+        .ok_or_else(|| "missing edited roadmap".into())
 }
 
 /// Exact command output paired with the command name used in diagnostics.
@@ -172,7 +174,7 @@ fn assert_exact(output: &str, expected: ExactExpectation<'_>) -> TestResult {
     }
 }
 
-/// One rewriting command over the citation fixture, with its expected output.
+/// One rewriting command over the supplied roadmap, with its expected output.
 struct PreservationCase<'a> {
     /// Command name and any options between it and the target.
     rewrite: Rewrite<'a>,
@@ -226,7 +228,7 @@ fn rewriting_preserves_citations(
 ) -> TestResult {
     let test_workspace = workspace?;
 
-    let output = rewrite(&test_workspace, &case.rewrite)?;
+    let output = rewrite(&test_workspace, FOOTNOTE_TARGET, &case.rewrite)?;
     let command = case.rewrite.command;
 
     assert_citations_preserved(

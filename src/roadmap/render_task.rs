@@ -4,10 +4,10 @@ use markdown::mdast::{List, Node};
 
 use super::{
     checkbox_marker,
+    inline::render_inline_in,
     preservation::render_preserved_task_or_canonical,
-    render_inline,
-    render_item_summary,
     render_nested_body,
+    text::render_item_summary,
     trim_preserved_task_source,
     validate_sub_task_for_render,
     validate_task_for_render,
@@ -100,7 +100,10 @@ fn render_task_canonical(
         "- {}{}. {}",
         checkbox_marker(task.checked),
         task.number,
-        render_item_summary(&render_inline(task.summary.nodes())?, 2)
+        render_item_summary(
+            &render_inline_in(task.summary.nodes(), task.summary.source().as_deref())?,
+            2
+        )
     )];
     for (index, child) in task.children().iter().enumerate() {
         match child {
@@ -364,7 +367,13 @@ fn render_sub_task_canonical(sub_task: &SubTaskEntry, indent: usize) -> RoadmapR
         "{prefix}- {}{}. {}",
         checkbox_marker(sub_task.checked),
         sub_task.number,
-        render_item_summary(&render_inline(sub_task.summary.nodes())?, indent + 2)
+        render_item_summary(
+            &render_inline_in(
+                sub_task.summary.nodes(),
+                sub_task.summary.source().as_deref()
+            )?,
+            indent + 2
+        )
     )];
     let body_blocks = render_nested_body(&sub_task.body, indent + 2)?;
     if !body_blocks.is_empty() {
