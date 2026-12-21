@@ -80,21 +80,24 @@ impl ContainerPrefix {
     /// Separate quote markers from indentation contributed by other ancestors.
     fn parse(prefix: &[u8]) -> Self {
         let mut parts = Vec::new();
-        let mut remainder = prefix;
-        while let Some(quote) = remainder.iter().position(|byte| *byte == b'>') {
-            if quote > 0 {
-                parts.push(PrefixPart::Indent(indentation_width(
-                    remainder.get(..quote).unwrap_or_default(),
-                )));
+        let mut column = 0;
+        for (index, segment) in prefix.split(|byte| *byte == b'>').enumerate() {
+            let mut indent = segment;
+            if index != 0 {
+                parts.push(PrefixPart::Quote);
+                column += 1;
             }
-            parts.push(PrefixPart::Quote);
-            remainder = remainder.get(quote + 1..).unwrap_or_default();
-            if matches!(remainder.first(), Some(b' ' | b'\t')) {
-                remainder = remainder.get(1..).unwrap_or_default();
+            if index != 0
+                && let [padding @ (b' ' | b'\t'), rest @ ..] = segment
+            {
+                column = advance_column(column, *padding);
+                indent = rest;
             }
-        }
-        if !remainder.is_empty() {
-            parts.push(PrefixPart::Indent(indentation_width(remainder)));
+            if !indent.is_empty() {
+                let end = indent.iter().copied().fold(column, advance_column);
+                parts.push(PrefixPart::Indent(end - column));
+                column = end;
+            }
         }
         Self(parts)
     }
@@ -105,6 +108,14 @@ impl ContainerPrefix {
     /// Removing the opening line's byte width would then consume definition
     /// indentation and could detach a later paragraph from its definition.
     fn remove(&self, line: &str) -> String {
+        if let Some((bytes, remainder)) = self.continuation_cut(line) {
+            return format!(
+                "{}{}",
+                " ".repeat(remainder),
+                line.get(bytes..).unwrap_or_default()
+            );
+        }
+        // Lazy continuations can omit some enclosing markers.
         self.0
             .iter()
             .fold(line.to_owned(), |content, part| match part {
@@ -167,36 +178,41 @@ fn remove_indent_columns(line: &str, width: usize) -> String {
 /// is missing or the indentation falls short. For example, a tab and two spaces
 /// match a six-space prefix and yield `Some((3, 0))`.
 pub(crate) fn continuation_cut(line: &str, prefix: &str) -> Option<(usize, usize)> {
-    let mut bytes = 0;
-    let mut column = 0;
-    let mut remainder = 0;
-    for part in ContainerPrefix::parse(prefix.as_bytes()).0 {
-        let tail = line.get(bytes..)?;
-        match part {
-            PrefixPart::Indent(width) => {
-                let target = column + width;
-                let (consumed, end) = indentation_cut(tail, column, target);
-                remainder = end.checked_sub(target)?;
-                column = end;
-                bytes += consumed;
-            }
-            PrefixPart::Quote => {
-                let length = quote_prefix_length(tail.as_bytes());
-                if length == 0 {
-                    return None;
+    ContainerPrefix::parse(prefix.as_bytes()).continuation_cut(line)
+}
+
+impl ContainerPrefix {
+    /// Match each ancestor at the current source column.
+    fn continuation_cut(&self, line: &str) -> Option<(usize, usize)> {
+        let mut bytes = 0;
+        let mut column = 0;
+        let mut remainder = 0;
+        for &part in &self.0 {
+            let tail = line.get(bytes..)?;
+            match part {
+                PrefixPart::Indent(width) => {
+                    let target = column + width;
+                    let (consumed, end) = indentation_cut(tail, column, target);
+                    remainder = end.checked_sub(target)?;
+                    column = end;
+                    bytes += consumed;
                 }
-                column = tail
-                    .as_bytes()
-                    .get(..length)?
-                    .iter()
-                    .copied()
-                    .fold(column, advance_column);
-                bytes += length;
-                remainder = 0;
+                PrefixPart::Quote => {
+                    let length = quote_prefix_length(tail.as_bytes());
+                    (length > 0).then_some(())?;
+                    column = tail
+                        .as_bytes()
+                        .get(..length)?
+                        .iter()
+                        .copied()
+                        .fold(column, advance_column);
+                    bytes += length;
+                    remainder = 0;
+                }
             }
         }
+        Some((bytes, remainder))
     }
-    Some((bytes, remainder))
 }
 
 /// Consume horizontal whitespace until the target column or the first content byte.
@@ -220,6 +236,23 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+
+    #[rstest]
+    #[case("    >  \t")]
+    #[case("    >   ")]
+    fn quoted_list_padding_ends_at_column_eight(#[case] prefix: &str) {
+        let line = format!("{prefix}Keep.");
+        assert_eq!(
+            continuation_cut(&line, prefix),
+            Some((8, 0)),
+            "count padding from the quote's actual column"
+        );
+        assert_eq!(
+            dedent_definition(&format!("First.\n{line}"), prefix, 0),
+            "First.\nKeep.",
+            "remove only container columns"
+        );
+    }
 
     #[rstest]
     #[case("\t  text", Some((3, 0)))]

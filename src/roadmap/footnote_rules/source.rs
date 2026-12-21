@@ -261,7 +261,7 @@ fn restore_list_marker(raw: &mut String, offset: usize, marker: &str) {
 
 /// A quoted blank may separate two blocks in the same list item.
 fn is_container_blank(line: &str, depth: usize) -> bool {
-    let content = line.trim();
+    let content = line.trim_matches([' ', '\t', '\r', '\n']);
     content.is_empty()
         || (content.matches('>').count() == depth
             && content.trim_matches(['>', ' ', '\t']).is_empty())
@@ -269,3 +269,22 @@ fn is_container_blank(line: &str, depth: usize) -> bool {
 
 /// Reuse the original line ending at a splice boundary.
 fn line_ending(line: &str) -> &'static str { if line.ends_with("\r\n") { "\r\n" } else { "\n" } }
+
+#[cfg(test)]
+mod tests {
+    //! Source-level checks for list markers moved past removed definitions.
+
+    use rstest::rstest;
+
+    use super::restore_list_marker;
+
+    #[rstest]
+    fn non_breaking_space_remains_a_paragraph() {
+        let mut raw = String::from("\n      \u{a0}\n\n      Keep.\n");
+        restore_list_marker(&mut raw, 0, "    - ");
+        assert_eq!(
+            raw, "    - \u{a0}\n\n      Keep.\n",
+            "the marker belongs on the non-breaking space paragraph"
+        );
+    }
+}
