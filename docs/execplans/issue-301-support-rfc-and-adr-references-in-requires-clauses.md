@@ -1005,3 +1005,8 @@ merge.
   batched source recovery. Reject ranges independently of position recovery,
   require attached digits for internal references, exercise citation controls
   with a live renumbering, and clarify ADR history and footnote behaviour.
+
+- 2026-12-21: The plan assessment for `0fcc04e` identified a keyword-shaped
+  internal reference (`Requires-2 G-2`) that could expose the second number to
+  a single-node edit. Both rewrite paths now select edits from interleaved
+  clause tokens. Added export and renumbering cases with and without a break.

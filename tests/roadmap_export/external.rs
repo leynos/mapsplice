@@ -81,6 +81,16 @@ const PROSE_ONLY_RFC: &str = concat!(
 #[case::spaced_adr_before_anchor(SPACED_ADR_BEFORE_ANCHOR, "ADR-007", &[])]
 #[case::rfc_with_references(RFC_WITH_REFERENCES, "RFC-0002", &["G1", "G-2"])]
 #[case::anchor_and_prose_rfc(ANCHOR_AND_PROSE_RFC, "RFC-0002", &[])]
+#[case::keyword_inside_reference(
+    &HYPHENATED_RFC.replace("G1.", "Requires-2 G-2."),
+    "RFC-0002",
+    &["Requires-2", "G-2"]
+)]
+#[case::wrapped_keyword_inside_reference(
+    &HYPHENATED_RFC.replace("G1.", "\\\n    Requires-2 G-2."),
+    "RFC-0002",
+    &["Requires-2", "G-2"]
+)]
 fn external_requirements_export_separately(
     workspace: TestResult<Workspace>,
     #[case] source: &str,

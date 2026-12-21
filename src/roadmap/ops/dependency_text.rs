@@ -184,29 +184,27 @@ pub(super) fn rewrite_text_value(
     let mut index = 0;
     let recorded = dependency_candidates(value);
     let anchorless_keywords = anchorless_dependency_keywords(value, &recorded);
-    let unsupported_range = clause_tokens(value)
-        .into_iter()
-        .find_map(|token| match token.kind {
-            ClauseTokenKind::UnsupportedRange => Some(token.range),
-            ClauseTokenKind::Anchor(_) | ClauseTokenKind::External(_) => None,
-        });
+    let tokens = clause_tokens(value);
+    let unsupported_range = tokens
+        .iter()
+        .find(|token| matches!(token.kind, ClauseTokenKind::UnsupportedRange))
+        .map(|token| token.range.clone());
 
-    for candidate in recorded {
+    // Copy gaps verbatim, including external spans and malformed candidates.
+    for candidate in tokens {
+        let ClauseTokenKind::Anchor(Some(anchor)) = candidate.kind else {
+            continue;
+        };
         let start = candidate.range.start;
         let end = candidate.range.end;
         result.push_str(value.get(index..start).unwrap_or_default());
-        let token = value.get(start..end).unwrap_or_default();
-        if let Some(anchor) = candidate.anchor {
-            if let Some(mapped) = plan.resolve_reference(source, anchor) {
-                rewrite_count += u64::from(mapped != anchor);
-                result.push_str(&mapped.to_string());
-            } else {
-                unresolved.push(anchor);
-                first_unresolved_range.get_or_insert(start..end);
-                result.push_str(token);
-            }
+        if let Some(mapped) = plan.resolve_reference(source, anchor) {
+            rewrite_count += u64::from(mapped != anchor);
+            result.push_str(&mapped.to_string());
         } else {
-            result.push_str(token);
+            unresolved.push(anchor);
+            first_unresolved_range.get_or_insert(start..end);
+            result.push_str(value.get(start..end).unwrap_or_default());
         }
         index = end;
     }
