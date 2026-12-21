@@ -154,7 +154,18 @@ fn remove_indent_columns(line: &str, width: usize) -> String {
 }
 
 /// Match a list continuation by column after any enclosing quote markers.
-/// Return the byte boundary and the unused columns of a straddling tab.
+///
+/// # Parameters
+///
+/// - `line` starts at the first surviving source line, including indentation.
+/// - `prefix` is the opener with list markers replaced by spaces.
+///
+/// # Returns
+///
+/// The byte count to remove and the number of spaces to restore for a tab
+/// crossing the target column. Returns `None` if the enclosing quote prefix
+/// differs or the indentation falls short. For example, a tab and two spaces
+/// match a six-space prefix and yield `Some((3, 0))`.
 pub(crate) fn continuation_cut(line: &str, prefix: &str) -> Option<(usize, usize)> {
     let quotes = prefix
         .rfind('>')
