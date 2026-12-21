@@ -34,6 +34,8 @@ pub(crate) struct Edge {
 pub(crate) struct Model {
     /// Every generated edge, in generation order.
     pub edges: Vec<Edge>,
+    /// Generated task carrying an anchorless `Requires` clause, when any.
+    pub anchorless: Option<ItemId>,
 }
 
 /// Selector bits naming the consumer task within its step.
@@ -48,6 +50,8 @@ const SUB_TASK_CONSUMER: u8 = 0b0100_0000;
 const OMIT_EDGE: u8 = 0b1000_0000;
 /// Selector shift for the clause representation field.
 const CLAUSE_SHIFT: u8 = 4;
+/// Selector flag requesting an anchorless clause on one generated task.
+const ANCHORLESS_FLAG: u8 = 0b1000_0000;
 
 impl Model {
     /// Build a model from one selector per generated step.
@@ -61,8 +65,13 @@ impl Model {
     /// one of the step's tail task's addendum sub-tasks. Both are clause-
     /// bearing containers, so both must carry the same rewrite and
     /// dangling-dependency guarantees.
+    ///
+    /// `anchorless_selector` may flag one task with a `- Requires none.` body
+    /// bullet. When the flag is clear and the selectors produced no edge, the
+    /// model adds one anchored edge (task 0 requires task 1), so that every
+    /// un-flagged model carries at least one anchored clause.
     #[must_use]
-    pub fn generate(selectors: &[u8]) -> Self {
+    pub fn generate(selectors: &[u8], anchorless_selector: u8) -> Self {
         let mut edges = Vec::new();
         for (step, selector) in selectors.iter().enumerate().take(STEP_COUNT) {
             if selector & OMIT_EDGE != 0 {
@@ -78,7 +87,15 @@ impl Model {
                 edges.push(edge);
             }
         }
-        Self { edges }
+        let anchorless = flagged_task(anchorless_selector);
+        if anchorless.is_none() && edges.is_empty() {
+            edges.push(Edge {
+                consumer: task_in_step(0, 0),
+                prerequisite: task_in_step(0, 1),
+                form: ClauseForm::Inline,
+            });
+        }
+        Self { edges, anchorless }
     }
 
     /// Return every task identity the generator renders into the target.
@@ -134,6 +151,15 @@ fn prerequisite_for(step: usize, selector: u8, consumer: ItemId) -> Option<Edge>
             form,
         })
     }
+}
+
+/// Select the task carrying an anchorless bullet, if the flag is set.
+fn flagged_task(selector: u8) -> Option<ItemId> {
+    if selector & ANCHORLESS_FLAG == 0 {
+        return None;
+    }
+    let task = usize::from(selector & !ANCHORLESS_FLAG).rem_euclid(TASK_COUNT);
+    Some(ItemId::new(Level::Task, task))
 }
 
 /// Return the task a consumer belongs to, whether it is a task or a sub-task.

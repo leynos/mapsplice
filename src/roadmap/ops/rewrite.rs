@@ -8,10 +8,11 @@ use super::{
         StepNumber,
         SubTaskNumber,
         TaskNumber,
-        model::{MarkdownNodes, RenumberPlan, SourceId, SubTaskEntry, TaskEntry},
+        model::{ItemIdentity, MarkdownNodes, RenumberPlan, SourceId, SubTaskEntry, TaskEntry},
         preservation_events::{PreservationInvalidationReason, PreservationReport},
     },
     dependency_visitor::{DependencyVisitMode, visit_dependency_nodes},
+    edit_report::AnchorlessClause,
 };
 use crate::roadmap::{
     error::{RoadmapError, RoadmapResult},
@@ -30,6 +31,8 @@ struct DependencyRewriteContext<'plan> {
     unresolved_location: Option<SourceLocation>,
     /// Source location of the first unsupported internal-reference range.
     unsupported_range_location: Option<SourceLocation>,
+    /// Anchorless clauses collected so far.
+    anchorless: Vec<AnchorlessClause>,
 }
 
 impl<'plan> DependencyRewriteContext<'plan> {
@@ -41,6 +44,45 @@ impl<'plan> DependencyRewriteContext<'plan> {
             unresolved: Vec::new(),
             unresolved_location: None,
             unsupported_range_location: None,
+            anchorless: Vec::new(),
+        }
+    }
+}
+
+/// Identity of the roadmap item whose dependency regions are being visited.
+///
+/// The preamble has no owning item, so its owner carries no identity or number
+/// and is attributed to the target document.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct ClauseOwner {
+    /// Containing item's identity, or `None` for the preamble.
+    identity: Option<ItemIdentity>,
+    /// Containing item's number after the edit, or `None` for the preamble.
+    current: Option<RoadmapAnchor>,
+}
+
+impl ClauseOwner {
+    /// Owner of the preamble, which has no numbered item.
+    const fn preamble() -> Self {
+        Self {
+            identity: None,
+            current: None,
+        }
+    }
+
+    /// Owner of one numbered item parsed from its identity's source document.
+    const fn item(identity: ItemIdentity, current: RoadmapAnchor) -> Self {
+        Self {
+            identity: Some(identity),
+            current: Some(current),
+        }
+    }
+
+    /// Source document used to resolve the plan and locate diagnostics.
+    const fn source(self) -> SourceId {
+        match self.identity {
+            Some(identity) => identity.source,
+            None => SourceId::Target,
         }
     }
 }
@@ -128,22 +170,29 @@ fn renumber_sub_tasks(
 }
 
 /// Rewrite anchor-like text references using a completed renumbering plan.
+///
+/// Every region this traversal visits is also diagnosed: anchorless `Requires`
+/// keywords are collected in the same pass, so a region added to rewriting is
+/// automatically in scope for warnings. Returns the rewrite count together with
+/// the anchorless clauses in D7 document order.
 pub(super) fn rewrite_dependencies(
     roadmap: &mut RoadmapDocument,
     plan: &RenumberPlan,
     report: &mut PreservationReport,
-) -> RoadmapResult<u64> {
+) -> RoadmapResult<(u64, Vec<AnchorlessClause>)> {
     let mut context = DependencyRewriteContext::new(plan);
-    rewrite_markdown_nodes(&mut roadmap.preamble, SourceId::Target, &mut context);
+    rewrite_markdown_nodes(&mut roadmap.preamble, ClauseOwner::preamble(), &mut context);
 
     for phase in &mut roadmap.phases {
-        rewrite_markdown_nodes(&mut phase.title, phase.identity.source, &mut context);
-        rewrite_markdown_nodes(&mut phase.body, phase.identity.source, &mut context);
-        rewrite_markdown_nodes(&mut phase.trailing, phase.identity.source, &mut context);
+        let phase_owner = ClauseOwner::item(phase.identity, phase.number.into());
+        rewrite_markdown_nodes(&mut phase.title, phase_owner, &mut context);
+        rewrite_markdown_nodes(&mut phase.body, phase_owner, &mut context);
+        rewrite_markdown_nodes(&mut phase.trailing, phase_owner, &mut context);
         for step in &mut phase.steps {
-            rewrite_markdown_nodes(&mut step.title, step.identity.source, &mut context);
-            rewrite_markdown_nodes(&mut step.body, step.identity.source, &mut context);
-            rewrite_markdown_nodes(&mut step.trailing, step.identity.source, &mut context);
+            let step_owner = ClauseOwner::item(step.identity, step.number.into());
+            rewrite_markdown_nodes(&mut step.title, step_owner, &mut context);
+            rewrite_markdown_nodes(&mut step.body, step_owner, &mut context);
+            rewrite_markdown_nodes(&mut step.trailing, step_owner, &mut context);
             let before_tasks = context.rewrite_count;
             for task in &mut step.tasks {
                 rewrite_task_entry(task, &mut context, report);
@@ -169,7 +218,44 @@ pub(super) fn rewrite_dependencies(
             location: context.unresolved_location,
         });
     }
-    Ok(context.rewrite_count)
+    let mut anchorless = context.anchorless;
+    anchorless.sort_by_key(anchorless_order_key);
+    Ok((context.rewrite_count, anchorless))
+}
+
+/// Order anchorless clauses by the D7 key: preamble first, then post-edit
+/// numeric components, then source line and column.
+fn anchorless_order_key(clause: &AnchorlessClause) -> (u8, [u32; 4], usize, usize) {
+    let preamble = u8::from(clause.current.is_some());
+    let components = clause.current.map_or([0; 4], anchor_components);
+    let (line, column) = clause
+        .location
+        .map_or((usize::MAX, usize::MAX), |location| {
+            (location.line, location.column)
+        });
+    (preamble, components, line, column)
+}
+
+/// Return the numeric components of an anchor padded to four levels.
+const fn anchor_components(anchor: RoadmapAnchor) -> [u32; 4] {
+    match anchor {
+        RoadmapAnchor::Phase(phase) => [phase.get(), 0, 0, 0],
+        RoadmapAnchor::Step(step) => [step.phase().get(), step.step(), 0, 0],
+        RoadmapAnchor::Task(task) => {
+            let step = task.step_number();
+            [step.phase().get(), step.step(), task.task(), 0]
+        }
+        RoadmapAnchor::SubTask(sub_task) => {
+            let task = sub_task.task_number();
+            let step = task.step_number();
+            [
+                step.phase().get(),
+                step.step(),
+                task.task(),
+                sub_task.sub_task(),
+            ]
+        }
+    }
 }
 
 /// Rewrite dependency references in a task and its structural descendants.
@@ -181,7 +267,8 @@ fn rewrite_task_entry(
     context: &mut DependencyRewriteContext<'_>,
     report: &mut PreservationReport,
 ) {
-    let summary_changed = rewrite_markdown_nodes(&mut task.summary, task.identity.source, context);
+    let owner = ClauseOwner::item(task.identity, task.number().into());
+    let summary_changed = rewrite_markdown_nodes(&mut task.summary, owner, context);
     let children_changed = rewrite_task_body_children(task, context);
     let task_text_changed = summary_changed || children_changed;
     if task_text_changed && task.clear_original_source() {
@@ -211,10 +298,10 @@ fn rewrite_task_body_children(
     task: &mut TaskEntry,
     context: &mut DependencyRewriteContext<'_>,
 ) -> bool {
-    let source = task.identity.source;
+    let owner = ClauseOwner::item(task.identity, task.number().into());
     let mut changed = false;
     for body in task.body_children_mut() {
-        changed |= rewrite_markdown_nodes(body, source, context);
+        changed |= rewrite_markdown_nodes(body, owner, context);
     }
     changed
 }
@@ -227,10 +314,9 @@ fn rewrite_sub_task_entry(
     context: &mut DependencyRewriteContext<'_>,
     report: &mut PreservationReport,
 ) -> bool {
-    let summary_changed =
-        rewrite_markdown_nodes(&mut sub_task.summary, sub_task.identity.source, context);
-    let body_changed =
-        rewrite_markdown_nodes(&mut sub_task.body, sub_task.identity.source, context);
+    let owner = ClauseOwner::item(sub_task.identity, sub_task.number.into());
+    let summary_changed = rewrite_markdown_nodes(&mut sub_task.summary, owner, context);
+    let body_changed = rewrite_markdown_nodes(&mut sub_task.body, owner, context);
     let changed = summary_changed || body_changed;
     if changed && sub_task.clear_original_source() {
         report.record_invalidation(PreservationInvalidationReason::DependencyRewrite);
@@ -244,23 +330,32 @@ fn rewrite_sub_task_entry(
 /// dependency anchors.
 fn rewrite_markdown_nodes(
     markdown: &mut MarkdownNodes,
-    source: SourceId,
+    owner: ClauseOwner,
     context: &mut DependencyRewriteContext<'_>,
 ) -> bool {
     let before = context.rewrite_count;
     let source_text = markdown.source();
+    let mut anchorless = Vec::new();
     visit_dependency_nodes(
         markdown.nodes_mut(),
         &mut DependencyVisitMode::Rewrite {
-            source,
+            source: owner.source(),
             source_text: source_text.as_deref(),
             plan: context.plan,
             rewrite_count: &mut context.rewrite_count,
             unresolved: &mut context.unresolved,
             unresolved_location: &mut context.unresolved_location,
             unsupported_range_location: &mut context.unsupported_range_location,
+            anchorless: &mut anchorless,
         },
     );
+    context
+        .anchorless
+        .extend(anchorless.into_iter().map(|location| AnchorlessClause {
+            identity: owner.identity,
+            current: owner.current,
+            location,
+        }));
     if context.rewrite_count > before {
         markdown.clear_original_blocks();
     }
@@ -277,3 +372,7 @@ fn to_number(value: usize, label: &str) -> RoadmapResult<u32> {
         location: None,
     })
 }
+
+#[cfg(test)]
+#[path = "rewrite_anchorless_tests.rs"]
+mod rewrite_anchorless_tests;

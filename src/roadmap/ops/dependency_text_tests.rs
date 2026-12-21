@@ -2,7 +2,7 @@
 
 use rstest::rstest;
 
-use super::{DependencyReferenceClassification, classify_dependency_reference, rewrite_text_value};
+use super::{DependencyReferenceClassification, DependencyText, rewrite_text_value};
 use crate::roadmap::{
     model::{RenumberPlan, SourceId},
     parse_anchor,
@@ -85,18 +85,22 @@ fn dependency_reference_classification_handles_candidate_context(
         .expect("test candidate should appear in the value");
     let end = start + candidate.len();
     let expected = match expected_case {
-        ExpectedClassification::Reference(raw) => DependencyReferenceClassification::Reference(
-            parse_anchor(raw).expect("test anchor should parse"),
-        ),
+        ExpectedClassification::Reference(raw) => DependencyReferenceClassification::Reference {
+            anchor: parse_anchor(raw).expect("test anchor should parse"),
+            keyword: 0,
+        },
         ExpectedClassification::InvalidDependencyToken => {
-            DependencyReferenceClassification::InvalidDependencyToken
+            DependencyReferenceClassification::InvalidDependencyToken { keyword: 0 }
         }
         ExpectedClassification::NotDependencyReference => {
             DependencyReferenceClassification::NotDependencyReference
         }
     };
 
-    assert_eq!(classify_dependency_reference(value, start, end), expected);
+    assert_eq!(
+        DependencyText(value).classify_dependency_reference(start, end),
+        expected
+    );
 }
 
 #[rstest]
@@ -112,7 +116,7 @@ fn dependency_reference_classification_rejects_alphanumeric_boundaries(
     let end = start + candidate.len();
 
     assert_eq!(
-        classify_dependency_reference(value, start, end),
+        DependencyText(value).classify_dependency_reference(start, end),
         DependencyReferenceClassification::NotDependencyReference,
     );
 }

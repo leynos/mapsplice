@@ -520,6 +520,25 @@ mutations = []
 evidence = []
 
 [[claim]]
+id = "ANCHORLESS-SAMPLED"
+title = "Sampled evidence: a `Requires` keyword with no owned anchor is reported as anchorless"
+result_class = "sampled"
+recorded_result = "sampled"
+reviewed_by = "issue-157 review"
+executable_file = "src/roadmap/ops/dependency_text.rs"
+executable_function = "anchorless_dependency_keywords"
+input_domain = "Dependency text groups and their separated inline-group segments, including malformed tokens, non-local citations and anchorless keywords."
+prerequisites = ["The caller supplies the flattened source text and the segments that separate inline groups, as the rewrite traversal visited them."]
+argument_preparation = "The rewrite traversal passes the real parsed paragraph text and inline-group segments; the enumeration and property tests call the function with constructed text groups."
+production_callers = [
+    { file = "src/roadmap/ops/dependency_group.rs", function = "record_group_tokens", review_aid = true },
+]
+trust_dependencies = ["MDAST-PARSER"]
+witnesses = ["W-ANCHORLESS-ENUMERATION", "W-ANCHORLESS-PROPERTY", "W-ANCHORLESS-GOLDEN"]
+mutations = []
+evidence = []
+
+[[claim]]
 id = "ORACLE-SAMPLED-166"
 title = "Sampled evidence: independent oracles and generated edits agree with the production pipeline"
 result_class = "sampled"
@@ -996,6 +1015,38 @@ function = "f4_nested_requires_clause_positions"
 attribute = "rstest"
 registered_by = "tests/roadmap_golden.rs"
 demonstrates = "Nested-bullet, continuation and inline clause positions are rewritten together."
+
+[[witness]]
+id = "W-ANCHORLESS-ENUMERATION"
+claim = "ANCHORLESS-SAMPLED"
+kind = "unit"
+file = "src/roadmap/ops/anchorless_enumeration_tests.rs"
+function = "anchorless_enumeration_matches_metamorphic_oracle"
+attribute = "test"
+registered_by = "src/roadmap/ops/dependency_text.rs"
+demonstrates = "Every lexeme sequence up to five tokens classified by the production function agrees with a structurally different metamorphic oracle."
+
+[[witness]]
+id = "W-ANCHORLESS-PROPERTY"
+claim = "ANCHORLESS-SAMPLED"
+kind = "property"
+file = "src/roadmap/ops/anchorless_enumeration_property_tests.rs"
+function = "anchorless_property_matches_metamorphic_oracle"
+attribute = "test"
+registered_by = "src/roadmap/ops/anchorless_enumeration_tests.rs"
+demonstrates = "Generated token sequences agree with the metamorphic oracle beyond the bounded enumeration."
+
+[[witness]]
+id = "W-ANCHORLESS-GOLDEN"
+claim = "ANCHORLESS-SAMPLED"
+kind = "golden"
+file = "tests/roadmap_golden/contracts.rs"
+function = "c3_anchorless_requires_warning"
+attribute = "rstest"
+registered_by = "tests/roadmap_golden.rs"
+cargo_target = "roadmap_golden"
+cargo_filter = "contracts::c3_anchorless_requires_warning"
+demonstrates = "An edit over the golden anchorless fixture returns the anchorless-clause warning while preserving the clause and standard output."
 
 [[witness]]
 id = "W-TASK-SOURCE-PROPERTY"

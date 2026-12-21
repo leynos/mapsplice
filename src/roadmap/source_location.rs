@@ -12,6 +12,8 @@ use markdown::{
     unist::{Point, Position},
 };
 
+use super::source_location_alignment::offsets_for_value;
+
 /// One-based source coordinates captured from a Markdown parser point.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SourceLocation {
@@ -36,147 +38,222 @@ pub(crate) const fn source_location(position: &Position) -> SourceLocation {
     }
 }
 
-/// Map a byte range inside a text node to the source coordinates of its start.
+/// Map several byte ranges inside one text node with a single alignment.
 ///
-/// Markdown normalizes soft line endings and strips the indentation of
-/// continuation lines, so a text node's value is not a slice of the document.
-/// When the document is known, the token is located inside the node's own
-/// source span, which keeps a diagnostic on the token even on a wrapped line.
-/// Without the document the value is folded from the node's start, which is
-/// exact for a single-line node and for the first line of a wrapped one.
+/// Markdown normalizes soft line endings, decodes character references and
+/// backslash escapes, and strips continuation indentation, so a text node's
+/// value is not a slice of the document. When the document is known, the
+/// node's decoded value is aligned with its raw source span once, then all
+/// requested start offsets are folded in one pass over the raw source using
+/// byte columns and four-byte tab stops. Ranges that cannot be located in the
+/// source document fall back independently to folding the decoded value from
+/// the node start.
+///
+/// A single-element slice maps one range. Without the document the value is
+/// folded from the node's start, which is exact for a single-line node and for
+/// the first line of a wrapped one.
 ///
 /// # Examples
 ///
 /// ```text
 /// // Source, parsed into one text node whose value is
-/// // "Requires 1.1.2\nand 1.0.1.":
+/// // "Requires 1.1.2 and 1.0.1.":
 /// //
-/// //   line 7: "  Requires 1.1.2"
-/// //   line 8: "  and 1.0.1."
+/// //   line 7: "  Requires 1.1.2 and 1.0.1."
 /// //
-/// // Offset 19..24 is "1.0.1"; the source location is line 8, column 7.
+/// // Ranges 11..16 and 21..26 start at column 12 and column 22.
 /// ```
-pub(crate) fn source_location_at(
+pub(crate) fn source_locations_at(
     text: &Text,
     source: Option<&str>,
-    range: Range<usize>,
-) -> Option<SourceLocation> {
-    let position = text.position.as_ref()?;
-    if let Some(document) = source
-        && let Some(location) = locate_in_source(text, document, &range)
-    {
-        return Some(location);
+    ranges: &[Range<usize>],
+) -> Vec<Option<SourceLocation>> {
+    if ranges.is_empty() {
+        return Vec::new();
     }
-    fold_from_start(&position.start, &text.value, range.start)
+    let Some(position) = text.position.as_ref() else {
+        return vec![None; ranges.len()];
+    };
+    let fallback_offsets: Vec<usize> = ranges.iter().map(|range| range.start).collect();
+    let mut locations = fold_offsets(&position.start, &text.value, &fallback_offsets);
+    locate_in_source(text, source, ranges, &mut locations);
+    locations
 }
 
-/// Locate a token inside the node's own span of the original document.
-fn locate_in_source(text: &Text, source: &str, range: &Range<usize>) -> Option<SourceLocation> {
-    let position = text.position.as_ref()?;
+/// Locate valid requested ranges inside the node's raw source span.
+///
+/// Ranges that cannot align to the raw source keep their decoded-value
+/// fallback location; aligned ranges are overwritten with raw-source columns.
+fn locate_in_source(
+    text: &Text,
+    source: Option<&str>,
+    ranges: &[Range<usize>],
+    locations: &mut [Option<SourceLocation>],
+) {
+    let (Some(document), Some(position)) = (source, text.position.as_ref()) else {
+        return;
+    };
+    let Some((node_source, offsets)) = node_value_offsets(text, position, document) else {
+        return;
+    };
+    let targets = raw_targets(text, ranges, &offsets, node_source);
+    if targets.is_empty() {
+        return;
+    }
+    let raw_offsets: Vec<usize> = targets.iter().map(|&(_, offset)| offset).collect();
+    let folded = fold_offsets(&position.start, node_source, &raw_offsets);
+    for ((index, _), location) in targets.into_iter().zip(folded) {
+        store_location(locations, index, location);
+    }
+}
+
+/// Return the node's raw source span and decoded-byte alignment when valid.
+fn node_value_offsets<'a>(
+    text: &Text,
+    position: &Position,
+    document: &'a str,
+) -> Option<(&'a str, Vec<usize>)> {
+    let span = position.start.offset..position.end.offset;
+    let node_source = document.get(span)?;
+    let offsets = offsets_for_value(node_source, &text.value)?;
+    Some((node_source, offsets))
+}
+
+/// Select each range's byte offset in the raw node source, when it aligns.
+fn raw_targets(
+    text: &Text,
+    ranges: &[Range<usize>],
+    offsets: &[usize],
+    node_source: &str,
+) -> Vec<(usize, usize)> {
+    ranges
+        .iter()
+        .enumerate()
+        .filter_map(|(index, range)| {
+            range_raw_offset(text, range, offsets, node_source)
+                .map(|raw_offset| (index, raw_offset))
+        })
+        .collect()
+}
+
+/// Return the raw byte offset for one decoded range start when it is valid.
+fn range_raw_offset(
+    text: &Text,
+    range: &Range<usize>,
+    offsets: &[usize],
+    node_source: &str,
+) -> Option<usize> {
     let token = text.value.get(range.clone())?;
     if token.is_empty() {
         return None;
     }
-    let span = position.start.offset..position.end.offset;
-    let node_source = source.get(span.clone())?;
-    // Repeated anchors are common, so match the same occurrence the value has.
-    let occurrence = text.value.get(..range.start)?.matches(token).count();
-    let token_offset = node_source.match_indices(token).nth(occurrence)?.0;
-    let prefix = source.get(span.start..span.start + token_offset)?;
-    fold_from_start(&position.start, prefix, prefix.len())
+    let raw_offset = *offsets.get(range.start)?;
+    node_source.get(..raw_offset).map(|_| raw_offset)
 }
 
-/// Advance a start point over a prefix, counting line breaks and characters.
-fn fold_from_start(start: &Point, value: &str, offset: usize) -> Option<SourceLocation> {
-    let prefix = value.get(..offset)?;
-    let (line, column) =
-        prefix
-            .chars()
-            .fold((start.line, start.column), |(line, column), character| {
-                if character == '\n' {
-                    (line + 1, 1)
-                } else {
-                    (line, column + 1)
-                }
-            });
-    Some(SourceLocation { line, column })
+/// Store a computed location when its result slot exists.
+fn store_location(
+    locations: &mut [Option<SourceLocation>],
+    index: usize,
+    location: Option<SourceLocation>,
+) {
+    if let Some(slot) = locations.get_mut(index) {
+        *slot = location;
+    }
 }
 
-#[cfg(test)]
-mod tests {
-    //! Generated checks that a wrapped token reports its source coordinates.
+/// Fold several byte-prefix offsets of `value` from `start` in one pass.
+///
+/// Each result matches folding the prefix ending at that byte offset from
+/// `start`. Offsets beyond the value length produce `None`.
+fn fold_offsets(start: &Point, value: &str, offsets: &[usize]) -> Vec<Option<SourceLocation>> {
+    let mut ordered: Vec<(usize, usize)> = offsets
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(|&(_, offset)| offset <= value.len())
+        .map(|(result_index, offset)| (offset, result_index))
+        .collect();
+    ordered.sort_unstable_by_key(|&(offset, _)| offset);
+    let mut locations = vec![None; offsets.len()];
+    let mut cursor = FoldCursor::new(start, value.as_bytes());
+    for (target, result_index) in ordered {
+        cursor.advance(target);
+        store_location(&mut locations, result_index, Some(cursor.location()));
+    }
+    locations
+}
 
-    use markdown::{
-        ParseOptions,
-        mdast::{Node, Text},
-        to_mdast,
-    };
-    use proptest::prelude::*;
+/// Cursor that folds byte prefixes of one value into source coordinates.
+struct FoldCursor<'a> {
+    /// Bytes being folded.
+    bytes: &'a [u8],
+    /// Next byte index to fold.
+    index: usize,
+    /// Current one-based line.
+    line: usize,
+    /// Current one-based column.
+    column: usize,
+    /// Whether the previous folded byte was a carriage return.
+    pending_carriage_return: bool,
+}
 
-    use super::source_location_at;
-
-    /// Return the single text node of the document's wrapped paragraph.
-    fn wrapped_text(source: &str) -> Text {
-        let Node::Root(root) =
-            to_mdast(source, &ParseOptions::gfm()).expect("fixture should parse")
-        else {
-            panic!("fixture should parse to a root");
-        };
-        let Some(Node::Paragraph(paragraph)) = root.children.get(1) else {
-            panic!("the second block should be the wrapped paragraph");
-        };
-        let Some(Node::Text(text)) = paragraph.children.first() else {
-            panic!("the wrapped paragraph should start with text");
-        };
-        text.clone()
+impl<'a> FoldCursor<'a> {
+    /// Start folding `bytes` from `start`.
+    const fn new(start: &Point, bytes: &'a [u8]) -> Self {
+        Self {
+            bytes,
+            index: 0,
+            line: start.line,
+            column: start.column,
+            pending_carriage_return: false,
+        }
     }
 
-    /// Return the offset of the second occurrence of `token`, when present.
-    fn second_occurrence(value: &str, token: &str) -> Option<usize> {
-        let first = value.find(token)?;
-        let rest = first + token.len();
-        value.get(rest..)?.find(token).map(|offset| rest + offset)
+    /// Fold bytes up to `target`, matching prefix folding for carriage returns.
+    fn advance(&mut self, target: usize) {
+        while self.index < target {
+            let Some(byte) = self.bytes.get(self.index).copied() else {
+                break;
+            };
+            self.index += 1;
+            if self.pending_carriage_return && byte == b'\n' {
+                self.pending_carriage_return = false;
+                continue;
+            }
+            self.pending_carriage_return = false;
+            self.fold_byte(byte);
+        }
     }
 
-    proptest! {
-        #![proptest_config(ProptestConfig {
-            cases: 32,
-            .. ProptestConfig::default()
-        })]
+    /// Apply one byte to the line and column counters.
+    const fn fold_byte(&mut self, byte: u8) {
+        match byte {
+            b'\n' => self.advance_line(),
+            b'\r' => {
+                self.advance_line();
+                self.pending_carriage_return = true;
+            }
+            b'\t' => self.column = ((self.column + 3) & !3) + 1,
+            _ => self.column += 1,
+        }
+    }
 
-        /// The continuation line's indentation is stripped from the text value,
-        /// so the value alone would place the token too early. The reported
-        /// column must come from the source line instead.
-        #[test]
-        fn wrapped_token_reports_its_source_column(
-            indent in 0usize..4,
-            token in prop_oneof![Just("1.1.1"), Just("12.3.4"), Just("2.0.7")],
-            prefix in "[a-z]{1,12}",
-            line_ending in prop_oneof![Just("\n"), Just("\r\n")],
-        ) {
-            let padding = " ".repeat(indent);
-            // The clause carries text before its first token so a mapping that
-            // assumed the token opened the line cannot pass, and the line
-            // ending varies because CRLF shifts nothing but the trailing byte
-            // of each line the locator walks.
-            let source = format!(
-                concat!(
-                    "Intro.{line_ending}{line_ending}",
-                    "Requires {prefix} {token}{line_ending}",
-                    "{padding}and {token}.{line_ending}",
-                ),
-                prefix = prefix.as_str(),
-                token = token,
-                padding = padding,
-                line_ending = line_ending,
-            );
-            let text = wrapped_text(&source);
-            let start = second_occurrence(&text.value, token)
-                .expect("the generated clause should repeat its token");
-            let location = source_location_at(&text, Some(&source), start..start + token.len())
-                .expect("a token inside the node's span should have a location");
-            prop_assert_eq!(location.line, 4);
-            prop_assert_eq!(location.column, indent + 5);
+    /// Move to column one on the next line.
+    const fn advance_line(&mut self) {
+        self.line += 1;
+        self.column = 1;
+    }
+
+    /// Return the location at the current folded prefix.
+    const fn location(&self) -> SourceLocation {
+        SourceLocation {
+            line: self.line,
+            column: self.column,
         }
     }
 }
+
+#[cfg(test)]
+#[path = "source_location_tests.rs"]
+mod tests;

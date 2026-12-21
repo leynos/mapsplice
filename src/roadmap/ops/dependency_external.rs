@@ -20,7 +20,7 @@
 
 use std::ops::Range;
 
-use super::dependency_bytes::{byte_at, consume_digits, is_dotted_continuation, is_word_start};
+use super::dependency_bytes::ByteCursor;
 
 /// Document types accepted before a number.
 const DOCUMENT_TYPES: [&str; 2] = ["RFC", "ADR"];
@@ -94,11 +94,11 @@ pub(crate) fn scan(value: &str, start: usize) -> Result<Option<ExternalScan>, Sc
 /// where the next reference starts, so the two decisions cannot disagree.
 fn document_prefix(bytes: &[u8], start: usize) -> Option<(&'static str, usize, usize)> {
     let kind = document_kind_at(bytes, start)?;
-    if !is_word_start(bytes, start) {
+    if !ByteCursor::at(bytes, start).is_word_start() {
         return None;
     }
     let number_start = number_start_after_type(bytes, start + kind.len())?;
-    let number_end = consume_digits(bytes, number_start);
+    let number_end = ByteCursor::at(bytes, number_start).consume_digits();
     if number_end == number_start || continues_number(bytes, number_end) {
         return None;
     }
@@ -108,15 +108,17 @@ fn document_prefix(bytes: &[u8], start: usize) -> Option<(&'static str, usize, u
 /// Return whether a digit run ending at `end` continues into a larger word or
 /// dotted number, so it cannot be a complete document number or reference.
 fn continues_number(bytes: &[u8], end: usize) -> bool {
-    byte_at(bytes, end).is_some_and(|byte| byte.is_ascii_alphanumeric())
-        || is_dotted_continuation(bytes, end)
+    ByteCursor::at(bytes, end)
+        .byte_at()
+        .is_some_and(|byte| byte.is_ascii_alphanumeric())
+        || ByteCursor::at(bytes, end).is_dotted_continuation()
 }
 
 /// Return the document type spelled at `start`, when it is `RFC` or `ADR`.
 fn document_kind_at(bytes: &[u8], start: usize) -> Option<&'static str> {
     DOCUMENT_TYPES
         .into_iter()
-        .find(|kind| super::dependency_bytes::starts_with(bytes, start, kind.as_bytes()))
+        .find(|kind| ByteCursor::at(bytes, start).starts_with(kind.as_bytes()))
 }
 
 /// Return where the document number begins after the type and its separator.
@@ -126,14 +128,14 @@ fn document_kind_at(bytes: &[u8], start: usize) -> Option<&'static str> {
 /// non-breaking space therefore still separates `RFC` from its number, so the
 /// digits are never mistaken for a roadmap anchor and rewritten.
 fn number_start_after_type(bytes: &[u8], after_type: usize) -> Option<usize> {
-    if byte_at(bytes, after_type)? == b'-' {
+    if ByteCursor::at(bytes, after_type).byte_at()? == b'-' {
         return Some(after_type + 1);
     }
     if !is_whitespace_start(bytes, after_type) {
         return None;
     }
     let after_space = skip_whitespace_unicode(bytes, after_type);
-    match byte_at(bytes, after_space)? {
+    match ByteCursor::at(bytes, after_space).byte_at()? {
         b'-' => Some(after_space + 1),
         _ => Some(after_space),
     }
@@ -213,7 +215,7 @@ fn next_reference(value: &str, end: usize) -> Result<Option<ReferenceToken>, Sca
     let bytes = value.as_bytes();
     let after_space = skip_whitespace_unicode(bytes, end);
     let mut separator_end = after_space;
-    if byte_at(bytes, separator_end) == Some(b',') {
+    if ByteCursor::at(bytes, separator_end).byte_at() == Some(b',') {
         separator_end = skip_whitespace_unicode(bytes, separator_end + 1);
     } else if separator_end == end {
         return Ok(None);
@@ -258,7 +260,10 @@ fn next_reference(value: &str, end: usize) -> Result<Option<ReferenceToken>, Sca
 /// Consume the ASCII letters at the start of a reference, or return `None`.
 fn consume_letters(bytes: &[u8], start: usize) -> Option<usize> {
     let mut index = start;
-    while byte_at(bytes, index).is_some_and(|byte| byte.is_ascii_alphabetic()) {
+    while ByteCursor::at(bytes, index)
+        .byte_at()
+        .is_some_and(|byte| byte.is_ascii_alphabetic())
+    {
         index += 1;
     }
     (index > start).then_some(index)
@@ -270,12 +275,12 @@ fn consume_letters(bytes: &[u8], start: usize) -> Option<usize> {
 /// number (`G1.2`), not a reference, while a terminal full stop (`G1.`) remains
 /// a valid reference ending.
 fn consume_reference_tail(bytes: &[u8], letters_end: usize) -> Option<usize> {
-    let digits_start = if byte_at(bytes, letters_end) == Some(b'-') {
+    let digits_start = if ByteCursor::at(bytes, letters_end).byte_at() == Some(b'-') {
         letters_end + 1
     } else {
         letters_end
     };
-    let digits_end = consume_digits(bytes, digits_start);
+    let digits_end = ByteCursor::at(bytes, digits_start).consume_digits();
     if digits_end == digits_start || continues_number(bytes, digits_end) {
         return None;
     }
@@ -284,7 +289,7 @@ fn consume_reference_tail(bytes: &[u8], letters_end: usize) -> Option<usize> {
 
 /// Return the end of a `-` range whose second endpoint is another reference.
 fn range_after(bytes: &[u8], end: usize) -> Option<usize> {
-    if byte_at(bytes, end) != Some(b'-') {
+    if ByteCursor::at(bytes, end).byte_at() != Some(b'-') {
         return None;
     }
     let second_start = end + 1;

@@ -217,28 +217,14 @@ impl ReferenceContext<'_> {
     /// hyphenated text such as `task-2.1.1` has no preceding document reference
     /// and is left to the base anchor scanner.
     fn has_document_reference_prefix(self) -> bool {
-        let mut words: Vec<&str> = self
+        let mut words: Vec<ContextToken<'_>> = self
             .0
             .split(|character: char| character.is_whitespace() || character == ',')
-            .map(normalize_context_token)
-            .filter(|word| !word.is_empty())
+            .map(ContextToken::normalized)
+            .filter(|word| !word.0.is_empty())
             .collect();
-        let Some(prefix) = words.pop() else {
-            return false;
-        };
-        if !is_reference_prefix(prefix) {
-            return false;
-        }
-        while let Some(word) = words.pop() {
-            if is_document_token(word) || is_spaced_document_tail(&words, word) {
-                return true;
-            }
-            if is_reference_list_filler(word) || is_internal_reference_token(word) {
-                continue;
-            }
-            return false;
-        }
-        false
+        words.pop().is_some_and(ContextToken::is_reference_prefix)
+            && has_document_before_references(&mut words)
     }
 
     /// Decide whether this candidate is owned by a foreign or document cue.
@@ -273,84 +259,109 @@ impl ReferenceContext<'_> {
             return before_hyphen
                 .split_whitespace()
                 .next_back()
-                .map(trim_leading_context_punctuation)
-                .is_some_and(is_document_type);
+                .map(ContextToken::leading_punctuation_removed)
+                .is_some_and(ContextToken::is_document_type);
         }
         self.0
             .split_whitespace()
             .next_back()
-            .map(trim_leading_context_punctuation)
-            .is_some_and(is_document_type)
+            .map(ContextToken::leading_punctuation_removed)
+            .is_some_and(ContextToken::is_document_type)
     }
 }
 
-/// Strip punctuation around a context token without losing a hyphen that
-/// belongs to a spaced number or an incomplete internal-reference prefix.
-fn normalize_context_token(token: &str) -> &str {
-    if !token.bytes().any(|byte| byte.is_ascii_alphanumeric()) {
-        return token;
+/// A borrowed citation token with its own normalization and lexical grammar.
+#[derive(Clone, Copy)]
+struct ContextToken<'a>(&'a str);
+
+impl<'a> ContextToken<'a> {
+    /// Strip punctuation around a context token without losing a hyphen that
+    /// belongs to a spaced number or an incomplete internal-reference prefix.
+    fn normalized(token: &'a str) -> Self {
+        if !token.bytes().any(|byte| byte.is_ascii_alphanumeric()) {
+            return Self(token);
+        }
+        Self(
+            token
+                .trim_start_matches(|character: char| !character.is_ascii_alphanumeric())
+                .trim_end_matches(|character: char| {
+                    !character.is_ascii_alphanumeric() && character != '-'
+                }),
+        )
     }
-    token
-        .trim_start_matches(|character: char| !character.is_ascii_alphanumeric())
-        .trim_end_matches(|character: char| !character.is_ascii_alphanumeric() && character != '-')
-}
 
-/// Strip opening punctuation from a token that directly precedes a candidate.
-fn trim_leading_context_punctuation(token: &str) -> &str {
-    token.trim_start_matches(|character: char| !character.is_ascii_alphanumeric())
-}
-
-/// Return whether `token` names an RFC or ADR document type.
-fn is_document_type(token: &str) -> bool { matches!(token, "RFC" | "ADR") }
-
-/// Return whether `token` is a letters-then-hyphen prefix such as `G-`.
-fn is_reference_prefix(token: &str) -> bool {
-    let Some(letters) = token.strip_suffix('-') else {
-        return false;
-    };
-    !letters.is_empty() && letters.bytes().all(|byte| byte.is_ascii_alphabetic())
-}
-
-/// Return whether `token` is empty or the connective `and`.
-fn is_reference_list_filler(token: &str) -> bool { matches!(token, "" | "and") }
-
-/// Return whether `token` is a hyphenated document reference such as `RFC-0002`.
-fn is_document_token(token: &str) -> bool {
-    ["RFC-", "ADR-"]
-        .into_iter()
-        .any(|prefix| token.strip_prefix(prefix).is_some_and(is_ascii_digits))
-}
-
-/// Return whether `token` completes a spaced document number such as `RFC 0002`
-/// or `RFC -0002`, both of which the external lexer accepts.
-fn is_spaced_document_tail(words: &[&str], token: &str) -> bool {
-    let number = token.strip_prefix('-').unwrap_or(token);
-    is_ascii_digits(number)
-        && words
-            .last()
-            .is_some_and(|kind| matches!(*kind, "RFC" | "ADR"))
-}
-
-/// Return whether `token` is a complete or dotted internal reference such as `G1`,
-/// `G-2`, or `G-2.1`.
-fn is_internal_reference_token(token: &str) -> bool {
-    let letters = token.bytes().take_while(u8::is_ascii_alphabetic).count();
-    if letters == 0 {
-        return false;
+    /// Strip opening punctuation from a token that directly precedes a candidate.
+    fn leading_punctuation_removed(token: &'a str) -> Self {
+        Self(token.trim_start_matches(|character: char| !character.is_ascii_alphanumeric()))
     }
-    let tail = token.get(letters..).unwrap_or_default();
-    let digits = tail.strip_prefix('-').unwrap_or(tail);
-    is_dotted_digits(digits)
+
+    /// Return whether `token` names an RFC or ADR document type.
+    fn is_document_type(self) -> bool { matches!(self.0, "RFC" | "ADR") }
+
+    /// Return whether `token` is a letters-then-hyphen prefix such as `G-`.
+    fn is_reference_prefix(self) -> bool {
+        let Some(letters) = self.0.strip_suffix('-') else {
+            return false;
+        };
+        !letters.is_empty() && letters.bytes().all(|byte| byte.is_ascii_alphabetic())
+    }
+
+    /// Return whether `token` is empty or the connective `and`.
+    fn is_reference_list_filler(self) -> bool { matches!(self.0, "" | "and") }
+
+    /// Return whether `token` is a hyphenated document reference such as `RFC-0002`.
+    fn is_document_token(self) -> bool {
+        ["RFC-", "ADR-"].into_iter().any(|prefix| {
+            self.0
+                .strip_prefix(prefix)
+                .is_some_and(|number| Self(number).is_ascii_digits())
+        })
+    }
+
+    /// Check whether this numeric token follows a separated document type.
+    fn is_spaced_document_tail(self, words: &[Self]) -> bool {
+        Self(self.0.strip_prefix('-').unwrap_or(self.0)).is_ascii_digits()
+            && words.last().is_some_and(|kind| kind.is_document_type())
+    }
+
+    /// Return whether `token` is a complete or dotted internal reference such as `G1`,
+    /// `G-2`, or `G-2.1`.
+    fn is_internal_reference_token(self) -> bool {
+        let letters = self.0.bytes().take_while(u8::is_ascii_alphabetic).count();
+        if letters == 0 {
+            return false;
+        }
+        let tail = self.0.get(letters..).unwrap_or_default();
+        let digits = tail.strip_prefix('-').unwrap_or(tail);
+        Self(digits).is_dotted_digits()
+    }
+
+    /// Return whether `value` is one or more dot-separated ASCII digit runs.
+    fn is_dotted_digits(self) -> bool {
+        !self.0.is_empty()
+            && self
+                .0
+                .split('.')
+                .all(|number| Self(number).is_ascii_digits())
+    }
+
+    /// Return whether `value` is a non-empty run of ASCII digits.
+    fn is_ascii_digits(self) -> bool {
+        !self.0.is_empty() && self.0.bytes().all(|byte| byte.is_ascii_digit())
+    }
 }
 
-/// Return whether `value` is one or more dot-separated ASCII digit runs.
-fn is_dotted_digits(value: &str) -> bool {
-    !value.is_empty() && value.split('.').all(is_ascii_digits)
-}
-
-/// Return whether `value` is a non-empty run of ASCII digits.
-fn is_ascii_digits(value: &str) -> bool {
-    !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit())
+/// Walk a reference list backwards until its document or a prose boundary.
+fn has_document_before_references(words: &mut Vec<ContextToken<'_>>) -> bool {
+    while let Some(word) = words.pop() {
+        if word.is_document_token() || word.is_spaced_document_tail(words) {
+            return true;
+        }
+        if !word.is_reference_list_filler() && !word.is_internal_reference_token() {
+            return false;
+        }
+    }
+    false
 }
 
 /// Exclude references that name another roadmap or documentary provenance.

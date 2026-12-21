@@ -2,20 +2,25 @@
 //!
 //! The traversal walks Markdown nodes and hands each run of adjacent text and
 //! break nodes to [`visit_text_group`]. Rewriting resolves anchors through a
-//! renumber plan; collection records every clause token, including external
-//! design-document references, for the export adapter. Both share one scanner so
-//! they cannot disagree about what a clause contains.
+//! renumber plan and records anchorless keywords for warnings; collection
+//! records every clause token, including external design-document references,
+//! for the export adapter. Both share one scanner so they cannot disagree about
+//! what a clause contains.
 
-use markdown::mdast::Node;
+use std::ops::Range;
+
+use markdown::mdast::{Node, Text};
 
 use super::{
     super::{
         RoadmapAnchor,
         model::{RenumberPlan, SourceId},
+        source_location::source_locations_at,
     },
+    dependency_containers::visit_container_node,
     dependency_external::ExternalReference,
     dependency_group::visit_text_group,
-    dependency_text::is_clause_text,
+    dependency_text::{ClauseTokenKind, clause_tokens, is_clause_text, rewrite_text_value},
 };
 use crate::roadmap::source_location::SourceLocation;
 
@@ -61,6 +66,8 @@ pub(crate) enum DependencyVisitMode<'a> {
         unresolved_location: &'a mut Option<SourceLocation>,
         /// Location of the first unsupported internal-reference range.
         unsupported_range_location: &'a mut Option<SourceLocation>,
+        /// Source locations of anchorless keywords found in this rewrite pass.
+        anchorless: &'a mut Vec<Option<SourceLocation>>,
     },
     /// Collect tokens and text-node source positions without mutation.
     Collect {
@@ -144,48 +151,82 @@ const fn should_skip_checkbox(node: Option<&Node>, mode: &DependencyVisitMode<'_
         ) if item.checked.is_some()
     )
 }
-/// Visit children of a Markdown container while respecting excluded leaves.
-///
-/// Inline code, HTML, and link destinations are leaves and are never visited. A
-/// footnote definition is citation material, not roadmap content, so its text is
-/// never scanned or rewritten as a dependency.
-fn visit_container_node(node: &mut Node, mode: &mut DependencyVisitMode<'_>) {
-    match node {
-        Node::Root(root) => visit_dependency_nodes(&mut root.children, mode),
-        Node::Paragraph(paragraph) => visit_dependency_nodes(&mut paragraph.children, mode),
-        Node::Heading(heading) => visit_dependency_nodes(&mut heading.children, mode),
-        Node::Blockquote(blockquote) => visit_dependency_nodes(&mut blockquote.children, mode),
-        Node::List(list) => visit_dependency_nodes(&mut list.children, mode),
-        Node::ListItem(item) => visit_dependency_nodes(&mut item.children, mode),
-        Node::Table(table) => visit_dependency_nodes(&mut table.children, mode),
-        Node::TableRow(row) => visit_dependency_nodes(&mut row.children, mode),
-        Node::TableCell(cell) => visit_dependency_nodes(&mut cell.children, mode),
-        Node::FootnoteDefinition(_) | Node::Break(_) | Node::Text(_) => {}
-        _ => visit_inline_container_node(node, mode),
+
+/// Build a collected token from a clause token and its source location.
+pub(super) fn collected_token(
+    kind: ClauseTokenKind,
+    location: Option<SourceLocation>,
+) -> CollectedToken {
+    match kind {
+        ClauseTokenKind::Anchor(anchor) => CollectedToken::Anchor { anchor, location },
+        ClauseTokenKind::External(external) => CollectedToken::External { external, location },
+        ClauseTokenKind::UnsupportedRange => CollectedToken::UnsupportedRange { location },
     }
 }
 
-/// Visit children of an inline Markdown container.
-///
-/// Link children are visible text; destinations remain excluded.
-fn visit_inline_container_node(node: &mut Node, mode: &mut DependencyVisitMode<'_>) {
-    match node {
-        Node::Emphasis(emphasis) => visit_dependency_nodes(&mut emphasis.children, mode),
-        Node::Strong(strong) => visit_dependency_nodes(&mut strong.children, mode),
-        Node::Delete(delete) => visit_dependency_nodes(&mut delete.children, mode),
-        Node::Link(link) => visit_dependency_nodes(&mut link.children, mode),
-        Node::LinkReference(link) => visit_dependency_nodes(&mut link.children, mode),
-        _ => visit_mdx_container_node(node, mode),
+/// Visit one text node with the same scanner used for mixed hard-break runs.
+pub(super) fn visit_single_text(text: &mut Text, mode: &mut DependencyVisitMode<'_>) {
+    match mode {
+        DependencyVisitMode::Rewrite {
+            source,
+            source_text,
+            plan,
+            rewrite_count,
+            unresolved,
+            unresolved_location,
+            unsupported_range_location,
+            anchorless,
+        } => {
+            let report = rewrite_text_value(&text.value, *source, plan);
+            let has_unresolved =
+                unresolved_location.is_none() && report.first_unresolved_range.is_some();
+            let needs_unsupported =
+                unsupported_range_location.is_none() && report.unsupported_range.is_some();
+            let anchorless_count = report.anchorless_keywords.len();
+            let ranges: Vec<_> = report
+                .first_unresolved_range
+                .iter()
+                .filter(|_| has_unresolved)
+                .chain(report.anchorless_keywords.iter())
+                .chain(
+                    report
+                        .unsupported_range
+                        .iter()
+                        .filter(|_| needs_unsupported),
+                )
+                .cloned()
+                .collect();
+            let mut locations = source_locations_at(text, *source_text, &ranges).into_iter();
+            if has_unresolved {
+                **unresolved_location = locations.next().flatten();
+            }
+            anchorless.extend(locations.by_ref().take(anchorless_count));
+            if needs_unsupported {
+                **unsupported_range_location = locations.next().flatten();
+            }
+            unresolved.extend(report.unresolved);
+            text.value = report.value;
+            **rewrite_count += report.rewrite_count;
+        }
+        DependencyVisitMode::Collect {
+            references,
+            source_text,
+            ..
+        } => {
+            let tokens = clause_tokens(&text.value);
+            let ranges: Vec<Range<usize>> =
+                tokens.iter().map(|token| token.range.clone()).collect();
+            let locations = source_locations_at(text, *source_text, &ranges);
+            references.extend(
+                tokens
+                    .into_iter()
+                    .zip(locations)
+                    .map(|(token, location)| collected_token(token.kind, location)),
+            );
+        }
     }
 }
 
-/// Visit children of an MDX container, leaving leaf nodes unchanged.
-///
-/// The visitor never inspects JSX attributes or HTML source.
-fn visit_mdx_container_node(node: &mut Node, mode: &mut DependencyVisitMode<'_>) {
-    match node {
-        Node::MdxJsxFlowElement(element) => visit_dependency_nodes(&mut element.children, mode),
-        Node::MdxJsxTextElement(element) => visit_dependency_nodes(&mut element.children, mode),
-        _ => {}
-    }
-}
+#[cfg(test)]
+#[path = "dependency_visitor_tests.rs"]
+mod tests;

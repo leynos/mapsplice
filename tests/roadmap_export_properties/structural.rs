@@ -31,7 +31,7 @@ struct StructuralCase {
     /// Mutators also report the fixture path they need but cannot find, so a
     /// reshape of the exported document surfaces as a test failure rather than
     /// a panic.
-    apply: fn(&mut Value, &str) -> Result<String, String>,
+    apply: fn(&mut Value) -> Result<String, String>,
 }
 
 /// Borrow an array at `pointer`, reporting when the fixture shape drifts.
@@ -68,7 +68,7 @@ fn first_mut(items: &mut [Value]) -> Result<&mut Value, String> {
 }
 
 /// Drop the first task so the fresh export appears to have gained it.
-fn remove_first_task(root: &mut Value, _replacement: &str) -> Result<String, String> {
+fn remove_first_task(root: &mut Value) -> Result<String, String> {
     let tasks = array_at(root, "/phases/0/steps/0/tasks")?;
     if tasks.is_empty() {
         return Err("generated export should contain a task".to_owned());
@@ -78,7 +78,7 @@ fn remove_first_task(root: &mut Value, _replacement: &str) -> Result<String, Str
 }
 
 /// Append a task that the fresh export no longer contains.
-fn append_vanished_task(root: &mut Value, _replacement: &str) -> Result<String, String> {
+fn append_vanished_task(root: &mut Value) -> Result<String, String> {
     let tasks = array_at(root, "/phases/0/steps/0/tasks")?;
     let mut extra = cloned_first(tasks)?;
     set_field(&mut extra, "number", json!("1.1.9"))?;
@@ -87,7 +87,7 @@ fn append_vanished_task(root: &mut Value, _replacement: &str) -> Result<String, 
 }
 
 /// Swap the first two tasks so their document order changes.
-fn permute_tasks(root: &mut Value, _replacement: &str) -> Result<String, String> {
+fn permute_tasks(root: &mut Value) -> Result<String, String> {
     let tasks = array_at(root, "/phases/0/steps/0/tasks")?;
     if tasks.len() < 2 {
         return Err("generated export should contain at least two tasks".to_owned());
@@ -97,17 +97,16 @@ fn permute_tasks(root: &mut Value, _replacement: &str) -> Result<String, String>
 }
 
 /// Append a task entry the fresh export no longer contains.
-fn append_vanished_task_entry(root: &mut Value, replacement: &str) -> Result<String, String> {
+fn append_vanished_task_entry(root: &mut Value) -> Result<String, String> {
     let entries = array_at(root, "/phases/0/steps/0/tasks/0/entries")?;
     let ordinal = entries.len() + 1;
-    let mut extra = cloned_first(entries)?;
-    set_field(&mut extra, "value", json!(replacement))?;
+    let extra = cloned_first(entries)?;
     entries.push(extra);
     Ok(format!("- task 1.1.1 entry {ordinal} removed"))
 }
 
 /// Replace a task's dependencies so the drift report names that field.
-fn replace_task_requires(root: &mut Value, _replacement: &str) -> Result<String, String> {
+fn replace_task_requires(root: &mut Value) -> Result<String, String> {
     let tasks = array_at(root, "/phases/0/steps/0/tasks")?;
     let task = first_mut(tasks)?;
     set_field(task, "requires", json!(["9.9.9"]))?;
@@ -115,7 +114,7 @@ fn replace_task_requires(root: &mut Value, _replacement: &str) -> Result<String,
 }
 
 /// Append a sub-task that the fresh export no longer contains.
-fn append_vanished_sub_task(root: &mut Value, _replacement: &str) -> Result<String, String> {
+fn append_vanished_sub_task(root: &mut Value) -> Result<String, String> {
     let details = array_at(root, "/phases/0/steps/0/tasks/0/details")?;
     let mut extra = cloned_first(details)?;
     set_field(&mut extra, "number", json!("1.1.1.9"))?;
@@ -125,7 +124,7 @@ fn append_vanished_sub_task(root: &mut Value, _replacement: &str) -> Result<Stri
 }
 
 /// Swap the first two sub-tasks so their document order changes.
-fn permute_sub_tasks(root: &mut Value, _replacement: &str) -> Result<String, String> {
+fn permute_sub_tasks(root: &mut Value) -> Result<String, String> {
     let details = array_at(root, "/phases/0/steps/0/tasks/0/details")?;
     if details.len() < 2 {
         return Err("generated export should contain at least two sub-tasks".to_owned());
@@ -135,10 +134,7 @@ fn permute_sub_tasks(root: &mut Value, _replacement: &str) -> Result<String, Str
 }
 
 /// Replace a task's external requirements so the drift report names that field.
-fn replace_task_design_document_requires(
-    root: &mut Value,
-    _replacement: &str,
-) -> Result<String, String> {
+fn replace_task_design_document_requires(root: &mut Value) -> Result<String, String> {
     let tasks = array_at(root, "/phases/0/steps/0/tasks")?;
     let task = first_mut(tasks)?;
     set_field(
@@ -150,7 +146,7 @@ fn replace_task_design_document_requires(
 }
 
 /// Replace a sub-task's dependencies so the drift report names that field.
-fn replace_sub_task_requires(root: &mut Value, _replacement: &str) -> Result<String, String> {
+fn replace_sub_task_requires(root: &mut Value) -> Result<String, String> {
     let details = array_at(root, "/phases/0/steps/0/tasks/0/details")?;
     let detail = first_mut(details)?;
     set_field(detail, "requires", json!(["9.9.9"]))?;
@@ -158,7 +154,7 @@ fn replace_sub_task_requires(root: &mut Value, _replacement: &str) -> Result<Str
 }
 
 /// Drop the last nested detail so the fresh export appears to have gained it.
-fn remove_last_nested_detail(root: &mut Value, _replacement: &str) -> Result<String, String> {
+fn remove_last_nested_detail(root: &mut Value) -> Result<String, String> {
     let nested = array_at(root, "/phases/0/steps/0/tasks/0/details/0/details")?;
     let ordinal = nested.len();
     if ordinal == 0 {
@@ -169,7 +165,7 @@ fn remove_last_nested_detail(root: &mut Value, _replacement: &str) -> Result<Str
 }
 
 /// Append a nested detail that the fresh export no longer contains.
-fn append_vanished_nested_detail(root: &mut Value, _replacement: &str) -> Result<String, String> {
+fn append_vanished_nested_detail(root: &mut Value) -> Result<String, String> {
     let nested = array_at(root, "/phases/0/steps/0/tasks/0/details/0/details")?;
     let ordinal = nested.len() + 1;
     let extra = cloned_first(nested)?;
@@ -184,7 +180,7 @@ fn append_vanished_nested_detail(root: &mut Value, _replacement: &str) -> Result
 /// holds rather than adding or removing an item. The first ordinal's title is
 /// overwritten with a digit-bearing marker, which generated titles cannot
 /// contain, so the content change is always observable.
-fn swap_nested_details(root: &mut Value, _replacement: &str) -> Result<String, String> {
+fn swap_nested_details(root: &mut Value) -> Result<String, String> {
     let nested = array_at(root, "/phases/0/steps/0/tasks/0/details/0/details")?;
     if nested.len() < 2 {
         return Err("generated export should contain at least two nested details".to_owned());
@@ -195,7 +191,7 @@ fn swap_nested_details(root: &mut Value, _replacement: &str) -> Result<String, S
 }
 
 /// Append a step that the fresh export no longer contains.
-fn append_vanished_step(root: &mut Value, _replacement: &str) -> Result<String, String> {
+fn append_vanished_step(root: &mut Value) -> Result<String, String> {
     let steps = array_at(root, "/phases/0/steps")?;
     let mut extra = cloned_first(steps)?;
     set_field(&mut extra, "number", json!("1.9"))?;
@@ -205,7 +201,7 @@ fn append_vanished_step(root: &mut Value, _replacement: &str) -> Result<String, 
 }
 
 /// Append a phase that the fresh export no longer contains.
-fn append_vanished_phase(root: &mut Value, _replacement: &str) -> Result<String, String> {
+fn append_vanished_phase(root: &mut Value) -> Result<String, String> {
     let phases = array_at(root, "/phases")?;
     let mut extra = cloned_first(phases)?;
     set_field(&mut extra, "number", json!("9"))?;
@@ -335,7 +331,6 @@ proptest! {
     #[test]
     fn drift_reports_structural_changes(
         model in structural_model(),
-        replacement in "[a-z]{4,10}",
     ) {
         let workspace = create_workspace().expect("workspace fixture should initialize");
         let source = render(&model, COMPACT);
@@ -347,7 +342,7 @@ proptest! {
         for case in STRUCTURAL_CASES {
             let mut mutated: Value =
                 serde_json::from_str(&committed).expect("export should decode as JSON");
-            let expected = (case.apply)(&mut mutated, &replacement)
+            let expected = (case.apply)(&mut mutated)
                 .expect("structural mutation should apply to the generated export");
             let encoded =
                 serde_json::to_string(&mutated).expect("mutated export should encode as JSON");

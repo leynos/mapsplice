@@ -169,6 +169,32 @@ By default, successful commands write the rewritten roadmap to stdout and leave
 the target file unchanged. With `--in-place`, successful commands rewrite the
 target and do not print the roadmap body.
 
+### Warnings on stderr
+
+A successful `append`, `insert`, `delete`, or `replace` may write warning lines
+to stderr after its stdout, one per `Requires` keyword with no recognizable
+dependency anchor:
+
+```text
+<path>:<line>:<column>: warning: <kind> <current>[ (was <original>)]: `Requires` clause has no recognizable dependency anchors
+```
+
+The edit has still succeeded: the exit status is 0 and the output (or in-place
+target) is complete. Do not treat warning lines as failure and do not merge the
+streams (`2>&1`) — keep stderr separate from the roadmap output.
+
+Fix a warning by making the dependency recognizable or the prose clear:
+
+- `Requires none.`, `Requires: TBD`, or `Requires §1.2` as deliberate prose:
+  reword the clause or wrap the keyword (or the clause) in inline code; a
+  keyword inside inline code is not scanned.
+- `**Requires** 1.2.1`, ``Requires `1.2.1` ``, or `Requires [1.2.1](#x)` where
+  the dependency is meant: move the anchor into the same plain-text run as the
+  keyword, e.g. `Requires 1.2.1.`.
+- Never un-quote a deliberately quoted number just to silence the warning.
+- `Requires 1.4.0` (malformed token), `Requires RFC 9110.` (citation), and
+  `Requires 1.2.1 and **1.2.2**` (partially hidden) are silent by design.
+
 `--in-place` can also be enabled by configuration or by
 `MAPSPLICE_IN_PLACE=true`. For a predictable preview, disable it explicitly:
 

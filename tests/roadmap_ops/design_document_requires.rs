@@ -80,57 +80,33 @@ fn insert_preserves_an_external_reference_while_renumbering_anchors(
     Ok(())
 }
 
-/// Dotted RFC and ADR citation text survives a rewrite byte for byte.
-///
-/// The dotted numbers are citations, not document numbers or local anchors, so
-/// only the roadmap anchor beside them may be renumbered.
+/// Deleting a phase preserves document spellings and dotted citations while
+/// renumbering local anchors, including anchors after punctuation.
 #[rstest]
-#[case::spaced("RFC 1.1.3 and ADR 1.1.4", "RFC 1.1.3 and ADR 1.1.4")]
-#[case::hyphenated("RFC-1.1.3 and ADR-1.1.4", "RFC-1.1.3 and ADR-1.1.4")]
-#[case::spaced_hyphen("RFC -1.1.3 and ADR -1.1.4", "RFC -1.1.3 and ADR -1.1.4")]
-#[case::parenthesized_spaced("(RFC 1.1.3) and (ADR 1.1.4)", "\\(RFC 1.1.3\\) and \\(ADR 1.1.4\\)")]
-#[case::parenthesized_hyphenated(
-    "(RFC-1.1.3) and (ADR-1.1.4)",
-    "\\(RFC-1.1.3\\) and \\(ADR-1.1.4\\)"
+#[case::citation_spaced(
+    "Requires 2.1.1 and RFC 1.1.3 and ADR 1.1.4.",
+    "Requires 1.1.1 and RFC 1.1.3 and ADR 1.1.4."
 )]
-#[case::parenthesized_spaced_hyphen(
-    "(RFC -1.1.3) and (ADR -1.1.4)",
-    "\\(RFC -1.1.3\\) and \\(ADR -1.1.4\\)"
+#[case::citation_hyphenated(
+    "Requires 2.1.1 and RFC-1.1.3 and ADR-1.1.4.",
+    "Requires 1.1.1 and RFC-1.1.3 and ADR-1.1.4."
 )]
-#[serial_test::serial(observability_metrics)]
-fn delete_preserves_dotted_rfc_and_adr_citations(
-    workspace: TestResult<Workspace>,
-    #[case] citations: &str,
-    #[case] expected_citations: &str,
-) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(&format!(
-        concat!(
-            "# Example\n\n",
-            "## 1. Phase one\n\n",
-            "### 1.1. Step one\n\n",
-            "- [ ] 1.1.1. First task.\n\n",
-            "## 2. Phase two\n\n",
-            "### 2.1. Step two\n\n",
-            "- [ ] 2.1.1. Consumer. Requires 2.1.1 and {}.\n",
-        ),
-        citations
-    ))?;
-
-    let outcome = run_from_args(["mapsplice", "delete", test_workspace.target.as_str(), "1"])
-        .expect("delete command should succeed");
-    let stdout = outcome.stdout.unwrap_or_default();
-
-    assert_contains(
-        &stdout,
-        &format!("- [ ] 1.1.1. Consumer. Requires 1.1.1 and {expected_citations}."),
-    );
-    Ok(())
-}
-
-/// A dotted internal reference is left outside the document token during a
-/// rewrite rather than being truncated to its prefix or renumbered.
-#[rstest]
+#[case::citation_spaced_hyphen(
+    "Requires 2.1.1 and RFC -1.1.3 and ADR -1.1.4.",
+    "Requires 1.1.1 and RFC -1.1.3 and ADR -1.1.4."
+)]
+#[case::citation_parenthesized_spaced(
+    "Requires 2.1.1 and (RFC 1.1.3) and (ADR 1.1.4).",
+    "Requires 1.1.1 and \\(RFC 1.1.3\\) and \\(ADR 1.1.4\\)."
+)]
+#[case::citation_parenthesized_hyphenated(
+    "Requires 2.1.1 and (RFC-1.1.3) and (ADR-1.1.4).",
+    "Requires 1.1.1 and \\(RFC-1.1.3\\) and \\(ADR-1.1.4\\)."
+)]
+#[case::citation_parenthesized_spaced_hyphen(
+    "Requires 2.1.1 and (RFC -1.1.3) and (ADR -1.1.4).",
+    "Requires 1.1.1 and \\(RFC -1.1.3\\) and \\(ADR -1.1.4\\)."
+)]
 #[case::plain(
     "Requires 2.1.1 and RFC-0002 G1.2.",
     "Requires 1.1.1 and RFC-0002 G1.2."
@@ -155,8 +131,11 @@ fn delete_preserves_dotted_rfc_and_adr_citations(
     "Requires 2.1.1 and (RFC-0002 G-2.1.1).",
     "Requires 1.1.1 and \\(RFC-0002 G-2.1.1\\)."
 )]
+#[case::comma_rfc("Requires RFC, 2.1.1.", "Requires RFC, 1.1.1.")]
+#[case::comma_adr("Requires ADR, 2.1.1.", "Requires ADR, 1.1.1.")]
+#[case::spaced_document("Requires 2.1.1 and RFC 0002.", "Requires 1.1.1 and RFC 0002.")]
 #[serial_test::serial(observability_metrics)]
-fn delete_preserves_a_dotted_internal_reference(
+fn delete_preserves_documents_while_renumbering_local_anchors(
     workspace: TestResult<Workspace>,
     #[case] clause: &str,
     #[case] expected: &str,
@@ -239,62 +218,5 @@ fn in_place_delete_rejects_an_internal_reference_range(
     };
     assert_equal(&reported.line, &expected_line);
     assert_equal(&test_workspace.read_target()?, &original);
-    Ok(())
-}
-
-/// A spaced document reference is normalized only on export, never in the
-/// roadmap source, so a rewrite keeps the source spelling byte for byte.
-#[rstest]
-#[serial_test::serial(observability_metrics)]
-fn delete_preserves_a_spaced_document_reference(workspace: TestResult<Workspace>) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(concat!(
-        "# Example\n\n",
-        "## 1. Phase one\n\n",
-        "### 1.1. Step one\n\n",
-        "- [ ] 1.1.1. First task.\n\n",
-        "## 2. Phase two\n\n",
-        "### 2.1. Step two\n\n",
-        "- [ ] 2.1.1. Consumer. Requires 2.1.1 and RFC 0002.\n",
-    ))?;
-
-    let outcome = run_from_args(["mapsplice", "delete", test_workspace.target.as_str(), "1"])
-        .expect("delete command should succeed");
-    let stdout = outcome.stdout.unwrap_or_default();
-
-    assert_contains(&stdout, "Requires 1.1.1 and RFC 0002.");
-    Ok(())
-}
-
-/// A comma after the document word keeps the following anchor local, so a
-/// rewrite renumbers it while leaving the word untouched.
-#[rstest]
-#[case::rfc("Requires RFC, 2.1.1.", "Requires RFC, 1.1.1.")]
-#[case::adr("Requires ADR, 2.1.1.", "Requires ADR, 1.1.1.")]
-#[serial_test::serial(observability_metrics)]
-fn delete_renumbers_an_anchor_after_a_comma_separated_word(
-    workspace: TestResult<Workspace>,
-    #[case] clause: &str,
-    #[case] expected: &str,
-) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(&format!(
-        concat!(
-            "# Example\n\n",
-            "## 1. Phase one\n\n",
-            "### 1.1. Step one\n\n",
-            "- [ ] 1.1.1. First task.\n\n",
-            "## 2. Phase two\n\n",
-            "### 2.1. Step two\n\n",
-            "- [ ] 2.1.1. Consumer. {}\n",
-        ),
-        clause
-    ))?;
-
-    let outcome = run_from_args(["mapsplice", "delete", test_workspace.target.as_str(), "1"])
-        .expect("delete command should succeed");
-    let stdout = outcome.stdout.unwrap_or_default();
-
-    assert_contains(&stdout, &format!("- [ ] 1.1.1. Consumer. {expected}"));
     Ok(())
 }

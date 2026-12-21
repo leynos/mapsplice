@@ -993,3 +993,9 @@ merge.
   and recognizes a hyphen attached to the candidate; comma and
   whitespace-separated hyphen forms retain base anchor scanning and validation.
   Documented and covered by unit, export, validation, and rewrite regressions.
+
+- 2026-12-21: Integrated the anchorless warning traversal from #242. The
+  grouped scanner now lives in `dependency_group::record_group_tokens`. Updated
+  the sampled verification manifest to follow that caller after the manifest
+  gate identified the stale visitor entry. The verified anchor and renumbering
+  kernels remain unchanged.

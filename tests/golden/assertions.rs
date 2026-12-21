@@ -10,10 +10,12 @@ use super::{
     TestResult,
     assert_gate_clean_rendered_output,
     expected_output,
+    golden_fixture,
+    read_optional_fixture,
 };
 
 pub(crate) struct SuccessAssertion<'a> {
-    pub(crate) name: &'a str,
+    pub(crate) name: &'static str,
     pub(crate) workspace: &'a GoldenWorkspace,
     pub(crate) original_target: &'a str,
     pub(crate) output: SuccessOutput,
@@ -22,20 +24,56 @@ pub(crate) struct SuccessAssertion<'a> {
 
 pub(crate) fn assert_success(assertion: &SuccessAssertion<'_>) -> TestResult {
     match assertion.output {
-        SuccessOutput::Stdout { expected } => assert_stdout_fixture(assertion, expected),
+        SuccessOutput::Stdout { expected } => assert_stdout_fixture(assertion, expected)?,
         SuccessOutput::StdoutPreservedSource { expected } => {
-            assert_stdout_preserved_source_fixture(assertion, expected)
+            assert_stdout_preserved_source_fixture(assertion, expected)?;
         }
         SuccessOutput::StdoutTargetUnchanged { expected } => {
-            assert_stdout_target_unchanged(assertion, expected)
+            assert_stdout_target_unchanged(assertion, expected)?;
         }
         SuccessOutput::InPlaceSuccess { expected }
         | SuccessOutput::InPlaceIdempotent { expected } => {
-            assert_in_place_success(assertion, expected)
+            assert_in_place_success(assertion, expected)?;
         }
         SuccessOutput::OriginalTargetStdout => {
-            assert_stdout(assertion.name, assertion.outcome, assertion.original_target)
+            assert_stdout(assertion.name, assertion.outcome, assertion.original_target)?;
         }
+    }
+    assert_warnings(assertion.name, assertion.workspace, assertion.outcome)
+}
+
+/// Assert a successful command reported exactly the expected warnings.
+///
+/// A fixture with `expected_warnings.txt` must match it line for line after
+/// replacing `<workspace>` with the temporary workspace root; a fixture without
+/// one must report no warnings at all, so every existing success fixture also
+/// sweeps for unexpected diagnostics.
+pub(crate) fn assert_warnings(
+    name: &'static str,
+    workspace: &GoldenWorkspace,
+    outcome: &RunOutcome,
+) -> TestResult {
+    let actual = outcome
+        .warnings
+        .iter()
+        .map(|warning| {
+            warning
+                .to_string()
+                .replace(workspace.root.as_str(), "<workspace>")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let expected = read_optional_fixture(golden_fixture(name, "expected_warnings.txt"))?
+        .map_or_else(String::new, |fixture| {
+            fixture.trim_end_matches('\n').to_owned()
+        });
+    if actual == expected {
+        Ok(())
+    } else {
+        Err(format!(
+            "golden fixture `{name}` warnings differed\nexpected:\n{expected}\nactual:\n{actual}"
+        )
+        .into())
     }
 }
 

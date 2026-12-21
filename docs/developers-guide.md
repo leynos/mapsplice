@@ -44,6 +44,17 @@ boundary, and roadmap domain modules:
 
 - `src/main.rs` initializes tracing, calls `mapsplice::run_from_args`, writes
   roadmap output to standard output, and reports diagnostics on standard error.
+  After standard output succeeds it writes each `MapspliceWarning` as one line
+  to standard error and emits a `tracing::warn!` event with the stable
+  `warning_code`; it never writes warnings for a failed command.
+- Non-fatal edit diagnostics travel domain → application → binary without
+  bypassing a layer. The rewrite pass collects domain `AnchorlessClause` values
+  in `EditReport`; `src/lib.rs` maps them to public `MapspliceWarning` values
+  with the file path resolved; `src/main.rs` writes their `Display` text.
+  `src/warning.rs` owns `MapspliceWarning`, `WarningKind`, and the single
+  display format. Domain code never formats a path or writes output. See
+  [ADR 0032](adrs/adr-0032-non-fatal-edit-warnings.md) and
+  [design section 7](mapsplice-design.md#7-the-dependency-reference-model-normative).
 - `src/lib.rs` owns the application workflow: parse CLI input, read the target
   and optional fragment, translate CLI commands into roadmap operations, render
   the result, and perform in-place writes. It routes `complete` to
@@ -161,6 +172,12 @@ The library API is intentionally small:
 
 - `run_from_args` executes the complete CLI workflow from command-line
   arguments and returns a `RunOutcome`.
+- `RunOutcome` is `#[non_exhaustive]` and exposes `stdout`, `written_path`, and
+  `warnings: Vec<MapspliceWarning>`. `MapspliceWarning` and `WarningKind` are
+  re-exported from the crate root; `WarningKind::code()` returns the stable
+  namespaced warning code used in structured logs. Warning construction is
+  crate-internal, and warning fields are private so later additions do not
+  break callers.
 - `run_request` executes an already parsed `CliRequest`.
 - `parse_roadmap` and `parse_fragment` parse supported roadmap Markdown into
   typed domain structures.
@@ -192,6 +209,13 @@ domain module that needs an error returns `RoadmapError`; the composition root
 converts it. Extend the script and `tests/domain_purity.rs` together when the
 rule changes.
 
+The dependency scanner shares a private `ByteCursor` between anchor and
+document recognition so a byte offset stays paired with its source.
+`DependencyText` owns keyword boundaries and clause context for both paths.
+Within the external dependency module, `ContextToken` handles punctuation
+around citation cues. These borrowed views operate on text only. The Markdown
+visitor maps their ranges to source locations and applies edits.
+
 ## 4. Roadmap export schema changes
 
 `docs/roadmap-export-format.md` is the downstream contract for
@@ -201,6 +225,12 @@ format document and example, add or update byte-exact fixtures, and verify
 semantic drift reports against the prior shape. Deserialization rejects unknown
 fields so consumers do not silently accept a schema they cannot interpret. The
 pre-commit quality gates must pass before the change is reviewed.
+
+Within the export drift module, `compare_numbered` matches phases, steps and
+tasks by number and reports additions and removals. Each callback compares the
+matched item's fields and children. Use `DriftReport::value` only for fields
+with a stable debug representation. Project prerequisites and design documents
+retain their own formatting.
 
 The task-level `external_requires` field and its shared project-alias and
 selector grammar are versioned API. A grammar change requires a
@@ -297,10 +327,48 @@ The test suite has four layers:
 
 - `rstest` unit tests cover parser, splice, configuration, and error behaviour.
 - `rstest-bdd` scenarios exercise the compiled binary through user workflows.
-- `proptest` properties cover canonical anchor round-trips and generated
-  dependency rewrites across multiple insertion points.
+- `proptest` properties cover canonical anchor round-trips, generated
+  dependency rewrites across multiple insertion points, and generated
+  anchorless-clause and warning expectations.
 - `trybuild` and `insta` cover compile-time API compatibility and stable CLI
   help output.
+
+The anchorless-clause ownership kernel has a bounded exhaustive enumeration and
+a property that check the same metamorphic oracle:
+`src/roadmap/ops/anchorless_enumeration_tests.rs` enumerates every lexeme
+sequence up to length five over its alphabet (271,452 strings, reaching every
+ownership situation: two keywords plus a token needs five lexemes, as does
+`Requires RFC 1.2`), and a `proptest` extends it beyond that bound. The oracle
+is computed independently of the production ownership function; `anchorless`
+owner-labelling and warning behaviour also have golden, behaviour, and
+generated tests in `tests/roadmap_warnings.rs`,
+`tests/cli_warning_contract.rs`, and `tests/roadmap_dependency_properties.rs`.
+Because ownership is derived from the recognizer, the evidence is registered as
+the sampled claim `ANCHORLESS-SAMPLED` in `verus/obligations.toml`; a proof
+belongs to issue #161.
+
+For the tests this item adds, `googletest::assert_that!` is the preferred
+assertion for nested data, collections, variants, and text predicates, while
+`pretty_assertions::assert_eq!` is used for simple scalar equality; existing
+tests are not migrated. `insta` snapshots capture the ordered warning lines.
+
+**Warning re-use policy.** `MapspliceWarning` is the only user-facing warning
+type. A new warning is a new `WarningKind` variant produced as domain data in
+the appropriate domain report (for anchorless clauses, `EditReport`), mapped to
+`MapspliceWarning` in `src/lib.rs`, and printed by `src/main.rs`; it is not a
+second public warning struct and not a formatted string in the domain.
+Anchorless detection lives only in the rewrite traversal
+(`src/roadmap/ops/dependency_visitor.rs` calling
+`anchorless_dependency_keywords`); do not add a second scanner or diagnostic
+walk that can drift from it.
+
+Source-location mapping is batched: `source_locations_at` in
+`src/roadmap/source_location.rs` aligns a text node's decoded value with its
+raw source span once and folds every requested range in one pass. Alignment
+internals live in `src/roadmap/source_location_alignment.rs`, and grouped
+dependency requests are bucketed by owning text node in
+`src/roadmap/ops/dependency_locations.rs` so each node is aligned once. Use the
+batch entry point when recording more than one range from the same text node.
 
 Property tests should construct valid inputs rather than filter invalid data
 after generation. Any shrunk failure should be promoted to a named regression
@@ -786,7 +854,10 @@ format or lint. Use `make markdownfmt` for narrow Markdown maintenance;
 The `make fmt` and `make check-fmt` targets select tracked and unignored
 untracked Markdown files directly through mdtablefix. The two indented-code
 golden fixtures that are not formatter-stable have `.txt` extensions; their
-contents remain byte-identical to the authored test data.
+contents remain byte-identical to the authored test data. Markdown linting
+excludes `tests/fixtures/golden/**/*.md` through `.markdownlint-cli2.jsonc`; a
+`fragment.md` fixture intentionally begins at the phase, step, or task heading
+or list level it inserts rather than at a level 1 document title.
 
 `make nixie` validates Mermaid diagrams in tracked Markdown files through the
 CI-installed `merman-cli` renderer. The target runs one Markdown file at a time

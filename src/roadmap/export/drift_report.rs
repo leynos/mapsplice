@@ -25,15 +25,13 @@ impl<'a> DriftReport<'a> {
         }
     }
 
-    /// Report a changed string value.
-    pub(super) fn string(&mut self, field: &str, old: &str, new: &str) {
-        if old != new {
-            self.lines.push(format!("~ {field}: {old:?} -> {new:?}"));
-        }
-    }
-
-    /// Report a changed string list.
-    pub(super) fn strings(&mut self, field: &str, old: &[String], new: &[String]) {
+    /// Report a changed scalar or sequence using its debug representation.
+    pub(super) fn value<T: PartialEq + std::fmt::Debug + ?Sized>(
+        &mut self,
+        field: &str,
+        old: &T,
+        new: &T,
+    ) {
         if old != new {
             self.lines.push(format!("~ {field}: {old:?} -> {new:?}"));
         }
@@ -59,16 +57,9 @@ impl<'a> DriftReport<'a> {
         }
     }
 
-    /// Report a changed optional string value.
-    pub(super) fn optional_string(&mut self, field: &str, old: Option<&str>, new: Option<&str>) {
-        if old != new {
-            self.lines.push(format!("~ {field}: {old:?} -> {new:?}"));
-        }
-    }
-
     /// Report a changed checkbox state.
     pub(super) fn state(&mut self, item: &str, old: ExportState, new: ExportState) {
-        self.string(&format!("{item} state"), old.as_str(), new.as_str());
+        self.value(&format!("{item} state"), old.as_str(), new.as_str());
     }
 
     /// Report an entry's optional table gaining, losing or changing cells.
@@ -84,7 +75,7 @@ impl<'a> DriftReport<'a> {
             (None, Some(_)) => self.lines.push(format!("+ {name} added")),
             (Some(_), None) => self.lines.push(format!("- {name} removed")),
             (Some(previous), Some(table)) => {
-                self.strings(&format!("{name} header"), &previous.header, &table.header);
+                self.value(&format!("{name} header"), &previous.header, &table.header);
                 self.rows(&name, &previous.rows, &table.rows);
             }
         }

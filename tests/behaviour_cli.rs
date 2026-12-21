@@ -295,3 +295,89 @@ fn renumbering_preserves_external_reference(
     let _ = cli_state?;
     Ok(())
 }
+
+#[scenario(
+    path = "tests/features/mapsplice.feature",
+    name = "Anchor-free Requires clause warns without blocking an in-place edit"
+)]
+fn anchorless_clause_warns_without_blocking_edit(
+    cli_state: CliFixture,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let _ = cli_state?;
+    Ok(())
+}
+
+#[scenario(
+    path = "tests/features/mapsplice.feature",
+    name = "Anchor-free Requires clause warns while previewing to stdout"
+)]
+fn anchorless_clause_warns_on_preview(
+    cli_state: CliFixture,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let _ = cli_state?;
+    Ok(())
+}
+
+#[scenario(
+    path = "tests/features/mapsplice.feature",
+    name = "Anchor-free Requires clause in a fragment names the fragment"
+)]
+fn anchorless_clause_in_fragment_names_fragment(
+    cli_state: CliFixture,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let _ = cli_state?;
+    Ok(())
+}
+
+#[scenario(
+    path = "tests/features/mapsplice.feature",
+    name = "Roadmap with only anchored Requires clauses emits no warnings"
+)]
+fn anchored_clauses_emit_no_warnings(
+    cli_state: CliFixture,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let _ = cli_state?;
+    Ok(())
+}
+
+#[scenario(
+    path = "tests/features/mapsplice.feature",
+    name = "Failed edit reports only the error, not anchor-free warnings"
+)]
+fn failed_edit_reports_only_error(cli_state: CliFixture) -> Result<(), Box<dyn std::error::Error>> {
+    let _ = cli_state?;
+    Ok(())
+}
+
+#[scenario(
+    path = "tests/features/mapsplice.feature",
+    name = "Level mismatch with an anchor-free fragment reports only the error"
+)]
+fn level_mismatch_reports_only_error(
+    cli_state: CliFixture,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let _ = cli_state?;
+    Ok(())
+}
+
+#[scenario(
+    path = "tests/features/mapsplice.feature",
+    name = "Missing anchor with an anchor-free clause reports only the error"
+)]
+fn missing_anchor_reports_only_error(
+    cli_state: CliFixture,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let _ = cli_state?;
+    Ok(())
+}
+
+#[scenario(
+    path = "tests/features/mapsplice.feature",
+    name = "Completing a task does not diagnose anchor-free clauses"
+)]
+fn completing_task_does_not_diagnose_anchorless(
+    cli_state: CliFixture,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let _ = cli_state?;
+    Ok(())
+}

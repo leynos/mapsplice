@@ -12,9 +12,22 @@ use std::ops::Range;
 use markdown::mdast::{Node, Text};
 
 use super::{
-    super::source_location::source_location_at,
-    dependency_text::{ClauseToken, ClauseTokenKind, clause_tokens, rewrite_text_value},
-    dependency_visitor::{CollectedToken, DependencyVisitMode, mode_source_text},
+    super::RoadmapAnchor,
+    dependency_locations::locate_group_ranges,
+    dependency_text::{
+        ClauseToken,
+        ClauseTokenKind,
+        anchorless_dependency_keywords,
+        clause_tokens,
+        dependency_candidates,
+    },
+    dependency_text_group::{TextSegment, candidate_text_segment, flatten_text_group},
+    dependency_visitor::{
+        DependencyVisitMode,
+        collected_token,
+        mode_source_text,
+        visit_single_text,
+    },
 };
 use crate::roadmap::source_location::SourceLocation;
 
@@ -36,92 +49,6 @@ pub(super) fn visit_text_group(nodes: &mut [Node], mode: &mut DependencyVisitMod
     visitor.apply_replacements();
 }
 
-/// Visit one text node with the same scanner used for mixed hard-break runs.
-fn visit_single_text(text: &mut Text, mode: &mut DependencyVisitMode<'_>) {
-    match mode {
-        DependencyVisitMode::Rewrite {
-            source,
-            source_text,
-            plan,
-            rewrite_count,
-            unresolved,
-            unresolved_location,
-            unsupported_range_location,
-        } => {
-            let report = rewrite_text_value(&text.value, *source, plan);
-            // A recorded range exists exactly when the report found an
-            // unresolved anchor, so it alone decides whether to report one.
-            if unresolved_location.is_none()
-                && let Some(range) = report.first_unresolved_range.clone()
-            {
-                **unresolved_location = source_location_at(text, *source_text, range);
-            }
-            if unsupported_range_location.is_none()
-                && let Some(range) = report.unsupported_range.clone()
-            {
-                **unsupported_range_location = source_location_at(text, *source_text, range);
-            }
-            unresolved.extend(report.unresolved);
-            text.value = report.value;
-            **rewrite_count += report.rewrite_count;
-        }
-        DependencyVisitMode::Collect {
-            references,
-            source_text,
-            ..
-        } => {
-            let document = *source_text;
-            references.extend(
-                clause_tokens(&text.value)
-                    .into_iter()
-                    .map(|token| collected_token(text, document, token)),
-            );
-        }
-    }
-}
-
-/// Build a collected token from a clause token, with its source location.
-fn collected_token(text: &Text, source_text: Option<&str>, token: ClauseToken) -> CollectedToken {
-    let location = source_location_at(text, source_text, token.range);
-    match token.kind {
-        ClauseTokenKind::Anchor(anchor) => CollectedToken::Anchor { anchor, location },
-        ClauseTokenKind::External(external) => CollectedToken::External { external, location },
-        ClauseTokenKind::UnsupportedRange => CollectedToken::UnsupportedRange { location },
-    }
-}
-
-/// A source text node's span in the flattened inline sequence.
-struct TextSegment {
-    /// Position within the current sibling group.
-    index: usize,
-    /// Byte range occupied in the flattened text.
-    range: Range<usize>,
-}
-
-/// Join a group's text into one string, noting where each text node sits.
-///
-/// A hard break or footnote reference becomes one space, so `1[^n]2026` does
-/// not fuse into a token that spans nodes and is dropped.
-fn flatten_text_group(nodes: &[Node]) -> (String, Vec<TextSegment>) {
-    let mut flattened = String::new();
-    let mut segments = Vec::new();
-    for (index, node) in nodes.iter().enumerate() {
-        match node {
-            Node::Text(text) => {
-                let start = flattened.len();
-                flattened.push_str(&text.value);
-                segments.push(TextSegment {
-                    index,
-                    range: start..flattened.len(),
-                });
-            }
-            Node::Break(_) | Node::FootnoteReference(_) => flattened.push(' '),
-            _ => {}
-        }
-    }
-    (flattened, segments)
-}
-
 /// Record each clause token found in the flattened run.
 ///
 /// A token inside one text node is recorded there. A token that crosses a hard
@@ -133,28 +60,86 @@ fn record_group_tokens(
     flattened: &str,
     segments: &[TextSegment],
 ) {
+    let mut contained = Vec::new();
+    let mut spanning = Vec::new();
     for token in clause_tokens(flattened) {
         match candidate_text_segment(&token.range, segments) {
             Some((segment_index, local_range)) => {
-                visitor.record_token(segment_index, local_range, token.kind);
+                contained.push((token.kind, segment_index, local_range));
             }
-            None => visitor.record_spanning_token(&token, segments),
+            None => spanning.push(token),
         }
+    }
+
+    let mut requests: Vec<(usize, Range<usize>)> = contained
+        .iter()
+        .map(|(_, segment_index, local_range)| (*segment_index, local_range.clone()))
+        .collect();
+    let anchorless_placements = if matches!(visitor.mode, DependencyVisitMode::Rewrite { .. }) {
+        let recorded: Vec<_> = dependency_candidates(flattened)
+            .into_iter()
+            .filter(|candidate| candidate_text_segment(&candidate.range, segments).is_some())
+            .collect();
+        let anchorless = anchorless_dependency_keywords(flattened, &recorded);
+        let placements: Vec<Option<(usize, Range<usize>)>> = anchorless
+            .iter()
+            .map(|keyword| candidate_text_segment(keyword, segments))
+            .collect();
+        requests.extend(placements.iter().flatten().cloned());
+        Some(placements)
+    } else {
+        None
+    };
+    let spanning_requests: Vec<Option<(usize, Range<usize>)>> = spanning
+        .iter()
+        .map(|token| spanning_request(token, segments, visitor.mode))
+        .collect();
+    requests.extend(spanning_requests.iter().flatten().cloned());
+
+    let mut locations =
+        locate_group_ranges(visitor.nodes, mode_source_text(visitor.mode), &requests).into_iter();
+    for (kind, segment_index, local_range) in contained {
+        let location = locations.next().flatten();
+        let target = ReplacementTarget {
+            segment_index,
+            range: local_range,
+        };
+        visitor.record_token(target, kind, location);
+    }
+    if let Some(placements) = anchorless_placements {
+        let keyword_locations = placements
+            .into_iter()
+            .map(|placement| placement.and_then(|_| locations.next().flatten()))
+            .collect();
+        visitor.record_anchorless_locations(keyword_locations);
+    }
+    for (token, request) in spanning.into_iter().zip(spanning_requests) {
+        let location = request.and_then(|_| locations.next().flatten());
+        visitor.record_spanning_token(&token, location);
     }
 }
 
-/// Find the text node containing a whole clause token and its local span.
-fn candidate_text_segment(
-    candidate: &Range<usize>,
+/// Return the location request for a clause token that crosses text nodes.
+///
+/// Collection records such a token at its starting node. Rewriting edits one
+/// node's bytes and never spans a hard break, so only an unsupported range
+/// still needs a location so the edit can reject it.
+fn spanning_request(
+    token: &ClauseToken,
     segments: &[TextSegment],
+    mode: &DependencyVisitMode<'_>,
 ) -> Option<(usize, Range<usize>)> {
-    let segment = segments.iter().find(|segment| {
-        candidate.start >= segment.range.start && candidate.end <= segment.range.end
-    })?;
-    Some((
-        segment.index,
-        candidate.start - segment.range.start..candidate.end - segment.range.start,
-    ))
+    let should_locate = matches!(mode, DependencyVisitMode::Collect { .. })
+        || matches!(token.kind, ClauseTokenKind::UnsupportedRange);
+    if !should_locate {
+        return None;
+    }
+    let segment = segments
+        .iter()
+        .find(|segment| segment.range.contains(&token.range.start))?;
+    let local_start = token.range.start - segment.range.start;
+    let local_end = segment.range.end - segment.range.start;
+    Some((segment.index, local_start..local_end))
 }
 
 /// Visitor state for a flattened adjacent-text group.
@@ -178,36 +163,40 @@ struct ReplacementTarget {
 impl TextGroupVisitor<'_, '_, '_> {
     /// Collect a token or record its rewrite outcome at its source node.
     ///
-    /// The rewrite path only ever moves anchors. External references and
+    /// The rewrite path only moves anchors. External references and
     /// unsupported ranges are left untouched by rewriting and recorded only by
     /// collection, so the two modes cannot diverge on what is preserved.
     fn record_token(
         &mut self,
-        segment_index: usize,
-        local_range: Range<usize>,
+        target: ReplacementTarget,
         kind: ClauseTokenKind,
+        location: Option<SourceLocation>,
     ) {
-        let Some(Node::Text(text)) = self.nodes.get_mut(segment_index) else {
-            return;
-        };
-        let source_text = mode_source_text(self.mode);
-        let location = source_location_at(text, source_text, local_range.clone());
-        let is_collect = matches!(self.mode, DependencyVisitMode::Collect { .. });
-        match kind {
-            ClauseTokenKind::Anchor(anchor) if !is_collect => {
-                self.record_rewrite(
-                    anchor,
-                    ReplacementTarget {
-                        segment_index,
-                        range: local_range,
-                    },
-                    location,
-                );
+        if matches!(self.mode, DependencyVisitMode::Rewrite { .. }) {
+            match kind {
+                ClauseTokenKind::Anchor(anchor) => {
+                    self.record_rewrite(anchor, target, location);
+                }
+                ClauseTokenKind::External(_) => {}
+                ClauseTokenKind::UnsupportedRange => self.record_unsupported_range(location),
             }
-            ClauseTokenKind::UnsupportedRange if !is_collect => {
+            return;
+        }
+        if let DependencyVisitMode::Collect { references, .. } = self.mode {
+            references.push(collected_token(kind, location));
+        }
+    }
+
+    /// Record a token whose span crosses a hard break at its starting node.
+    fn record_spanning_token(&mut self, token: &ClauseToken, location: Option<SourceLocation>) {
+        if matches!(self.mode, DependencyVisitMode::Rewrite { .. }) {
+            if matches!(token.kind, ClauseTokenKind::UnsupportedRange) {
                 self.record_unsupported_range(location);
             }
-            other => self.collect_token(other, location),
+            return;
+        }
+        if let DependencyVisitMode::Collect { references, .. } = self.mode {
+            references.push(collected_token(token.kind.clone(), location));
         }
     }
 
@@ -220,66 +209,15 @@ impl TextGroupVisitor<'_, '_, '_> {
         else {
             return;
         };
-        if unsupported_range_location.is_none() {
+        if (**unsupported_range_location).is_none() {
             **unsupported_range_location = location;
-        }
-    }
-
-    /// Record a clause token whose span crosses a hard break.
-    ///
-    /// Only collection needs these. Rewriting edits one node's bytes, and no
-    /// anchor contains the space a hard break becomes, so an anchor never
-    /// spans nodes. Recording the token at the node where it starts keeps a
-    /// wrapped external reference, or a wrapped range diagnostic, from being
-    /// silently dropped.
-    fn record_spanning_token(&mut self, token: &ClauseToken, segments: &[TextSegment]) {
-        let Some(segment) = segments
-            .iter()
-            .find(|segment| segment.range.contains(&token.range.start))
-        else {
-            return;
-        };
-        let local_start = token.range.start - segment.range.start;
-        let local_end = segment.range.end - segment.range.start;
-        // Rewriting edits one node's bytes and never spans a hard break, so an
-        // anchor that crosses nodes is not a rewrite target. An unsupported
-        // range that crosses a hard break must still be reported, so record its
-        // location even in rewrite mode.
-        if matches!(self.mode, DependencyVisitMode::Rewrite { .. }) {
-            if matches!(token.kind, ClauseTokenKind::UnsupportedRange)
-                && let Some(Node::Text(text)) = self.nodes.get(segment.index)
-            {
-                let location =
-                    source_location_at(text, mode_source_text(self.mode), local_start..local_end);
-                self.record_unsupported_range(location);
-            }
-            return;
-        }
-        self.record_token(segment.index, local_start..local_end, token.kind.clone());
-    }
-
-    /// Record a collected token, ignoring it during rewriting.
-    fn collect_token(&mut self, kind: ClauseTokenKind, location: Option<SourceLocation>) {
-        let DependencyVisitMode::Collect { references, .. } = self.mode else {
-            return;
-        };
-        match kind {
-            ClauseTokenKind::Anchor(anchor) => {
-                references.push(CollectedToken::Anchor { anchor, location });
-            }
-            ClauseTokenKind::External(external) => {
-                references.push(CollectedToken::External { external, location });
-            }
-            ClauseTokenKind::UnsupportedRange => {
-                references.push(CollectedToken::UnsupportedRange { location });
-            }
         }
     }
 
     /// Resolve one rewrite candidate or retain it as an unresolved dependency.
     fn record_rewrite(
         &mut self,
-        candidate_anchor: Option<crate::roadmap::RoadmapAnchor>,
+        candidate_anchor: Option<RoadmapAnchor>,
         target: ReplacementTarget,
         location: Option<SourceLocation>,
     ) {
@@ -309,6 +247,13 @@ impl TextGroupVisitor<'_, '_, '_> {
             if (**unresolved_location).is_none() {
                 **unresolved_location = location;
             }
+        }
+    }
+
+    /// Record source locations for anchorless keywords in a flattened group.
+    fn record_anchorless_locations(&mut self, locations: Vec<Option<SourceLocation>>) {
+        if let DependencyVisitMode::Rewrite { anchorless, .. } = self.mode {
+            anchorless.extend(locations);
         }
     }
 

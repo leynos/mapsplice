@@ -269,14 +269,10 @@ fn footnote_after_external_number_is_not_a_second_document(
     Ok(())
 }
 
-/// A footnote must not split the clause it sits in. The collector folds a
-/// reference into the surrounding run as one space, so `Requires 1.1.2[^note],
-/// 1.1.3.` is a single group: masking the citation must not strand the second
-/// anchor as prose.
+/// A footnote inside a dependency clause preserves the anchors or document
+/// reference list on both sides without leaving recovered prose.
 #[rstest]
-fn footnote_does_not_split_the_clause(workspace: TestResult<Workspace>) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(concat!(
+#[case::anchors(concat!(
         "# Roadmap\n\n",
         "## 1. Phase\n\n",
         "### 1.1. Step\n\n",
@@ -285,17 +281,30 @@ fn footnote_does_not_split_the_clause(workspace: TestResult<Workspace>) -> TestR
         "- [ ] 1.1.2. First dependency.\n\n",
         "- [ ] 1.1.3. Second dependency.\n\n",
         "[^note]: A note.\n",
-    ))?;
-
+), "requires", serde_json::json!(["1.1.2", "1.1.3"]))]
+#[case::document_refs(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task.\n",
+        "  - Requires RFC-0002[^note] G1, G2.\n\n",
+        "[^note]: A note.\n",
+), "design_document_requires", serde_json::json!([{ "document": "RFC-0002", "refs": ["G1", "G2"] }]))]
+fn footnote_keeps_the_dependency_clause_together(
+    workspace: TestResult<Workspace>,
+    #[case] source: &str,
+    #[case] field: &str,
+    #[case] expected: serde_json::Value,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(source)?;
     let exported = export(&test_workspace)?;
     let document = parse_export(&exported)?;
     let task = task_value(&document, 0)?;
-
-    let requires = task.get("requires").cloned().unwrap_or_default();
     require_equal(
-        &requires,
-        &serde_json::json!(["1.1.2", "1.1.3"]),
-        "an anchor after a citation must stay a dependency, not become prose",
+        &task.get(field).cloned().unwrap_or_default(),
+        &expected,
+        "dependencies across a footnote must stay in the same clause",
     )?;
     let entries = task
         .get("entries")
@@ -341,47 +350,5 @@ fn footnote_label_after_a_document_is_not_a_second_document(
         "only the real document should be recorded, not the citation label",
     )?;
     require_contains(&exported, "[^RFC-0003]")?;
-    Ok(())
-}
-
-/// A citation between a document and its reference list must not strand the
-/// reference as prose. The collector substitutes whitespace for the footnote,
-/// so `Requires RFC-0002[^note] G1.` is the reference `RFC-0002` with reference
-/// `G1`; classification must read the same, recording `G1` and leaving no
-/// `[^note] G1.` prose behind.
-#[rstest]
-fn footnote_does_not_strand_a_reference_list(workspace: TestResult<Workspace>) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace.write_target(concat!(
-        "# Roadmap\n\n",
-        "## 1. Phase\n\n",
-        "### 1.1. Step\n\n",
-        "- [ ] 1.1.1. Task.\n",
-        "  - Requires RFC-0002[^note] G1, G2.\n\n",
-        "[^note]: A note.\n",
-    ))?;
-
-    let exported = export(&test_workspace)?;
-    let document = parse_export(&exported)?;
-    let task = task_value(&document, 0)?;
-
-    let external = task
-        .get("design_document_requires")
-        .cloned()
-        .unwrap_or_default();
-    require_equal(
-        &external,
-        &serde_json::json!([{ "document": "RFC-0002", "refs": ["G1", "G2"] }]),
-        "a reference list across a citation must stay with its document",
-    )?;
-    let entries = task
-        .get("entries")
-        .and_then(serde_json::Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    require(
-        entries.is_empty(),
-        "a citation inside a clause must not leave its reference list as prose",
-    )?;
     Ok(())
 }

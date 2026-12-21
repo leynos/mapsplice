@@ -55,6 +55,7 @@ impl CliState {
         S: AsRef<str>,
     {
         let output = Command::new(self.binary.as_str())
+            .env("RUST_LOG", "off")
             .args(args.into_iter().map(|arg| arg.as_ref().to_owned()))
             .output()?;
         self.stdout = String::from_utf8(output.stdout)?;
@@ -116,15 +117,7 @@ fn target_with_scoped_reference_text(cli_state: &mut CliFixture) -> TestResult {
 
 #[given("the target roadmap with an external design-document requirement")]
 fn target_with_external_requirement(cli_state: &mut CliFixture) -> TestResult {
-    state_mut(cli_state)?.write_target(concat!(
-        "# Example\n\n",
-        "## 1. Phase one\n\n",
-        "### 1.1. Step one\n\n",
-        "- [ ] 1.1.1. First task.\n\n",
-        "## 2. Phase two\n\n",
-        "### 2.1. Step two\n\n",
-        "- [ ] 2.1.1. Second task. Requires 2.1.1 and RFC-0002 G1.\n",
-    ))
+    state_mut(cli_state)?.write_target(include_str!("../fixtures/design-document-requirement.md"))
 }
 
 #[given("the target roadmap with a dangling dependency reference")]

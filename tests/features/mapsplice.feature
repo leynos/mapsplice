@@ -207,3 +207,62 @@ Feature: Mapsplice roadmap editing
     When I try to complete detail 3 of task 1.1.1
     Then the command fails
     And stderr mentions that task 1.1.1 has two unnumbered details
+
+  Scenario: Anchor-free Requires clause warns without blocking an in-place edit
+    Given the target roadmap with an anchor-free Requires clause in task 1.1.2
+    When I delete task 1.1.1 in place
+    Then the command succeeds
+    And stdout is empty
+    And stderr warns that task 1.1.1 (was 1.1.2) has an anchorless clause at line 10, column 5
+    And the target file keeps the anchor-free clause under task 1.1.1
+
+  Scenario: Anchor-free Requires clause warns while previewing to stdout
+    Given the target roadmap with an anchor-free Requires clause in task 1.1.2
+    And the phase fragment roadmap
+    When I append the phase fragment
+    Then the command succeeds
+    And stdout contains the anchor-free clause unchanged
+    And stderr warns that task 1.1.2 has an anchorless Requires clause at line 10, column 5
+
+  Scenario: Anchor-free Requires clause in a fragment names the fragment
+    Given the target roadmap with one step and two tasks
+    And the task fragment roadmap with an anchor-free Requires clause
+    When I insert the task fragment after task 1.1.1
+    Then the command succeeds
+    And stderr warns about the fragment file for task 1.1.2 (was 1.1.1)
+
+  Scenario: Roadmap with only anchored Requires clauses emits no warnings
+    Given the target roadmap with scoped reference text
+    When I delete phase 1
+    Then the command succeeds
+    And stderr is empty
+
+  Scenario: Failed edit reports only the error, not anchor-free warnings
+    Given the target roadmap with an anchor-free clause and a dangling dependency reference
+    And the phase fragment roadmap
+    When I try to append the phase fragment in place
+    Then the command fails
+    And stderr mentions dangling dependency anchor 99.1.1
+    And stderr contains no warning lines
+    And the target file remains unchanged
+
+  Scenario: Level mismatch with an anchor-free fragment reports only the error
+    Given the target roadmap with two phases
+    And the task fragment roadmap with an anchor-free Requires clause
+    When I try to insert the mismatched fragment before phase 2
+    Then the command fails
+    And stderr mentions the phase versus task mismatch
+    And stderr contains no warning lines
+
+  Scenario: Missing anchor with an anchor-free clause reports only the error
+    Given the target roadmap with an anchor-free Requires clause in task 1.1.2
+    When I try to delete missing phase 99
+    Then the command fails
+    And stderr mentions that anchor 99 was not found
+    And stderr contains no warning lines
+
+  Scenario: Completing a task does not diagnose anchor-free clauses
+    Given the target roadmap with an anchor-free Requires clause in task 1.1.2
+    When I complete task 1.1.1 in place with the done marker
+    Then the command succeeds
+    And stderr is empty
