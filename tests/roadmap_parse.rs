@@ -61,6 +61,9 @@ fn assert_located_invalid_roadmap_error(
 #[case("8.2", "8.2")]
 #[case("8.2.3", "8.2.3")]
 #[case("8.2.3.4", "8.2.3.4")]
+#[case("0", "0")]
+#[case("0.1", "0.1")]
+#[case("0.1.2.3", "0.1.2.3")]
 fn parse_anchor_accepts_supported_forms(#[case] raw: &str, #[case] expected: &str) {
     let anchor = parse_anchor(raw).expect("supported anchors should parse");
     assert_eq!(anchor.to_string(), expected);
@@ -73,7 +76,7 @@ fn parse_anchor_accepts_supported_forms(#[case] raw: &str, #[case] expected: &st
 /// control can select it with `--exact`.
 #[test]
 fn parse_anchor_rejects_a_leading_zero_component() {
-    for raw in ["01", "8.02", "8.2.03", "0", "0.1"] {
+    for raw in ["01", "8.02", "8.2.03", "00", "00.1"] {
         let error = parse_anchor(raw).expect_err("a leading zero must be rejected");
         assert!(
             matches!(error, RoadmapError::InvalidAnchor { .. }),
@@ -85,7 +88,7 @@ fn parse_anchor_rejects_a_leading_zero_component() {
 #[rstest]
 #[case("8.")]
 #[case("8.2.")]
-#[case("0")]
+#[case("1.0")]
 #[case("01")]
 #[case("8.02")]
 #[case("8.2.0")]

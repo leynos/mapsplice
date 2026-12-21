@@ -17,7 +17,7 @@ use support::{PHASE_FRAGMENT, create_workspace};
 proptest! {
     #[test]
     fn canonical_anchors_roundtrip(
-        phase in 1u32..1_000,
+        phase in 0u32..1_000,
         step in 1u32..1_000,
         task in 1u32..1_000,
         level in 1u8..=3,
@@ -40,7 +40,7 @@ proptest! {
         task in 1u32..1_000,
     ) {
         let candidates = [
-            format!("0.{step}.{task}"),
+            format!("00.{step}.{task}"),
             format!("{phase}.0.{task}"),
             format!("{phase}.{step}.0"),
             format!("0{phase}"),

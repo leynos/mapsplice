@@ -208,7 +208,12 @@ fn classify_event(event: &BlockEvent, source: &str) -> RoadmapResult<Option<Anch
                 .get(head_start..head_end)
                 .unwrap_or("numbered checklist item");
             Err(RoadmapError::InvalidRoadmap {
-                message: format!("numbered checklist item `{text}` has a malformed anchor prefix"),
+                message: super::numbered_prefix::zero_component(text).map_or_else(
+                    || format!("numbered checklist item `{text}` has a malformed anchor prefix"),
+                    |level| {
+                        format!("malformed anchor prefix in `{text}`: {level} number 0 is invalid")
+                    },
+                ),
                 location: Some(location_at(source, head_start)),
             })
         }

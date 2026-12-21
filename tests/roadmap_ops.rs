@@ -12,6 +12,8 @@ mod metrics;
 mod nested_requires;
 #[path = "roadmap_ops/assertions.rs"]
 mod ops_assertions;
+#[path = "roadmap_ops/phase_zero.rs"]
+mod phase_zero;
 #[path = "support/ops.rs"]
 mod support;
 

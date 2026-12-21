@@ -1,5 +1,11 @@
 # Mapsplice users' guide
 
+An optional phase `0` may precede phase `1`. Its descendants and dependency
+references use ordinary anchors such as `0.1.2` and `0.1.2.1`. Steps, tasks and
+sub-tasks start at one. Leading zeros remain invalid. Structural edits retain
+the original numbering origin, even when replacing phase zero. Inserting before
+phase zero is an error. Deleting it leaves phase one numbered one.
+
 This guide is for `mapsplice` users who need to edit roadmap-shaped Markdown
 documents and understand the tool's supported grammar and constraints.
 `mapsplice` edits roadmap-shaped Markdown documents by applying one structural
@@ -78,12 +84,13 @@ items at the same level as the target anchor.
 
 ### Anchor and list recognition
 
-An anchor is one to four dot-separated decimal components, and every component
-is a positive integer written in canonical decimal form: `8`, `8.2`, `8.2.3` and
-`8.2.3.1` are anchors; `0`, `08`, `8.02`, `8.`, `8..2` and `8.2.3.4.5` are
-not. There are no accepted noncanonical spellings, and an anchor rendered
-canonically parses back to the same components and level. Component values are
-bounded by `u32`; an overlong digit run is rejected rather than wrapped.
+An anchor has one to four canonical decimal components. The phase may be zero.
+Every later component must be positive. Valid examples include `0`, `0.1`,
+`8.2.3` and `8.2.3.1`. Invalid examples include `1.0`, `08`, `8.02`, `8.`,
+`8..2` and `8.2.3.4.5`. There are no accepted noncanonical spellings, and an
+anchor rendered canonically parses back to the same components and level.
+Component values are bounded by `u32`; an overlong digit run is rejected rather
+than wrapped.
 
 The parser recognizes a structural prefix from the **original source bytes**,
 not from the decoded Markdown text node. A checkbox item whose source begins
@@ -873,8 +880,8 @@ for the upstream rules.
   wrong structural level for its container
 - a fragment repeats a structural anchor, or a document would produce two items
   with the same identity in one source
-- an anchor component is zero, has a leading zero, is empty, is not decimal
-  digits, or does not fit in `u32`
+- a component below the phase is zero, or any component has a leading zero,
+  is empty, is not decimal digits, or does not fit in `u32`
 - a step appears before the first phase
 - a task list appears without a containing step
 - a `complete` anchor names a phase or step, which has no checkbox

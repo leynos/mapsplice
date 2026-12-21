@@ -193,7 +193,11 @@ pub(crate) fn apply_command_with_report(
         }
     };
 
-    let mut plan = renumber_document(&mut staged, &mut report)?;
+    let removed_zero = matches!(operation, RoadmapOperation::Delete {
+        anchor: RoadmapAnchor::Phase(number)
+    } if number.get() == 0);
+    let first_phase = usize::from(removed_zero || !roadmap.starts_at_zero());
+    let mut plan = renumber_document(&mut staged, &mut report, first_phase)?;
     continuity.apply(&staged, &mut plan);
     let (dependency_rewrites, anchorless) = rewrite_dependencies(&mut staged, &plan, &mut report)?;
     staged.reanchor_identities();
@@ -271,6 +275,12 @@ fn insert_phases(
     phases: Vec<PhaseSection>,
 ) -> RoadmapResult<()> {
     let index = find_phase_index(roadmap, target)?;
+    if target.get() == 0 && !after {
+        return Err(RoadmapError::InvalidRoadmap {
+            message: "cannot insert before phase 0".to_owned(),
+            location: None,
+        });
+    }
     roadmap.phases.splice(
         index + usize::from(after)..index + usize::from(after),
         phases,

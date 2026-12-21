@@ -262,10 +262,12 @@ Untouched gate-clean content remains byte-exact.
   takes no fragment, and is specified in section 12.
 - **C2 — Renumber contract.** After any structural edit (`append`, `insert`,
   `delete`, `replace`), phase, step, task, and addendum numbers are contiguous
-  from 1, in document order, at every level. No gaps, no duplicates, no
-  out-of-order numbering survives an operation. `complete` is exempt: it
-  changes no number and must preserve the document's existing numbering
-  byte-for-byte, so a roadmap that already carries a gap keeps it.
+  in document order. Descendants start at one. Phases start at zero when the
+  original first phase was zero and was not deleted. Otherwise they start at
+  one. Insertion before phase zero is invalid. No gaps, duplicates or
+  out-of-order numbering survive an operation. `complete` is exempt. It changes
+  no number and must preserve the document's existing numbering byte-for-byte,
+  so a roadmap that already carries a gap keeps it.
 
   A task has no separate `body` field. Its nested body Markdown lives only in
   the ordered `TaskChild::Body` runs, so every source child has exactly one

@@ -90,8 +90,11 @@ impl RoadmapAnchor {
     }
 }
 
-/// Write one positive component through the canonical decimal kernel.
+/// Write zero directly and pass positive components to the decimal kernel.
 fn write_component(formatter: &mut fmt::Formatter<'_>, value: u32) -> fmt::Result {
+    if value == 0 {
+        return formatter.write_str("0");
+    }
     let mut buffer = [0u8; 10];
     let (start, length) = super::anchor_kernel::render_component(value, &mut buffer);
     let digits = buffer.get(start..start + length).ok_or(fmt::Error)?;
@@ -183,10 +186,8 @@ impl PhaseNumber {
     ///
     /// # Errors
     ///
-    /// Returns [`RoadmapError::InvalidAnchor`] when `phase` is zero.
-    pub fn new(phase: u32) -> RoadmapResult<Self> {
-        validate_positive(RoadmapItemLevel::Phase, phase).map(Self)
-    }
+    /// All phase values are valid. The result type preserves API compatibility.
+    pub const fn new(phase: u32) -> RoadmapResult<Self> { Ok(Self(phase)) }
 
     /// Return the numeric phase value.
     ///

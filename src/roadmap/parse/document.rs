@@ -156,6 +156,12 @@ impl<'source> DocumentParser<'source> {
             .as_ref()
             .map(crate::roadmap::source_location::source_location);
         let heading_text = Node::Heading(heading).to_string();
+        if let Some(level) = super::numbered_prefix::zero_component(&heading_text) {
+            return Err(RoadmapError::InvalidRoadmap {
+                message: format!("{level} number 0 is invalid in `{heading_text}`"),
+                location,
+            });
+        }
         Err(RoadmapError::InvalidRoadmap {
             message: format!(
                 "unsupported non-roadmap heading `{heading_text}` inside the roadmap body"

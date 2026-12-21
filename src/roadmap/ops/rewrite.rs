@@ -88,11 +88,12 @@ impl ClauseOwner {
 pub(super) fn renumber_document(
     roadmap: &mut RoadmapDocument,
     report: &mut PreservationReport,
+    first_phase: usize,
 ) -> RoadmapResult<RenumberPlan> {
     let mut plan = RenumberPlan::default();
 
     for (phase_index, phase) in roadmap.phases.iter_mut().enumerate() {
-        let new_phase = PhaseNumber::new(to_number(phase_index + 1, "phase")?)?;
+        let new_phase = PhaseNumber::new(to_number(phase_index + first_phase, "phase")?)?;
         plan.record_mapping(
             phase.identity.source,
             phase.identity.anchor,

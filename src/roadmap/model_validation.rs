@@ -64,11 +64,21 @@ impl RoadmapDocument {
     /// Returns [`RoadmapError::InvalidRoadmap`] at the first gap, duplicate
     /// or out-of-order number.
     pub(crate) fn validate_canonical_numbering(&self) -> RoadmapResult<()> {
+        let first = usize::from(!self.starts_at_zero());
         for (phase_index, phase) in self.phases.iter().enumerate() {
-            check_number(phase.number.get(), phase_index + 1, "phase")?;
+            check_number(phase.number.get(), phase_index + first, "phase")?;
             validate_canonical_steps(phase)?;
         }
         Ok(())
+    }
+}
+
+impl RoadmapDocument {
+    /// The original first phase fixes the numbering origin throughout an edit.
+    pub(super) fn starts_at_zero(&self) -> bool {
+        self.phases
+            .first()
+            .is_some_and(|phase| phase.number.get() == 0)
     }
 }
 

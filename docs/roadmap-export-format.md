@@ -1,5 +1,11 @@
 # Roadmap JSON export format
 
+An optional phase `0` may precede phase `1`. Its descendants and dependency
+references use ordinary anchors such as `0.1.2` and `0.1.2.1`. Steps, tasks and
+sub-tasks start at one. Leading zeros remain invalid. Structural edits retain
+the original numbering origin, even when replacing phase zero. Inserting before
+phase zero is an error. Deleting it leaves phase one numbered one.
+
 `mapsplice export --format json ROADMAP.md` derives this document from the
 canonical Markdown roadmap. The export is a view of the parsed roadmap, not a
 second source of truth. `mapsplice export --check EXPORT.json ROADMAP.md`

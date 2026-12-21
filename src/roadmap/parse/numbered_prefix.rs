@@ -156,3 +156,14 @@ pub(super) fn split_numbered_prefix(
         })?;
     Ok((anchor, remainder.trim_start().to_owned()))
 }
+
+/// Explain a forbidden zero below the phase, for example the step in 1.0.
+pub(super) fn zero_component(text: &str) -> Option<&'static str> {
+    let (anchor, _) = text.split_once(". ")?;
+    let mut parts = anchor.split('.');
+    parts.next()?;
+    ["step", "task", "sub-task"]
+        .into_iter()
+        .zip(parts)
+        .find_map(|(name, value)| (value == "0").then_some(name))
+}

@@ -8,8 +8,8 @@
 //
 // The kernel owns three decisions the parser makes from source bytes:
 //
-// - whether a byte range is a canonical anchor (one to four positive decimal
-//   components, no leading zero, each fitting in `u32`);
+// - whether a byte range is a canonical anchor (one to four decimal
+//   components, only the phase may equal zero, no leading zero, each fitting in `u32`);
 // - how to render a component back to the same canonical bytes;
 // - where a numbered checklist prefix ends in the original source, after the
 //   exact `. ` separator.
@@ -31,7 +31,7 @@ macro_rules! anchor_kernel {
             $mode
             /// Parse a canonical anchor from the byte range `start..end`.
             ///
-            /// Accepts one to four dot-separated positive decimal components.
+            /// Accepts one to four decimal components. Only the phase may be zero.
             /// A component may not start with `0`, and an empty component,
             /// a non-digit byte, a fifth component or a value above
             /// `u32::MAX` is rejected.
@@ -118,7 +118,9 @@ macro_rules! anchor_kernel {
             ) {
                 let byte = bytes[index];
                 if digits == 0 {
-                    if byte < b'1' || byte > b'9' {
+                    let zero_phase = count == 0 && byte == b'0'
+                        && (index + 1 == end || bytes[index + 1] == b'.');
+                    if !zero_phase && (byte < b'1' || byte > b'9') {
                         error = Some(AnchorError::NonCanonical);
                     } else {
                         component_start = index;

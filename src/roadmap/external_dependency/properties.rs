@@ -233,7 +233,7 @@ proptest! {
                 "the selector generator should produce at least one member",
             ));
         };
-        selectors.push("0".to_owned());
+        selectors.push("0.0".to_owned());
         let malformed = clause(&alias, &selectors);
         let result = ExternalSelector::parse_clause(&malformed);
 
