@@ -423,13 +423,15 @@ contract behind C3.
   tokens such as `Requires 1.4.0` or `Requires 1.2.3.4.5` owns its keyword and
   is silent until roadmap item 6.1.2. A clause whose only tokens are non-local
   references — a document citation such as `Requires RFC 9110.` or a
-  foreign-project selector — also owns its keyword and is silent. Warnings are
-  reported in every dependency region the rewriter scans (D11): the preamble,
-  phase and step titles, bodies, and trailing blocks, task and sub-task text,
-  and table cells. `append`, `insert`, `delete`, and `replace` warn; `complete`
-  and `export` do not. Export diverges on purpose: it already rejects
-  `**Requires**` and records `Requires none.` as a clause plus prose, and the
-  two paths stay separate until phase 6 unifies validation. See
+  foreign-project selector — also owns its keyword and is silent. Keyword
+  enumeration skips recognized document spans so an internal label such as
+  `Requires-2` cannot introduce a second clause. Warnings are reported in every
+  dependency region the rewriter scans (D11): the preamble, phase and step
+  titles, bodies, and trailing blocks, task and sub-task text, and table cells.
+  `append`, `insert`, `delete`, and `replace` warn; `complete` and `export` do
+  not. Export diverges on purpose: it already rejects `**Requires**` and records
+  `Requires none.` as a clause plus prose, and the two paths stay separate
+  until phase 6 unifies validation. See
   [ADR 0032](adrs/adr-0032-non-fatal-edit-warnings.md).
 - **Resolution.** A dependency reference is resolved against the renumber plan:
   the source-local mapping first, then, for a reference written in the

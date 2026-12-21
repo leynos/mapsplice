@@ -128,12 +128,30 @@ pub(crate) fn dependency_candidates(value: &str) -> Vec<DependencyCandidate> {
     candidates
 }
 
-/// Find every boundary-delimited dependency keyword occurrence in a text value.
+/// Find boundary-delimited keywords outside design-document references.
 pub(crate) fn dependency_keywords(value: &str) -> Vec<Range<usize>> {
+    // Only a hyphenated internal label can contain a whole keyword.
+    // Avoid a second clause scan for ordinary text.
+    let tokens = if value.contains("Requires-") {
+        clause_tokens(value)
+    } else {
+        Vec::new()
+    };
+    let mut documents = tokens
+        .iter()
+        .filter(|token| matches!(token.kind, ClauseTokenKind::External(_)))
+        .peekable();
     value
         .match_indices(DEPENDENCY_KEYWORD)
         .filter(|&(position, _)| {
-            DependencyText(value).is_keyword_boundary(position, DEPENDENCY_KEYWORD.len())
+            while documents
+                .next_if(|token| token.range.end <= position)
+                .is_some()
+            {}
+            !documents
+                .peek()
+                .is_some_and(|token| token.range.contains(&position))
+                && DependencyText(value).is_keyword_boundary(position, DEPENDENCY_KEYWORD.len())
         })
         .map(|(position, _)| position..position + DEPENDENCY_KEYWORD.len())
         .collect()

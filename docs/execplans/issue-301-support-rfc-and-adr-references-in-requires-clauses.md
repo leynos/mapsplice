@@ -1010,3 +1010,7 @@ merge.
   internal reference (`Requires-2 G-2`) that could expose the second number to
   a single-node edit. Both rewrite paths now select edits from interleaved
   clause tokens. Added export and renumbering cases with and without a break.
+
+- 2026-12-21: Both assessments confirmed the rewrite repair at `5befabb`.
+  Exclude internal labels such as `Requires-2` from warning keywords within
+  recognized document spans. Keep standalone and subsequent warnings intact.

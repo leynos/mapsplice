@@ -117,23 +117,17 @@ pub(super) const fn mode_source_text<'a>(mode: &DependencyVisitMode<'a>) -> Opti
 /// 1.1.1[^note], 1.1.2.` keeps the anchor after the citation. Errors report
 /// unresolved dependency anchors from the traversal.
 pub(crate) fn visit_dependency_nodes(nodes: &mut [Node], mode: &mut DependencyVisitMode<'_>) {
-    let mut index = 0;
-    while index < nodes.len() {
-        if should_skip_checkbox(nodes.get(index), mode) {
-            index += 1;
-            continue;
-        }
-        if is_clause_text(nodes.get(index)) {
-            let start = index;
-            while index < nodes.len() && is_clause_text(nodes.get(index)) {
-                index += 1;
-            }
-            if let Some(group) = nodes.get_mut(start..index) {
-                visit_text_group(group, mode);
-            }
-        } else if let Some(node) = nodes.get_mut(index) {
+    // Only adjacent clause nodes can share a run. Every container forms a
+    // singleton so its checkbox policy is evaluated independently.
+    for group in
+        nodes.chunk_by_mut(|left, right| is_clause_text(Some(left)) && is_clause_text(Some(right)))
+    {
+        if is_clause_text(group.first()) {
+            visit_text_group(group, mode);
+        } else if let [node] = group
+            && !should_skip_checkbox(Some(node), mode)
+        {
             visit_container_node(node, mode);
-            index += 1;
         }
     }
 }

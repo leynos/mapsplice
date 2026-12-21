@@ -126,6 +126,9 @@ fn candidate_owner_cases(
 
 /// Table of keyword occurrences respected by the boundary rule.
 #[rstest]
+#[case::internal_label("Requires RFC-0002 Requires-2.", &[(0, 8)])]
+#[case::standalone_label("Requires-2.", &[(0, 8)])]
+#[case::later_clause("Requires RFC-0002 Requires-2. Requires none.", &[(0, 8), (30, 38)])]
 #[case::single("Requires 1.2.3", &[(0, 8)])]
 #[case::two_in_a_row("Requires;Requires 1.2", &[(0, 8), (9, 17)])]
 #[case::lowercase_is_ignored("requires none.", &[])]

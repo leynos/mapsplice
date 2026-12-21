@@ -379,6 +379,10 @@ reported as a warning on standard error, and the edit still succeeds (see
 fenced code, HTML, a link destination, or a footnote definition are not
 dependency text and do not warn.
 
+An internal label in a recognized document reference does not start another
+clause. For example, `Requires RFC-0002 Requires-2.` produces no warning.
+Standalone `Requires-2.` still warns.
+
 To fix an anchorless warning, make the dependency recognizable or make clear
 that the clause is deliberate. If a number is meant to be a dependency but sits
 in a different inline group, move it into the same plain-text run as the
