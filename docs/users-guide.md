@@ -89,30 +89,28 @@ stays after the task list so the earlier definition keeps the citation binding.
 A subtree carrying both kinds of label is split so each definition follows its
 own rule, and definitions sharing a label stay in source order. A split subtree
 promotes its nested definitions to the top level of their destination so copies
-extracted from different ancestors keep source order. A split subtree is
-re-rendered canonically because its preserved bytes still contain the extracted
-definition. A standalone definition stored where a step or phase is later
-deleted or replaced is carried into the surviving section, so a citation
-elsewhere does not lose its source. When the replacement fragment defines the
-same label, the fragment's definition wins and the rescued copy is dropped; any
-nested definition inside the dropped copy whose own label does not collide
-takes its place, so a citation to it keeps its source. If the fragment replaces
-only a nested definition inside a rescued outer definition, the nested copy is
-removed and the outer definition survives; any non-conflicting definition
-nested inside the removed copy takes its place inside the surviving definition,
-preserving the original order between surviving duplicate labels. An affected
-or split subtree is re-rendered canonically because its preserved bytes still
-contain the removed or extracted definition. Canonical Markdown rendering
-supports inline images. A definition inside a task body belongs to that task
-and leaves with it when the task is deleted or replaced. An untouched
-definition also keeps its exact bytes when a sibling dependency reference is
-rewritten, including inline images.
+extracted from different ancestors keep source order.
+
+Definitions in non-task containers, including lists and block quotes, are
+recovered when their step or phase is deleted or replaced, then carried into a
+surviving section so citations elsewhere keep their source. Definitions in task
+bodies belong to those tasks and leave with them when the task is deleted or
+replaced. When the replacement fragment defines the same label, the fragment's
+definition wins and the rescued copy is dropped; any nested definition inside
+the dropped copy whose own label does not collide takes its place, so a
+citation to it keeps its source. If the fragment replaces only a nested
+definition inside a rescued outer definition, the nested copy is removed and
+the outer definition survives; any non-conflicting definition nested inside the
+removed copy takes its place inside the surviving definition, preserving the
+original order between surviving duplicate labels.
 
 Byte preservation is tracked per block and nested definition. An unchanged
-definition inside a rewritten list keeps its original source bytes. Definitions
-changed, split, or pruned by the command are rendered canonically. Canonical
-inline text also uses the original source spelling for footnote references when
-that source is available.
+definition inside a rewritten list keeps its original source bytes. Split or
+pruned definitions retain their surviving original source lines, adjusting
+container indentation when promoted. Missing source spans use canonical
+rendering. Raw reference-style image syntax in surviving definition content is
+preserved. Canonical inline text also uses the original source spelling for
+footnote references when available.
 
 Anchors on the command line map directly to those levels:
 

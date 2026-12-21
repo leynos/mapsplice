@@ -13,6 +13,7 @@ use markdown::mdast::Node;
 use super::{
     labels::{collect_definition_labels, collect_task_definition_labels},
     prune::prune_replaced_definitions,
+    source::DefinitionSources,
 };
 use crate::roadmap::{
     RoadmapDocument,
@@ -137,20 +138,43 @@ pub(in crate::roadmap) fn place_rescued_definitions(
     step.body.prepend_nodes_with_source(rescued);
 }
 
-/// Remove and return every footnote definition with its preserved source.
+/// Drain a discarded section's blocks, retaining definitions in render order.
 ///
-/// Used to rescue standalone definitions from a section being deleted, so a
-/// surviving citation does not lose its source.
+/// A definition owns its whole subtree. For example, a quoted definition
+/// containing another definition is rescued once, without the quote prefix.
 fn take_definitions_with_source(markdown: &mut MarkdownNodes) -> Vec<(Node, Option<String>)> {
+    let document = markdown.source();
     let mut taken = Vec::new();
     for (node, source) in markdown.take_nodes_with_source() {
         if is_footnote_definition(&node) {
             taken.push((node, source));
         } else {
-            markdown.push_node_with_source(node, source);
+            rescue_nested_definitions(node, document.as_deref(), &mut taken);
         }
     }
     taken
+}
+
+/// Lift definitions out of discarded containers such as quotes and lists.
+///
+/// Only section blocks reach this walk. Task-owned definitions leave with
+/// their tasks, even if a different task still cites the same label.
+fn rescue_nested_definitions(
+    mut container: Node,
+    document: Option<&str>,
+    taken: &mut Vec<(Node, Option<String>)>,
+) {
+    let Some(children) = container.children_mut() else {
+        return;
+    };
+    for node in children.drain(..) {
+        if is_footnote_definition(&node) {
+            let source = crate::roadmap::render::preserved_definition(&node, document, 0);
+            taken.push((node, source));
+        } else {
+            rescue_nested_definitions(node, document, taken);
+        }
+    }
 }
 
 /// Collect every footnote label defined anywhere inside `step`.
@@ -191,9 +215,8 @@ pub(in crate::roadmap) fn replacement_step_labels(steps: &[StepSection]) -> BTre
 /// survives, but any nested definition the fragment replaces is removed from
 /// it, and non-conflicting definitions nested inside the removed one take its
 /// place. Splicing survivors in place preserves the original relative
-/// precedence of definitions that share a label. An edited subtree is
-/// re-rendered canonically because its preserved source still contains the
-/// removed definition.
+/// precedence of definitions that share a label. Surviving source lines follow the same
+/// splice so that stale definition bytes cannot reappear.
 pub(in crate::roadmap) fn retain_unreplaced_definitions(
     rescued: Vec<(Node, Option<String>)>,
     replacement_labels: &BTreeSet<String>,
@@ -204,11 +227,18 @@ pub(in crate::roadmap) fn retain_unreplaced_definitions(
     rescued
         .into_iter()
         .flat_map(|(node, source)| {
+            let mut sources =
+                DefinitionSources::prune(&node, source.as_deref(), replacement_labels);
             let (retained, changed) = prune_replaced_definitions(node, replacement_labels);
-            let retained_source = if changed { None } else { source };
-            retained
-                .into_iter()
-                .map(move |retained_node| (retained_node, retained_source.clone()))
+            let mut original = source;
+            retained.into_iter().map(move |survivor| {
+                let bytes = if changed {
+                    sources.take(&survivor)
+                } else {
+                    original.take()
+                };
+                (survivor, bytes)
+            })
         })
         .collect()
 }

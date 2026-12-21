@@ -318,3 +318,49 @@ fn nested_image_definition_keeps_source_bytes(
     }
     Ok(())
 }
+
+/// A tab supplies four columns here. Removing four bytes would also consume
+/// three spaces belonging to the definition's second paragraph.
+#[rstest]
+fn dependency_edit_preserves_tabbed_continuation(workspace: TestResult<Workspace>) -> TestResult {
+    const NOTE: &str = "    [^n]:   First.\n\n\t    Second paragraph.";
+    let target = format!(
+        concat!(
+            "## 1. Phase\n\n### 1.1. Step\n\n",
+            "- [ ] 1.1.1. Task one.[^n]\n\n",
+            "  - Body bullet. Requires 1.1.2.\n\n{}\n\n",
+            "- [ ] 1.1.2. Task two.\n",
+        ),
+        NOTE,
+    );
+    let edit = Rewrite {
+        command: "insert",
+        options: &["1.1.1"],
+        fragment: Some("- [ ] 9.9.9. Inserted task.\n"),
+    };
+    require_two_note_paragraphs(&target)?;
+    let output = rewrite(&workspace?, &target, &edit)?;
+    assert_contains(&output, &format!("Requires 1.1.3.\n\n{NOTE}\n"));
+    require_two_note_paragraphs(&output)
+}
+
+/// Validate that the continuation still belongs to the citation on reparse.
+fn require_two_note_paragraphs(source: &str) -> TestResult {
+    use markdown::mdast::Node;
+
+    fn find_note(node: &Node) -> Option<&Node> {
+        if matches!(node, Node::FootnoteDefinition(_)) {
+            Some(node)
+        } else {
+            node.children()?.iter().find_map(find_note)
+        }
+    }
+
+    let root = markdown::to_mdast(source, &markdown::ParseOptions::gfm())
+        .map_err(|error| error.to_string())?;
+    let children = find_note(&root).and_then(Node::children).map(Vec::as_slice);
+    if !matches!(children, Some([Node::Paragraph(_), Node::Paragraph(_)])) {
+        return Err(format!("expected two paragraphs inside the definition in {source:?}").into());
+    }
+    Ok(())
+}

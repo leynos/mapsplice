@@ -191,26 +191,30 @@ task list so the earlier definition keeps the citation binding. A subtree
 containing both kinds is split so each definition follows its own rule, while
 definitions sharing a label keep source order. A split subtree promotes its
 nested definitions to the top level of their destination so copies extracted
-from different ancestors keep source order. A split subtree is rendered
-canonically because its preserved bytes still contain the extracted definition;
-canonical rendering supports inline images. Deleting or replacing a step or
-phase carries its standalone definitions — body and trailing alike — into a
-surviving section, because another item may still cite them. When a replacement
-fragment defines a label that was rescued, the fragment's definition wins and
-the rescued copy is dropped, so an edited definition takes effect and repeated
-replacements do not accumulate duplicates. Dropping a replaced definition does
-not drop non-conflicting definitions nested inside it; they take its place so
-surviving citations keep their source and first-definition-wins precedence.
-When only a nested definition inside a rescued definition is replaced, that
-nested copy is removed while the outer definition survives, with
-non-conflicting definitions nested inside the removed copy likewise taking its
-place so surviving duplicates keep their original order. An affected subtree is
-rendered canonically because its preserved bytes still contain the removed
-copy; canonical rendering supports inline images. A dependency rewrite clears
-preserved source only for blocks it actually changed, so an unchanged
-definition that owns an untouched block keeps its bytes. An unchanged nested
-definition inside a rewritten block keeps its source span. Definitions changed,
-split, or pruned by the operation render canonically.
+from different ancestors keep source order.
+
+Deleting or replacing a step or phase rescues definitions from section blocks,
+including lists and block quotes. Task-owned definitions leave with their task.
+A surviving section receives the rescued definitions in render order. When a
+replacement fragment defines a label that was rescued, the fragment's
+definition wins and the rescued copy is dropped, so an edited definition takes
+effect and repeated replacements do not accumulate duplicates. Dropping a
+replaced definition does not drop non-conflicting definitions nested inside it;
+they take its place so surviving citations keep their source and
+first-definition-wins precedence. When only a nested definition inside a
+rescued definition is replaced, that nested copy is removed while the outer
+definition survives, with non-conflicting definitions nested inside the removed
+copy likewise taking its place so surviving duplicates keep their original
+order.
+
+A dependency rewrite clears preserved source only for blocks it actually
+changed, so an unchanged definition that owns an untouched block keeps its
+bytes. An unchanged nested definition inside a rewritten block keeps its source
+span. Split or pruned definitions retain surviving source lines from
+`footnote_rules/source.rs::DefinitionSources`, keyed by opener offset, with
+container indentation adjusted on promotion. Missing spans fall back to
+canonical rendering. Raw reference-style image syntax in surviving source lines
+is kept.
 
 A footnote marker inside canonically rendered inline text uses its original
 source spelling when the source span is available. This covers titles,

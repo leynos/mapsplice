@@ -29,14 +29,25 @@ pub(super) fn render_task(
     task: &TaskEntry,
     report: &mut PreservationReport,
 ) -> RoadmapResult<String> {
-    if let Some(original) = task.original_source() {
-        validate_task_for_render(task)?;
-        let (rendered, outcome) =
-            render_preserved_task_or_canonical(original, || render_task_canonical(task, report))?;
-        report.record_render_outcome(outcome);
-        return Ok(preserve_task_separator(original, rendered));
-    }
-    render_task_canonical(task, report)
+    let Some(original) = task.original_source() else {
+        return render_task_canonical(task, report);
+    };
+    validate_task_for_render(task)?;
+    let rendered = render_with_preservation_report(original, report, |nested_report| {
+        render_task_canonical(task, nested_report)
+    })?;
+    Ok(preserve_task_separator(original, rendered))
+}
+
+/// Record the preservation outcome once, after any nested rendering succeeds.
+fn render_with_preservation_report(
+    original: &str,
+    report: &mut PreservationReport,
+    canonical: impl FnOnce(&mut PreservationReport) -> RoadmapResult<String>,
+) -> RoadmapResult<String> {
+    let (rendered, outcome) = render_preserved_task_or_canonical(original, || canonical(report))?;
+    report.record_render_outcome(outcome);
+    Ok(rendered)
 }
 
 /// Restore the complete source boundary after a stable preserved task.
@@ -187,16 +198,20 @@ fn render_body_child(
         .checked_sub(1)
         .and_then(|previous_index| task.children().get(previous_index));
     let next_child = task.children().get(index + 1);
-    trim_leading_tight_list_separator(
-        &mut body_blocks,
+    if should_trim_tight_list_separator(
+        body_blocks.first().map(String::as_str),
         is_tight_interrupting_list(body.nodes().first()),
         joins_previous_child(previous_child, next_child, body),
-    );
-    trim_trailing_tight_list_separator(
-        &mut body_blocks,
+    ) {
+        body_blocks.remove(0);
+    }
+    if should_trim_tight_list_separator(
+        body_blocks.last().map(String::as_str),
         is_tight_list(body.nodes().last()),
         joins_next_child(body, next_child),
-    );
+    ) {
+        drop(body_blocks.pop());
+    }
     Ok(body_blocks)
 }
 
@@ -269,56 +284,14 @@ fn body_runs_have_managed_list_boundary(left: &MarkdownNodes, right: &MarkdownNo
         || body_runs_need_list_boundary_marker(left, right)
 }
 
-/// Remove the generated leading blank when a body list joins a task child.
-fn trim_leading_tight_list_separator(
-    body_blocks: &mut Vec<String>,
-    begins_with_tight_list: bool,
-    joins_neighbouring_child: bool,
-) {
-    if should_trim_leading_tight_list_separator(
-        body_blocks,
-        begins_with_tight_list,
-        joins_neighbouring_child,
-    ) {
-        body_blocks.remove(0);
-    }
-}
-
-/// Identify a generated blank before a tight list joining a task child.
-fn should_trim_leading_tight_list_separator(
-    body_blocks: &[String],
-    begins_with_tight_list: bool,
+/// Trim only a generated blank at a tight list's joining edge.
+fn should_trim_tight_list_separator(
+    boundary: Option<&str>,
+    is_tight: bool,
     joins_neighbouring_child: bool,
 ) -> bool {
-    let list_joins_child = begins_with_tight_list && joins_neighbouring_child;
-    let has_leading_separator = body_blocks.first().is_some_and(String::is_empty);
-    list_joins_child && has_leading_separator
-}
-
-/// Remove the generated trailing blank when a tight list joins the next child.
-fn trim_trailing_tight_list_separator(
-    body_blocks: &mut Vec<String>,
-    ends_with_tight_list: bool,
-    joins_next_child: bool,
-) {
-    if should_trim_trailing_tight_list_separator(
-        body_blocks,
-        ends_with_tight_list,
-        joins_next_child,
-    ) {
-        drop(body_blocks.pop());
-    }
-}
-
-/// Identify a generated blank after a tight list joining the next child.
-fn should_trim_trailing_tight_list_separator(
-    body_blocks: &[String],
-    ends_with_tight_list: bool,
-    joins_next_child: bool,
-) -> bool {
-    let list_joins_child = ends_with_tight_list && joins_next_child;
-    let has_trailing_separator = body_blocks.last().is_some_and(String::is_empty);
-    list_joins_child && has_trailing_separator
+    let joins_tight_list = is_tight && joins_neighbouring_child;
+    joins_tight_list && boundary == Some("")
 }
 
 /// Resolve a structural child identity to its corresponding sub-task.
@@ -349,15 +322,15 @@ fn render_sub_task(
     indent: usize,
     report: &mut PreservationReport,
 ) -> RoadmapResult<String> {
-    if let Some(original) = sub_task.original_source() {
-        validate_sub_task_for_render(sub_task)?;
-        let (preserved, outcome) = render_preserved_task_or_canonical(original, || {
-            render_sub_task_canonical(sub_task, indent)
-        })?;
-        report.record_render_outcome(outcome);
-        return Ok(preserve_sub_task_separator(sub_task, original, preserved));
+    let canonical = || render_sub_task_canonical(sub_task, indent);
+    match sub_task.original_source() {
+        None => canonical(),
+        Some(original) => {
+            validate_sub_task_for_render(sub_task)?;
+            render_with_preservation_report(original, report, |_| canonical())
+                .map(|rendered| preserve_sub_task_separator(sub_task, original, rendered))
+        }
     }
-    render_sub_task_canonical(sub_task, indent)
 }
 
 /// Render a sub-task with the requested indentation and canonical formatting.

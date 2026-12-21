@@ -22,7 +22,7 @@ pub(super) fn container_source<'a>(node: &Node, source: Option<&'a str>) -> Opti
 }
 
 /// Reuse an unchanged definition's spelling at its new container indentation.
-pub(super) fn preserved_definition(
+pub(crate) fn preserved_definition(
     node: &Node,
     source: Option<&str>,
     indent: usize,
@@ -31,30 +31,134 @@ pub(super) fn preserved_definition(
         return None;
     }
     let position = node.position()?;
-    let raw = source?.get(position.start.offset..position.end.offset)?;
-    let padding = position.start.column.saturating_sub(1);
+    let document = source?;
+    let raw = document.get(position.start.offset..position.end.offset)?;
+    let line_start = document
+        .get(..position.start.offset)?
+        .rfind('\n')
+        .map_or(0, |index| index + 1);
+    let prefix = document.get(line_start..position.start.offset)?;
+    if prefix.bytes().all(|byte| matches!(byte, b' ' | b'\t'))
+        && indentation_width(prefix.as_bytes()) == indent
+    {
+        return Some(format!("{prefix}{raw}"));
+    }
+    Some(dedent_definition(raw, prefix, indent))
+}
+
+/// Remove enclosing list and quote syntax while retaining definition content bytes.
+pub(crate) fn dedent_definition(raw: &str, prefix: &str, indent: usize) -> String {
+    let parts = ContainerPrefix::parse(prefix.as_bytes());
     let mut rendered = String::new();
     for (index, line) in raw.split_inclusive('\n').enumerate() {
         let content = if index == 0 {
-            line
+            line.to_owned()
         } else {
-            remove_indentation(line, padding)
+            parts.remove(line)
         };
         if !content.trim_matches(['\r', '\n']).is_empty() {
             rendered.push_str(&" ".repeat(indent));
         }
-        rendered.push_str(content);
+        rendered.push_str(&content);
     }
-    Some(rendered)
+    rendered
 }
 
-/// Remove only indentation contributed by an enclosing Markdown container.
-fn remove_indentation(line: &str, width: usize) -> &str {
-    let available = line
-        .bytes()
-        .take_while(|byte| matches!(byte, b' ' | b'\t' | b'>'))
+/// An ancestor list's indentation or a blockquote marker.
+#[derive(Clone, Copy)]
+enum PrefixPart {
+    /// Number of columns occupied by an ancestor.
+    Indent(usize),
+    /// One blockquote marker with optional padding.
+    Quote,
+}
+
+/// Parsed ancestor syntax used only when relocating a definition's source.
+struct ContainerPrefix(Vec<PrefixPart>);
+
+impl ContainerPrefix {
+    /// Separate quote markers from indentation contributed by other ancestors.
+    fn parse(prefix: &[u8]) -> Self {
+        let mut parts = Vec::new();
+        let mut remainder = prefix;
+        while let Some(quote) = remainder.iter().position(|byte| *byte == b'>') {
+            if quote > 0 {
+                parts.push(PrefixPart::Indent(indentation_width(
+                    remainder.get(..quote).unwrap_or_default(),
+                )));
+            }
+            parts.push(PrefixPart::Quote);
+            remainder = remainder.get(quote + 1..).unwrap_or_default();
+            if matches!(remainder.first(), Some(b' ' | b'\t')) {
+                remainder = remainder.get(1..).unwrap_or_default();
+            }
+        }
+        if !remainder.is_empty() {
+            parts.push(PrefixPart::Indent(indentation_width(remainder)));
+        }
+        Self(parts)
+    }
+
+    /// Strip ancestor syntax independently of its spelling on the opening line.
+    ///
+    /// A quote marker can omit its following space on a continuation line.
+    /// Removing the opening line's byte width would then consume definition
+    /// indentation and could detach a later paragraph from its definition.
+    fn remove(&self, line: &str) -> String {
+        self.0
+            .iter()
+            .fold(line.to_owned(), |content, part| match part {
+                PrefixPart::Indent(width) => remove_indent_columns(&content, *width),
+                PrefixPart::Quote => content
+                    .get(quote_prefix_length(content.as_bytes())..)
+                    .unwrap_or(&content)
+                    .to_owned(),
+            })
+    }
+}
+
+/// Count one quote marker and at most one following space or tab.
+fn quote_prefix_length(line: &[u8]) -> usize {
+    let spaces = line
+        .iter()
+        .take(3)
+        .take_while(|byte| **byte == b' ')
         .count();
-    line.get(available.min(width)..).unwrap_or(line)
+    if line.get(spaces) != Some(&b'>') {
+        return 0;
+    }
+    let end = spaces + 1;
+    end + usize::from(matches!(line.get(end), Some(b' ' | b'\t')))
+}
+
+/// Advance to the next four-column tab stop or consume one ordinary column.
+const fn advance_column(column: usize, byte: u8) -> usize {
+    if byte == b'\t' {
+        (column + 1).next_multiple_of(4)
+    } else {
+        column + 1
+    }
+}
+
+/// Count indentation columns using Markdown's four-column tab stops.
+fn indentation_width(prefix: &[u8]) -> usize { prefix.iter().copied().fold(0, advance_column) }
+
+/// Remove container columns, retaining the unconsumed portion of a tab.
+fn remove_indent_columns(line: &str, width: usize) -> String {
+    let mut column = 0;
+    let mut bytes = 0;
+    for byte in line.bytes() {
+        if column >= width || !matches!(byte, b' ' | b'\t') {
+            break;
+        }
+        column = advance_column(column, byte);
+        bytes += 1;
+    }
+    format!(
+        "{}{}",
+        " ".repeat(column.saturating_sub(width)),
+        line.get(bytes..).unwrap_or(line)
+    )
 }
 
 #[cfg(test)]
@@ -81,6 +185,7 @@ mod tests {
         "[^n]:   first\n    second"
     )]
     #[case::quote("> [^n]:   first\n>     second", "[^n]:   first\n    second")]
+    #[case::varying_quotes("> > [^n]: first\n>>\n>>     second", "[^n]: first\n\n    second")]
     #[case::crlf(
         "- bullet\r\n\r\n  [^n]:   first\r\n      second",
         "[^n]:   first\r\n    second"
@@ -92,6 +197,33 @@ mod tests {
             preserved_definition(node, Some(source), 0).as_deref(),
             Some(expected),
             "container removal must retain definition whitespace and line endings"
+        );
+        let reparsed = to_mdast(expected, &ParseOptions::gfm()).expect("definition should reparse");
+        let restored = definition(&reparsed).expect("rendering must retain the definition");
+        assert_eq!(
+            restored.children().map(Vec::len),
+            node.children().map(Vec::len),
+            "every continuation block must remain inside its definition"
+        );
+    }
+
+    #[test]
+    fn varying_quote_prefixes_keep_the_continuation_in_the_rendered_definition() {
+        let source = "> > [^n]: first\n>>\n>>     second";
+        let root = to_mdast(source, &ParseOptions::gfm()).expect("quoted definition should parse");
+        let quote = root
+            .children()
+            .and_then(|nodes| nodes.first())
+            .expect("a quote should exist");
+        let rendered = crate::roadmap::render::render_block_in(quote, 0, Some(source))
+            .expect("a quoted definition should render");
+        let reparsed =
+            to_mdast(&rendered, &ParseOptions::gfm()).expect("rendered quote should parse");
+        let restored = definition(&reparsed).expect("definition should survive rendering");
+        assert_eq!(
+            restored.children().map(Vec::len),
+            Some(2),
+            "both paragraphs must remain in the nested footnote definition: {rendered:?}"
         );
     }
 }

@@ -99,6 +99,23 @@ fn assert_binding(output: &str, expected: Option<&str>, context: &str) {
     assert_eq!(binding_of_a(output), expected, "{context}\n{output}");
 }
 
+/// Check every definition, including duplicates that do not win the binding.
+/// A later step's standalone definition survives even when the step is deleted.
+fn assert_definitions(output: &str, expected: &RescueLayout) {
+    for (definition, present) in [
+        (FIRST_BINDING, expected.nested_first),
+        (SECOND_BINDING, true),
+        (THIRD_BINDING, expected.later_step),
+        (SOLE_BINDING, true),
+    ] {
+        assert_eq!(
+            output.matches(definition).count(),
+            usize::from(present),
+            "unexpected number of copies of {definition:?} in {output}",
+        );
+    }
+}
+
 /// Return the definition body that binds `a` in `output`.
 ///
 /// Only the bodies the fixture can emit are considered, so the answer is one of
@@ -155,7 +172,7 @@ fn inserting_a_task_keeps_the_first_definition_binding(
         expected,
         "the first definition must keep the binding:",
     );
-    assert_contains(&stdout, SOLE_BINDING);
+    assert_definitions(&stdout, &layout);
     Ok(())
 }
 
@@ -197,7 +214,11 @@ fn deleting_a_step_keeps_the_rescued_definition_binding(
         anchor,
     ])?;
 
-    assert_contains(&stdout, SOLE_BINDING);
+    let surviving = RescueLayout {
+        nested_first: nested_first && !delete_first_step,
+        later_step: true,
+    };
+    assert_definitions(&stdout, &surviving);
     // Deleting step 1.2 leaves the earlier binding untouched. Deleting step
     // 1.1 removes the task-body definition with it and rescues the trailing
     // one into the surviving step, so the rescued definition becomes the

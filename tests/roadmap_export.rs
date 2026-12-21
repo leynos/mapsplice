@@ -32,15 +32,6 @@ fn parse_export(exported: &str) -> TestResult<serde_json::Value> {
     Ok(serde_json::from_str(exported)?)
 }
 
-/// Return the exported question of the first step.
-fn step_question(exported: &str) -> TestResult<String> {
-    parse_export(exported)?
-        .pointer("/phases/0/steps/0/question")
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_owned)
-        .ok_or_else(|| "the step should have a question".into())
-}
-
 /// Write a committed export beside the workspace roadmap and return its path.
 fn write_committed_export(workspace: &Workspace, contents: &str) -> TestResult<Utf8PathBuf> {
     workspace.dir.write("roadmap.json", contents)?;

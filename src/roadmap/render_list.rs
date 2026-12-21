@@ -2,12 +2,7 @@
 
 use markdown::mdast::{List, ListItem, Node};
 
-use super::{
-    checkbox_marker,
-    inline,
-    render_block_in,
-    text::{indent_block, render_item_summary},
-};
+use super::{checkbox_marker, inline, render_block_in, text::indent_block};
 use crate::roadmap::error::{RoadmapError, RoadmapResult};
 
 /// Render an ordered or unordered Markdown list.
@@ -52,15 +47,12 @@ fn render_list_item(
             message: "list items must contain at least one child block".to_owned(),
             location: None,
         })?;
-    let mut lines = vec![render_first_item_block(first, prefix, source)?];
+    let mut lines = vec![render_first_item_block(first, prefix, source, indent)?];
     for child in item.children.iter().skip(1) {
-        lines.push(indent_block(
-            &render_block_in(child, 0, source)?,
-            prefix.len(),
-        ));
+        lines.push(render_block_in(child, indent + prefix.len(), source)?);
     }
 
-    Ok(indent_block(&lines.join("\n\n"), indent))
+    Ok(lines.join("\n\n"))
 }
 
 /// Build a list item's marker: its ordinal when ordered, otherwise a bullet and any checkbox.
@@ -83,12 +75,23 @@ fn render_first_item_block(
     first: &Node,
     prefix: &str,
     source: Option<&str>,
+    indent: usize,
 ) -> RoadmapResult<String> {
-    let body = match first {
-        Node::Paragraph(paragraph) => inline::render_inline_in(&paragraph.children, source)?,
-        other => render_item_summary(&render_block_in(other, 0, source)?, prefix.len()),
-    };
-    Ok(format!("{prefix}{body}"))
+    match first {
+        Node::Paragraph(paragraph) => Ok(indent_block(
+            &format!(
+                "{prefix}{}",
+                inline::render_inline_in(&paragraph.children, source)?
+            ),
+            indent,
+        )),
+        other => {
+            let body = render_block_in(other, indent + prefix.len(), source)?;
+            let first_indent = " ".repeat(indent + prefix.len());
+            let content = body.strip_prefix(&first_indent).unwrap_or(&body);
+            Ok(format!("{}{prefix}{content}", " ".repeat(indent)))
+        }
+    }
 }
 
 /// Convert a zero-based list index into a renderable ordinal offset.

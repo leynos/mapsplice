@@ -214,8 +214,11 @@ rewrite must instead clear preserved source only for the nodes it actually
 changed, which is what lets an untouched footnote definition keep its exact
 bytes when a sibling anchor is renumbered. Rendering carries source context
 into changed blocks and reuses the original span for unchanged nested
-definitions. Definitions changed, split, or pruned by the operation are
-rendered canonically.
+definitions. Split or pruned definitions retain surviving source lines using
+`footnote_rules/source.rs::DefinitionSources`, keyed by definition opener
+offset. Promoted lines have their container indentation adjusted. Missing
+source spans fall back to canonical rendering, while surviving raw
+reference-style image syntax stays in the source text.
 
 Footnote definitions are citation source rather than roadmap content, so they
 are subject to their own preservation rule. The policy lives in
@@ -234,23 +237,22 @@ promotes its remaining nested definitions to the top level of their destination
 so copies extracted from different ancestors cannot straddle another copy still
 nested inside a retained ancestor. `footnote_rules/labels.rs` owns
 `definition_label` and `collect_definition_labels`. `footnote_rules/rescue.rs`
-rescues definitions from a deleted or replaced step or phase:
-`take_phase_definitions` and `take_step_definitions` collect them in render
-order, `place_phase_definitions` and `place_rescued_definitions` re-seat them
-ahead of the surviving section's own definitions, and
-`retain_unreplaced_definitions` passes each rescued node through
-`footnote_rules/prune.rs`. That helper drops a rescued definition whose own
-label the replacement fragment defines and removes colliding nested definitions
-from a surviving outer definition, so the fragment's definition wins while a
-non-conflicting outer definition stays. A dropped or edited definition yields
-its surviving non-conflicting descendants in place: for a dropped definition
-they are promoted to the enclosing list, and inside a surviving parent they
-replace the removed nested definition, preserving the original relative order
-of surviving duplicate labels so a citation to a nested label keeps its source.
-An affected or split subtree loses its preserved bytes and renders canonically,
-because the bytes still contain the removed or moved definition. The canonical
-renderer supports inline images and retains their source, alternative text, and
-title.
+rescues definitions from non-task containers such as lists and block quotes
+when a step or phase is deleted or replaced. Definitions inside task bodies
+leave with their task. `take_phase_definitions` and `take_step_definitions`
+collect rescued definitions in render order, `place_phase_definitions` and
+`place_rescued_definitions` re-seat them ahead of the surviving section's own
+definitions, and `retain_unreplaced_definitions` passes each rescued node
+through `footnote_rules/prune.rs`. That helper drops a rescued definition whose
+own label the replacement fragment defines and removes colliding nested
+definitions from a surviving outer definition, so the fragment's definition
+wins while a non-conflicting outer definition stays. A dropped or edited
+definition yields its surviving non-conflicting descendants in place: for a
+dropped definition they are promoted to the enclosing list, and inside a
+surviving parent they replace the removed nested definition, preserving the
+original relative order of surviving duplicate labels so a citation to a nested
+label keeps its source. The canonical renderer supports inline images and
+retains their source, alternative text, and title.
 
 Placement follows source order, not convenience. `footnote_rules/rescue.rs`
 prepends definitions rescued from a removed phase to a phase now at the removed

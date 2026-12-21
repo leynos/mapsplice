@@ -55,15 +55,15 @@ fn assert_move_order(workspace: TestResult<Workspace>, case: MoveOrderCase) -> T
         "- [ ] 1.1.1. Task one.\n\n",
         "  [^n]: Task definition.\n\n",
         "[^outer]: First outer.\n\n",
-        "    [^n]: Nested clash.\n\n",
+        "    [^n]:   Nested clash.\n\n",
         "[^outer]: Second outer.\n\n",
         "- [ ] 1.1.2. Task two.[^outer]\n",
     ),
     ordered: &[
         ("[^outer]: First outer.", "[^outer]: Second outer."),
         ("[^outer]: Second outer.", "Task two.[^outer]"),
-        ("[^n]: Task definition.", "[^n]: Nested clash."),
-        ("Task two.[^outer]", "[^n]: Nested clash."),
+        ("[^n]: Task definition.", "[^n]:   Nested clash."),
+        ("Task two.[^outer]", "[^n]:   Nested clash."),
     ],
 })]
 // `labels_defined_by_tasks` must inspect sub-task bodies as well as task-body
@@ -97,13 +97,13 @@ fn assert_move_order(workspace: TestResult<Workspace>, case: MoveOrderCase) -> T
         "- [ ] 1.1.1. Task one.\n\n",
         "  [^n]: Task definition.\n\n",
         "[^outer]: Outer.\n\n",
-        "    [^n]: Nested clash.\n\n",
+        "    [^n]:   Nested clash.\n\n",
         "- [ ] 1.1.2. Task two.[^outer]\n",
     ),
     ordered: &[
         ("[^outer]: Outer.", "Task one."),
-        ("Task two.[^outer]", "[^n]: Nested clash."),
-        ("[^n]: Task definition.", "[^n]: Nested clash."),
+        ("Task two.[^outer]", "[^n]:   Nested clash."),
+        ("[^n]: Task definition.", "[^n]:   Nested clash."),
     ],
 })]
 // A nested clash keeps the earlier task definition bound for `[^n]` while

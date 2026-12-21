@@ -2,6 +2,7 @@
 
 #[path = "render_definition_source.rs"]
 mod definition_source;
+pub(crate) use definition_source::{dedent_definition, preserved_definition};
 #[path = "render_inline.rs"]
 pub(super) mod inline;
 #[path = "render_list.rs"]
@@ -25,7 +26,7 @@ mod task;
 mod text;
 use inline::{node_name, render_inline};
 use list::render_list;
-use markdown::mdast::{Code, FootnoteDefinition, Heading, Node};
+use markdown::mdast::{FootnoteDefinition, Heading, Node};
 use preservation::render_preserved_or_canonical;
 use table::render_table;
 use text::{indent_block, push_blank_separator, render_code_block};
@@ -252,14 +253,7 @@ fn render_block_in(node: &Node, indent: usize, source: Option<&str>) -> RoadmapR
         Node::List(list) => render_list(list, indent, source),
         Node::Blockquote(blockquote) => render_blocks(&blockquote.children, 0, source)
             .map(|parts| indent_block(&render_blockquote_parts(parts), indent)),
-        Node::Code(Code {
-            value, lang, meta, ..
-        }) => Ok(render_code_block(
-            value,
-            lang.as_deref(),
-            meta.as_deref(),
-            indent,
-        )),
+        Node::Code(code) => Ok(render_code_block(code, indent)),
         Node::Html(html) => Ok(indent_block(&html.value, indent)),
         Node::Table(table) => render_table(table, indent, source),
         Node::ThematicBreak(_) => Ok(indent_block("---", indent)),
@@ -325,14 +319,12 @@ fn render_footnote_definition(
         [] => format!("[^{name}]:"),
         [only] if !only.contains('\n') => format!("[^{name}]: {only}"),
         several => {
-            let mut rendered = format!("[^{name}]:");
-            for (index, block) in several.iter().enumerate() {
-                // The first block follows the opener on a continuation line;
-                // each later block adds a separating blank line.
-                rendered.push_str(if index == 0 { "\n" } else { "\n\n" });
-                rendered.push_str(&indent_block(block, 4));
-            }
-            rendered
+            let body = several
+                .iter()
+                .map(|block| indent_block(block, 4))
+                .collect::<Vec<_>>()
+                .join("\n\n");
+            format!("[^{name}]:\n{body}")
         }
     };
     Ok(indent_block(&rendered, indent))

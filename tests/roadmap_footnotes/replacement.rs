@@ -137,12 +137,13 @@ fn assert_replacement_order(output: &str, ordered: &[(&str, &str)]) -> TestResul
 })]
 #[case::step_nested_collision_keeps_outer(ReplacementCase {
     target: concat!(
-        "# Roadmap\n\n",
+        "# Roadmap\n\n[asset]: map.png\n\n",
         "## 1. Phase\n\n",
         "### 1.1. Doomed step\n\n",
         "- [ ] 1.1.1. Task one.[^outer]\n\n",
-        "[^outer]: Outer cites [^n].\n\n",
+        "[^outer]:   Outer cites [^n] and [^A&amp;B]. ![Map][asset]\n\n",
         "    [^n]: Old nested definition.\n\n",
+        "[^A&amp;B]: Note.\n\n",
         "### 1.2. Survivor step\n\n",
         "- [ ] 1.2.1. Task two.[^outer]\n",
     ),
@@ -154,7 +155,7 @@ fn assert_replacement_order(output: &str, ordered: &[(&str, &str)]) -> TestResul
     anchor: "1.1",
     expected: ReplacementExpectations {
         present: &[
-            "[^outer]: Outer cites [^n].",
+            "[^outer]:   Outer cites [^n] and [^A&amp;B]. ![Map][asset]",
             "[^n]: New nested definition.",
         ],
         absent: &["Old nested definition."],
@@ -170,7 +171,7 @@ fn assert_replacement_order(output: &str, ordered: &[(&str, &str)]) -> TestResul
         "### 1.1. Doomed step\n\n",
         "- [ ] 1.1.1. Task one.[^outer]\n\n",
         "[^outer]: Old outer definition.\n\n",
-        "    [^n]: Nested source.\n\n",
+        "    [^n]:   Nested source.\n\n",
         "### 1.2. Survivor step\n\n",
         "- [ ] 1.2.1. Task two.[^n]\n",
     ),
@@ -186,7 +187,7 @@ fn assert_replacement_order(output: &str, ordered: &[(&str, &str)]) -> TestResul
             "- [ ] 1.2.1. Task two.[^n]",
         ],
         absent: &["Old outer definition."],
-        exact_lines: &["[^n]: Nested source."],
+        exact_lines: &["[^n]:   Nested source."],
         ordered: &[],
         definition_counts: &[("^outer", 1), ("^n", 1)],
     },
@@ -283,6 +284,7 @@ fn replacing_a_section_preserves_definition_rules(
 ) -> TestResult {
     let test_workspace = workspace?;
     let output = replace_case(&test_workspace, &case)?;
+    mapsplice::parse_roadmap(&output)?;
     assert_replacement_expectations(&output, &case.expected);
     assert_replacement_order(&output, case.expected.ordered)
 }

@@ -19,7 +19,10 @@ fn a_later_marker_after_many_earlier_markers_is_excluded(
     workspace: TestResult<Workspace>,
 ) -> TestResult {
     let test_workspace = workspace?;
-    // 24 references before the anchor, then the anchor, then one after it.
+    let citations = (0..24)
+        .map(|i| format!("[^r{i}]"))
+        .collect::<Vec<_>>()
+        .join(" ");
     test_workspace.write_target(&format!(
         concat!(
             "# Roadmap\n\n",
@@ -29,10 +32,7 @@ fn a_later_marker_after_many_earlier_markers_is_excluded(
             "{}\n",
             "- [ ] 1.1.1. Task.\n",
         ),
-        (0..24)
-            .map(|i| format!("[^r{i}]"))
-            .collect::<Vec<_>>()
-            .join(" "),
+        citations,
         (0..24)
             .map(|i| format!("[^r{i}]: Note {i}."))
             .collect::<Vec<_>>()
@@ -40,19 +40,7 @@ fn a_later_marker_after_many_earlier_markers_is_excluded(
             + "\n[^after]: After."
     ))?;
 
-    let question = step_question(&export(&test_workspace)?)?;
-
-    require_equal(
-        &question.matches("[^after]").count(),
-        &1,
-        "the trailing citation must appear exactly once, in the prose",
-    )?;
-    require_equal(
-        &question.matches("[^r0]").count(),
-        &1,
-        "the in-clause citation must still be present once",
-    )?;
-    Ok(())
+    assert_step_export(&test_workspace, &format!("{citations} See [^after]."))
 }
 
 /// A literal non-ASCII character in clause prose must not duplicate a citation.
@@ -82,14 +70,7 @@ fn a_literal_non_ascii_character_does_not_duplicate_a_citation(
         literal, marker, marker
     ))?;
 
-    let question = step_question(&export(&test_workspace)?)?;
-
-    require_equal(
-        &question.matches(marker).count(),
-        &1,
-        "the citation must appear exactly once despite the literal look-alike",
-    )?;
-    Ok(())
+    assert_step_export(&test_workspace, &format!("See {marker}."))
 }
 
 /// Prose that spells a marker-like string must not duplicate a citation.
@@ -113,7 +94,13 @@ fn a_literal_marker_spelling_does_not_duplicate_a_citation(
         "- [ ] 1.1.1. Task.\n",
     ))?;
 
-    let exported = export(&test_workspace)?;
+    assert_step_export(&test_workspace, "See [^一].")
+}
+
+/// Check both results of extracting the clause, so leaving the whole
+/// paragraph in the question cannot pass merely by preserving every marker.
+fn assert_step_export(workspace: &Workspace, expected_question: &str) -> TestResult {
+    let exported = export(workspace)?;
     let document = parse_export(&exported)?;
     let step = members(&document, "phases")
         .first()
@@ -127,8 +114,8 @@ fn a_literal_marker_spelling_does_not_duplicate_a_citation(
     )?;
     require_equal(
         &step.get("question"),
-        &Some(&serde_json::json!("See [^一].")),
-        "the prose keeps its literal and the trailing citation appears once",
+        &Some(&serde_json::json!(expected_question)),
+        "the question must keep only the citations and remaining prose in order",
     )?;
     Ok(())
 }

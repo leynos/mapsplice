@@ -104,14 +104,20 @@ fn footnote_citations_round_trip_byte_exact(#[case] source: &str) {
 /// `identifier`. Rendering the decoded `a&b` would disconnect the reference
 /// from its unchanged `[^a&amp;b]:` definition, so a reparse-and-render must
 /// still produce the original source after the document is rewritten.
-#[test]
-fn entity_bearing_reference_reparses_into_the_same_citation() {
-    let source = concat!(
-        "## 1. Phase one [^a&amp;b]\n\n",
-        "### 1.1. Step one\n\n",
-        "- [ ] 1.1.1. Cites a source.[^a&amp;b]\n\n",
-        "[^a&amp;b]: An entity-bearing reference.\n",
-    );
+#[rstest]
+#[case::entity(concat!(
+    "## 1. Phase one [^a&amp;b]\n\n",
+    "### 1.1. Step one\n\n",
+    "- [ ] 1.1.1. Cites a source.[^a&amp;b]\n\n",
+    "[^a&amp;b]: An entity-bearing reference.\n",
+))]
+#[case::upper_case_entity_in_emphasis(concat!(
+    "## 1. Phase one *[^A&amp;B]*\n\n",
+    "### 1.1. Step one [^A&amp;B]\n\n",
+    "- [ ] 1.1.1. Cites a source.[^A&amp;B]\n\n",
+    "[^A&amp;B]: An entity-bearing reference.\n",
+))]
+fn entity_bearing_reference_reparses_into_the_same_citation(#[case] source: &str) {
     let roadmap = parse_roadmap(source).expect("a cited roadmap should parse");
 
     let rendered = render_roadmap(&roadmap).expect("a cited roadmap should render");
@@ -125,32 +131,6 @@ fn entity_bearing_reference_reparses_into_the_same_citation() {
     assert_eq!(
         rendered_again, rendered,
         "a second render must not change the citation"
-    );
-}
-
-/// A decoded label loses the entity spelling and its identifier loses case.
-/// Rendering must retain the source marker even inside emphasis.
-#[test]
-fn upper_case_entity_reference_stays_matched_across_a_render() {
-    let source = concat!(
-        "## 1. Phase one *[^A&amp;B]*\n\n",
-        "### 1.1. Step one [^A&amp;B]\n\n",
-        "- [ ] 1.1.1. Cites a source.[^A&amp;B]\n\n",
-        "[^A&amp;B]: An entity-bearing reference.\n",
-    );
-    let roadmap = parse_roadmap(source).expect("a cited roadmap should parse");
-
-    let rendered = render_roadmap(&roadmap).expect("a cited roadmap should render");
-    let reparsed = parse_roadmap(&rendered).expect("the rendered roadmap should reparse");
-    let rendered_again = render_roadmap(&reparsed).expect("the reparsed roadmap should render");
-
-    assert_eq!(
-        rendered_again, rendered,
-        "a later render must not drift the citation further"
-    );
-    assert_eq!(
-        rendered, source,
-        "the reference must keep matching its definition by identifier:\n{rendered}"
     );
 }
 
@@ -203,9 +183,14 @@ fn canonical_definition_keeps_paragraphs_separate_and_matches_its_reference(
     );
 }
 
-/// A one-paragraph definition renders compactly on the opener's line.
-#[test]
-fn canonical_single_paragraph_definition_stays_on_one_line() {
+/// A compact definition keeps its opener and text on the same indented line.
+#[rstest]
+#[case::unindented(0, "[^note]: Background.")]
+#[case::outer_indent(2, "  [^note]: Background.")]
+fn canonical_single_paragraph_definition_stays_on_one_line(
+    #[case] indent: usize,
+    #[case] expected: &str,
+) {
     let definition = Node::FootnoteDefinition(markdown::mdast::FootnoteDefinition {
         children: vec![Node::Paragraph(markdown::mdast::Paragraph {
             children: vec![Node::Text(markdown::mdast::Text {
@@ -219,35 +204,11 @@ fn canonical_single_paragraph_definition_stays_on_one_line() {
         position: None,
     });
 
-    let rendered = super::render_block(&definition, 0).expect("a definition should render");
+    let rendered = super::render_block(&definition, indent).expect("a definition should render");
 
     assert_eq!(
-        rendered, "[^note]: Background.",
-        "a one-paragraph definition must stay on the opener line"
-    );
-}
-
-/// Rendering a definition at an outer indent adds that indent to every line.
-#[test]
-fn canonical_definition_honours_outer_indent() {
-    let definition = Node::FootnoteDefinition(markdown::mdast::FootnoteDefinition {
-        children: vec![Node::Paragraph(markdown::mdast::Paragraph {
-            children: vec![Node::Text(markdown::mdast::Text {
-                value: "Background.".to_owned(),
-                position: None,
-            })],
-            position: None,
-        })],
-        identifier: "note".to_owned(),
-        label: Some("note".to_owned()),
-        position: None,
-    });
-
-    let rendered = super::render_block(&definition, 2).expect("a definition should render");
-
-    assert_eq!(
-        rendered, "  [^note]: Background.",
-        "an outer indent must prefix the whole definition"
+        rendered, expected,
+        "the compact definition must retain its outer indent of {indent} spaces"
     );
 }
 

@@ -4,7 +4,10 @@ use std::collections::BTreeSet;
 
 use markdown::mdast::Node;
 
-use super::labels::{collect_task_definition_labels, definition_label};
+use super::{
+    labels::{collect_task_definition_labels, definition_label},
+    source::DefinitionSources,
+};
 use crate::roadmap::{footnote::is_footnote_definition, model::StepSection};
 
 /// One Markdown node with its preserved source when the node is unchanged.
@@ -55,9 +58,8 @@ fn labels_defined_by_tasks(step: &StepSection) -> BTreeSet<String> {
 /// its label is absent from `excluded_labels`, and stays in `trailing` when a
 /// task already defines that label. A subtree carrying a definition for both
 /// destinations is split and every nested definition is promoted to its
-/// destination so definitions sharing a label keep pre-order source order. A
-/// modified subtree loses preserved source because its original bytes still
-/// contain the extracted definitions.
+/// destination so definitions sharing a label keep pre-order source order. Each
+/// promoted node takes only the source lines it still owns.
 pub(super) fn partition_definitions(
     nodes: NodesWithSource,
     excluded_labels: &BTreeSet<String>,
@@ -65,12 +67,14 @@ pub(super) fn partition_definitions(
     let mut split = SplitDefinitions::default();
     for (node, source) in nodes {
         let order = split.reserve_order();
+        let mut sources = DefinitionSources::default();
         let (processed, changed, destination) = match definition_destination(&node, excluded_labels)
         {
             Some(target) => {
                 if has_conflicting_descendant(&node, target, excluded_labels) {
+                    sources = DefinitionSources::split(&node, source.as_deref());
                     let (processed_node, _) =
-                        promote_nested_definitions(node, excluded_labels, &mut split);
+                        promote_nested_definitions(node, excluded_labels, &mut split, &mut sources);
                     (processed_node, true, target)
                 } else {
                     (node, false, target)
@@ -78,7 +82,11 @@ pub(super) fn partition_definitions(
             }
             None => (node, false, Destination::Trailing),
         };
-        let preserved_source = if changed { None } else { source };
+        let preserved_source = if changed {
+            sources.take(&processed)
+        } else {
+            source
+        };
         split.place(
             destination,
             OrderedNode {
@@ -143,6 +151,7 @@ fn promote_nested_definitions(
     mut node: Node,
     excluded_labels: &BTreeSet<String>,
     split: &mut SplitDefinitions,
+    sources: &mut DefinitionSources,
 ) -> (Node, bool) {
     let Some(children) = node.children_mut() else {
         return (node, false);
@@ -152,20 +161,20 @@ fn promote_nested_definitions(
     for child in std::mem::take(children) {
         if let Some(destination) = definition_destination(&child, excluded_labels) {
             let order = split.reserve_order();
-            let (extracted, _) = promote_nested_definitions(child, excluded_labels, split);
+            let (extracted, _) = promote_nested_definitions(child, excluded_labels, split, sources);
             split.place(
                 destination,
                 OrderedNode {
                     order,
+                    source: sources.take(&extracted),
                     node: extracted,
-                    source: None,
                 },
             );
             changed = true;
         } else {
             let had_children = child.children().is_some_and(|nodes| !nodes.is_empty());
             let (processed, child_changed) =
-                promote_nested_definitions(child, excluded_labels, split);
+                promote_nested_definitions(child, excluded_labels, split, sources);
             let is_empty_container =
                 had_children && processed.children().is_some_and(Vec::is_empty);
             if is_empty_container {

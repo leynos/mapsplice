@@ -107,7 +107,7 @@ fn an_anchor_inside_a_definition_is_not_rewritten(workspace: TestResult<Workspac
         "## 2. Phase two\n\n",
         "### 2.1. Step two\n\n",
         "- [ ] 2.1.1. Second task. Requires 2.1.1.[^n]\n\n",
-        "[^n]: A source that mentions 2.1.1 in prose.\n",
+        "[^n]: Requires 2.1.1.\n",
     ))?;
 
     let outcome = run_from_args(["mapsplice", "delete", test_workspace.target.as_str(), "1"])
@@ -117,7 +117,7 @@ fn an_anchor_inside_a_definition_is_not_rewritten(workspace: TestResult<Workspac
         .ok_or("delete should write the roadmap to stdout")?;
 
     assert_contains(&stdout, "Requires 1.1.1.[^n]");
-    assert_contains(&stdout, "[^n]: A source that mentions 2.1.1 in prose.");
+    assert_contains(&stdout, "[^n]: Requires 2.1.1.");
     Ok(())
 }
 

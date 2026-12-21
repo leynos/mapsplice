@@ -11,6 +11,8 @@
 
 #[path = "support/assertions.rs"]
 mod assertions;
+#[path = "roadmap_footnotes/container_rescue.rs"]
+mod container_rescue;
 #[path = "roadmap_footnotes/definition_moves.rs"]
 mod definition_moves;
 #[path = "roadmap_footnotes/replacement.rs"]

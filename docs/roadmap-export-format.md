@@ -214,8 +214,11 @@ from both export and rewrite dependency scanning, so citation prose cannot
 alter a `requires` array or raise a dangling-anchor error. Their Markdown stays
 in the roadmap document. Rewriting commands preserve unchanged definition
 source spans byte for byte, including definitions nested inside changed blocks.
-A definition changed, split, or pruned by a rewrite is rendered canonically.
-See the [users' guide](users-guide.md#the-roadmap-shape-mapsplice-expects).
+Split or pruned definitions retain surviving source lines when available,
+adjusting container indentation when promoted. Missing spans use canonical
+rendering. Raw reference-style image syntax in surviving definition source is
+preserved. See the
+[users' guide](users-guide.md#the-roadmap-shape-mapsplice-expects).
 
 Definitions are not exported as a root-level `footnotes` map. Version 3 kept
 the existing field set, so adding a definition catalogue would be an additive

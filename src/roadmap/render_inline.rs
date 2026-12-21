@@ -237,13 +237,14 @@ fn render_image_into(image: &Image, out: &mut String) {
 
 /// Protect decoded text from a second round of entity and escape processing.
 /// A line ending inside a field must not start a new block in a nested list.
+/// GFM splits table cells before parsing images, so protect every pipe.
 fn push_image_field(value: &str, out: &mut String, is_delimiter: impl Fn(char) -> bool) {
     for ch in value.chars() {
         match ch {
             '\n' => out.push_str("&#10;"),
             '\r' => out.push_str("&#13;"),
             _ => {
-                if matches!(ch, '\\' | '&') || is_delimiter(ch) {
+                if matches!(ch, '\\' | '&' | '|') || is_delimiter(ch) {
                     out.push('\\');
                 }
                 out.push(ch);
