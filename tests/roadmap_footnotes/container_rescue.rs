@@ -72,14 +72,17 @@ fn assert_rescued_source(output: &str) {
 /// Replacing the first child of a list item must keep the list opener,
 /// without repeating it on a promoted definition's continuation lines.
 #[rstest]
-#[case::tab_indented_paragraph("\t  Keep this list item.", &["Keep this list item."])]
-#[case::surviving_paragraph("      Keep this list item.", &["Keep this list item."])]
+#[case::quoted_paragraph("> > ", "    >>\n    >>   Keep this list item.", &["Keep this list item."])]
+#[case::tab_indented_paragraph("", "\n\t  Keep this list item.", &["Keep this list item."])]
+#[case::surviving_paragraph("", "\n      Keep this list item.", &["Keep this list item."])]
 #[case::promoted_definition(
-    "          [^keep]: First.\n\n              Second.",
+    "",
+    "\n          [^keep]: First.\n\n              Second.",
     &["First.", "Second."],
 )]
 fn replacing_a_list_opener_keeps_one_item(
     workspace: TestResult<Workspace>,
+    #[case] quotes: &str,
     #[case] continuation: &str,
     #[case] paragraphs: &[&str],
 ) -> TestResult {
@@ -88,10 +91,10 @@ fn replacing_a_list_opener_keeps_one_item(
             "## 1. Phase\n\n### 1.1. Removed step\n\n",
             "- [ ] 1.1.1. Task.\n\n",
             "[^outer]: Outer.\n\n",
-            "    - [^drop]: Old definition.\n\n{}\n\n",
+            "    {}- [^drop]: Old definition.\n{}\n\n",
             "### 1.2. Survivor\n\n- [ ] 1.2.1. Read.[^outer]\n",
         ),
-        continuation,
+        quotes, continuation,
     );
     let edit = Rewrite {
         command: "replace",
@@ -101,7 +104,7 @@ fn replacing_a_list_opener_keeps_one_item(
             "[^drop]: New definition.\n",
         )),
     };
-    let original = outer_list_item(&target)?;
+    let original = outer_list_item(&target, quotes)?;
     let Some(Node::FootnoteDefinition(first)) = original.children.first() else {
         return Err("fixture must start the list item with a definition".into());
     };
@@ -115,12 +118,12 @@ fn replacing_a_list_opener_keeps_one_item(
     if output.contains("Old definition.") {
         return Err(format!("old definition survived in {output}").into());
     }
-    let item = outer_list_item(&output)?;
+    let item = outer_list_item(&output, quotes)?;
     assert_item_paragraphs(&item, paragraphs)
 }
 
 /// Reparse the outer definition and require exactly one list with one item.
-fn outer_list_item(source: &str) -> TestResult<ListItem> {
+fn outer_list_item(source: &str, quotes: &str) -> TestResult<ListItem> {
     let root = markdown::to_mdast(source, &markdown::ParseOptions::gfm())
         .map_err(|error| error.to_string())?;
     let outer = root
@@ -132,13 +135,31 @@ fn outer_list_item(source: &str) -> TestResult<ListItem> {
             _ => None,
         })
         .ok_or("missing outer definition")?;
-    let [Node::Paragraph(_), Node::List(list)] = outer.children.as_slice() else {
+    let [Node::Paragraph(_), container] = outer.children.as_slice() else {
+        return Err("expected one block after the outer paragraph".into());
+    };
+    let block = inside_quotes(container, quotes.matches('>').count())?;
+    let Node::List(list) = block else {
         return Err(format!("expected a list inside the outer definition in {source}").into());
     };
     let [Node::ListItem(item)] = list.children.as_slice() else {
         return Err(format!("expected one surviving list item in {source}").into());
     };
     Ok(item.clone())
+}
+
+/// Require exactly the original quote depth around the surviving list.
+fn inside_quotes(mut block: &Node, depth: usize) -> TestResult<&Node> {
+    for _ in 0..depth {
+        let Node::Blockquote(quote) = block else {
+            return Err("missing enclosing quote".into());
+        };
+        let [child] = quote.children.as_slice() else {
+            return Err("expected one block inside the quote".into());
+        };
+        block = child;
+    }
+    Ok(block)
 }
 
 /// Verify the surviving paragraphs belong to the correct parent after pruning.

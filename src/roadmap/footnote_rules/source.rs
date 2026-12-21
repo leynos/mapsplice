@@ -245,11 +245,26 @@ fn restore_list_marker(raw: &mut String, offset: usize, marker: &str) {
     let Some(tail) = raw.get(offset..) else {
         return;
     };
-    let following = tail.trim_start_matches(['\r', '\n']);
+    let depth = continuation.matches('>').count();
+    let mut following = tail;
+    for line in tail.split_inclusive('\n') {
+        if !is_container_blank(line, depth) {
+            break;
+        }
+        following = following.get(line.len()..).unwrap_or_default();
+    }
     if let Some((bytes, remainder)) = continuation_cut(following, &continuation) {
         let end = raw.len() - following.len() + bytes;
         raw.replace_range(offset..end, &format!("{marker}{}", " ".repeat(remainder)));
     }
+}
+
+/// A quoted blank may separate two blocks in the same list item.
+fn is_container_blank(line: &str, depth: usize) -> bool {
+    let content = line.trim();
+    content.is_empty()
+        || (content.matches('>').count() == depth
+            && content.trim_matches(['>', ' ', '\t']).is_empty())
 }
 
 /// Reuse the original line ending at a splice boundary.

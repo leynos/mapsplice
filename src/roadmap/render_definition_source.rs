@@ -164,16 +164,39 @@ fn remove_indent_columns(line: &str, width: usize) -> String {
 ///
 /// The byte count to remove and the number of spaces to restore for a tab
 /// crossing the target column. Returns `None` if the enclosing quote prefix
-/// differs or the indentation falls short. For example, a tab and two spaces
+/// is missing or the indentation falls short. For example, a tab and two spaces
 /// match a six-space prefix and yield `Some((3, 0))`.
 pub(crate) fn continuation_cut(line: &str, prefix: &str) -> Option<(usize, usize)> {
-    let quotes = prefix
-        .rfind('>')
-        .map_or("", |end| prefix.get(..=end).unwrap_or_default());
-    let tail = line.strip_prefix(quotes)?;
-    let width = indentation_width(prefix.as_bytes());
-    let (bytes, column) = indentation_cut(tail, indentation_width(quotes.as_bytes()), width);
-    Some((quotes.len() + bytes, column.checked_sub(width)?))
+    let mut bytes = 0;
+    let mut column = 0;
+    let mut remainder = 0;
+    for part in ContainerPrefix::parse(prefix.as_bytes()).0 {
+        let tail = line.get(bytes..)?;
+        match part {
+            PrefixPart::Indent(width) => {
+                let target = column + width;
+                let (consumed, end) = indentation_cut(tail, column, target);
+                remainder = end.checked_sub(target)?;
+                column = end;
+                bytes += consumed;
+            }
+            PrefixPart::Quote => {
+                let length = quote_prefix_length(tail.as_bytes());
+                if length == 0 {
+                    return None;
+                }
+                column = tail
+                    .as_bytes()
+                    .get(..length)?
+                    .iter()
+                    .copied()
+                    .fold(column, advance_column);
+                bytes += length;
+                remainder = 0;
+            }
+        }
+    }
+    Some((bytes, remainder))
 }
 
 /// Consume horizontal whitespace until the target column or the first content byte.
