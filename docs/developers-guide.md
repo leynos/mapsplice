@@ -137,6 +137,16 @@ boundary, and roadmap domain modules:
   `ClauseRender`; each offset is a byte offset into the returned text, so
   clause membership is decided by position rather than by searching rendered
   text, as described under clause scanning below.
+- `src/roadmap/render.rs` delegates canonical list rendering to
+  `src/roadmap/render_list.rs`. Its `render_list(list, indent, source)` emits
+  ordered or unordered items at the requested indentation, aligning
+  continuation blocks under the item content. A non-item child or an empty item
+  returns `RoadmapError::InvalidRoadmap`. Both this path and
+  `render_table(table, indent, source)` in `src/roadmap/render_table.rs` pass
+  optional container source through to their children so nested definitions and
+  inline citations can reuse their original spelling. In
+  `src/roadmap/render_text.rs`, `render_code_block(code, indent)` takes the
+  complete `&Code` node, keeping its value, language and metadata together.
 - The private `anchor::deserialize` module, implemented in
   `src/roadmap/anchor_deserialize.rs`, validates serialized phase, step, task,
   and sub-task numbers through their domain constructors.
@@ -216,8 +226,8 @@ bytes when a sibling anchor is renumbered. The private source adapter in
 `src/roadmap/definition_source/mod.rs` reuses source for unchanged nested
 definitions inside changed blocks. `preserved_definition` renders a positioned
 definition at its new indentation. `dedent_definition` and `continuation_cut`
-use `ContainerPrefix` to remove list and quote ancestry while accounting for
-tabs and quote padding on continuation lines. This keeps original source
+rely on `ContainerPrefix` to remove list and quote ancestry while accounting
+for tabs and quote padding on continuation lines. This keeps original source
 provenance and falls back to canonical rendering when a source span is
 unavailable.
 

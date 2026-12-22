@@ -127,8 +127,15 @@ fn replacing_a_list_opener_keeps_one_item(
     if continuation.contains('\u{a0}') {
         assert_contains(&output, "    - \u{a0}\n\n      Keep.");
     }
+    let promoted = continuation.contains("[^keep]");
+    if promoted && !quotes.is_empty() {
+        assert_contains(
+            &output,
+            "    > - [^keep]: First.\n    >\n    >       Second.\n",
+        );
+    }
     let item = outer_list_item(&output, quotes)?;
-    assert_item_paragraphs(&item, paragraphs, continuation.contains("[^keep]"))
+    assert_item_paragraphs(&item, paragraphs, promoted)
 }
 
 /// Reparse the outer definition and require exactly one list with one item.

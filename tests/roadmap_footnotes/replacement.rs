@@ -89,7 +89,8 @@ fn assert_replacement_order(output: &str, ordered: &[(&str, &str)]) -> TestResul
     target: concat!(
         "## 1. Phase\n\n### 1.1. Removed\n\n- [ ] 1.1.1. Task.[^drop]\n\n",
         "[^drop]: [^keep]:   Retained.\n\n",
-        "### 1.2. Survivor\n\n- [ ] 1.2.1. Read.[^keep][^drop]\n",
+        "### 1.2. Survivor\n\n- [ ] 1.2.1. Read.[^keep][^drop]\n\n",
+        "[^keep]: Later duplicate.\n",
     ),
     fragment: "### 9.9. Replacement\n\n- [ ] 9.9.1. New.[^drop]\n\n[^drop]: New.\n",
     anchor: "1.1",
@@ -97,8 +98,8 @@ fn assert_replacement_order(output: &str, ordered: &[(&str, &str)]) -> TestResul
         present: &["Read.[^keep][^drop]"],
         absent: &["[^drop]: [^keep]"],
         exact_lines: &["[^keep]:   Retained.", "[^drop]: New."],
-        ordered: &[],
-        definition_counts: &[("^drop", 1), ("^keep", 1)],
+        ordered: &[("[^keep]:   Retained.", "[^keep]: Later duplicate.")],
+        definition_counts: &[("^drop", 1), ("^keep", 2)],
     },
 })]
 #[case::step_fragment_definition_wins(ReplacementCase {

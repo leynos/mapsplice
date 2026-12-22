@@ -1,4 +1,7 @@
 //! Pruning replaced definitions while keeping non-conflicting descendants.
+//!
+//! Section rescue calls this traversal to remove replaced labels without
+//! discarding surviving definitions nested inside them.
 
 use std::collections::BTreeSet;
 

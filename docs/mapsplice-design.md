@@ -179,7 +179,12 @@ value, owns no dependency, and is never scanned for `Requires` anchors. A
 reference is transparent to the dependency scanner, so a citation between two
 anchors does not split the `Requires` clause around it. Recognition is by mdast
 node kind, so no source spelling can promote citation text into roadmap
-structure. `src/roadmap/footnote.rs` owns that classification for both adapters.
+structure. `src/roadmap/footnote.rs` owns that classification for both
+adapters. Its `definition_label` function supplies the normalized key shared by
+placement and pruning in `src/roadmap/footnote_rules/` and source projection in
+`src/roadmap/definition_source/`. The export projection in
+`src/roadmap/export/requires_scan.rs` masks citation spans before calling the
+shared dependency scanner from `export/requires.rs`.
 
 Because a definition is citation source rather than content, the parser and the
 rewriting commands treat it as non-blocking and portable. A definition between

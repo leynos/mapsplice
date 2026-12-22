@@ -1,4 +1,7 @@
 //! Normalized GFM footnote labels used for first-definition-wins precedence.
+//!
+//! Placement and rescue collect these keys before moving definitions so an
+//! earlier task or replacement fragment keeps precedence.
 
 use std::collections::BTreeSet;
 

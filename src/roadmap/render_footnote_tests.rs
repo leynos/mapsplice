@@ -352,10 +352,12 @@ fn multi_block_definition_as_first_list_item_block_indents_continuations() {
     );
 }
 
-#[test]
-fn varying_quote_prefixes_keep_the_continuation_in_the_rendered_definition() {
+#[rstest]
+#[case::spaces("> > [^n]: first\n>>\n>>     second")]
+#[case::crlf("> > [^n]: first\r\n>>\r\n>>     second")]
+#[case::tab_padding("> > [^n]: first\r\n>>\r\n>>\t    second")]
+fn varying_quote_prefixes_keep_the_continuation_in_the_rendered_definition(#[case] source: &str) {
     use markdown::{ParseOptions, to_mdast};
-    let source = "> > [^n]: first\n>>\n>>     second";
     let root = to_mdast(source, &ParseOptions::gfm()).expect("quoted definition should parse");
     let quote = root
         .children()

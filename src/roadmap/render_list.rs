@@ -1,4 +1,7 @@
 //! Canonical Markdown list rendering with retained citation source.
+//!
+//! The block renderer delegates lists here to keep continuation blocks aligned
+//! under their item markers and pass source through to nested citations.
 
 use markdown::mdast::{List, ListItem, Node};
 

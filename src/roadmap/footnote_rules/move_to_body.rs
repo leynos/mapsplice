@@ -1,4 +1,7 @@
 //! Moving standalone definitions across merged task lists without rebinding.
+//!
+//! The step parser calls this rule between task lists to preserve source
+//! order for competing definitions when the lists merge.
 
 use std::collections::BTreeSet;
 
