@@ -157,26 +157,52 @@ fn delete_phase_zero_subtask_reexports_surviving_dependencies(workspace: TestRes
     assert_requires(&document, "1.1.1", &["0.1.2"]);
 }
 
+/// One phase-zero completion target and the exact source line it toggles.
+struct CompletionCase {
+    /// Anchor passed to `complete`.
+    anchor: &'static str,
+    /// Unchecked source line in the acyclic fixture.
+    unchecked: &'static str,
+    /// Expected checked replacement of that line.
+    checked: &'static str,
+}
+
 #[rstest]
-fn complete_phase_zero_task_preserves_bytes_and_reexports(workspace: TestResult<Workspace>) {
+#[case::task(CompletionCase {
+    anchor: "0.1.1",
+    unchecked: "- [ ] 0.1.1. Scaffold.",
+    checked: "- [x] 0.1.1. Scaffold.",
+})]
+#[case::subtask(CompletionCase {
+    anchor: "0.1.1.1",
+    unchecked: "  - [ ] 0.1.1.1. Verify toolchain.",
+    checked: "  - [x] 0.1.1.1. Verify toolchain.",
+})]
+fn complete_phase_zero_item_preserves_bytes_and_reexports(
+    workspace: TestResult<Workspace>,
+    #[case] case: CompletionCase,
+) {
     let ws = workspace.expect("temporary workspace");
     ws.write_target(ACYCLIC_ZERO).expect("valid fixture");
-    let expected = ACYCLIC_ZERO.replacen("- [ ] 0.1.1. Scaffold.", "- [x] 0.1.1. Scaffold.", 1);
-    let text = run_from_args(["mapsplice", "complete", ws.target.as_str(), "0.1.1"])
-        .expect("completing a phase-zero task should succeed")
+    let expected = ACYCLIC_ZERO.replacen(case.unchecked, case.checked, 1);
+    let text = run_from_args(["mapsplice", "complete", ws.target.as_str(), case.anchor])
+        .expect("completing a phase-zero item should succeed")
         .stdout
         .expect("rendered document");
     assert_eq!(
         text, expected,
-        "complete must only change the addressed checkbox"
+        "complete must only change the addressed checkbox for {}",
+        case.anchor
     );
     let document = export_text(&ws, &text);
     assert_eq!(
-        state_of(&document, "0.1.1"),
+        state_of(&document, case.anchor),
         "done",
-        "the completed task exports as done"
+        "the completed item {} exports as done",
+        case.anchor
     );
     assert_requires(&document, "0.1.1.1", &["1.1.1"]);
+    assert_requires(&document, "0.1.2", &["0.1.1"]);
     assert_requires(&document, "1.1.1", &["0.1.2"]);
 }
 

@@ -117,46 +117,56 @@ fn append_emits_stdout_and_keeps_target_unchanged(workspace: TestResult<Workspac
     Ok(())
 }
 
-#[rstest]
-#[serial_test::serial(observability_metrics)]
-fn insert_before_phase_renumbers_later_phases_and_dependencies(
-    workspace: TestResult<Workspace>,
-) -> TestResult {
-    let stdout = render_fragment_edit(
-        workspace,
-        FragmentEdit {
-            target: TARGET_TWO_PHASES,
-            fragment: PHASE_FRAGMENT,
-            command: "insert",
-            anchor: Some("2"),
-            after: false,
-        },
-    )?;
-    assert_contains(&stdout, "## 3. Phase two");
-    assert_contains(&stdout, "Requires 3.1.1.");
-    Ok(())
+/// One insert operation and the rendered fragments its output must contain.
+struct InsertCase {
+    /// Target roadmap fixture written to `target.md`.
+    target: &'static str,
+    /// Fragment fixture written to `fragment.md`.
+    fragment: &'static str,
+    /// Anchor to insert relative to.
+    anchor: &'static str,
+    /// Whether insertion uses the `--after` option.
+    after: bool,
+    /// Substrings expected in the rendered output.
+    expected: &'static [&'static str],
 }
 
 #[rstest]
+#[case::before_phase(InsertCase {
+    target: TARGET_TWO_PHASES,
+    fragment: PHASE_FRAGMENT,
+    anchor: "2",
+    after: false,
+    expected: &["## 3. Phase two", "Requires 3.1.1."],
+})]
+#[case::after_task(InsertCase {
+    target: TARGET_TWO_TASKS,
+    fragment: TASK_FRAGMENT,
+    anchor: "1.1.1",
+    after: true,
+    expected: &[
+        "- [ ] 1.1.2. Inserted task. Requires 1.1.2.",
+        "- [ ] 1.1.3. Second task. Depends on 1.1.1 and 1.1.2.",
+    ],
+})]
 #[serial_test::serial(observability_metrics)]
-fn insert_after_task_renumbers_later_tasks_within_the_step(
+fn insert_renumbers_surviving_items_and_dependencies(
     workspace: TestResult<Workspace>,
+    #[case] case: InsertCase,
 ) -> TestResult {
     let stdout = render_fragment_edit(
         workspace,
         FragmentEdit {
-            target: TARGET_TWO_TASKS,
-            fragment: TASK_FRAGMENT,
+            target: case.target,
+            fragment: case.fragment,
             command: "insert",
-            anchor: Some("1.1.1"),
-            after: true,
+            anchor: Some(case.anchor),
+            after: case.after,
         },
     )?;
-    assert_contains(&stdout, "- [ ] 1.1.2. Inserted task. Requires 1.1.2.");
-    assert_contains(
-        &stdout,
-        "- [ ] 1.1.3. Second task. Depends on 1.1.1 and 1.1.2.",
-    );
+    for expected in case.expected {
+        assert_contains(&stdout, expected);
+    }
     Ok(())
 }
 

@@ -14,12 +14,64 @@ use super::{
     parse_sub_task_fragment_list,
     parse_task_list,
     step_accumulator::StepAccumulator,
+    zero_heading_error,
 };
 use crate::roadmap::{
     RoadmapFragment,
     error::{RoadmapError, RoadmapResult},
     model::{SourceId, StepSection, SubTaskEntry, TaskEntry},
 };
+
+/// Behaviour required to validate sibling fragment items sharing one parent.
+trait SiblingFragmentItem {
+    /// Return whether `self` and `other` share the same parent item.
+    fn has_same_parent(&self, other: &Self) -> bool;
+
+    /// Diagnostic reported when siblings disagree on their parent.
+    fn sibling_mismatch_message() -> &'static str;
+}
+
+impl SiblingFragmentItem for StepSection {
+    fn has_same_parent(&self, other: &Self) -> bool { self.number.phase() == other.number.phase() }
+
+    fn sibling_mismatch_message() -> &'static str {
+        "step fragments must contain steps from one phase"
+    }
+}
+
+impl SiblingFragmentItem for TaskEntry {
+    fn has_same_parent(&self, other: &Self) -> bool {
+        self.number.step_number() == other.number.step_number()
+    }
+
+    fn sibling_mismatch_message() -> &'static str {
+        "task fragments must contain tasks from one step"
+    }
+}
+
+impl SiblingFragmentItem for SubTaskEntry {
+    fn has_same_parent(&self, other: &Self) -> bool {
+        self.number.task_number() == other.number.task_number()
+    }
+
+    fn sibling_mismatch_message() -> &'static str {
+        "sub-task fragments must contain sub-tasks from one task"
+    }
+}
+
+/// Ensure sibling fragment items all descend from one parent.
+fn validate_siblings<T: SiblingFragmentItem>(items: &[T]) -> RoadmapResult<()> {
+    let Some(first) = items.first() else {
+        return Ok(());
+    };
+    if items.iter().all(|item| first.has_same_parent(item)) {
+        return Ok(());
+    }
+    Err(RoadmapError::InvalidRoadmap {
+        message: T::sibling_mismatch_message().to_owned(),
+        location: None,
+    })
+}
 
 /// Parse a fragment file.
 ///
@@ -60,6 +112,8 @@ pub fn parse_fragment(markdown: &str) -> RoadmapResult<RoadmapFragment> {
             location: None,
         })?;
 
+    reject_zero_heading(first, markdown)?;
+
     if is_phase_fragment_start(first, markdown) {
         return validate_fragment(parse_phase_fragment(root, &source_text));
     }
@@ -72,10 +126,16 @@ pub fn parse_fragment(markdown: &str) -> RoadmapResult<RoadmapFragment> {
         let class = classify_root_list(list, &source_text)
             .map_err(|error| locate(error, list.position.as_ref()))?;
         return match class {
-            RootListClass::Task => validate_fragment(parse_task_fragment_root(root, &source_text)),
-            RootListClass::SubTask => {
-                validate_fragment(parse_sub_task_fragment_root(root, &source_text))
-            }
+            RootListClass::Task => validate_fragment(parse_list_fragment_root(
+                root,
+                &source_text,
+                ListFragmentKind::Task,
+            )),
+            RootListClass::SubTask => validate_fragment(parse_list_fragment_root(
+                root,
+                &source_text,
+                ListFragmentKind::SubTask,
+            )),
             RootListClass::Body => Err(fragment_start_error()),
         };
     }
@@ -88,6 +148,16 @@ fn validate_fragment(fragment: RoadmapResult<RoadmapFragment>) -> RoadmapResult<
     let validated = fragment?;
     validated.validate_well_formed()?;
     Ok(validated)
+}
+
+/// Reject a fragment whose first node names a zero step component.
+fn reject_zero_heading(node: &Node, source_text: &str) -> RoadmapResult<()> {
+    if let Node::Heading(heading) = node
+        && let Some(error) = zero_heading_error(heading, source_text)
+    {
+        return Err(error);
+    }
+    Ok(())
 }
 
 /// Construct the diagnostic for a node that cannot start a fragment.
@@ -142,7 +212,10 @@ fn parse_step_fragment_root(
                 let (number, title) = parse_step_heading(&heading, source_text)?;
                 accumulator.begin_step(number, title, &mut steps);
             }
-            Node::Heading(_) => {
+            Node::Heading(heading) => {
+                if let Some(error) = zero_heading_error(&heading, source_text) {
+                    return Err(error);
+                }
                 return Err(RoadmapError::InvalidRoadmap {
                     message: "step fragments must contain only step sections".to_owned(),
                     location: None,
@@ -168,49 +241,54 @@ fn parse_step_fragment_root(
             location: None,
         });
     }
-    validate_step_siblings(&steps)?;
+    validate_siblings(&steps)?;
 
     Ok(RoadmapFragment::Step(steps))
 }
 
-/// Parse a single top-level checklist as a task fragment.
-fn parse_task_fragment_root(
-    root: Root,
-    source_text: &SourceText,
-) -> RoadmapResult<RoadmapFragment> {
-    parse_single_list_fragment(
-        root,
-        source_text,
-        SingleListFragmentParser {
-            messages: SingleListFragmentMessages {
-                single_list: "task fragments must contain only a single task list",
-                empty_list: "task fragment list is empty",
-            },
-            parse_list: parse_task_fragment_list,
-            validate: validate_task_siblings,
-            wrap: RoadmapFragment::Task,
-        },
-    )
+/// Kind of single-list fragment being parsed.
+#[derive(Clone, Copy)]
+enum ListFragmentKind {
+    /// A checklist of tasks belonging to one step.
+    Task,
+    /// A checklist of addendum sub-tasks belonging to one task.
+    SubTask,
 }
 
-/// Parse a single top-level checklist as an addendum sub-task fragment.
-fn parse_sub_task_fragment_root(
+/// Parse a single top-level checklist as the requested fragment kind.
+fn parse_list_fragment_root(
     root: Root,
     source_text: &SourceText,
+    kind: ListFragmentKind,
 ) -> RoadmapResult<RoadmapFragment> {
-    parse_single_list_fragment(
-        root,
-        source_text,
-        SingleListFragmentParser {
-            messages: SingleListFragmentMessages {
-                single_list: "sub-task fragments must contain only a single sub-task list",
-                empty_list: "sub-task fragment list is empty",
+    match kind {
+        ListFragmentKind::Task => parse_single_list_fragment(
+            root,
+            source_text,
+            SingleListFragmentParser {
+                messages: SingleListFragmentMessages {
+                    single_list: "task fragments must contain only a single task list",
+                    empty_list: "task fragment list is empty",
+                },
+                parse_list: parse_task_fragment_list,
+                validate: validate_siblings::<TaskEntry>,
+                wrap: RoadmapFragment::Task,
             },
-            parse_list: parse_sub_task_fragment_list,
-            validate: validate_sub_task_siblings,
-            wrap: RoadmapFragment::SubTask,
-        },
-    )
+        ),
+        ListFragmentKind::SubTask => parse_single_list_fragment(
+            root,
+            source_text,
+            SingleListFragmentParser {
+                messages: SingleListFragmentMessages {
+                    single_list: "sub-task fragments must contain only a single sub-task list",
+                    empty_list: "sub-task fragment list is empty",
+                },
+                parse_list: parse_sub_task_fragment_list,
+                validate: validate_siblings::<SubTaskEntry>,
+                wrap: RoadmapFragment::SubTask,
+            },
+        ),
+    }
 }
 
 /// Parse task items as fragment content without target source preservation.
@@ -276,55 +354,4 @@ fn parse_single_list_fragment<T>(
     }
     validate(&items)?;
     Ok(wrap(items))
-}
-
-/// Ensure step fragments contain siblings from the same phase.
-fn validate_step_siblings(steps: &[StepSection]) -> RoadmapResult<()> {
-    let Some(first) = steps.first() else {
-        return Ok(());
-    };
-    let phase = first.number.phase();
-    for step in steps {
-        if step.number.phase() != phase {
-            return Err(RoadmapError::InvalidRoadmap {
-                message: "step fragments must contain steps from one phase".to_owned(),
-                location: None,
-            });
-        }
-    }
-    Ok(())
-}
-
-/// Ensure task fragments contain siblings from the same step.
-fn validate_task_siblings(tasks: &[TaskEntry]) -> RoadmapResult<()> {
-    let Some(first) = tasks.first() else {
-        return Ok(());
-    };
-    let step_number = first.number().step_number();
-    for task in tasks {
-        if task.number().step_number() != step_number {
-            return Err(RoadmapError::InvalidRoadmap {
-                message: "task fragments must contain tasks from one step".to_owned(),
-                location: None,
-            });
-        }
-    }
-    Ok(())
-}
-
-/// Ensure sub-task fragments contain siblings from the same parent task.
-fn validate_sub_task_siblings(sub_tasks: &[SubTaskEntry]) -> RoadmapResult<()> {
-    let Some(first) = sub_tasks.first() else {
-        return Ok(());
-    };
-    let parent = first.number.task_number();
-    for sub_task in sub_tasks {
-        if sub_task.number.task_number() != parent {
-            return Err(RoadmapError::InvalidRoadmap {
-                message: "sub-task fragments must contain sub-tasks from one task".to_owned(),
-                location: None,
-            });
-        }
-    }
-    Ok(())
 }

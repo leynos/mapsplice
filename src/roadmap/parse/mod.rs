@@ -21,7 +21,13 @@ mod task_item;
 mod tests;
 
 pub use fragment::parse_fragment;
-use headings::{is_phase_heading, is_step_heading, parse_phase_heading, parse_step_heading};
+use headings::{
+    is_phase_heading,
+    is_step_heading,
+    parse_phase_heading,
+    parse_step_heading,
+    zero_heading_error,
+};
 use markdown::{
     ParseOptions,
     mdast::{List, Node, Paragraph, Root, Text},
