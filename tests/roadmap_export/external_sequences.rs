@@ -42,8 +42,10 @@ fn repeated_documents_preserve_reference_lists_and_order(
     require_equal(
         task_external(&document, 0)?,
         &expected,
-        "only identical document and reference-list pairs should deduplicate in first-occurrence \
-         order",
+        concat!(
+            "only identical document and reference-list pairs should deduplicate ",
+            "in first-occurrence order",
+        ),
     )?;
     require_equal(
         &task_anchor_requires(&document, 0)?,

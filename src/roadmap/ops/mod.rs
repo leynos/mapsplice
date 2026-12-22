@@ -49,7 +49,6 @@ mod sub_task;
 pub(crate) use complete::complete_item;
 pub(crate) use complete_selector::CompletionSelector;
 use continuity::ContinuityPlan;
-pub(crate) use dependency_external::ExternalReference;
 #[cfg(test)]
 pub(crate) use dependency_paragraph::classify_paragraph;
 pub(crate) use dependency_paragraph::{RequiresParagraph, classify_with_provenance};

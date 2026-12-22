@@ -8,11 +8,14 @@ use super::{schema::ExportExternalRequirement, text::render_text};
 use crate::roadmap::{
     error::{RoadmapError, RoadmapResult},
     model::{MarkdownNodes, SubTaskEntry, TaskChild, TaskEntry},
-    ops::{CollectedToken, ExternalReference},
+    ops::CollectedToken,
     source_location::{SourceLocation, source_location},
 };
 
-/// Anchors and external references collected for one export item.
+/// Anchors and design documents for one export item.
+///
+/// The domain collector supplies distinct document and reference-list pairs
+/// in first-occurrence order. The adapter only translates their fields.
 #[derive(Debug, Default, Eq, PartialEq)]
 pub(super) struct ItemRequirements {
     /// Roadmap anchors, deduplicated in first-occurrence order.
@@ -86,7 +89,7 @@ fn first_source<'a>(collections: impl IntoIterator<Item = &'a MarkdownNodes>) ->
 }
 
 /// Scan tokens in source order, rejecting malformed anchors, ranges, and
-/// unresolved references while merging external requirements.
+/// unresolved references while translating external requirements.
 fn requirements(
     nodes: &[Node],
     source_text: Option<&str>,
@@ -108,7 +111,12 @@ fn requirements(
                 collect_anchor(&mut collected, anchor, location, known_anchors)?;
             }
             CollectedToken::External { external, .. } => {
-                merge_external(&mut collected.design_document_requires, &external);
+                collected
+                    .design_document_requires
+                    .push(ExportExternalRequirement {
+                        document: external.document,
+                        refs: external.refs,
+                    });
             }
             CollectedToken::UnsupportedRange { location } => {
                 return Err(RoadmapError::unsupported_range(location));
@@ -142,24 +150,6 @@ fn collect_anchor(
         collected.requires.push(number);
     }
     Ok(())
-}
-
-/// Record an external reference in the ordered, deduplicated requirement list.
-///
-/// Only identical `(document, refs)` pairs are deduplicated. Two mentions of
-/// the same document with distinct reference lists, such as `RFC-0002 G1` and
-/// `RFC-0002 G2`, stay separate entries so their grouping survives; order
-/// follows first occurrence, matching anchor deduplication.
-fn merge_external(requirements: &mut Vec<ExportExternalRequirement>, external: &ExternalReference) {
-    let duplicate = requirements.iter().any(|requirement| {
-        requirement.document == external.document && requirement.refs == external.refs
-    });
-    if !duplicate {
-        requirements.push(ExportExternalRequirement {
-            document: external.document.clone(),
-            refs: external.refs.clone(),
-        });
-    }
 }
 
 /// Find a bold `Requires` token that the plain-text scanner cannot reach.

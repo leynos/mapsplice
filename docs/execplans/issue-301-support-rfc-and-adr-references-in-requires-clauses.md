@@ -5,7 +5,7 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: Implementation complete. PR #309 is ready and under review.
+Implementation is complete. PR #309 awaits final review and merge.
 
 Branch: `issue-301-support-rfc-and-adr-references-in-requires-clauses`
 
@@ -477,6 +477,16 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   also identified unhyphenated labels such as `Requires1`. The scanner now
   checks document spans whenever the keyword recurs, with both compact and
   wrapped export and deletion cases.
+- [x] (2026-12-22) At `c4d78d7`, local checks passed, including formatting,
+  lint, type checking, 1,698 tests, 16 doctests, Markdown, diagrams, spelling,
+  and 403 workflow contracts. GitHub reported no standalone CodeScene check.
+  The hosted `build-test` and `verify` checks passed. The original-issue and
+  whole-plan assessments are clear for this candidate. Five doctests were
+  ignored.
+- [ ] (2026-12-22) Review `6463026440` requested documentation for the
+  render-segment and export-text helpers, domain ownership of exact external
+  requirement deduplication, and `concat!()` for a diagnostic string. The
+  repairs are implemented and await validation and final review.
 - [ ] Validate the review repairs, renew the assessments, resolve review
   threads and verify the squash merge and main workflows. Record the final
   candidate and its dated gate results in the
@@ -602,7 +612,11 @@ comparable prior issue ExecPlan needed a budget increase after approval;
 
 ## Outcomes & retrospective
 
-Pending completion.
+The accepted RFC/ADR grammar, source-preserving rewrite behaviour, and version
+5 export contract are implemented. The export keeps exact `(document, refs)`
+pairs in first-occurrence order through the domain collector, and the adapter
+maps them to `ExportExternalRequirement`. PR #309 remains open while the final
+review and merge lifecycle is completed.
 
 ## Context and orientation
 
@@ -837,17 +851,18 @@ pull request.
   unchanged. Requirements: `REQ-external-grammar`, `REQ-anchor-parity`.
   Acceptance: unit and property tests pass. Conformance: no infrastructure in
   the domain; no new dependency; kernels untouched. Recovery: revert the
-  commit; the scanner is additive. Remaining: export fields.
+  commit; the scanner is additive. Export fields are complete in EP-M2.
 - `EP-M2`: export emits format version 5 with `design_document_requires`.
   Requirements: `REQ-export-separation`, `REQ-range-rejection`. Acceptance:
   export unit tests and the golden JSON pass. Conformance: schema change is
   versioned and documented. Recovery: revert the commit; format version returns
-  to the merged baseline of 4. Remaining: behavioural and documentation
-  coverage.
+  to the merged baseline of 4. Behavioural and documentation coverage is
+  complete.
 - `EP-M3`: end-to-end coverage, documentation, and delivery. Requirements:
   `REQ-rewrite-preservation`. Acceptance: all gates pass, CodeRabbit is clear,
-  the draft pull request is open. Conformance: docs match behaviour. Recovery:
-  fix forward on the branch.
+  the pull request is open. Conformance: docs match behaviour. Recovery: fix
+  forward on the branch. Implementation and acceptance evidence are complete;
+  the final review and merge remain open.
 
 ## Concrete steps
 

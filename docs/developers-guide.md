@@ -93,16 +93,18 @@ boundary, and roadmap domain modules:
   semantic drift. The domain’s `dependency_paragraph::classify_with_provenance`
   classifies Markdown nodes — a leading `Strong` node labelled `Requires`, or
   the leading plain-text run — so escaped literal `\*\*Requires\*\*` prose
-  stays content; only the clause-end scan reads the rendered text.
-  `src/export_command/mod.rs` executes the read-only export, reading the source
-  and committed export files without writing. The reader is injected as a
-  private `ReadUtf8Fn`, so the orchestration is testable without a temporary
-  filesystem. `run_export` is the instrumented command boundary: it records one
-  export attempt and exactly one outcome in the process-local counters. Its
-  `export_request` query performs the work without touching counters and
-  without opening a span of its own, so a caller that only needs the rendered
-  result cannot alter the recorded metrics. The spans owned by its callees,
-  `parse_roadmap` and the injected reader, are unchanged.
+  stays content. The domain classifier uses the scanned projection to find the
+  clause end; the export adapter maps the result to an entry or omits a
+  dependency-only paragraph. `src/export_command/mod.rs` executes the read-only
+  export, reading the source and committed export files without writing. The
+  reader is injected as a private `ReadUtf8Fn`, so the orchestration is
+  testable without a temporary filesystem. `run_export` is the instrumented
+  command boundary: it records one export attempt and exactly one outcome in
+  the process-local counters. Its `export_request` query performs the work
+  without touching counters and without opening a span of its own, so a caller
+  that only needs the rendered result cannot alter the recorded metrics. The
+  spans owned by its callees, `parse_roadmap` and the injected reader, are
+  unchanged.
 
   The outcome is derived from the returned result, so every return path records
   exactly one. `export_emitted` counts a render without `--check`;
@@ -121,6 +123,13 @@ boundary, and roadmap domain modules:
   because the JSON is data rather than Markdown source. Formatting nodes keep
   their Markdown delimiters in both modes and render their children in the same
   mode; export-side text must not reuse the rewriter's escaping.
+  `RenderSegment` carries rendered text and `scanned` and `grouped` flags.
+  `render_inline_export_segments` returns these tagged segments; the string
+  renderers concatenate their text. The export projection uses the flags to
+  scan only dependency text and exclude masked content while preserving group
+  boundaries for footnotes and hard breaks. `dependency_projection` calls the
+  segment renderer for domain paragraph classification. `render_text` renders
+  export text and collapses whitespace.
 - The private `anchor::deserialize` module, implemented in
   `src/roadmap/anchor_deserialize.rs`, validates serialized phase, step, task,
   and sub-task numbers through their domain constructors.
@@ -233,8 +242,16 @@ with a stable debug representation. Project prerequisites and design documents
 retain their own formatting.
 
 The task-level `external_requires` field and its shared project-alias and
-selector grammar are versioned API. A grammar change requires a
-`FORMAT_VERSION` bump and fixture updates alongside the export-format document.
+selector grammar are versioned API. The `design_document_requires` field was
+introduced in format version 5, moving `FORMAT_VERSION` from 4 to 5. Both
+fields and their distinct meanings are specified in the
+[roadmap export format](roadmap-export-format.md). A grammar change requires a
+`FORMAT_VERSION` bump and fixture updates alongside that contract.
+
+`export::text::entry_from_rendered` splits recovered rendered prose into an
+optional label and its body. A strong Markdown label is accepted only when the
+caller supplies `strong_label` provenance from the scanned source segments;
+escaped literal asterisks cannot be mistaken for emphasis.
 
 Each `ExportEntry` carries an optional `table` payload.
 `src/roadmap/export/tables.rs` maps a GFM table to that payload, and
@@ -447,7 +464,10 @@ collector's group and keyword boundaries. The export adapter in
 `export::requires_clause::paragraph_entry_or_clause` maps the domain result to
 an entry or omits a dependency-only paragraph. The
 `export::requires::ItemRequirements` type collects validated local anchors and
-external design-document requirements for one owning item. Its `from_markdown`,
+external design-document requirements for one owning item. The domain visitor
+removes repeated identical `(document, refs)` pairs in first-occurrence order
+while keeping distinct reference lists separate; export only maps the remaining
+external values to `ExportExternalRequirement`. Its `from_markdown`,
 `from_task`, `from_sub_task` and `from_checkbox` entry points are called by
 `export::mod` and `export::details`. The adapter resolves local anchors against
 known roadmap anchors and records RFC/ADR references separately. Design

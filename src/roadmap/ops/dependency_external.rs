@@ -26,7 +26,7 @@ use super::dependency_bytes::ByteCursor;
 const DOCUMENT_TYPES: [&str; 2] = ["RFC", "ADR"];
 
 /// An external design-document requirement found in a dependency clause.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct ExternalReference {
     /// Normalized document name, such as `RFC-0002`, keeping source padding.
     pub(crate) document: String,

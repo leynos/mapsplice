@@ -3,7 +3,7 @@
 //! The traversal walks Markdown nodes and hands each run of adjacent text and
 //! break nodes to [`visit_text_group`]. Rewriting resolves anchors through a
 //! renumber plan and records anchorless keywords for warnings; collection
-//! records every clause token, including external design-document references,
+//! retains every anchor and range but only distinct design-document references
 //! for the export adapter. Both share one scanner so they cannot disagree about
 //! what a clause contains.
 
@@ -85,6 +85,10 @@ pub(crate) enum DependencyVisitMode<'a> {
 /// `source_text` is the document the nodes were parsed from. Supplying it keeps
 /// a diagnostic on its token when the clause wraps across lines; omitting it
 /// falls back to the text node's start.
+///
+/// Keep the first mention of each document and ordered reference list across
+/// the whole item. For example, `RFC 02 G1, RFC-02 G2, RFC-02 G1` yields two
+/// requirements, with `G1` before `G2`. Locations do not affect identity.
 pub(crate) fn collect_clause_tokens(
     nodes: &[Node],
     source_text: Option<&str>,
@@ -100,6 +104,11 @@ pub(crate) fn collect_clause_tokens(
             skip_checkbox_items,
         },
     );
+    let mut seen = std::collections::HashSet::new();
+    references.retain(|token| match token {
+        CollectedToken::External { external, .. } => seen.insert(external.clone()),
+        CollectedToken::Anchor { .. } | CollectedToken::UnsupportedRange { .. } => true,
+    });
     references
 }
 

@@ -13,7 +13,9 @@ use pretty_assertions::assert_eq;
 
 use super::{
     super::dependency_text::{anchorless_dependency_keywords, dependency_candidates},
+    CollectedToken,
     DependencyVisitMode,
+    collect_clause_tokens,
     visit_dependency_nodes,
 };
 use crate::roadmap::{
@@ -185,5 +187,34 @@ fn positionless_internal_reference_ranges_still_fail(#[case] grouped: bool) {
     assert!(
         error.to_string().contains("each reference separately"),
         "the diagnostic must explain the supported alternative: {error}"
+    );
+}
+
+/// Repeated documents retain their first position across paragraphs.
+#[rstest::rstest]
+#[case::distinct_lists("Requires RFC 02 G1, RFC-02 G2.\n\nRequires RFC-02 G1.", vec![vec!["G1"], vec!["G2"]])]
+#[case::empty_lists("Requires RFC-02, RFC 02 G1, RFC-02.", vec![vec![], vec!["G1"]])]
+#[case::ordered_lists("Requires RFC-02 G1 G2, RFC-02 G2 G1.", vec![vec!["G1","G2"], vec!["G2","G1"]])]
+fn collected_documents_keep_first_occurrence(
+    #[case] source: &str,
+    #[case] expected: Vec<Vec<&str>>,
+) {
+    let root = markdown::to_mdast(source, &markdown::ParseOptions::gfm())
+        .expect("document requirement fixture should parse");
+    let nodes = root.children().expect("root should have children");
+    let tokens = collect_clause_tokens(nodes, Some(source), true);
+    let lists: Vec<_> = tokens
+        .into_iter()
+        .map(|token| {
+            let CollectedToken::External { external, .. } = token else {
+                panic!("expected only design documents for {source:?}, found {token:?}");
+            };
+            assert_eq!(external.document, "RFC-02", "wrong document for {source:?}");
+            external.refs
+        })
+        .collect();
+    assert_eq!(
+        lists, expected,
+        "wrong ordered reference lists for {source:?}"
     );
 }
