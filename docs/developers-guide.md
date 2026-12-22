@@ -90,10 +90,10 @@ boundary, and roadmap domain modules:
   `external_requires` field. It keeps range endpoints intact because their
   expansion depends on a consumer's selected repository revision.
   `src/roadmap/export/drift.rs` compares `external_requires` as part of
-  semantic drift. `export::requires_clause::classify_paragraph` classifies
-  Markdown nodes — a leading `Strong` node whose text is `Requires`, or the
-  leading plain-text run — so escaped literal `\*\*Requires\*\*` prose stays
-  content; only the clause-end scan reads the rendered text.
+  semantic drift. The domain’s `dependency_paragraph::classify_with_provenance`
+  classifies Markdown nodes — a leading `Strong` node labelled `Requires`, or
+  the leading plain-text run — so escaped literal `\*\*Requires\*\*` prose
+  stays content; only the clause-end scan reads the rendered text.
   `src/export_command/mod.rs` executes the read-only export, reading the source
   and committed export files without writing. The reader is injected as a
   private `ReadUtf8Fn`, so the orchestration is testable without a temporary
