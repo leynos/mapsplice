@@ -165,9 +165,10 @@ A task may carry continuation paragraphs and nested bullet lists. Addendum
 sub-tasks are recognized per nested-list item: a checkbox item whose number
 extends its parent task by one level (`- [ ] 8.2.3.1.`) is an **addendum
 sub-task** — a fourth structural level. Ordinary bullets may share that list
-and remain non-structural body content. Anchors on the command line address
-these levels directly: `8` a phase, `8.2` a step, `8.2.3` a task, `8.2.3.1` an
-addendum sub-task.
+and remain non-structural body content. The phase component may be `0`; it must
+be the unique first phase and is the only component allowed to be zero. Anchors
+on the command line address these levels directly: `8` a phase, `8.2` a step,
+`8.2.3` a task, `8.2.3.1` an addendum sub-task.
 
 GitHub-flavoured Markdown footnote references (`[^1]`) are accepted wherever
 inline text is, and footnote definitions (`[^1]: Note.`) are accepted wherever
@@ -262,10 +263,19 @@ Untouched gate-clean content remains byte-exact.
   takes no fragment, and is specified in section 12.
 - **C2 — Renumber contract.** After any structural edit (`append`, `insert`,
   `delete`, `replace`), phase, step, task, and addendum numbers are contiguous
-  from 1, in document order, at every level. No gaps, no duplicates, no
-  out-of-order numbering survives an operation. `complete` is exempt: it
-  changes no number and must preserve the document's existing numbering
-  byte-for-byte, so a roadmap that already carries a gap keeps it.
+  in document order. Descendants start at one. Phase zero is an explicit
+  numbering origin: when present it must be the unique first phase, and an edit
+  numbers phases from zero when the resulting first phase is zero and from one
+  otherwise. Insertion before phase zero is invalid, and a phase-zero fragment
+  may establish the origin only when inserted before the first positive phase.
+  Replacing phase zero requires a fragment beginning with zero; replacing
+  another phase cannot introduce it. Deleting phase zero removes the origin, so
+  remaining phases compact from one. No gaps, duplicates or out-of-order
+  numbering survive an operation. `complete` is exempt. It changes no number
+  and must preserve the document's existing numbering byte-for-byte, so a
+  roadmap that already carries a gap keeps it. See
+  [ADR 0033](adrs/adr-0033-phase-zero-as-a-numbering-origin.md) for the
+  phase-zero placement rationale.
 
   A task has no separate `body` field. Its nested body Markdown lives only in
   the ordered `TaskChild::Body` runs, so every source child has exactly one

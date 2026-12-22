@@ -7,6 +7,7 @@ use mapsplice::{
     ExportFormat,
     GlobalOptions,
     MapspliceError,
+    PhaseNumber,
     RoadmapAnchor,
     RoadmapError,
     RoadmapResult,
@@ -30,7 +31,24 @@ const fn roadmap_class(error: &RoadmapError) -> &'static str { RoadmapError::cla
 /// The domain result alias must remain usable in a public signature.
 fn parse_public_anchor(value: &str) -> RoadmapResult<RoadmapAnchor> { parse_anchor(value) }
 
+/// `PhaseNumber::new` must remain usable in a constant context, including zero.
+const ZERO_PHASE: PhaseNumber = {
+    let result = PhaseNumber::new(0);
+    let phase = match &result {
+        Ok(phase) => *phase,
+        Err(_) => panic!("phase zero must be constructible"),
+    };
+    // Avoid a const destructor for the result on toolchains without
+    // `const_destruct`; the value is observed above.
+    core::mem::forget(result);
+    phase
+};
+
+/// `PhaseNumber::get` must remain callable in a constant context.
+const ZERO_PHASE_VALUE: u32 = ZERO_PHASE.get();
+
 fn main() {
+    assert_eq!(ZERO_PHASE_VALUE, 0, "phase zero must stay zero");
     assert_eq!(JSON_FORMAT, "json");
 
     let drift = ExportError::Drift {

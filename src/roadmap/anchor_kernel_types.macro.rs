@@ -16,7 +16,7 @@ macro_rules! anchor_kernel_types {
         /// A canonically parsed anchor, in component order.
         #[derive(Clone, Copy, Debug, Eq, PartialEq)]
         pub(crate) struct AnchorParts {
-            /// One-based decimal components; unused trailing slots hold zero.
+            /// Only the phase may be zero. The count excludes unused slots.
             pub(crate) components: [u32; MAX_ANCHOR_COMPONENTS],
             /// Number of meaningful components, from one to four.
             pub(crate) count: usize,
@@ -53,7 +53,7 @@ macro_rules! anchor_kernel_types {
             /// A canonically parsed anchor, in component order.
             #[derive(Clone, Copy, Debug, Eq, PartialEq)]
             pub struct AnchorParts {
-                /// One-based decimal components; unused trailing slots hold zero.
+                /// Only the phase may be zero. The count excludes unused slots.
                 pub components: [u32; MAX_ANCHOR_COMPONENTS],
                 /// Number of meaningful components, from one to four.
                 pub count: usize,

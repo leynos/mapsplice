@@ -4,7 +4,7 @@
 mod workspace_support;
 
 use rstest::fixture;
-pub(crate) use workspace_support::{TestResult, Workspace};
+pub(crate) use workspace_support::{TestResult, Workspace, create_workspace};
 
 pub(crate) const TARGET_TWO_PHASES: &str = concat!(
     "# Example\n\n",

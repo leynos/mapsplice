@@ -8,9 +8,12 @@
 
 use std::fmt::{self, Write as _};
 
-use self::{anchorless::render_anchorless, fragments::render_fragment};
+use self::{
+    anchorless::render_anchorless,
+    clauses::{ClauseContext, render_clauses},
+    fragments::render_fragment,
+};
 use super::oracle::{
-    ClauseForm,
     Edit,
     ItemId,
     Level,
@@ -23,6 +26,7 @@ use super::oracle::{
 };
 
 mod anchorless;
+mod clauses;
 mod fragments;
 
 /// Byte-level shape of the generated Markdown.
@@ -56,10 +60,22 @@ impl Shape {
     /// document can hold both. Generating the variant is what lets the property
     /// suite assert that mixed result rather than assume it away.
     pub const CRLF: u8 = 32;
+    /// Number the first generated phase zero instead of one.
+    pub const ZERO_PHASE_ORIGIN: u8 = 64;
 
     /// Return whether one shape option is selected.
     #[must_use]
     pub const fn has(self, option: u8) -> bool { self.options & option != 0 }
+
+    /// Return the number given to the first generated phase.
+    #[must_use]
+    pub const fn phase_origin(self) -> usize {
+        if self.has(Self::ZERO_PHASE_ORIGIN) {
+            0
+        } else {
+            1
+        }
+    }
 
     /// Return the terminator the generated target uses between lines.
     #[must_use]
@@ -82,6 +98,8 @@ pub struct Generated {
     pub fragment: String,
     /// The dependency graph, held separately from the rendered text.
     pub model: Model,
+    /// Number given to the target's first phase.
+    pub phase_origin: usize,
 }
 
 /// Build a target roadmap, a fragment, and the model that governs both.
@@ -108,6 +126,7 @@ pub fn generate(
         target,
         fragment,
         model,
+        phase_origin: shape.phase_origin(),
     })
 }
 
@@ -141,18 +160,19 @@ fn retarget(rendered: String, ending: &str) -> String {
 /// Render the target roadmap, spacing each clause according to its form.
 fn render_target(shape: Shape, model: &Model) -> Result<String, fmt::Error> {
     let sub_task_indent = sub_task_indent(shape);
+    let origin = shape.phase_origin();
     let mut document = String::new();
     if shape.has(Shape::PREAMBLE) {
         document.push_str("# Generated roadmap\n\nPreamble text before the first phase.\n\n");
     }
     for phase in 0..PHASE_COUNT {
-        writeln!(document, "## {}. {}\n", phase + 1, phase_label(phase))?;
+        writeln!(document, "## {}. {}\n", phase + origin, phase_label(phase))?;
         for offset in 0..STEPS_PER_PHASE {
             let step = phase * STEPS_PER_PHASE + offset;
             writeln!(
                 document,
                 "### {}.{}. {}\n",
-                phase + 1,
+                phase + origin,
                 offset + 1,
                 step_label(step)
             )?;
@@ -186,13 +206,22 @@ fn render_task(
     sub_task_indent: &str,
 ) -> Result<String, fmt::Error> {
     let checked = checkbox(shape, id.index);
+    let origin = shape.phase_origin();
     let mut item = format!(
         "- [{}] {}. {}\n",
         checked,
-        old_anchor(id),
+        old_anchor(id, origin),
         task_label(id.index)
     );
-    render_clauses(&mut item, model, id, TASK_CLAUSE_INDENT);
+    render_clauses(
+        &mut item,
+        model,
+        id,
+        ClauseContext {
+            body_indent: TASK_CLAUSE_INDENT,
+            phase_origin: origin,
+        },
+    );
     item.push_str(&incidental_prose());
     if shape.has(Shape::WRAPPED_PROSE) {
         item.push_str("  Unrelated prose wrapped\n  across two source lines.\n");
@@ -202,68 +231,24 @@ fn render_task(
         writeln!(
             item,
             "{sub_task_indent}- [ ] {}.{}. {}",
-            old_anchor(id),
+            old_anchor(id, origin),
             position + 1,
             sub_task_label(id.index, position)
         )?;
-        render_clauses(&mut item, model, *sub_task, &sub_task_body_indent);
+        render_clauses(
+            &mut item,
+            model,
+            *sub_task,
+            ClauseContext {
+                body_indent: &sub_task_body_indent,
+                phase_origin: origin,
+            },
+        );
     }
     if let Some(bullet) = render_anchorless(id, model) {
         item.push_str(bullet);
     }
     Ok(item)
-}
-
-/// Append every clause whose consumer is `consumer`, in the edge's own form.
-///
-/// The clauses are written into `item` rather than returned, so the caller can
-/// keep a container's summary, clauses, and incidental prose in source order.
-fn render_clauses(item: &mut String, model: &Model, consumer: ItemId, body_indent: &str) {
-    for edge in model.edges_from(consumer) {
-        let clause = format!("Requires {}.", old_anchor(edge.prerequisite));
-        let rendered = render_clause(edge.form, &clause, body_indent);
-        if edge.form == ClauseForm::Inline {
-            // The inline form shares the summary line, which the caller has
-            // already terminated with a newline. Join it there rather than
-            // starting a fresh line: a one-space-indented line is read as a
-            // continuation, so appending it would generate the wrong position
-            // and leave the inline position untested.
-            let newline = item.pop();
-            debug_assert_eq!(
-                newline,
-                Some('\n'),
-                "inline clauses require a newline-terminated summary"
-            );
-            item.push_str(&rendered);
-            item.push('\n');
-        } else {
-            item.push_str(&rendered);
-        }
-    }
-}
-
-/// Render one clause in its generated form.
-///
-/// `body_indent` is the consumer container's body indent, measured absolutely
-/// from the document margin; every non-inline form starts its line there. The
-/// inline form carries a single leading space and is meant to be joined to the
-/// summary line by the caller, which is what makes it inline rather than a
-/// continuation. The nested-bullet forms supply their own list marker.
-///
-/// The continuation form starts on the line immediately after the summary, with
-/// no blank line between them. A blank line would end the summary paragraph and
-/// make the clause a body paragraph of its own, which is a different clause
-/// position — no longer "continuation text of the summary" but plain body text
-/// — so the generated document would not exercise the position the form names.
-/// Only the nested-bullet forms open with a blank line, and that is because a
-/// list cannot interrupt a paragraph without one.
-fn render_clause(form: ClauseForm, clause: &str, body_indent: &str) -> String {
-    match form {
-        ClauseForm::Inline => format!(" {clause}"),
-        ClauseForm::Continuation => format!("{body_indent}{clause}\n"),
-        ClauseForm::NestedBullet => format!("\n{body_indent}- {clause}\n"),
-        ClauseForm::NestedSubTaskBullet => format!("\n{body_indent}  - {clause}\n"),
-    }
 }
 
 /// Return the addendum identities belonging to one task index.

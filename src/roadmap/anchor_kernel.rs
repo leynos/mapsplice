@@ -28,7 +28,8 @@ anchor_kernel!(exec);
 mod render_contract {
     //! Witness that the shared renderer prints the same decimal spelling as
     //! the standard library, which is the adapter relation behind the
-    //! parse-of-print lemma while the value proof remains open.
+    //! parse-of-print lemma while the value relation remains sampled rather
+    //! than proved.
 
     use proptest::prelude::*;
     use rstest::rstest;

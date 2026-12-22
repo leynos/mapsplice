@@ -149,10 +149,11 @@ fn dependencies(
     for candidate in candidates {
         let location = candidate.location;
         let Some(anchor) = candidate.anchor else {
-            return Err(RoadmapError::InvalidRoadmap {
-                message: "invalid dependency anchor token".to_owned(),
-                location,
-            });
+            let message = candidate.zero_component.map_or_else(
+                || "invalid dependency anchor token".to_owned(),
+                |level| format!("invalid dependency anchor token: {level} number 0 is invalid"),
+            );
+            return Err(RoadmapError::InvalidRoadmap { message, location });
         };
         let number = anchor.to_string();
         if !known_anchors.contains(&number) {

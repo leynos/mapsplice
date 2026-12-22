@@ -90,20 +90,16 @@ impl RoadmapAnchor {
     }
 }
 
-/// Write one positive component through the canonical decimal kernel.
+/// Write zero directly and pass positive components to the decimal kernel.
 fn write_component(formatter: &mut fmt::Formatter<'_>, value: u32) -> fmt::Result {
+    if value == 0 {
+        return formatter.write_str("0");
+    }
     let mut buffer = [0u8; 10];
     let (start, length) = super::anchor_kernel::render_component(value, &mut buffer);
     let digits = buffer.get(start..start + length).ok_or(fmt::Error)?;
     let text = std::str::from_utf8(digits).map_err(|_| fmt::Error)?;
     formatter.write_str(text)
-}
-
-/// Write a dotted pair of components.
-fn write_components(formatter: &mut fmt::Formatter<'_>, outer: u32, inner: u32) -> fmt::Result {
-    write_component(formatter, outer)?;
-    formatter.write_str(".")?;
-    write_component(formatter, inner)
 }
 
 impl fmt::Display for PhaseNumber {
@@ -114,29 +110,19 @@ impl fmt::Display for PhaseNumber {
 
 impl fmt::Display for StepNumber {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write_components(formatter, self.phase.get(), self.step)
+        write!(formatter, "{}.{}", self.phase, self.step)
     }
 }
 
 impl fmt::Display for TaskNumber {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write_components(formatter, self.step.phase().get(), self.step.step())?;
-        formatter.write_str(".")?;
-        write_component(formatter, self.task)
+        write!(formatter, "{}.{}", self.step, self.task)
     }
 }
 
 impl fmt::Display for SubTaskNumber {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write_components(
-            formatter,
-            self.task.step_number().phase().get(),
-            self.task.step_number().step(),
-        )?;
-        formatter.write_str(".")?;
-        write_component(formatter, self.task.task())?;
-        formatter.write_str(".")?;
-        write_component(formatter, self.sub_task)
+        write!(formatter, "{}.{}", self.task, self.sub_task)
     }
 }
 
@@ -183,10 +169,8 @@ impl PhaseNumber {
     ///
     /// # Errors
     ///
-    /// Returns [`RoadmapError::InvalidAnchor`] when `phase` is zero.
-    pub fn new(phase: u32) -> RoadmapResult<Self> {
-        validate_positive(RoadmapItemLevel::Phase, phase).map(Self)
-    }
+    /// All phase values are valid. The result type preserves API compatibility.
+    pub const fn new(phase: u32) -> RoadmapResult<Self> { Ok(Self(phase)) }
 
     /// Return the numeric phase value.
     ///
@@ -279,7 +263,7 @@ impl FromStr for RoadmapAnchor {
     fn from_str(value: &str) -> RoadmapResult<Self> { parse_anchor(value) }
 }
 
-/// Parse a CLI anchor such as `8`, `8.2`, `8.2.3`, or `8.2.3.4`.
+/// Parse a CLI anchor such as `8`, `0.2`, `8.2.3`, or `8.2.3.4`.
 ///
 /// # Example
 ///
@@ -297,8 +281,8 @@ impl FromStr for RoadmapAnchor {
 /// # Errors
 ///
 /// Returns [`RoadmapError::InvalidAnchor`] when the value is empty, contains
-/// empty path segments, includes non-numeric components, or has more than
-/// four numeric parts.
+/// empty path segments, includes non-numeric components, has more than four
+/// numeric parts, or has a zero component below the phase.
 pub fn parse_anchor(value: &str) -> RoadmapResult<RoadmapAnchor> { AnchorInput(value).parse() }
 
 /// Preserve the original text while validating each numeric path component.
@@ -310,17 +294,19 @@ impl AnchorInput<'_> {
         let parts =
             super::anchor_kernel::parse_anchor_components(self.0).map_err(|_| self.invalid())?;
         let component = |index: usize| parts.component(index).ok_or_else(|| self.invalid());
+        let phase = PhaseNumber::new(component(0)?)?;
         match parts.count {
-            1 => Ok(PhaseNumber::new(component(0)?)?.into()),
-            2 => Ok(build_step_number(component(0)?, component(1)?)?.into()),
-            3 => Ok(build_task_number(component(0)?, component(1)?, component(2)?)?.into()),
-            4 => Ok(build_sub_task_number(
-                component(0)?,
-                component(1)?,
-                component(2)?,
-                component(3)?,
-            )?
-            .into()),
+            1 => Ok(phase.into()),
+            2 => Ok(StepNumber::new(phase, component(1)?)?.into()),
+            3 => {
+                let step = StepNumber::new(phase, component(1)?)?;
+                Ok(TaskNumber::new(step, component(2)?)?.into())
+            }
+            4 => {
+                let step = StepNumber::new(phase, component(1)?)?;
+                let task = TaskNumber::new(step, component(2)?)?;
+                Ok(SubTaskNumber::new(task, component(3)?)?.into())
+            }
             _ => Err(self.invalid()),
         }
     }
@@ -328,29 +314,31 @@ impl AnchorInput<'_> {
     /// Preserve the original anchor in the user-facing validation error.
     fn invalid(&self) -> RoadmapError {
         RoadmapError::InvalidAnchor {
-            anchor: self.0.to_owned(),
+            anchor: invalid_anchor_text(self.0),
         }
     }
 }
 
-/// Validate and assemble a step from its numeric components.
-fn build_step_number(phase: u32, step: u32) -> RoadmapResult<StepNumber> {
-    StepNumber::new(PhaseNumber::new(phase)?, step)
+/// Identify the first zero component below the phase in an anchor spelling.
+///
+/// The input may be a whole anchor token or a numbered text prefix such as
+/// `1.1.0. Invalid`; the part before the first `. ` separator is inspected.
+pub(crate) fn zero_component_level(raw: &str) -> Option<&'static str> {
+    let anchor = raw.split_once(". ").map_or(raw, |(prefix, _)| prefix);
+    let mut parts = anchor.split('.');
+    parts.next()?;
+    ["step", "task", "sub-task"]
+        .into_iter()
+        .zip(parts)
+        .find_map(|(level, value)| (value == "0").then_some(level))
 }
 
-/// Validate and assemble a task from its numeric components.
-fn build_task_number(phase: u32, step: u32, task: u32) -> RoadmapResult<TaskNumber> {
-    TaskNumber::new(build_step_number(phase, step)?, task)
-}
-
-/// Validate and assemble a sub-task from its numeric components.
-fn build_sub_task_number(
-    phase: u32,
-    step: u32,
-    task: u32,
-    sub_task: u32,
-) -> RoadmapResult<SubTaskNumber> {
-    SubTaskNumber::new(build_task_number(phase, step, task)?, sub_task)
+/// Explain a rejected anchor, naming a zero descendant when one is present.
+pub(crate) fn invalid_anchor_text(raw: &str) -> String {
+    zero_component_level(raw).map_or_else(
+        || raw.to_owned(),
+        |level| format!("{raw}: {level} number 0 is invalid"),
+    )
 }
 
 /// Reject a zero-valued component of a roadmap number.

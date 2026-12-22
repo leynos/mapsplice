@@ -41,7 +41,8 @@ those commands or flags.
 
 `mapsplice` edits a constrained roadmap grammar:
 
-- phases are level-2 headings, such as `## 8. Phase title`;
+- phases are level-2 headings, such as `## 8. Phase title`, and a phase
+  numbered `0` may appear only as the unique first phase;
 - steps are level-3 headings, such as `### 8.2. Step title`;
 - tasks are checklist items, such as `- [ ] 8.2.3. Task title`;
 - addendum sub-tasks are nested checklist items, such as

@@ -146,6 +146,24 @@ boundary, and roadmap domain modules:
   `complete_text:: RenderedText` and raw source byte offsets remain distinct
   types. See
   [design section 12](mapsplice-design.md#12-in-place-checkbox-completion).
+  `src/roadmap/ops/phase_edit.rs` owns phase delete and replace under the
+  explicit phase-zero numbering origin. The phase-zero placement and ordinal
+  policy is shared by document validation, fragment validation, and the edit
+  commit boundary; see
+  [ADR 0033](adrs/adr-0033-phase-zero-as-a-numbering-origin.md).
+  `src/roadmap/ops/dependency_containers.rs` owns which Markdown containers the
+  shared dependency visitor descends into and treats inline code, HTML, link
+  destinations, and footnote definitions as unscanned leaves;
+  `dependency_visitor.rs` calls it. `src/roadmap/ops/dependency_text_group.rs`
+  flattens adjacent text, break, and footnote-reference nodes into one
+  whitespace-normalized string and maps flattened byte ranges back to their
+  text nodes; `dependency_visitor.rs` calls it.
+  `src/roadmap/ops/dependency_walker.rs` walks Markdown nodes in source order
+  and groups adjacent clause text nodes into one visit; `dependency_visitor.rs`
+  and `dependency_containers.rs` invoke its entry point directly.
+  `src/roadmap/ops/edit_report.rs` defines the domain `EditReport` outcome and
+  `AnchorlessClause` records that the rewrite pass emits and `src/lib.rs` maps
+  to public warnings.
 
 [grammar]: mapsplice-design.md#4-the-roadmap-grammar-normative-reference
 
@@ -181,8 +199,8 @@ The library API is intentionally small:
 - `run_request` executes an already parsed `CliRequest`.
 - `parse_roadmap` and `parse_fragment` parse supported roadmap Markdown into
   typed domain structures.
-- `parse_anchor` validates canonical positive anchors such as `8`, `8.2`,
-  `8.2.3`, and `8.2.3.1`.
+- `parse_anchor` validates canonical anchors such as `8`, `8.2`, `8.2.3`, and
+  `8.2.3.1`, allowing zero only in the phase position.
 - `metrics_snapshot` returns bounded process-local counters for failures,
   in-place rewrites, dependency rewrites, source-preservation outcomes, and
   export attempts, emissions, matches, drifts, and failures.
@@ -354,8 +372,11 @@ Source-location mapping is batched: `source_locations_at` in
 raw source span once and folds every requested range in one pass. Alignment
 internals live in `src/roadmap/source_location_alignment.rs`, and grouped
 dependency requests are bucketed by owning text node in
-`src/roadmap/ops/dependency_locations.rs` so each node is aligned once. Use the
-batch entry point when recording more than one range from the same text node.
+`src/roadmap/ops/dependency_locations.rs` so each node's ranges align once per
+request list. Candidate and anchorless-keyword placements resolve separately,
+each keyed to its own request list, so a text node owning both may align once
+for each request class. Use the batch entry point when recording more than one
+range from the same text node.
 
 Property tests should construct valid inputs rather than filter invalid data
 after generation. Any shrunk failure should be promoted to a named regression

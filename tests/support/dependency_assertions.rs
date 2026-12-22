@@ -267,13 +267,14 @@ fn assert_no_retired_clause(
         .flat_map(|anchors| anchors.values().cloned())
         .collect::<BTreeSet<_>>();
 
+    let outside_fences = content_view(&strip_fenced_regions(rendered));
     for anchor in retired {
         if live_anchors.contains(anchor) {
             continue;
         }
         for spelling in clause_spellings(rendered, anchor) {
             prop_assert!(
-                !content_view(rendered).contains(&spelling),
+                !outside_fences.contains(&spelling),
                 "retired anchor `{anchor}` must not survive in `{spelling}`\nrendered:\n{rendered}",
             );
         }
