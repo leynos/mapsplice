@@ -141,7 +141,8 @@ boundary, and roadmap domain modules:
   `src/roadmap/render_list.rs`. Its `render_list(list, indent, source)` emits
   ordered or unordered items at the requested indentation, aligning
   continuation blocks under the item content. A non-item child or an empty item
-  returns `RoadmapError::InvalidRoadmap`. Both this path and
+  returns `RoadmapError::InvalidRoadmap`. The `list_offset` conversion rejects
+  a zero-based item index that does not fit in `u32`. Both this path and
   `render_table(table, indent, source)` in `src/roadmap/render_table.rs` pass
   optional container source through to their children so nested definitions and
   inline citations can reuse their original spelling. In
@@ -222,14 +223,22 @@ value differs from a supplied snapshot. The earlier `clear_original_blocks`
 helper was removed: it discarded source for every node unconditionally. A
 rewrite must instead clear preserved source only for the nodes it actually
 changed, which is what lets an untouched footnote definition keep its exact
-bytes when a sibling anchor is renumbered. The private source adapter in
-`src/roadmap/definition_source/mod.rs` reuses source for unchanged nested
-definitions inside changed blocks. `preserved_definition` renders a positioned
-definition at its new indentation. `dedent_definition` and `continuation_cut`
-rely on `ContainerPrefix` to remove list and quote ancestry while accounting
-for tabs and quote padding on continuation lines. This keeps original source
-provenance and falls back to canonical rendering when a source span is
-unavailable.
+bytes when a sibling anchor is renumbered.
+
+The private source adapter in `src/roadmap/definition_source/mod.rs` protects
+the provenance of nested citations. In `render_markdown_nodes`,
+`container_source` passes the original document only for lists, block quotes,
+paragraphs, headings, and tables. A standalone definition may have come from
+another document, so its offsets cannot identify bytes in the current one.
+
+Both `render_block_in` and `rescue_nested_definitions` call
+`preserved_definition` to reuse a positioned definition at its new indentation.
+If the source or span is unavailable, the renderer uses canonical Markdown. Both
+`preserved_definition` and the projection's `owner_source` call
+`dedent_definition` to remove enclosing syntax. When a list loses its first
+block, `restore_list_marker` calls `continuation_cut` to locate the surviving
+content. These operations share `ContainerPrefix`, which accounts for quote
+padding and tab stops and retains unused columns of a partially consumed tab.
 
 `src/roadmap/definition_source/projection.rs` owns `DefinitionSources`, keyed
 by the definition opener offset. Its source projection retains surviving lines
@@ -446,6 +455,11 @@ The test suite has four layers:
   dependency rewrites across multiple insertion points, generated
   anchorless-clause and warning expectations, and footnote-definition ordering
   across movement, pruning, and rescue.
+  `src/roadmap/export/requires_scan_property_tests.rs` checks that masking
+  citation markers preserves byte length across UTF-8 label widths and that
+  only markers before the clause boundary are selected. It also checks that
+  whitespace collapse matches the plain export text and maps source offsets to
+  the corresponding word starts in the collapsed text.
 - `trybuild` and `insta` cover compile-time API compatibility and stable CLI
   help output.
 
