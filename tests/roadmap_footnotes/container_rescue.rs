@@ -76,6 +76,11 @@ fn assert_rescued_source(output: &str) {
 #[case::quoted_paragraph("> > ", "    >>\n    >>   Keep this list item.", &["Keep this list item."])]
 #[case::tab_indented_paragraph("", "\n\t  Keep this list item.", &["Keep this list item."])]
 #[case::surviving_paragraph("", "\n      Keep this list item.", &["Keep this list item."])]
+#[case::quoted_promotion(
+    "> ",
+    "    >\n    >       [^keep]: First.\n    >\n    >           Second.",
+    &["First.", "Second."],
+)]
 #[case::promoted_definition(
     "",
     "\n          [^keep]: First.\n\n              Second.",

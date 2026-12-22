@@ -13,10 +13,10 @@ use markdown::mdast::Node;
 use super::{
     labels::{collect_definition_labels, collect_task_definition_labels},
     prune::prune_replaced_definitions,
-    source::DefinitionSources,
 };
 use crate::roadmap::{
     RoadmapDocument,
+    definition_source::DefinitionSources,
     footnote::is_footnote_definition,
     model::{MarkdownNodes, PhaseSection, StepSection},
 };
@@ -169,7 +169,8 @@ fn rescue_nested_definitions(
     };
     for node in children.drain(..) {
         if is_footnote_definition(&node) {
-            let source = crate::roadmap::render::preserved_definition(&node, document, 0);
+            let source =
+                crate::roadmap::definition_source::preserved_definition(&node, document, 0);
             taken.push((node, source));
         } else {
             rescue_nested_definitions(node, document, taken);

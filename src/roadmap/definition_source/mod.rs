@@ -1,11 +1,14 @@
-//! Source reuse for citations inside containers changed only by dependency edits.
+//! Source reuse for citations in rewritten containers and rescued sections.
 //!
 //! Dependency traversal treats definitions as leaves. List and blockquote
 //! descendants therefore retain their original definition nodes, even when a
 //! sibling's dependency changes. Top-level definitions may have been split or
 //! moved from another document, so their canonical render receives no source.
 
+mod projection;
+
 use markdown::mdast::Node;
+pub(super) use projection::DefinitionSources;
 
 /// Restrict document provenance to containers whose definitions remain intact.
 pub(super) fn container_source<'a>(node: &Node, source: Option<&'a str>) -> Option<&'a str> {
@@ -22,7 +25,7 @@ pub(super) fn container_source<'a>(node: &Node, source: Option<&'a str>) -> Opti
 }
 
 /// Reuse an unchanged definition's spelling at its new container indentation.
-pub(crate) fn preserved_definition(
+pub(super) fn preserved_definition(
     node: &Node,
     source: Option<&str>,
     indent: usize,
@@ -47,7 +50,7 @@ pub(crate) fn preserved_definition(
 }
 
 /// Remove enclosing list and quote syntax while retaining definition content bytes.
-pub(crate) fn dedent_definition(raw: &str, prefix: &str, indent: usize) -> String {
+fn dedent_definition(raw: &str, prefix: &str, indent: usize) -> String {
     let parts = ContainerPrefix::parse(prefix.as_bytes());
     let mut rendered = String::new();
     for (index, line) in raw.split_inclusive('\n').enumerate() {
@@ -177,7 +180,7 @@ fn remove_indent_columns(line: &str, width: usize) -> String {
 /// crossing the target column. Returns `None` if the enclosing quote prefix
 /// is missing or the indentation falls short. For example, a tab and two spaces
 /// match a six-space prefix and yield `Some((3, 0))`.
-pub(crate) fn continuation_cut(line: &str, prefix: &str) -> Option<(usize, usize)> {
+fn continuation_cut(line: &str, prefix: &str) -> Option<(usize, usize)> {
     ContainerPrefix::parse(prefix.as_bytes()).continuation_cut(line)
 }
 
@@ -303,26 +306,6 @@ mod tests {
             restored.children().map(Vec::len),
             node.children().map(Vec::len),
             "every continuation block must remain inside its definition"
-        );
-    }
-
-    #[test]
-    fn varying_quote_prefixes_keep_the_continuation_in_the_rendered_definition() {
-        let source = "> > [^n]: first\n>>\n>>     second";
-        let root = to_mdast(source, &ParseOptions::gfm()).expect("quoted definition should parse");
-        let quote = root
-            .children()
-            .and_then(|nodes| nodes.first())
-            .expect("a quote should exist");
-        let rendered = crate::roadmap::render::render_block_in(quote, 0, Some(source))
-            .expect("a quoted definition should render");
-        let reparsed =
-            to_mdast(&rendered, &ParseOptions::gfm()).expect("rendered quote should parse");
-        let restored = definition(&reparsed).expect("definition should survive rendering");
-        assert_eq!(
-            restored.children().map(Vec::len),
-            Some(2),
-            "both paragraphs must remain in the nested footnote definition: {rendered:?}"
         );
     }
 }

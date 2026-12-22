@@ -1,8 +1,6 @@
 //! Deterministic renderer for the supported roadmap subset.
 
-#[path = "render_definition_source.rs"]
-mod definition_source;
-pub(crate) use definition_source::{continuation_cut, dedent_definition, preserved_definition};
+use super::definition_source;
 #[path = "render_inline.rs"]
 pub(super) mod inline;
 #[path = "render_list.rs"]

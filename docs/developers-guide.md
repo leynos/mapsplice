@@ -212,13 +212,22 @@ value differs from a supplied snapshot. The earlier `clear_original_blocks`
 helper was removed: it discarded source for every node unconditionally. A
 rewrite must instead clear preserved source only for the nodes it actually
 changed, which is what lets an untouched footnote definition keep its exact
-bytes when a sibling anchor is renumbered. Rendering carries source context
-into changed blocks and reuses the original span for unchanged nested
-definitions. Split or pruned definitions retain surviving source lines using
-`footnote_rules/source.rs::DefinitionSources`, keyed by definition opener
-offset. Promoted lines have their container indentation adjusted. Missing
-source spans fall back to canonical rendering, while surviving raw
-reference-style image syntax stays in the source text.
+bytes when a sibling anchor is renumbered. The private source adapter in
+`src/roadmap/definition_source/mod.rs` reuses source for unchanged nested
+definitions inside changed blocks. `preserved_definition` renders a positioned
+definition at its new indentation. `dedent_definition` and `continuation_cut`
+use `ContainerPrefix` to remove list and quote ancestry while accounting for
+tabs and quote padding on continuation lines. This keeps original source
+provenance and falls back to canonical rendering when a source span is
+unavailable.
+
+`src/roadmap/definition_source/projection.rs` owns `DefinitionSources`, keyed
+by the definition opener offset. Its source projection retains surviving lines
+when definitions are split or pruned, adjusts container indentation when lines
+are promoted, and preserves raw reference-style image syntax. Relative byte
+offsets distinguish definitions sharing an opening line. Blank lines between
+promoted paragraphs retain enclosing quote markers. The label lookup helper
+`definition_label` lives in `src/roadmap/footnote.rs`.
 
 Footnote definitions are citation source rather than roadmap content, so they
 are subject to their own preservation rule. The policy lives in
@@ -236,11 +245,11 @@ definition. Definitions sharing a label stay in source order. A split subtree
 promotes its remaining nested definitions to the top level of their destination
 so copies extracted from different ancestors cannot straddle another copy still
 nested inside a retained ancestor. `footnote_rules/labels.rs` owns
-`definition_label` and `collect_definition_labels`. `footnote_rules/rescue.rs`
-rescues definitions from non-task containers such as lists and block quotes
-when a step or phase is deleted or replaced. Definitions inside task bodies
-leave with their task. `take_phase_definitions` and `take_step_definitions`
-collect rescued definitions in render order, `place_phase_definitions` and
+`collect_definition_labels`. `footnote_rules/rescue.rs` rescues definitions
+from non-task containers such as lists and block quotes when a step or phase is
+deleted or replaced. Definitions inside task bodies leave with their task.
+`take_phase_definitions` and `take_step_definitions` collect rescued
+definitions in render order, `place_phase_definitions` and
 `place_rescued_definitions` re-seat them ahead of the surviving section's own
 definitions, and `retain_unreplaced_definitions` passes each rescued node
 through `footnote_rules/prune.rs`. That helper drops a rescued definition whose
@@ -258,9 +267,9 @@ Placement follows source order, not convenience. `footnote_rules/rescue.rs`
 prepends definitions rescued from a removed phase to a phase now at the removed
 slot, which came *after* the removed one; the fallback target is an *earlier*
 phase or the preamble, so its rescued definitions are appended to that phase's
-trailing blocks and the surviving definitions keep precedence. The invariant in
-both directions is the same one the tests pin: no surviving citation may
-resolve to different text than it did before the edit.
+trailing blocks. In either direction, rescue keeps the relative order of
+surviving, non-replaced definitions. Definitions removed with a task or
+deliberately replaced by a fragment are outside this invariant.
 
 Clause scanning lives in `src/roadmap/export/requires_scan.rs`. `ClauseRender`
 renders the paragraph as the export emits it and derives a boundary rendering

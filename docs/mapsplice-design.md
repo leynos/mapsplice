@@ -211,8 +211,8 @@ A dependency rewrite clears preserved source only for blocks it actually
 changed, so an unchanged definition that owns an untouched block keeps its
 bytes. An unchanged nested definition inside a rewritten block keeps its source
 span. Split or pruned definitions retain surviving source lines from
-`footnote_rules/source.rs::DefinitionSources`, keyed by opener offset, with
-container indentation adjusted on promotion. Missing spans fall back to
+`definition_source/projection.rs::DefinitionSources`, keyed by opener offset,
+with container indentation adjusted on promotion. Missing spans fall back to
 canonical rendering. Raw reference-style image syntax in surviving source lines
 is kept.
 

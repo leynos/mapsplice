@@ -351,3 +351,31 @@ fn multi_block_definition_as_first_list_item_block_indents_continuations() {
         "the definition must reparse nested under the first item:\n{rendered}"
     );
 }
+
+#[test]
+fn varying_quote_prefixes_keep_the_continuation_in_the_rendered_definition() {
+    use markdown::{ParseOptions, to_mdast};
+    let source = "> > [^n]: first\n>>\n>>     second";
+    let root = to_mdast(source, &ParseOptions::gfm()).expect("quoted definition should parse");
+    let quote = root
+        .children()
+        .and_then(|nodes| nodes.first())
+        .expect("a quote should exist");
+    let rendered =
+        super::render_block_in(quote, 0, Some(source)).expect("a quoted definition should render");
+    let reparsed = to_mdast(&rendered, &ParseOptions::gfm()).expect("rendered quote should parse");
+    let restored = reparsed
+        .children()
+        .and_then(|nodes| nodes.first())
+        .and_then(Node::children)
+        .and_then(|nodes| nodes.first())
+        .and_then(Node::children)
+        .and_then(|nodes| nodes.first())
+        .filter(|node| matches!(node, Node::FootnoteDefinition(_)))
+        .expect("definition should survive rendering inside both quotes");
+    assert_eq!(
+        restored.children().map(Vec::len),
+        Some(2),
+        "both paragraphs must remain in the nested footnote definition: {rendered:?}"
+    );
+}

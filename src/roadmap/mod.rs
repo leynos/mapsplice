@@ -2,6 +2,7 @@
 
 mod anchor;
 mod anchor_kernel;
+mod definition_source;
 pub(crate) mod error;
 pub(crate) mod export;
 mod external_dependency;

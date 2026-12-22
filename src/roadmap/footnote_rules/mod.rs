@@ -11,7 +11,6 @@ mod labels;
 mod move_to_body;
 mod prune;
 mod rescue;
-mod source;
 
 #[cfg(test)]
 mod property_tests;

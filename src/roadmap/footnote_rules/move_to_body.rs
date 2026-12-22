@@ -4,11 +4,12 @@ use std::collections::BTreeSet;
 
 use markdown::mdast::Node;
 
-use super::{
-    labels::{collect_task_definition_labels, definition_label},
-    source::DefinitionSources,
+use super::labels::{collect_task_definition_labels, definition_label};
+use crate::roadmap::{
+    definition_source::DefinitionSources,
+    footnote::is_footnote_definition,
+    model::StepSection,
 };
-use crate::roadmap::{footnote::is_footnote_definition, model::StepSection};
 
 /// One Markdown node with its preserved source when the node is unchanged.
 type NodeWithSource = (Node, Option<String>);

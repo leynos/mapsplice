@@ -8,12 +8,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use markdown::mdast::Node;
 
-use super::labels::definition_label;
-use crate::roadmap::render::{continuation_cut, dedent_definition};
+use super::{continuation_cut, dedent_definition};
+use crate::roadmap::footnote::definition_label;
 
 /// Source fragments keyed by the original definition's unique source offset.
 #[derive(Default)]
-pub(super) struct DefinitionSources(BTreeMap<usize, String>);
+pub(in crate::roadmap) struct DefinitionSources(BTreeMap<usize, String>);
 
 /// A projection of one aligned original block into individual definition owners.
 struct Projection<'a> {
@@ -21,6 +21,8 @@ struct Projection<'a> {
     lines: Vec<&'a str>,
     /// Document line corresponding to the first block line.
     first_line: usize,
+    /// First definition offset on each document line, before any dedentation.
+    openers: BTreeMap<usize, usize>,
     /// Labels to prune, or None to split every definition.
     replaced: Option<&'a BTreeSet<String>>,
     /// Independent blocks for promoted definitions.
@@ -37,17 +39,21 @@ struct Survivor {
 
 impl DefinitionSources {
     /// Lift all nested definitions into independent source owners.
-    pub(super) fn split(root: &Node, source: Option<&str>) -> Self {
+    pub(in crate::roadmap) fn split(root: &Node, source: Option<&str>) -> Self {
         Self::project(root, source, None)
     }
 
     /// Remove replaced wrappers and keep surviving descendants in source order.
-    pub(super) fn prune(root: &Node, source: Option<&str>, replaced: &BTreeSet<String>) -> Self {
+    pub(in crate::roadmap) fn prune(
+        root: &Node,
+        source: Option<&str>,
+        replaced: &BTreeSet<String>,
+    ) -> Self {
         Self::project(root, source, Some(replaced))
     }
 
     /// Consume the source owned by this exact positioned definition.
-    pub(super) fn take(&mut self, node: &Node) -> Option<String> {
+    pub(in crate::roadmap) fn take(&mut self, node: &Node) -> Option<String> {
         self.0.remove(&node.position()?.start.offset)
     }
 
@@ -62,6 +68,7 @@ impl DefinitionSources {
         let mut projection = Projection {
             lines: block.split_inclusive('\n').collect(),
             first_line: position.start.line,
+            openers: BTreeMap::new(),
             replaced,
             sources: Self::default(),
         };
@@ -75,9 +82,14 @@ impl DefinitionSources {
     }
 }
 
-impl Projection<'_> {
+impl<'a> Projection<'a> {
     /// Render each owner from its own original lines, applying descendant edits.
     fn definition(&mut self, node: &Node) -> Vec<Survivor> {
+        if let Some(position) = node.position() {
+            self.openers
+                .entry(position.start.line)
+                .or_insert(position.start.offset);
+        }
         let children = direct_definitions(node);
         if self.is_replaced(node) {
             return children
@@ -90,23 +102,10 @@ impl Projection<'_> {
             if self.replaced.is_some() && !self.has_replacement(child) {
                 continue;
             }
-            let surviving = self.definition(child);
-            let Some((start, end, prefix)) = self.span(child) else {
+            let Some(edit) = self.child_edit(node, child) else {
                 return Vec::new();
             };
-            let replacement = if self.replaced.is_some() {
-                join_survivors(
-                    &surviving,
-                    prefix,
-                    self.lines.get(start).copied().unwrap_or_default(),
-                )
-            } else {
-                self.sources
-                    .0
-                    .extend(surviving.into_iter().map(|part| (part.offset, part.raw)));
-                String::new()
-            };
-            edits.push((start, end, replacement));
+            edits.push(edit);
         }
         match (node.position(), self.owner_source(node, edits)) {
             (Some(position), Some(raw)) => vec![Survivor {
@@ -115,6 +114,33 @@ impl Projection<'_> {
             }],
             _ => Vec::new(),
         }
+    }
+
+    /// Prepare a child splice while preserving a shared parent opener.
+    fn child_edit(&mut self, node: &Node, child: &Node) -> Option<(usize, usize, String)> {
+        let surviving = self.definition(child);
+        let (start, end, prefix) = self.span(child)?;
+        let replacement = if self.replaced.is_some() {
+            join_survivors(
+                &surviving,
+                prefix,
+                self.lines.get(start).copied().unwrap_or_default(),
+            )
+        } else {
+            self.sources
+                .0
+                .extend(surviving.into_iter().map(|part| (part.offset, part.raw)));
+            String::new()
+        };
+        // The first child can start on the owner's line. Its positioned
+        // prefix already includes the exact owner opener in that case.
+        let shared = node.position()?.start.line == child.position()?.start.line;
+        let text = if shared && replacement.is_empty() {
+            prefix.trim_end_matches([' ', '\t']).to_owned()
+        } else {
+            replacement
+        };
+        Some((start, end, text))
     }
 
     /// Check only the current definition's label.
@@ -133,7 +159,7 @@ impl Projection<'_> {
     }
 
     /// Locate complete source lines and the actual container prefix on the opener.
-    fn span(&self, node: &Node) -> Option<(usize, usize, &str)> {
+    fn span(&self, node: &Node) -> Option<(usize, usize, &'a str)> {
         let position = node.position()?;
         let start = position.start.line.checked_sub(self.first_line)?;
         // The parser can end a definition at column one of the following
@@ -144,8 +170,15 @@ impl Projection<'_> {
             .checked_sub(self.first_line)?
             .checked_add(usize::from(position.end.column != 1))?
             .min(self.lines.len());
-        let opener = self.lines.get(start)?;
-        let marker = opener.find("[^")?;
+        let opener = *self.lines.get(start)?;
+        // Source may already have been dedented. Offsets relative to the
+        // first definition on the same line still identify compact children.
+        let first = self.openers.get(&position.start.line)?;
+        let delta = position.start.offset.checked_sub(*first)?;
+        let marker = opener.find("[^")?.checked_add(delta)?;
+        if !opener.get(marker..)?.starts_with("[^") {
+            return None;
+        }
         Some((start, end, opener.get(..marker)?))
     }
 
@@ -172,11 +205,22 @@ impl Projection<'_> {
         }
         let content = raw.strip_prefix(prefix)?;
         Some(
-            dedent_definition(content, prefix, 0)
+            dedent_definition(content, &owner_indent(prefix), 0)
                 .trim_end_matches(['\r', '\n'])
                 .to_owned(),
         )
     }
+}
+
+/// A compact ancestor contributes four continuation columns regardless of
+/// label length. Keep preceding list and quote syntax in the container prefix.
+fn owner_indent(prefix: &str) -> String {
+    let mut parts = prefix.split("[^");
+    let mut indent = parts.next().unwrap_or_default().to_owned();
+    for _ in parts {
+        indent.push_str("    ");
+    }
+    indent
 }
 
 /// Find definitions owned directly by a definition, traversing intervening containers.
@@ -196,16 +240,14 @@ fn direct_definitions(node: &Node) -> Vec<&Node> {
 
 /// Keep the wrapper's line endings and indentation when lifting descendants.
 fn join_survivors(parts: &[Survivor], prefix: &str, opener: &str) -> String {
-    let separator = if opener.ends_with("\r\n") {
-        "\r\n\r\n"
-    } else {
-        "\n\n"
-    };
-    let continuation = continuation_prefix(prefix);
+    let ending = line_ending(opener);
+    let continuation = continuation_prefix(&owner_indent(prefix));
+    let blank = quote_blank(&continuation);
+    let separator = format!("{ending}{blank}{ending}");
     let mut rendered = String::new();
     for (index, part) in parts.iter().enumerate() {
         if index != 0 {
-            rendered.push_str(separator);
+            rendered.push_str(&separator);
         }
         let first_prefix = if index == 0 { prefix } else { &continuation };
         append_survivor(&mut rendered, part, first_prefix, &continuation);
@@ -213,10 +255,20 @@ fn join_survivors(parts: &[Survivor], prefix: &str, opener: &str) -> String {
     rendered
 }
 
+/// Blank lines need the enclosing quote markers but no trailing list padding.
+fn quote_blank(continuation: &str) -> &str {
+    continuation
+        .rfind('>')
+        .and_then(|end| continuation.get(..=end))
+        .unwrap_or_default()
+}
+
 /// Attach the opener once, then use indentation for later paragraphs.
 fn append_survivor(rendered: &mut String, part: &Survivor, opener: &str, continuation: &str) {
     for (index, line) in part.raw.split_inclusive('\n').enumerate() {
-        if !line.trim_matches(['\r', '\n']).is_empty() {
+        if line.trim_matches(['\r', '\n']).is_empty() {
+            rendered.push_str(quote_blank(continuation));
+        } else {
             rendered.push_str(if index == 0 { opener } else { continuation });
         }
         rendered.push_str(line);

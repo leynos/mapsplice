@@ -46,6 +46,18 @@ pub const fn is_footnote_definition(node: &Node) -> bool {
     matches!(node, Node::FootnoteDefinition(_))
 }
 
+/// Return the normalized label a definition node declares, if it declares one.
+///
+/// `identifier` is the case-folded, whitespace-collapsed form GFM uses to match
+/// a definition to its citations, so it is the right key for asking whether two
+/// definitions would compete for the same citation.
+pub(super) const fn definition_label(node: &Node) -> Option<&str> {
+    match node {
+        Node::FootnoteDefinition(definition) => Some(definition.identifier.as_str()),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     //! Unit tests for definition recognition.
