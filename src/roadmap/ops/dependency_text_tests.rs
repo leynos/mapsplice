@@ -182,9 +182,19 @@ fn dependency_reference_classification_rejects_alphanumeric_boundaries(
     "Requires RFC-0002 Requires-1,1.1.1.",
     1
 )]
+#[case::plain_internal_keyword_before_compact_anchor(
+    "Requires RFC-0002 Requires1,2.1.1.",
+    "Requires RFC-0002 Requires1,1.1.1.",
+    1
+)]
 #[case::internal_keyword_before_document_and_anchor(
     "Requires RFC-0002 Requires-1,ADR-003 and 2.1.1.",
     "Requires RFC-0002 Requires-1,ADR-003 and 1.1.1.",
+    1
+)]
+#[case::plain_internal_keyword_before_document_and_anchor(
+    "Requires RFC-0002 Requires1,ADR-003 and 2.1.1.",
+    "Requires RFC-0002 Requires1,ADR-003 and 1.1.1.",
     1
 )]
 #[case::internal_keyword_before_dotted_reference(
@@ -299,7 +309,10 @@ mod unsupported_range_span {
 
 #[rstest]
 #[case::compact("Requires RFC-0002 Requires-1,ADR-003.")]
+#[case::plain_compact("Requires RFC-0002 Requires1,ADR-003.")]
+#[case::embedded("Requires RFC-0002 PreRequiresGate1,ADR-003.")]
 #[case::spaced("Requires RFC-0002 Requires-1, ADR-003.")]
+#[case::plain_spaced("Requires RFC-0002 Requires1, ADR-003.")]
 fn internal_keyword_does_not_hide_the_next_document(#[case] value: &str) {
     let documents: Vec<_> = super::clause_tokens(value)
         .into_iter()

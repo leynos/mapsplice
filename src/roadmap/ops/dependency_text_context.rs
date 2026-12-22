@@ -40,7 +40,7 @@ impl DependencyText<'_> {
     pub(super) fn latest_keyword_before(&self, start: usize) -> Option<usize> {
         let prefix = self.source.get(..start)?;
         let latest = prefix.rfind(DEPENDENCY_KEYWORD)?;
-        if !self.source.get(latest..)?.starts_with("Requires-") {
+        if latest == 0 {
             return Some(latest);
         }
         let documents = self.external_reference_ranges();
@@ -53,7 +53,7 @@ impl DependencyText<'_> {
     /// Find consumed document spans without asking keyword ownership recursively.
     ///
     /// A forward pass retains the last keyword outside each consumed document.
-    /// The lexical scanner can then consume internal labels such as `Requires-1`
+    /// The lexical scanner can then consume internal labels such as `Requires1` or `Requires-1`
     /// before they can replace the clause's owning keyword.
     pub(super) fn external_reference_ranges(&self) -> &[std::ops::Range<usize>] {
         self.documents.get_or_init(|| self.scan_document_ranges())
@@ -61,7 +61,14 @@ impl DependencyText<'_> {
 
     /// Collect external spans in source order without consulting the cache.
     fn scan_document_ranges(&self) -> Vec<std::ops::Range<usize>> {
-        if !self.source.contains("Requires-") {
+        // An internal label can contain the keyword anywhere in its letters.
+        // Only a second occurrence can be inside an owned document.
+        if self
+            .source
+            .match_indices(DEPENDENCY_KEYWORD)
+            .nth(1)
+            .is_none()
+        {
             return Vec::new();
         }
         let mut ranges = Vec::new();

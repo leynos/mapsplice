@@ -471,6 +471,12 @@ comparable prior issue ExecPlan needed a budget increase after approval;
 - [x] (2026-12-22) Marked PR #309 ready. Formal review requested compact
   citation and alias fixes, deduplication tests, domain ownership of paragraph
   classification, group lookup improvements and developer documentation.
+- [x] (2026-12-22) Validated the first review repairs at `809803a` and
+  received confirmation on all five threads. Corrected the production
+  classifier link in the developer guide at `311b62a`. The issue assessment
+  also identified unhyphenated labels such as `Requires1`. The scanner now
+  checks document spans whenever the keyword recurs, with both compact and
+  wrapped export and deletion cases.
 - [ ] Validate the review repairs, renew the assessments, resolve review
   threads and verify the squash merge and main workflows. Record the final
   candidate and its dated gate results in the

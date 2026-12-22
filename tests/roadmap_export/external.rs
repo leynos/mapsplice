@@ -96,6 +96,16 @@ const PROSE_ONLY_RFC: &str = concat!(
     "RFC-0002",
     &["Requires-1"]
 )]
+#[case::plain_compact_anchor_after_keyword_reference(
+    &HYPHENATED_RFC.replace("1.1.1 and RFC-0002 G1.", "RFC-0002 Requires1,1.1.1."),
+    "RFC-0002",
+    &["Requires1"]
+)]
+#[case::wrapped_plain_compact_anchor_after_keyword_reference(
+    &HYPHENATED_RFC.replace("1.1.1 and RFC-0002 G1.", "RFC-0002\\\n    Requires1,1.1.1."),
+    "RFC-0002",
+    &["Requires1"]
+)]
 fn external_requirements_export_separately(
     workspace: TestResult<Workspace>,
     #[case] source: &str,
@@ -144,6 +154,8 @@ fn a_clause_naming_only_an_rfc_exports(workspace: TestResult<Workspace>) -> Test
 #[case::spanning_first_reference("  - Requires RFC-0002\\\n    G1 and ADR-003 H2.\n", &["G1"])]
 #[case::spanning_second_reference("  - Requires RFC-0002 G1 and ADR-003\\\n    H2.\n", &["G1"])]
 #[case::compact_document_after_keyword_reference("  - Requires RFC-0002 Requires-1,ADR-003 H2.\n", &["Requires-1"])]
+#[case::plain_compact_document_after_keyword_reference("  - Requires RFC-0002 Requires1,ADR-003 H2.\n", &["Requires1"])]
+#[case::wrapped_plain_compact_document_after_keyword_reference("  - Requires RFC-0002\\\n    Requires1,ADR-003 H2.\n", &["Requires1"])]
 fn two_documents_in_one_clause_export_separately(
     workspace: TestResult<Workspace>,
     #[case] clause: &str,
