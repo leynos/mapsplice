@@ -5,8 +5,8 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: APPROVED (design review applied; rebased onto `6a532b9` and revised;
-user approved implementation on 2026-12-17)
+Status: COMPLETE (implementation and PR #242 assessment repairs completed on
+2026-12-19)
 
 Branch: `1-2-3-diagnose-requires-keywords-with-no-recognizable-anchors`
 

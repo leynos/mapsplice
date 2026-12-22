@@ -83,6 +83,8 @@ pub struct CaseInputs<'a> {
     pub shape_options: u8,
     /// Whether to force CRLF terminators.
     pub crlf: bool,
+    /// Whether to number the first generated phase zero.
+    pub zero_origin: bool,
     /// Selector flagging one generated task with an anchorless clause.
     pub anchorless_selector: u8,
 }
@@ -92,12 +94,13 @@ pub const CASES: u32 = 256;
 
 /// Build one generated case from the supplied selectors.
 ///
-/// `crlf` is a parameter of its own rather than a bit inside `shape_options`,
-/// so that each case samples the ending independently. That makes both endings
-/// reachable on every run without guaranteeing either one appears: a run is not
-/// compelled to an exact split. Leaving it to a bit of a random byte would hide
-/// the choice a second level down, where the generator's own masking decides
-/// whether the bit survives at all.
+/// `crlf` and `zero_origin` are parameters of their own rather than bits inside
+/// `shape_options`, so that each case samples them independently. That makes
+/// both line endings and both numbering origins reachable on every run without
+/// guaranteeing either one appears: a run is not compelled to an exact split.
+/// Leaving them to bits of a random byte would hide the choice a second level
+/// down, where the generator's own masking decides whether the bit survives at
+/// all.
 ///
 /// # Examples
 ///
@@ -107,6 +110,7 @@ pub const CASES: u32 = 256;
 ///     edit_selector: 3,
 ///     shape_options: 0,
 ///     crlf: true,
+///     zero_origin: false,
 ///     anchorless_selector: 0,
 /// })?;
 /// assert!(matches!(case.edit, Edit::DeleteStep { .. }));
@@ -115,11 +119,13 @@ pub const CASES: u32 = 256;
 /// `anchorless_selector` flags at most one generated task with an anchorless
 /// `Requires` bullet; see [`generate`] for the selector encoding.
 pub fn build_case(inputs: CaseInputs<'_>) -> Result<Case, TestCaseError> {
-    let options = if inputs.crlf {
-        inputs.shape_options | Shape::CRLF
-    } else {
-        inputs.shape_options & !Shape::CRLF
-    };
+    let mut options = inputs.shape_options & !(Shape::CRLF | Shape::ZERO_PHASE_ORIGIN);
+    if inputs.crlf {
+        options |= Shape::CRLF;
+    }
+    if inputs.zero_origin {
+        options |= Shape::ZERO_PHASE_ORIGIN;
+    }
     let shape = Shape { options };
     let edit = Edit::from_selector(inputs.edit_selector);
     let generated = generate(
@@ -129,7 +135,7 @@ pub fn build_case(inputs: CaseInputs<'_>) -> Result<Case, TestCaseError> {
         inputs.anchorless_selector,
     )
     .map_err(|error| TestCaseError::fail(error.to_string()))?;
-    let expectation = expectation_for(&generated.model, edit);
+    let expectation = expectation_for(&generated.model, edit, generated.phase_origin);
     Ok(Case {
         edit,
         generated,
@@ -175,19 +181,19 @@ pub fn run_case(
         Edit::InsertTasksBefore { .. } => {
             args.push("insert".to_owned());
             args.push(workspace.target.to_string());
-            args.push(case.edit.anchor());
+            args.push(case.edit.anchor(case.generated.phase_origin));
             args.push(workspace.fragment.to_string());
         }
         Edit::ReplaceTask { .. } | Edit::ReplaceTaskInPlace { .. } => {
             args.push("replace".to_owned());
             args.push(workspace.target.to_string());
-            args.push(case.edit.anchor());
+            args.push(case.edit.anchor(case.generated.phase_origin));
             args.push(workspace.fragment.to_string());
         }
         Edit::DeleteTask { .. } | Edit::DeleteStep { .. } | Edit::DeletePhase { .. } => {
             args.push("delete".to_owned());
             args.push(workspace.target.to_string());
-            args.push(case.edit.anchor());
+            args.push(case.edit.anchor(case.generated.phase_origin));
         }
     }
     let parsed = parse_cli_request(args)?;

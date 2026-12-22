@@ -146,6 +146,21 @@ boundary, and roadmap domain modules:
   `complete_text:: RenderedText` and raw source byte offsets remain distinct
   types. See
   [design section 12](mapsplice-design.md#12-in-place-checkbox-completion).
+  `src/roadmap/ops/phase_edit.rs` owns phase delete and replace under the
+  explicit phase-zero numbering origin. The phase-zero placement and ordinal
+  policy is shared by document validation, fragment validation, and the edit
+  commit boundary; see
+  [ADR 0033](adrs/adr-0033-phase-zero-numbering-origin.md).
+  `src/roadmap/ops/dependency_containers.rs` owns which Markdown containers the
+  shared dependency visitor descends into and treats inline code, HTML, link
+  destinations, and footnote definitions as unscanned leaves;
+  `dependency_visitor.rs` calls it. `src/roadmap/ops/dependency_text_group.rs`
+  flattens adjacent text, break, and footnote-reference nodes into one
+  whitespace-normalized string and maps flattened byte ranges back to their
+  text nodes; `dependency_visitor.rs` calls it.
+  `src/roadmap/ops/edit_report.rs` defines the domain `EditReport` outcome and
+  `AnchorlessClause` records that the rewrite pass emits and `src/lib.rs` maps
+  to public warnings.
 
 [grammar]: mapsplice-design.md#4-the-roadmap-grammar-normative-reference
 

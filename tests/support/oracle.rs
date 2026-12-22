@@ -129,15 +129,22 @@ impl Edit {
     }
 
     /// Return the command-line anchor this edit addresses, in pre-edit numbering.
+    ///
+    /// `phase_origin` is the target's first phase number, zero for a
+    /// zero-origin document and one otherwise.
     #[must_use]
-    pub fn anchor(self) -> String {
+    pub fn anchor(self, phase_origin: usize) -> String {
         match self {
             Self::InsertTasksBefore { task }
             | Self::DeleteTask { task }
             | Self::ReplaceTask { task }
-            | Self::ReplaceTaskInPlace { task } => old_anchor(ItemId::new(Level::Task, task)),
-            Self::DeleteStep { step } => old_anchor(ItemId::new(Level::Step, step)),
-            Self::DeletePhase { phase } => old_anchor(ItemId::new(Level::Phase, phase)),
+            | Self::ReplaceTaskInPlace { task } => {
+                old_anchor(ItemId::new(Level::Task, task), phase_origin)
+            }
+            Self::DeleteStep { step } => old_anchor(ItemId::new(Level::Step, step), phase_origin),
+            Self::DeletePhase { phase } => {
+                old_anchor(ItemId::new(Level::Phase, phase), phase_origin)
+            }
         }
     }
 }
@@ -223,16 +230,19 @@ impl Expectation {
 /// diagnostic names depends on traversal order, an implementation detail; the
 /// contract is that the rejected anchor is one of them.
 #[must_use]
-pub(crate) fn expectation_for(model: &Model, edit: Edit) -> Expectation {
+pub(crate) fn expectation_for(model: &Model, edit: Edit, phase_origin: usize) -> Expectation {
     let tree = post_edit_tree(edit);
-    let anchors = number_tree(&tree);
+    let anchors = number_tree(&tree, phase_origin);
     let removed = tree.removed.clone();
-    let retired = removed.iter().map(|id| old_anchor(*id)).collect();
+    let retired = removed
+        .iter()
+        .map(|id| old_anchor(*id, phase_origin))
+        .collect();
     let stalled = model
         .edges
         .iter()
         .filter(|edge| !removed.contains(&edge.consumer) && removed.contains(&edge.prerequisite))
-        .map(|edge| old_anchor(edge.prerequisite))
+        .map(|edge| old_anchor(edge.prerequisite, phase_origin))
         .collect::<BTreeSet<_>>();
 
     if !stalled.is_empty() {
@@ -330,9 +340,24 @@ mod tests {
         let edit = Edit::ReplaceTaskInPlace { task: 5 };
 
         assert_eq!(
-            edit.anchor(),
+            edit.anchor(1),
             "1.2.3",
             "task 5 is the third task of step 1.2, and that is the number the fragment must carry"
+        );
+    }
+
+    /// The zero origin shifts every generated anchor's phase component.
+    #[test]
+    fn zero_origin_anchor_starts_at_zero() {
+        assert_eq!(
+            Edit::DeletePhase { phase: 0 }.anchor(0),
+            "0",
+            "phase zero must address the zero anchor"
+        );
+        assert_eq!(
+            Edit::ReplaceTaskInPlace { task: 5 }.anchor(0),
+            "0.2.3",
+            "task 5 under a zero-origin phase 0 is step 0.2 task 3"
         );
     }
 }
