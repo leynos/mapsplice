@@ -24,6 +24,8 @@ mod dependency_text_group;
 
 mod dependency_visitor;
 
+mod dependency_walker;
+
 mod edit_report;
 
 mod level_edit;

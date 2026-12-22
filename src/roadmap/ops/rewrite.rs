@@ -11,7 +11,8 @@ use super::{
         model::{ItemIdentity, MarkdownNodes, RenumberPlan, SourceId, SubTaskEntry, TaskEntry},
         preservation_events::{PreservationInvalidationReason, PreservationReport},
     },
-    dependency_visitor::{DependencyVisitMode, visit_dependency_nodes},
+    dependency_visitor::DependencyVisitMode,
+    dependency_walker::visit_dependency_nodes,
     edit_report::AnchorlessClause,
 };
 use crate::roadmap::{

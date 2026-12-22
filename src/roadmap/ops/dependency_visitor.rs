@@ -11,15 +11,21 @@ use super::{
         model::{RenumberPlan, SourceId},
         source_location::source_locations_at,
     },
-    dependency_containers::visit_container_node,
-    dependency_locations::locate_group_ranges,
+    dependency_locations::locate_group_placements,
     dependency_text::{
+        DependencyCandidate,
         anchorless_dependency_keywords,
         dependency_candidates,
-        is_clause_text,
         rewrite_text_value,
     },
-    dependency_text_group::{TextSegment, candidate_text_segment, flatten_text_group},
+    dependency_text_group::{
+        SegmentCandidate,
+        TextSegment,
+        candidate_text_segment,
+        collect_group_candidates,
+        flatten_text_group,
+    },
+    dependency_walker::visit_dependency_nodes,
 };
 use crate::roadmap::source_location::SourceLocation;
 
@@ -95,13 +101,11 @@ const fn mode_source_text<'a>(mode: &DependencyVisitMode<'a>) -> Option<&'a str>
     }
 }
 
-#[path = "dependency_walker.rs"]
-mod dependency_walker;
-
-pub(crate) use dependency_walker::visit_dependency_nodes;
-
 /// Skip checked list items when collecting content for their parent item.
-const fn should_skip_checkbox(node: Option<&Node>, mode: &DependencyVisitMode<'_>) -> bool {
+pub(super) const fn should_skip_checkbox(
+    node: Option<&Node>,
+    mode: &DependencyVisitMode<'_>,
+) -> bool {
     matches!(
         (node, mode),
         (
@@ -118,7 +122,7 @@ const fn should_skip_checkbox(node: Option<&Node>, mode: &DependencyVisitMode<'_
 ///
 /// Markdown represents a hard line break as a separate node, so combining the
 /// run keeps dependency clauses consistent with soft-wrapped paragraphs.
-fn visit_text_group(nodes: &mut [Node], mode: &mut DependencyVisitMode<'_>) {
+pub(super) fn visit_text_group(nodes: &mut [Node], mode: &mut DependencyVisitMode<'_>) {
     if let [Node::Text(text)] = nodes {
         visit_single_text(text, mode);
         return;
@@ -147,64 +151,81 @@ fn malformed_zero_component(
     }
 }
 
-/// Record each dependency token that lies wholly inside one text node.
+/// Record candidates and, only when rewriting, anchorless keywords for one group.
 fn record_group_candidates(
     visitor: &mut TextGroupVisitor<'_, '_, '_>,
     flattened: &str,
     segments: &[TextSegment],
 ) {
-    let mut recorded = Vec::new();
-    let mut candidates = Vec::new();
-    for candidate in dependency_candidates(flattened) {
-        let Some((segment_index, local_range)) = candidate_text_segment(&candidate.range, segments)
-        else {
-            continue;
-        };
-        recorded.push(candidate.clone());
-        candidates.push((candidate, segment_index, local_range));
+    let (recorded, placed) = collect_group_candidates(flattened, segments);
+    let candidate_locations = locate_placed_candidates(visitor, &placed);
+    record_placed_candidates(visitor, flattened, placed, candidate_locations);
+    if matches!(visitor.mode, DependencyVisitMode::Rewrite { .. }) {
+        record_anchorless_keywords(visitor, flattened, &recorded, segments);
     }
-    let mut requests: Vec<(usize, Range<usize>)> = candidates
+}
+
+/// Resolve source locations for collected candidates at their text nodes.
+fn locate_placed_candidates(
+    visitor: &TextGroupVisitor<'_, '_, '_>,
+    candidates: &[SegmentCandidate],
+) -> Vec<Option<SourceLocation>> {
+    let placements: Vec<Option<(usize, Range<usize>)>> = candidates
         .iter()
-        .map(|(_, segment_index, local_range)| (*segment_index, local_range.clone()))
+        .map(|candidate| Some((candidate.segment_index, candidate.local_range.clone())))
         .collect();
-    let keyword_placements = if matches!(visitor.mode, DependencyVisitMode::Rewrite { .. }) {
-        let anchorless = anchorless_dependency_keywords(flattened, &recorded);
-        let placements: Vec<Option<(usize, Range<usize>)>> = anchorless
-            .iter()
-            .map(|keyword| candidate_text_segment(keyword, segments))
-            .collect();
-        requests.extend(placements.iter().flatten().cloned());
-        Some(placements)
-    } else {
-        None
-    };
-    let mut locations =
-        locate_group_ranges(visitor.nodes, mode_source_text(visitor.mode), &requests).into_iter();
-    for (candidate, segment_index, local_range) in candidates {
-        let location = locations.next().flatten();
+    locate_group_placements(visitor.nodes, mode_source_text(visitor.mode), &placements)
+}
+
+/// Record resolved candidates that map wholly to individual text nodes.
+fn record_placed_candidates(
+    visitor: &mut TextGroupVisitor<'_, '_, '_>,
+    flattened: &str,
+    candidates: Vec<SegmentCandidate>,
+    locations: Vec<Option<SourceLocation>>,
+) {
+    for (candidate, location) in candidates.into_iter().zip(locations) {
         let zero_component = malformed_zero_component(
-            candidate.anchor.as_ref(),
-            flattened.get(candidate.range.clone()),
+            candidate.candidate.anchor.as_ref(),
+            flattened.get(candidate.candidate.range),
         );
         visitor.record_candidate(
             CollectedDependency {
-                anchor: candidate.anchor,
+                anchor: candidate.candidate.anchor,
                 zero_component,
                 location,
             },
             ReplacementTarget {
-                segment_index,
-                range: local_range,
+                segment_index: candidate.segment_index,
+                range: candidate.local_range,
             },
         );
     }
-    if let Some(placements) = keyword_placements {
-        let keyword_locations = placements
-            .into_iter()
-            .map(|placement| placement.and_then(|_| locations.next().flatten()))
-            .collect();
-        visitor.record_anchorless_locations(keyword_locations);
-    }
+}
+
+/// Resolve and record rewrite-only anchorless keywords in one flattened group.
+fn record_anchorless_keywords(
+    visitor: &mut TextGroupVisitor<'_, '_, '_>,
+    flattened: &str,
+    recorded: &[DependencyCandidate],
+    segments: &[TextSegment],
+) {
+    let placements = anchorless_keyword_placements(flattened, recorded, segments);
+    let locations =
+        locate_group_placements(visitor.nodes, mode_source_text(visitor.mode), &placements);
+    visitor.record_anchorless_locations(locations);
+}
+
+/// Map anchorless keywords to the text nodes that own them, if any.
+fn anchorless_keyword_placements(
+    flattened: &str,
+    recorded: &[DependencyCandidate],
+    segments: &[TextSegment],
+) -> Vec<Option<(usize, Range<usize>)>> {
+    anchorless_dependency_keywords(flattened, recorded)
+        .iter()
+        .map(|keyword| candidate_text_segment(keyword, segments))
+        .collect()
 }
 
 /// Visitor state for a flattened adjacent-text group.
@@ -297,11 +318,6 @@ fn apply_text_replacements(text: &mut Text, replacements: &mut Vec<(Range<usize>
     for (range, replacement) in replacements.drain(..) {
         text.value.replace_range(range, &replacement);
     }
-}
-
-/// Visit one non-text Markdown node, descending into containers as needed.
-fn visit_dependency_node(node: &mut Node, mode: &mut DependencyVisitMode<'_>) {
-    visit_container_node(node, mode);
 }
 
 /// Visit one text node with the same scanner used for mixed hard-break runs.

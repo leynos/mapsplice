@@ -3,11 +3,9 @@
 use markdown::mdast::Node;
 
 use super::{
-    DependencyVisitMode,
-    is_clause_text,
-    should_skip_checkbox,
-    visit_dependency_node,
-    visit_text_group,
+    dependency_containers::visit_container_node,
+    dependency_text::is_clause_text,
+    dependency_visitor::{DependencyVisitMode, should_skip_checkbox, visit_text_group},
 };
 
 /// Visit each Markdown node and rewrite eligible dependency text descendants.
@@ -31,7 +29,7 @@ fn visit_next_node(nodes: &mut [Node], index: usize, mode: &mut DependencyVisitM
         return visit_clause_run(nodes, index, mode);
     }
     if let Some(node) = nodes.get_mut(index) {
-        visit_dependency_node(node, mode);
+        visit_container_node(node, mode);
     }
     index + 1
 }

@@ -160,9 +160,10 @@ boundary, and roadmap domain modules:
   text nodes; `dependency_visitor.rs` calls it.
   `src/roadmap/ops/dependency_walker.rs` walks Markdown nodes in source order
   and groups adjacent clause text nodes into one visit; `dependency_visitor.rs`
-  re-exports its entry point. `src/roadmap/ops/edit_report.rs` defines the
-  domain `EditReport` outcome and `AnchorlessClause` records that the rewrite
-  pass emits and `src/lib.rs` maps to public warnings.
+  and `dependency_containers.rs` invoke its entry point directly.
+  `src/roadmap/ops/edit_report.rs` defines the domain `EditReport` outcome and
+  `AnchorlessClause` records that the rewrite pass emits and `src/lib.rs` maps
+  to public warnings.
 
 [grammar]: mapsplice-design.md#4-the-roadmap-grammar-normative-reference
 
