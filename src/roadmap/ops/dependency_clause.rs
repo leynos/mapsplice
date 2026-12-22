@@ -43,16 +43,21 @@ pub(crate) struct ClauseToken {
 /// require the same `Requires` clause context. An unsupported range consumes its
 /// whole span so its endpoints are not reported as separate references.
 pub(crate) fn clause_tokens(value: &str) -> Vec<ClauseToken> {
+    let context = DependencyText::new(value);
     let mut tokens = Vec::new();
     let mut index = 0;
     while index < value.len() {
-        index = advance_clause(value, index, &mut tokens);
+        index = advance_clause(&context, index, &mut tokens);
     }
     tokens
 }
 
 /// Consume the next clause token or advance one byte, returning the new offset.
-fn advance_clause(value: &str, index: usize, tokens: &mut Vec<ClauseToken>) -> usize {
+fn advance_clause(
+    value: &DependencyText<'_>,
+    index: usize,
+    tokens: &mut Vec<ClauseToken>,
+) -> usize {
     if let Some(next) = take_external(value, index, tokens) {
         return next;
     }
@@ -60,7 +65,11 @@ fn advance_clause(value: &str, index: usize, tokens: &mut Vec<ClauseToken>) -> u
 }
 
 /// Consume an external token or skipped span, if one starts at `index`.
-fn take_external(value: &str, index: usize, tokens: &mut Vec<ClauseToken>) -> Option<usize> {
+fn take_external(
+    value: &DependencyText<'_>,
+    index: usize,
+    tokens: &mut Vec<ClauseToken>,
+) -> Option<usize> {
     match external_token_at(value, index) {
         ExternalAt::Token(token) => {
             let end = token.range.end;
@@ -73,8 +82,8 @@ fn take_external(value: &str, index: usize, tokens: &mut Vec<ClauseToken>) -> Op
 }
 
 /// Consume an anchor candidate at `index`, or advance one byte.
-fn take_anchor(value: &str, index: usize, tokens: &mut Vec<ClauseToken>) -> usize {
-    match anchor_candidate_at(value, index) {
+fn take_anchor(value: &DependencyText<'_>, index: usize, tokens: &mut Vec<ClauseToken>) -> usize {
+    match anchor_candidate_at(value.source, index) {
         Some((start, end)) => {
             push_anchor_token(value, start, end, tokens);
             end
@@ -90,11 +99,11 @@ fn take_anchor(value: &str, index: usize, tokens: &mut Vec<ClauseToken>) -> usiz
 /// present. A recognized range of internal references consumes its whole span
 /// and yields a [`ClauseTokenKind::UnsupportedRange`] token, so the export path
 /// can reject it while rewriting leaves it untouched.
-fn external_token_at(value: &str, index: usize) -> ExternalAt {
+fn external_token_at(value: &DependencyText<'_>, index: usize) -> ExternalAt {
     // An unsupported range keeps the offending span so the diagnostic points at
     // `H4-H5`, not at the document that precedes it. A successful reference
     // spans the whole reference from its start.
-    let (range, kind) = match dependency_external::scan(value, index) {
+    let (range, kind) = match dependency_external::scan(value.source, index) {
         Ok(Some(scanned)) => (
             index..scanned.end,
             ClauseTokenKind::External(scanned.reference),
@@ -102,7 +111,7 @@ fn external_token_at(value: &str, index: usize) -> ExternalAt {
         Ok(None) => return ExternalAt::None,
         Err(error) => (error.range, ClauseTokenKind::UnsupportedRange),
     };
-    if DependencyText(value).is_dependency_context(index) {
+    if value.is_dependency_context(index) {
         return ExternalAt::Token(ClauseToken { range, kind });
     }
     // The span is a well-formed external reference but does not sit in a
@@ -123,8 +132,13 @@ enum ExternalAt {
 }
 
 /// Push an anchor token when the candidate is a dependency reference.
-fn push_anchor_token(value: &str, start: usize, end: usize, tokens: &mut Vec<ClauseToken>) {
-    match DependencyText(value).classify_dependency_reference(start, end) {
+fn push_anchor_token(
+    value: &DependencyText<'_>,
+    start: usize,
+    end: usize,
+    tokens: &mut Vec<ClauseToken>,
+) {
+    match value.classify_dependency_reference(start, end) {
         DependencyReferenceClassification::Reference { anchor, .. } => tokens.push(ClauseToken {
             range: start..end,
             kind: ClauseTokenKind::Anchor(Some(anchor)),

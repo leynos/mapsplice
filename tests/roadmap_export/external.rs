@@ -91,6 +91,11 @@ const PROSE_ONLY_RFC: &str = concat!(
     "RFC-0002",
     &["Requires-2", "G-2"]
 )]
+#[case::compact_anchor_after_keyword_reference(
+    &HYPHENATED_RFC.replace("1.1.1 and RFC-0002 G1.", "RFC-0002 Requires-1,1.1.1."),
+    "RFC-0002",
+    &["Requires-1"]
+)]
 fn external_requirements_export_separately(
     workspace: TestResult<Workspace>,
     #[case] source: &str,
@@ -134,13 +139,15 @@ fn a_clause_naming_only_an_rfc_exports(workspace: TestResult<Workspace>) -> Test
 
 /// Two documents in one clause each export separately, whatever their spelling.
 #[rstest]
-#[case::hyphenated_second_document("  - Requires RFC-0002 G1, ADR-003 H2.\n")]
-#[case::spaced_second_document("  - Requires RFC 0002 G1, ADR 003 H2.\n")]
-#[case::spanning_first_reference("  - Requires RFC-0002\\\n    G1 and ADR-003 H2.\n")]
-#[case::spanning_second_reference("  - Requires RFC-0002 G1 and ADR-003\\\n    H2.\n")]
+#[case::hyphenated_second_document("  - Requires RFC-0002 G1, ADR-003 H2.\n", &["G1"])]
+#[case::spaced_second_document("  - Requires RFC 0002 G1, ADR 003 H2.\n", &["G1"])]
+#[case::spanning_first_reference("  - Requires RFC-0002\\\n    G1 and ADR-003 H2.\n", &["G1"])]
+#[case::spanning_second_reference("  - Requires RFC-0002 G1 and ADR-003\\\n    H2.\n", &["G1"])]
+#[case::compact_document_after_keyword_reference("  - Requires RFC-0002 Requires-1,ADR-003 H2.\n", &["Requires-1"])]
 fn two_documents_in_one_clause_export_separately(
     workspace: TestResult<Workspace>,
     #[case] clause: &str,
+    #[case] first_refs: &[&str],
 ) -> TestResult {
     let test_workspace = workspace?;
     let source = format!(
@@ -151,7 +158,7 @@ fn two_documents_in_one_clause_export_separately(
     require_equal(
         task_external(&exported, 1)?,
         &serde_json::json!([
-            { "document": "RFC-0002", "refs": ["G1"] },
+            { "document": "RFC-0002", "refs": first_refs },
             { "document": "ADR-003", "refs": ["H2"] },
         ]),
         "each document should export in source order with its own references",
@@ -369,3 +376,6 @@ fn a_version_two_committed_export_reports_version_drift(
     require_contains(&error.to_string(), "~ format_version: 2 -> 5")?;
     Ok(())
 }
+
+#[path = "external_sequences.rs"]
+mod sequences;

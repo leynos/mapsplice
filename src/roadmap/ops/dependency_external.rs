@@ -69,6 +69,9 @@ pub(crate) fn scan(value: &str, start: usize) -> Result<Option<ExternalScan>, Sc
     let Some((kind, number_start, number_end)) = document_prefix(bytes, start) else {
         return Ok(None);
     };
+    if crate::roadmap::external_dependency::is_project_alias_at(value, start) {
+        return Ok(None);
+    }
     let number = value.get(number_start..number_end).unwrap_or_default();
     let mut end = number_end;
     let mut refs = Vec::new();

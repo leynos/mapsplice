@@ -176,7 +176,7 @@ fn formatted_requires(nodes: &[Node]) -> RoadmapResult<FormattedRequires> {
 /// Check one node, then its descendants, for a bold `Requires` token.
 fn formatted_requires_in_node(node: &Node) -> RoadmapResult<FormattedRequires> {
     if let Node::Strong(strong) = node
-        && render_text(&strong.children)?.trim() == "Requires"
+        && render_text(&strong.children)?.trim() == crate::roadmap::ops::DEPENDENCY_KEYWORD
     {
         return Ok(FormattedRequires::Found(
             node.position().map(source_location),

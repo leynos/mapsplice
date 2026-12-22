@@ -90,19 +90,19 @@ boundary, and roadmap domain modules:
   `external_requires` field. It keeps range endpoints intact because their
   expansion depends on a consumer's selected repository revision.
   `src/roadmap/export/drift.rs` compares `external_requires` as part of
-  semantic drift. Paragraph classification reads the Markdown nodes — a leading
-  `Strong` node whose text is `Requires`, or the leading plain-text run — so
-  escaped literal `\*\*Requires\*\*` prose stays content; only the clause-end
-  scan reads the rendered text. `src/export_command/mod.rs` executes the
-  read-only export, reading the source and committed export files without
-  writing. The reader is injected as a private `ReadUtf8Fn`, so the
-  orchestration is testable without a temporary filesystem. `run_export` is the
-  instrumented command boundary: it records one export attempt and exactly one
-  outcome in the process-local counters. Its `export_request` query performs
-  the work without touching counters and without opening a span of its own, so
-  a caller that only needs the rendered result cannot alter the recorded
-  metrics. The spans owned by its callees, `parse_roadmap` and the injected
-  reader, are unchanged.
+  semantic drift. `export::requires_clause::classify_paragraph` classifies
+  Markdown nodes — a leading `Strong` node whose text is `Requires`, or the
+  leading plain-text run — so escaped literal `\*\*Requires\*\*` prose stays
+  content; only the clause-end scan reads the rendered text.
+  `src/export_command/mod.rs` executes the read-only export, reading the source
+  and committed export files without writing. The reader is injected as a
+  private `ReadUtf8Fn`, so the orchestration is testable without a temporary
+  filesystem. `run_export` is the instrumented command boundary: it records one
+  export attempt and exactly one outcome in the process-local counters. Its
+  `export_request` query performs the work without touching counters and
+  without opening a span of its own, so a caller that only needs the rendered
+  result cannot alter the recorded metrics. The spans owned by its callees,
+  `parse_roadmap` and the injected reader, are unchanged.
 
   The outcome is derived from the returned result, so every return path records
   exactly one. `export_emitted` counts a render without `--check`;
@@ -357,10 +357,11 @@ type. A new warning is a new `WarningKind` variant produced as domain data in
 the appropriate domain report (for anchorless clauses, `EditReport`), mapped to
 `MapspliceWarning` in `src/lib.rs`, and printed by `src/main.rs`; it is not a
 second public warning struct and not a formatted string in the domain.
-Anchorless detection lives only in the rewrite traversal
-(`src/roadmap/ops/dependency_visitor.rs` calling
-`anchorless_dependency_keywords`); do not add a second scanner or diagnostic
-walk that can drift from it.
+Anchorless detection is owned by
+`src/roadmap/ops/dependency_group.rs::record_group_tokens`, which calls
+`dependency_text::anchorless_dependency_keywords` while traversing grouped text.
+`dependency_visitor.rs` owns the shared traversal and dispatches each text
+group to the group handler; it does not classify anchorless clauses itself.
 
 Source-location mapping is batched: `source_locations_at` in
 `src/roadmap/source_location.rs` aligns a text node's decoded value with its
@@ -412,6 +413,47 @@ tests cover unresolved references, invalid version-like tokens, and mapped
 rewrites. Property tests cover generated invalid dependency tokens, incidental
 numeric text, scoped reference preservation beside mapped `Requires`
 references, and append preservation across generated task-list shapes.
+
+For phase, step and task insertion, `insert_fragment` owns parent lookup and
+source invalidation. Its private `insert_siblings` helper only splices items at
+the selected boundary. Sub-task insertion retains its own source preservation
+rules.
+
+The dependency-clause boundary is split by responsibility. In
+`src/roadmap/ops/dependency_clause.rs`, `clause_tokens` produces ordered
+`ClauseToken` values for roadmap anchors, RFC/ADR references and unsupported
+internal-reference ranges. It calls `dependency_external::scan` for external
+document syntax and uses `DependencyText` from `dependency_text.rs` for keyword
+ownership and clause context. `dependency_external` recognizes the document
+type, number and optional internal references. The shared domain classifier
+gives a complete project-qualified selector or archive-work cue ownership of
+its span before a number can become a local anchor. An invalid project alias
+does not claim ownership of a following numeric anchor.
+
+`dependency_visitor::collect_clause_tokens` walks Markdown nodes for export and
+returns `CollectedToken` values in source order. The visitor calls
+`dependency_group::visit_text_group` to scan adjacent text and hard-break
+nodes. The group handler routes contained and cross-node tokens while retaining
+their order, then maps token ranges back to source locations through
+`dependency_locations::locate_group_ranges` and `source_locations_at`.
+`dependency_visitor` is shared with rewriting, while `dependency_group` owns
+grouped token recording and anchorless warning placement.
+
+The domain module `dependency_paragraph::classify_with_provenance` decides
+whether a paragraph is a dependency clause, prose, or both. Its
+`dependency_projection::ScanMask` projects scanned text runs, citation spans
+and their byte offsets, so paragraph classification follows the domain
+collector's group and keyword boundaries. The export adapter in
+`export::requires_clause::paragraph_entry_or_clause` maps the domain result to
+an entry or omits a dependency-only paragraph. The
+`export::requires::ItemRequirements` type collects validated local anchors and
+external design-document requirements for one owning item. Its `from_markdown`,
+`from_task`, `from_sub_task` and `from_checkbox` entry points are called by
+`export::mod` and `export::details`. The adapter resolves local anchors against
+known roadmap anchors and records RFC/ADR references separately. Design
+decisions for the clause and export boundary are in
+[design section 6](mapsplice-design.md#6-functional-and-contract-guarantees) and
+[ADR 0006](adrs/adr-0006-external-design-document-requirements.md).
 
 Which answer a reference resolves through is a separate, proven boundary.
 `RenumberPlan::resolve_reference` in `src/roadmap/renumber_plan.rs` calls

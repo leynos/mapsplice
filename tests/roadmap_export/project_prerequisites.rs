@@ -306,3 +306,39 @@ fn an_introductory_paragraph_without_an_immediate_list_keeps_step_question_behav
         "step entries without an immediate reference list",
     )
 }
+
+/// A document-shaped project alias keeps its qualified selectors and prose.
+#[rstest]
+#[case::rfc("RFC-0002")]
+#[case::adr("ADR-003")]
+fn document_shaped_project_aliases_keep_project_ownership(
+    workspace: TestResult<Workspace>,
+    #[case] alias: &str,
+) -> TestResult {
+    let fixture = workspace?;
+    fixture.write_target(&format!(
+        concat!(
+            "## 1. Planning\n\n### 1.1. Export\n\n",
+            "- [ ] 1.1.1. Use a project.\n",
+            "  - Requires Depends on {} 99.1.\n",
+        ),
+        alias,
+    ))?;
+    let document = parse_export(&export(&fixture)?)?;
+    let task = task_value(&document, 0)?;
+    require_equal(
+        &task.get("external_requires"),
+        &Some(&serde_json::json!([{"project":alias,"start":"99.1","end":null}])),
+        "document-shaped aliases must retain project prerequisites",
+    )?;
+    require_equal(
+        &task.get("design_document_requires"),
+        &Some(&serde_json::json!([])),
+        "project aliases must not create design-document requirements",
+    )?;
+    require_equal(
+        &task.pointer("/entries/0/value"),
+        &Some(&serde_json::json!(format!("Depends on {alias} 99.1."))),
+        "qualified prose must retain its Depends on clause",
+    )
+}

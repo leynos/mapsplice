@@ -379,7 +379,15 @@ contract behind C3.
   bare zero-padded number still fails as a malformed anchor.
   [ADR 0006](adrs/adr-0006-external-design-document-requirements.md) records
   why external references are recognized in one interleaved scan and recorded
-  in a separate `design_document_requires` array.
+  in a separate `design_document_requires` array. The domain owns clause
+  keyword boundaries and reference ownership. It checks a complete
+  project-qualified selector or archive-work cue as a non-local span before
+  accepting a numeric candidate as a local anchor; an invalid project alias
+  does not hide a following roadmap anchor. RFC and ADR tokens are also
+  consumed as complete external spans before the anchor scanner sees their
+  document numbers. The export adapter maps those domain results into local
+  `requires` and `design_document_requires` fields. At the Markdown boundary,
+  the visitor maps token byte ranges to source positions for diagnostics.
 - **Clause positions.** A `Requires` clause is recognized in three source
   positions, and all three carry the same rewrite and dangling-dependency
   guarantees:

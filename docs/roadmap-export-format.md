@@ -234,6 +234,12 @@ after roadmap anchors, with prose around them.
 item as the clause that names it and is recorded in that item's
 `design_document_requires` array.
 
+An internal label such as `Requires-1` does not start a clause, even when a
+comma immediately separates it from the next anchor or document. A project
+alias takes precedence in a project-qualified prerequisite. For example,
+`Requires Depends on RFC-0002 99.1.` names project `RFC-0002` and selector
+`99.1` in `external_requires`.
+
 Each element of `design_document_requires` is an object with a `document`
 string and a `refs` array of strings. The document is normalized to the
 hyphenated form while keeping the source's zero padding, so both `RFC 0002` and

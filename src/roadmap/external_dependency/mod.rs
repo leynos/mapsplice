@@ -7,6 +7,9 @@
 
 use super::{RoadmapAnchor, parse_anchor};
 
+mod project_context;
+pub(crate) use project_context::is_project_alias_at;
+
 /// Why a project-qualified dependency clause cannot be exported.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub(crate) enum ExternalClauseError {

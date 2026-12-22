@@ -98,8 +98,9 @@ fn dependency_reference_classification_handles_candidate_context(
     };
 
     assert_eq!(
-        DependencyText(value).classify_dependency_reference(start, end),
-        expected
+        DependencyText::new(value).classify_dependency_reference(start, end),
+        expected,
+        "classification of {candidate:?} in {value:?} must match its clause context"
     );
 }
 
@@ -116,8 +117,9 @@ fn dependency_reference_classification_rejects_alphanumeric_boundaries(
     let end = start + candidate.len();
 
     assert_eq!(
-        DependencyText(value).classify_dependency_reference(start, end),
+        DependencyText::new(value).classify_dependency_reference(start, end),
         DependencyReferenceClassification::NotDependencyReference,
+        "{candidate:?} in {value:?} must remain outside standalone anchor boundaries"
     );
 }
 
@@ -174,6 +176,26 @@ fn dependency_reference_classification_rejects_alphanumeric_boundaries(
     "Requires 2.1.1 and depends on Tools 2.1.1 through 2.1.2 and local task 2.1.1.",
     "Requires 1.1.1 and depends on Tools 2.1.1 through 2.1.2 and local task 1.1.1.",
     2
+)]
+#[case::internal_keyword_before_compact_anchor(
+    "Requires RFC-0002 Requires-1,2.1.1.",
+    "Requires RFC-0002 Requires-1,1.1.1.",
+    1
+)]
+#[case::internal_keyword_before_document_and_anchor(
+    "Requires RFC-0002 Requires-1,ADR-003 and 2.1.1.",
+    "Requires RFC-0002 Requires-1,ADR-003 and 1.1.1.",
+    1
+)]
+#[case::internal_keyword_before_dotted_reference(
+    "Requires RFC-0002 Requires-2 G-2.1.1 and local task 2.1.1.",
+    "Requires RFC-0002 Requires-2 G-2.1.1 and local task 1.1.1.",
+    1
+)]
+#[case::internal_keyword_before_later_clause(
+    "Requires RFC-0002 Requires-2 G-2.1.1. Requires 2.1.1.",
+    "Requires RFC-0002 Requires-2 G-2.1.1. Requires 1.1.1.",
+    1
 )]
 #[case::dependency_reference_ignores_blocks_clause("Blocks 2.1.1.", "Blocks 2.1.1.", 0)]
 fn dependency_reference_text_rewrite_scopes_mapped_references(
@@ -273,4 +295,45 @@ mod unsupported_range_span {
             "the token span should select the range text in {value:?}"
         );
     }
+}
+
+#[rstest]
+#[case::compact("Requires RFC-0002 Requires-1,ADR-003.")]
+#[case::spaced("Requires RFC-0002 Requires-1, ADR-003.")]
+fn internal_keyword_does_not_hide_the_next_document(#[case] value: &str) {
+    let documents: Vec<_> = super::clause_tokens(value)
+        .into_iter()
+        .filter_map(|token| match token.kind {
+            super::ClauseTokenKind::External(reference) => Some(reference.document),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        documents,
+        ["RFC-0002", "ADR-003"],
+        "an internal Requires label must not replace the keyword that owns the next document"
+    );
+}
+
+#[test]
+fn internal_keyword_does_not_export_dotted_citation_as_an_anchor() {
+    let value = "Requires RFC-0002 Requires-2 G-2.1.1 and local task 2.1.1.";
+    let tokens = super::clause_tokens(value);
+    let anchors: Vec<_> = tokens
+        .iter()
+        .filter_map(|token| match token.kind {
+            super::ClauseTokenKind::Anchor(_) => value.get(token.range.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        anchors,
+        ["2.1.1"],
+        "the shared export scanner must collect only the separate local anchor from {value:?}"
+    );
+    assert_eq!(
+        tokens.last().map(|token| token.range.start),
+        value.rfind("2.1.1"),
+        "the collected anchor must be the separate local occurrence in {value:?}"
+    );
 }

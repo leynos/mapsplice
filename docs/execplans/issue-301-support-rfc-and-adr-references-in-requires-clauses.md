@@ -5,7 +5,7 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: IN PROGRESS
+Status: Implementation complete. PR #309 is ready and under review.
 
 Branch: `issue-301-support-rfc-and-adr-references-in-requires-clauses`
 
@@ -460,9 +460,22 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   leaves commas and malformed `RFC - 2.1.1` to the base scanner. Documented and
   covered by unit, export, validation, and rewrite regressions for RFC and ADR,
   including parenthesized citations.
-- [ ] Remaining: re-run the seven gates and hosted CI on the new head, obtain
-  clear ExecPlan, original-issue, and proof assessments, then mark ready and
-  merge.
+- [x] (2026-12-21) On `34e058b`, formatting, lint, type checking, 1,661
+  tests, 16 doctests, Markdown, diagrams, spelling, 403 workflow contracts,
+  CodeScene delta and hosted CI passed. Five doctests were ignored. The
+  [issue assessment](https://github.com/leynos/mapsplice/pull/309#issuecomment-7921842543)
+  and
+  [plan confirmation](https://github.com/leynos/mapsplice/pull/309#issuecomment-7921940058)
+  cleared the implementation. No proof changed. The sampled caller metadata
+  moved with the scanner.
+- [x] (2026-12-22) Marked PR #309 ready. Formal review requested compact
+  citation and alias fixes, deduplication tests, domain ownership of paragraph
+  classification, group lookup improvements and developer documentation.
+- [ ] Validate the review repairs, renew the assessments, resolve review
+  threads and verify the squash merge and main workflows. Record the final
+  candidate and its dated gate results in the
+  [review record](https://github.com/leynos/mapsplice/pull/309#issuecomment-7922238446)
+  so publishing evidence does not itself change the tested revision.
 
 ## Surprises & discoveries
 
@@ -1014,3 +1027,8 @@ merge.
 - 2026-12-21: Both assessments confirmed the rewrite repair at `5befabb`.
   Exclude internal labels such as `Requires-2` from warning keywords within
   recognized document spans. Keep standalone and subsequent warnings intact.
+
+- 2026-12-22: Codex review identified compact commas after `Requires-1`
+  and project aliases resembling documents. Share recognized spans between
+  ownership and warning lookup. Defer project alias positions to the existing
+  selector parser. Cover both paths through export and local renumbering.

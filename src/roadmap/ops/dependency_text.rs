@@ -23,7 +23,7 @@ use crate::roadmap::{
 };
 
 /// Dependency keyword that introduces a dependency clause.
-const DEPENDENCY_KEYWORD: &str = "Requires";
+pub(crate) const DEPENDENCY_KEYWORD: &str = "Requires";
 
 /// Return whether a node belongs to a dependency-clause text run.
 ///
@@ -108,7 +108,7 @@ pub(crate) struct DependencyCandidate {
 /// Find valid anchors and malformed anchor-like tokens in dependency clauses.
 pub(crate) fn dependency_candidates(value: &str) -> Vec<DependencyCandidate> {
     let mut candidates = Vec::new();
-    DependencyText(value).scan_dependency_tokens(|range, classification| {
+    DependencyText::new(value).scan_dependency_tokens(|range, classification| {
         let (anchor, keyword) = match classification {
             DependencyReferenceClassification::Reference { anchor, keyword } => {
                 (Some(anchor), keyword)
@@ -130,28 +130,17 @@ pub(crate) fn dependency_candidates(value: &str) -> Vec<DependencyCandidate> {
 
 /// Find boundary-delimited keywords outside design-document references.
 pub(crate) fn dependency_keywords(value: &str) -> Vec<Range<usize>> {
-    // Only a hyphenated internal label can contain a whole keyword.
-    // Avoid a second clause scan for ordinary text.
-    let tokens = if value.contains("Requires-") {
-        clause_tokens(value)
-    } else {
-        Vec::new()
-    };
-    let mut documents = tokens
-        .iter()
-        .filter(|token| matches!(token.kind, ClauseTokenKind::External(_)))
-        .peekable();
+    let context = DependencyText::new(value);
+    let ranges = context.external_reference_ranges();
+    let mut documents = ranges.iter().peekable();
     value
         .match_indices(DEPENDENCY_KEYWORD)
         .filter(|&(position, _)| {
-            while documents
-                .next_if(|token| token.range.end <= position)
-                .is_some()
-            {}
+            while documents.next_if(|range| range.end <= position).is_some() {}
             !documents
                 .peek()
-                .is_some_and(|token| token.range.contains(&position))
-                && DependencyText(value).is_keyword_boundary(position, DEPENDENCY_KEYWORD.len())
+                .is_some_and(|range| range.contains(&position))
+                && context.is_keyword_boundary(position, DEPENDENCY_KEYWORD.len())
         })
         .map(|(position, _)| position..position + DEPENDENCY_KEYWORD.len())
         .collect()
@@ -160,7 +149,7 @@ pub(crate) fn dependency_keywords(value: &str) -> Vec<Range<usize>> {
 /// Find the keyword occurrences that own a non-local document or project citation.
 pub(crate) fn nonlocal_reference_owners(value: &str) -> Vec<Range<usize>> {
     let mut owners = Vec::new();
-    DependencyText(value).scan_dependency_tokens(|_, classification| {
+    DependencyText::new(value).scan_dependency_tokens(|_, classification| {
         if let DependencyReferenceClassification::NonlocalReference { keyword } = classification {
             let range = keyword..keyword + DEPENDENCY_KEYWORD.len();
             if !owners.contains(&range) {
@@ -241,7 +230,7 @@ pub(super) fn rewrite_text_value(
 impl DependencyText<'_> {
     /// Visit every anchor-shaped candidate with its dependency classification.
     fn scan_dependency_tokens(
-        self,
+        &self,
         mut visit: impl FnMut(Range<usize>, DependencyReferenceClassification),
     ) {
         let mut index = 0;
@@ -253,7 +242,7 @@ impl DependencyText<'_> {
 
     /// Classify an anchor-shaped candidate by dependency context and anchor validity.
     pub(super) fn classify_dependency_reference(
-        self,
+        &self,
         start: usize,
         end: usize,
     ) -> DependencyReferenceClassification {
@@ -269,7 +258,7 @@ impl DependencyText<'_> {
             ClauseSeparator::Nonlocal => {
                 DependencyReferenceClassification::NonlocalReference { keyword }
             }
-            ClauseSeparator::Local => self.0.get(start..end).map_or(
+            ClauseSeparator::Local => self.source.get(start..end).map_or(
                 DependencyReferenceClassification::NotDependencyReference,
                 |candidate| {
                     parse_anchor(candidate).map_or(
@@ -283,8 +272,22 @@ impl DependencyText<'_> {
 }
 
 /// Borrowed clause source used by the private context and boundary grammar.
-#[derive(Clone, Copy)]
-pub(super) struct DependencyText<'a>(pub(super) &'a str);
+pub(super) struct DependencyText<'a> {
+    /// Original text, including any document labels.
+    pub(super) source: &'a str,
+    /// Compute protected spans at most once per scan, only for ambiguous labels.
+    documents: std::cell::OnceCell<Vec<Range<usize>>>,
+}
+
+impl<'a> DependencyText<'a> {
+    /// Start a scan with no document boundaries computed yet.
+    pub(super) const fn new(source: &'a str) -> Self {
+        Self {
+            source,
+            documents: std::cell::OnceCell::new(),
+        }
+    }
+}
 
 #[path = "dependency_text_context.rs"]
 mod context;

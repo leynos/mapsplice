@@ -2,28 +2,9 @@
 
 use markdown::mdast::{Node, Paragraph};
 
-use super::super::render::inline::{
-    RenderSegment,
-    render_inline_export,
-    render_inline_export_segments,
-};
+use super::super::render::inline::collapse_whitespace;
+pub(super) use super::super::render::inline::render_text;
 use crate::roadmap::error::RoadmapResult;
-
-/// Render inline Markdown while collapsing source whitespace to one space.
-pub(super) fn render_text(nodes: &[Node]) -> RoadmapResult<String> {
-    render_inline_export(nodes).map(|rendered| collapse_whitespace(&rendered))
-}
-
-/// Render inline Markdown for export, collapsing whitespace and tagging each
-/// byte run with whether the dependency collector scans it.
-///
-/// Used to decide whether a clause token is real: a token whose rendered bytes
-/// fall inside an unscanned run (a code span, emphasis delimiter, or link
-/// destination) is not a dependency, even when the same characters appear in
-/// scanned text elsewhere in the paragraph.
-pub(super) fn render_text_segments(nodes: &[Node]) -> RoadmapResult<Vec<RenderSegment>> {
-    render_inline_export_segments(nodes)
-}
 
 /// Render a paragraph as a labelled or unlabelled export entry.
 pub(super) fn paragraph_entry(paragraph: &Paragraph) -> RoadmapResult<(Option<String>, String)> {
@@ -176,9 +157,4 @@ fn is_label(label: &str) -> bool {
         && normalized.chars().all(|character| {
             character.is_ascii_alphabetic() || character == ' ' || character == '-'
         })
-}
-
-/// Collapse every whitespace run and trim both ends.
-pub(super) fn collapse_whitespace(value: &str) -> String {
-    value.split_whitespace().collect::<Vec<_>>().join(" ")
 }

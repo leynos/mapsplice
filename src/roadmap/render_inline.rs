@@ -31,7 +31,7 @@ enum InlineMode {
 /// its label, yet the collector visits it as part of the same text run and
 /// substitutes whitespace for it, so a `Requires` keyword before it still shares
 /// a group with the anchors after it.
-pub(crate) struct RenderSegment {
+pub(in crate::roadmap) struct RenderSegment {
     /// The rendered characters.
     pub(crate) text: String,
     /// Whether the dependency collector scans these characters as clause text.
@@ -93,7 +93,9 @@ pub(crate) fn render_inline_export(nodes: &[Node]) -> RoadmapResult<String> {
 /// Export classification uses the tags to reject a clause token whose spelling
 /// appears only inside a code span, even when identical characters elsewhere in
 /// the paragraph would satisfy a plain substring test.
-pub(crate) fn render_inline_export_segments(nodes: &[Node]) -> RoadmapResult<Vec<RenderSegment>> {
+pub(in crate::roadmap) fn render_inline_export_segments(
+    nodes: &[Node],
+) -> RoadmapResult<Vec<RenderSegment>> {
     render_inline_nodes(nodes, InlineMode::Export)
 }
 
@@ -297,4 +299,14 @@ pub(super) const fn node_name(node: &Node) -> &'static str {
         Node::Definition(_) => "definition",
         Node::Paragraph(_) => "paragraph",
     }
+}
+
+/// Render inline Markdown while collapsing source whitespace to one space.
+pub(in crate::roadmap) fn render_text(nodes: &[Node]) -> RoadmapResult<String> {
+    render_inline_export(nodes).map(|rendered| collapse_whitespace(&rendered))
+}
+
+/// Collapse every whitespace run and trim both ends.
+pub(in crate::roadmap) fn collapse_whitespace(value: &str) -> String {
+    value.split_whitespace().collect::<Vec<_>>().join(" ")
 }

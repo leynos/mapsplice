@@ -11,34 +11,12 @@
 
 use markdown::mdast::Node;
 
-use super::text::render_text_segments;
-use crate::roadmap::error::RoadmapResult;
-
-/// The dependency keyword that opens a `Requires` clause.
-///
-/// Classification and the scan mask share this spelling so a change to the
-/// keyword cannot leave them disagreeing about where a clause begins.
-pub(super) const REQUIRES_KEYWORD: &str = "Requires";
-
-/// Return whether `text[start..end]` is a whole-word occurrence of `keyword`.
-///
-/// A keyword only counts when it is not preceded or followed by an ASCII
-/// alphanumeric, so `Requires` inside `Required` or `XRequires` is not a clause.
-/// Both sides are checked, matching the collector's word-boundary rule.
-pub(super) fn is_whole_word(text: &str, start: usize, end: usize) -> bool {
-    !text
-        .get(..start)
-        .and_then(|prefix| prefix.chars().next_back())
-        .is_some_and(|character| character.is_ascii_alphanumeric())
-        && !text
-            .get(end..)
-            .and_then(|suffix| suffix.chars().next())
-            .is_some_and(|character| character.is_ascii_alphanumeric())
-}
+use super::dependency_text::dependency_keywords;
+use crate::roadmap::{error::RoadmapResult, render::inline::render_inline_export_segments};
 
 /// A per-byte "the collector scans this" mask over a paragraph's rendered text.
 ///
-/// Offsets match [`super::text::render_text`], which whitespace-collapses and
+/// Offsets match [`crate::roadmap::render::inline::render_text`], which whitespace-collapses and
 /// trims the same segments, so a byte range from the classifier's scan indexes
 /// this mask directly. A byte is scanned only when every rendered byte that produced it
 /// came from a text or hard-break node the collector visits.
@@ -64,6 +42,8 @@ pub(super) struct ScanMask {
     grouped: Vec<bool>,
     /// `rendered` with each footnote-marker byte replaced by a space.
     projection: String,
+    /// Precomputed run identifiers, indexed by rendered byte offset.
+    groups: Vec<Option<usize>>,
     /// `citation[i]` is true where rendered byte `i` is a footnote marker.
     ///
     /// A token may span citation bytes — the projection reads them as the
@@ -80,7 +60,7 @@ impl ScanMask {
     /// classifier discards is dropped from the mask too, so the two stay in
     /// step.
     pub(super) fn build(nodes: &[Node], rendered: &str) -> RoadmapResult<Self> {
-        let segments = render_text_segments(nodes)?;
+        let segments = render_inline_export_segments(nodes)?;
         let mut raw = String::new();
         let mut raw_scanned = Vec::new();
         let mut raw_grouped = Vec::new();
@@ -96,7 +76,7 @@ impl ScanMask {
             raw_citation.extend(std::iter::repeat_n(is_citation, segment.text.len()));
         }
         let (text, scanned) = collapse_with_mask(&raw, &raw_scanned);
-        let (_, grouped) = collapse_with_mask(&raw, &raw_grouped);
+        let (_, collapsed_groups) = collapse_with_mask(&raw, &raw_grouped);
         let (_, collapsed_citation) = collapse_with_mask(&raw, &raw_citation);
         // Mask and classifier text must be identical, or token ranges would
         // point at the wrong bytes. Debug builds catch drift between the two
@@ -117,9 +97,26 @@ impl ScanMask {
             .to_vec();
         citation.resize(rendered.len().saturating_sub(trimmed_start), false);
         let projection = blank_citation(rendered.trim_start(), &citation);
+        let grouped = collapsed_groups
+            .get(trimmed_start..)
+            .unwrap_or_default()
+            .to_vec();
+        let mut group = 0;
+        let mut previous = false;
+        let groups = grouped
+            .iter()
+            .map(|&flag| {
+                if flag && !previous {
+                    group += 1;
+                }
+                previous = flag;
+                flag.then_some(group)
+            })
+            .collect();
         Ok(Self {
             scanned: scanned.get(trimmed_start..).unwrap_or_default().to_vec(),
-            grouped: grouped.get(trimmed_start..).unwrap_or_default().to_vec(),
+            grouped,
+            groups,
             projection,
             citation,
         })
@@ -175,28 +172,6 @@ impl ScanMask {
             })
     }
 
-    /// Return the bounds of the collector run that contains `index`.
-    ///
-    /// The collector visits each contiguous run of text, break, and footnote
-    /// nodes as one group, so a token and its `Requires` keyword are only
-    /// related when they fall in the same group. This finds the group boundaries
-    /// around a byte from the `grouped` mask, which keeps footnote bytes inside
-    /// the run even though no token is read from them.
-    fn group_bounds(&self, index: usize) -> Option<std::ops::Range<usize>> {
-        if !self.grouped.get(index).copied().unwrap_or(false) {
-            return None;
-        }
-        let mut start = index;
-        while start > 0 && self.grouped.get(start - 1).copied().unwrap_or(false) {
-            start -= 1;
-        }
-        let mut end = index;
-        while self.grouped.get(end).copied().unwrap_or(false) {
-            end += 1;
-        }
-        Some(start..end)
-    }
-
     /// Return the ranges of clause tokens the collector actually records.
     ///
     /// Tokens are found in the projection, where a footnote reads as a space,
@@ -213,19 +188,21 @@ impl ScanMask {
     ///
     /// Keyword offsets are computed once and reused, so a clause with many
     /// references stays linear rather than rescanning the paragraph per token.
-    pub(super) fn clause_token_ranges(&self, text: &str) -> Vec<std::ops::Range<usize>> {
+    pub(super) fn clause_token_ranges(
+        &self,
+        text: &str,
+        keywords: &[usize],
+    ) -> Vec<std::ops::Range<usize>> {
         debug_assert_eq!(
             text.len(),
             self.projection.len(),
             "projection must keep the rendered offsets",
         );
-        let keywords = self.clause_keyword_offsets(text);
-        super::super::ops::clause_tokens(&self.projection)
+        super::clause_tokens(&self.projection)
             .into_iter()
             .map(|token| token.range)
             .filter(|range| {
-                self.is_token_text(range.clone())
-                    && self.has_leading_keyword(&keywords, range.start)
+                self.is_token_text(range.clone()) && self.has_leading_keyword(keywords, range.start)
             })
             .collect()
     }
@@ -235,20 +212,11 @@ impl ScanMask {
     /// A keyword only counts at a word boundary and in a scanned group, so a
     /// `Requires` inside a code span is prose rather than a clause boundary.
     pub(super) fn clause_keyword_offsets(&self, text: &str) -> Vec<usize> {
-        let mut offsets = Vec::new();
-        let mut search = 0;
-        while let Some(found) = text
-            .get(search..)
-            .and_then(|rest| rest.find(REQUIRES_KEYWORD))
-        {
-            let start = search + found;
-            let end = start + REQUIRES_KEYWORD.len();
-            if is_whole_word(text, start, end) && self.is_scanned(start..end) {
-                offsets.push(start);
-            }
-            search = end;
-        }
-        offsets
+        dependency_keywords(text)
+            .into_iter()
+            .filter(|range| self.is_scanned(range.clone()))
+            .map(|range| range.start)
+            .collect()
     }
 
     /// Return whether one of `keywords` precedes `index` within its scanned group.
@@ -259,12 +227,14 @@ impl ScanMask {
     /// clause that the collector never enters, so counting it would export the
     /// token as a dependency while its prose was discarded.
     fn has_leading_keyword(&self, keywords: &[usize], index: usize) -> bool {
-        let Some(group) = self.group_bounds(index) else {
+        let Some(group) = self.groups.get(index).copied().flatten() else {
             return false;
         };
-        keywords
-            .iter()
-            .any(|&keyword| group.contains(&keyword) && keyword < index)
+        let earlier = keywords.partition_point(|&keyword| keyword < index);
+        earlier
+            .checked_sub(1)
+            .and_then(|position| keywords.get(position))
+            .is_some_and(|&offset| self.groups.get(offset).copied().flatten() == Some(group))
     }
 }
 
@@ -289,7 +259,8 @@ fn blank_citation(text: &str, citation: &[bool]) -> String {
     blanked
 }
 
-/// Collapse whitespace exactly like [`super::text`] while carrying the mask.
+/// Collapse whitespace exactly like [`crate::roadmap::render::inline::render_text`] while carrying
+/// the mask.
 ///
 /// Each whitespace run becomes one space, and leading and trailing whitespace
 /// is dropped. A resulting space counts as scanned only when every byte it

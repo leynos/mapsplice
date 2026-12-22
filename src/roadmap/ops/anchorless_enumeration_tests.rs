@@ -53,8 +53,8 @@ fn ranges(pairs: &[(usize, usize)]) -> Vec<Range<usize>> {
 fn recognized(value: &str) -> Vec<(Range<usize>, DependencyReferenceClassification)> {
     let mut found = Vec::new();
     let mut index = 0;
-    while let Some((start, end)) = DependencyText(value).next_anchor_candidate(index) {
-        let classification = DependencyText(value).classify_dependency_reference(start, end);
+    while let Some((start, end)) = DependencyText::new(value).next_anchor_candidate(index) {
+        let classification = DependencyText::new(value).classify_dependency_reference(start, end);
         if classification != DependencyReferenceClassification::NotDependencyReference {
             found.push((start..end, classification));
         }

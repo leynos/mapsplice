@@ -139,6 +139,18 @@ fn insert_preserves_an_external_reference_while_renumbering_anchors(
     "Requires 2.1.1 and RFC-0002\\\n  Requires-2 G-2.",
     "Requires 1.1.1 and RFC-0002\\\n  Requires-2 G-2."
 )]
+#[case::dotted_reference_after_keyword_label(
+    "Requires 2.1.1 and RFC-0002 Requires-2 G-2.1.1.",
+    "Requires 1.1.1 and RFC-0002 Requires-2 G-2.1.1."
+)]
+#[case::compact_anchor_after_keyword_reference(
+    "Requires RFC-0002 Requires-1,2.1.1.",
+    "Requires RFC-0002 Requires-1,1.1.1."
+)]
+#[case::compact_document_after_keyword_reference(
+    "Requires RFC-0002 Requires-1,ADR-003 and 2.1.1.",
+    "Requires RFC-0002 Requires-1,ADR-003 and 1.1.1."
+)]
 #[case::comma_rfc("Requires RFC, 2.1.1.", "Requires RFC, 1.1.1.")]
 #[case::comma_adr("Requires ADR, 2.1.1.", "Requires ADR, 1.1.1.")]
 #[case::spaced_document("Requires 2.1.1 and RFC 0002.", "Requires 1.1.1 and RFC 0002.")]

@@ -15,6 +15,8 @@ mod complete_wrap;
 mod continuity;
 
 mod dependency_bytes;
+mod dependency_paragraph;
+mod dependency_projection;
 
 mod dependency_clause;
 
@@ -48,7 +50,10 @@ pub(crate) use complete::complete_item;
 pub(crate) use complete_selector::CompletionSelector;
 use continuity::ContinuityPlan;
 pub(crate) use dependency_external::ExternalReference;
-pub(crate) use dependency_text::clause_tokens;
+#[cfg(test)]
+pub(crate) use dependency_paragraph::classify_paragraph;
+pub(crate) use dependency_paragraph::{RequiresParagraph, classify_with_provenance};
+pub(crate) use dependency_text::{DEPENDENCY_KEYWORD, clause_tokens};
 pub(crate) use dependency_visitor::{CollectedToken, collect_clause_tokens};
 pub(crate) use edit_report::AnchorlessClause;
 use edit_report::EditReport;
@@ -71,14 +76,10 @@ use sub_task::{
 };
 
 use super::{
-    PhaseNumber,
     RoadmapAnchor,
     RoadmapDocument,
     RoadmapFragment,
     RoadmapItemLevel,
-    StepNumber,
-    TaskNumber,
-    model::{PhaseSection, StepSection, TaskEntry},
     preservation_events::PreservationReport,
 };
 use crate::roadmap::error::{RoadmapError, RoadmapResult};
@@ -250,13 +251,20 @@ fn insert_fragment(
 
     match (anchor, fragment_document) {
         (RoadmapAnchor::Phase(target), RoadmapFragment::Phase(phases)) => {
-            insert_phases(roadmap, target, after, phases)
+            let index = find_phase_index(roadmap, target)?;
+            insert_siblings(&mut roadmap.phases, index, after, phases);
+            Ok(())
         }
         (RoadmapAnchor::Step(target), RoadmapFragment::Step(steps)) => {
-            insert_steps(roadmap, target, after, steps)
+            let (_, phase, index) = find_step_parent_mut(roadmap, target)?;
+            insert_siblings(&mut phase.steps, index, after, steps);
+            Ok(())
         }
         (RoadmapAnchor::Task(target), RoadmapFragment::Task(tasks)) => {
-            insert_tasks(roadmap, target, after, tasks)
+            let (_, _, step, index) = find_task_parent_mut(roadmap, target)?;
+            step.clear_task_list_source();
+            insert_siblings(&mut step.tasks, index, after, tasks);
+            Ok(())
         }
         (RoadmapAnchor::SubTask(target), RoadmapFragment::SubTask(sub_tasks)) => insert_sub_tasks(
             roadmap,
@@ -272,50 +280,10 @@ fn insert_fragment(
     }
 }
 
-/// Splice phase siblings before or after the addressed phase.
-fn insert_phases(
-    roadmap: &mut RoadmapDocument,
-    target: PhaseNumber,
-    after: bool,
-    phases: Vec<PhaseSection>,
-) -> RoadmapResult<()> {
-    let index = find_phase_index(roadmap, target)?;
-    roadmap.phases.splice(
-        index + usize::from(after)..index + usize::from(after),
-        phases,
-    );
-    Ok(())
-}
-
-/// Splice step siblings within the addressed step's parent phase.
-fn insert_steps(
-    roadmap: &mut RoadmapDocument,
-    target: StepNumber,
-    after: bool,
-    steps: Vec<StepSection>,
-) -> RoadmapResult<()> {
-    let (_, phase, step_index) = find_step_parent_mut(roadmap, target)?;
-    phase.steps.splice(
-        step_index + usize::from(after)..step_index + usize::from(after),
-        steps,
-    );
-    Ok(())
-}
-
-/// Splice task siblings and invalidate the parent's preserved list source.
-fn insert_tasks(
-    roadmap: &mut RoadmapDocument,
-    target: TaskNumber,
-    after: bool,
-    tasks: Vec<TaskEntry>,
-) -> RoadmapResult<()> {
-    let (_, _, step, task_index) = find_task_parent_mut(roadmap, target)?;
-    step.clear_task_list_source();
-    step.tasks.splice(
-        task_index + usize::from(after)..task_index + usize::from(after),
-        tasks,
-    );
-    Ok(())
+/// Insert siblings at the selected boundary without replacing the target.
+fn insert_siblings<T>(siblings: &mut Vec<T>, index: usize, after: bool, items: Vec<T>) {
+    let boundary = index + usize::from(after);
+    siblings.splice(boundary..boundary, items);
 }
 
 /// Delete one addressed item and report a preserved parent source invalidation.
