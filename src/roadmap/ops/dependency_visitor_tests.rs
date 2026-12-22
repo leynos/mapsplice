@@ -35,20 +35,17 @@ fn text_node(value: &str, offset: usize) -> Node {
     })
 }
 
-/// Run Rewrite mode over a node group with a one-anchor plan.
+/// Run Rewrite mode over a node group with an empty plan.
 fn rewrite_group(
     nodes: &mut [Node],
     source: &str,
-    old: &str,
-    new: &str,
-) -> (u64, Vec<RoadmapAnchor>, Vec<Option<SourceLocation>>) {
-    let mut plan = RenumberPlan::default();
-    plan.record_mapping(
-        SourceId::Target,
-        parse_anchor(old).expect("old fixture anchor should parse"),
-        parse_anchor(new).expect("new fixture anchor should parse"),
-    )
-    .expect("fixture mapping should record");
+) -> (
+    u64,
+    Vec<RoadmapAnchor>,
+    Option<SourceLocation>,
+    Vec<Option<SourceLocation>>,
+) {
+    let plan = RenumberPlan::default();
     let mut rewrite_count = 0_u64;
     let mut unresolved = Vec::new();
     let mut unresolved_location = None;
@@ -65,7 +62,7 @@ fn rewrite_group(
             anchorless: &mut anchorless,
         },
     );
-    (rewrite_count, unresolved, anchorless)
+    (rewrite_count, unresolved, unresolved_location, anchorless)
 }
 
 #[test]
@@ -85,8 +82,9 @@ fn collect_and_rewrite_share_candidates_but_only_rewrite_reports_anchorless() {
             skip_checkbox_items: false,
         },
     );
+    let anchor = parse_anchor("1.1.1").expect("fixture anchor should parse");
     let expected_candidate = CollectedDependency {
-        anchor: Some(parse_anchor("1.1.1").expect("fixture anchor should parse")),
+        anchor: Some(anchor),
         zero_component: None,
         location: Some(SourceLocation {
             line: 1,
@@ -103,8 +101,17 @@ fn collect_and_rewrite_share_candidates_but_only_rewrite_reports_anchorless() {
         "Collect must leave the visited nodes unchanged"
     );
 
-    let (rewrite_count, unresolved, anchorless) =
-        rewrite_group(&mut nodes, source, "1.1.1", "2.1.1");
+    let (rewrite_count, unresolved, unresolved_location, anchorless) =
+        rewrite_group(&mut nodes, source);
+    assert_eq!(
+        unresolved_location, expected_candidate.location,
+        "Rewrite should locate an unresolved candidate at the Collect location"
+    );
+    assert_eq!(
+        unresolved,
+        vec![anchor],
+        "Rewrite should expose the same candidate as an unresolved reference"
+    );
     assert_eq!(
         anchorless,
         vec![Some(SourceLocation {
@@ -114,12 +121,8 @@ fn collect_and_rewrite_share_candidates_but_only_rewrite_reports_anchorless() {
         "Rewrite should record the anchorless keyword location"
     );
     assert_eq!(
-        rewrite_count, 1,
-        "Rewrite should still rewrite the shared candidate"
-    );
-    assert!(
-        unresolved.is_empty(),
-        "the mapped candidate should not be unresolved: {unresolved:?}"
+        rewrite_count, 0,
+        "an unmapped candidate should not count as rewritten"
     );
 }
 
