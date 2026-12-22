@@ -156,26 +156,53 @@ fn commands_keep_zero(
     ] {
         assert!(text.contains(needle), "missing {needle} in {text}");
     }
+    if command == "delete" {
+        assert!(
+            !text.contains("0.1.2. Test it."),
+            "the addressed task must be removed: {text}"
+        );
+        assert!(
+            text.contains("- [ ] 0.1.2. Original."),
+            "the successor task must move to 0.1.2: {text}"
+        );
+    }
 }
 
 #[rstest]
 #[serial_test::serial(observability_metrics)]
-fn zero_boundary_edits(workspace: TestResult<Workspace>) {
+fn zero_boundary_edits(workspace: TestResult<Workspace>, #[values(false, true)] in_place: bool) {
     let ws = workspace.expect("temporary workspace");
-    ws.write_target(&TARGET.replace(" Requires 0.1.2.", ""))
-        .expect("valid fixture");
+    let source = TARGET.replace(" Requires 0.1.2.", "");
+    ws.write_target(&source).expect("valid fixture");
     ws.write_fragment(PHASE_FRAGMENT).expect("valid fixture");
     let target = ws.target.as_str();
-    let err = run_from_args(["mapsplice", "insert", target, "0", ws.fragment.as_str()])
-        .expect_err("no predecessor for phase zero");
+    let mut insert_args = vec!["mapsplice"];
+    if in_place {
+        insert_args.push("--in-place");
+    }
+    insert_args.extend(["insert", target, "0", ws.fragment.as_str()]);
+    let err = run_from_args(insert_args).expect_err("no predecessor for phase zero");
     assert!(
         err.to_string().contains("before phase 0"),
         "rejection should explain that nothing can precede phase zero: {err}"
     );
-    let text = run_from_args(["mapsplice", "delete", target, "0"])
-        .expect("delete phase zero")
-        .stdout
-        .expect("rendered phases");
+    assert_eq!(
+        ws.read_target().expect("target should stay readable"),
+        source,
+        "a rejected insert must leave the target unchanged"
+    );
+    let mut delete_args = vec!["mapsplice"];
+    if in_place {
+        delete_args.push("--in-place");
+    }
+    delete_args.extend(["delete", target, "0"]);
+    let outcome = run_from_args(delete_args).expect("delete phase zero");
+    let text = if in_place {
+        ws.read_target()
+            .expect("rewritten target should be readable")
+    } else {
+        outcome.stdout.expect("rendered phases")
+    };
     assert!(
         text.contains("## 1. Product"),
         "phase one must stay numbered one after deleting zero: {text}"
@@ -272,22 +299,50 @@ fn rejects_invalid_phase_zero_edits(
     let ws = workspace.expect("temporary workspace");
     ws.write_target(target_source).expect("valid fixture");
     ws.write_fragment(fragment_source).expect("valid fixture");
-    let error =
-        run_edit(&ws, command, anchor).expect_err("invalid phase-zero edit must be rejected");
-    assert!(
-        error.to_string().contains(expected),
-        "expected {expected:?} in {error}"
-    );
-    assert_eq!(
-        ws.read_target().expect("target should stay readable"),
-        target_source,
-        "a rejected edit must leave the target unchanged"
-    );
+    for in_place in [false, true] {
+        let error = run_edit_in_mode(&ws, command, anchor, in_place)
+            .expect_err("invalid phase-zero edit must be rejected");
+        assert!(
+            error.to_string().contains(expected),
+            "expected {expected:?} in {error} (in_place={in_place})"
+        );
+        assert_eq!(
+            ws.read_target().expect("target should stay readable"),
+            target_source,
+            "a rejected edit must leave the target unchanged (in_place={in_place})"
+        );
+    }
+}
+
+/// Run one edit command against a workspace fixture in the selected mode.
+fn run_edit_in_mode(
+    workspace: &Workspace,
+    command: &str,
+    anchor: Option<(&str, bool)>,
+    in_place: bool,
+) -> mapsplice::Result<mapsplice::RunOutcome> {
+    let mut args = vec!["mapsplice"];
+    if in_place {
+        args.push("--in-place");
+    }
+    args.push(command);
+    if let Some((_, true)) = anchor {
+        args.push("--after");
+    }
+    args.push(workspace.target.as_str());
+    if let Some((value, _)) = anchor {
+        args.push(value);
+    }
+    args.push(workspace.fragment.as_str());
+    run_from_args(args)
 }
 
 #[rstest]
 #[serial_test::serial(observability_metrics)]
-fn deleting_phase_zero_rejects_surviving_zero_reference(workspace: TestResult<Workspace>) {
+fn deleting_phase_zero_rejects_surviving_zero_reference(
+    workspace: TestResult<Workspace>,
+    #[values(false, true)] in_place: bool,
+) {
     let ws = workspace.expect("temporary workspace");
     let source = concat!(
         "## 0. Foundations\n\n### 0.1. Workspace\n\n",
@@ -296,8 +351,13 @@ fn deleting_phase_zero_rejects_surviving_zero_reference(workspace: TestResult<Wo
         "- [ ] 1.1.1. Build it. Requires 0.1.1.\n",
     );
     ws.write_target(source).expect("valid fixture");
-    let error = run_from_args(["mapsplice", "delete", ws.target.as_str(), "0"])
-        .expect_err("a surviving reference to a deleted zero phase must fail");
+    let mut args = vec!["mapsplice"];
+    if in_place {
+        args.push("--in-place");
+    }
+    args.extend(["delete", ws.target.as_str(), "0"]);
+    let error =
+        run_from_args(args).expect_err("a surviving reference to a deleted zero phase must fail");
     assert!(
         error.to_string().contains("dependency anchor `0.1.1`"),
         "the dangling reference must name the deleted phase-zero anchor: {error}"
@@ -309,22 +369,13 @@ fn deleting_phase_zero_rejects_surviving_zero_reference(workspace: TestResult<Wo
     );
 }
 
-/// Run one edit command against a workspace fixture.
+/// Run one preview-mode edit command against a workspace fixture.
 fn run_edit(
     workspace: &Workspace,
     command: &str,
     anchor: Option<(&str, bool)>,
 ) -> mapsplice::Result<mapsplice::RunOutcome> {
-    let mut args = vec!["mapsplice", command];
-    if let Some((_, true)) = anchor {
-        args.push("--after");
-    }
-    args.push(workspace.target.as_str());
-    if let Some((value, _)) = anchor {
-        args.push(value);
-    }
-    args.push(workspace.fragment.as_str());
-    run_from_args(args)
+    run_edit_in_mode(workspace, command, anchor, false)
 }
 
 /// Borrow one named JSON field from an object value.

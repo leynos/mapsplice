@@ -81,7 +81,7 @@ fn phase_zero_commands_keep_origin_and_references() -> TestCaseResult {
             check_insert_phase_after_zero(&workspace, positive_phases)?;
             check_task_edit(&workspace, positive_phases, INSERT_TASK_EDIT)?;
             check_task_edit(&workspace, positive_phases, REPLACE_TASK_EDIT)?;
-            check_delete_task(&workspace, positive_phases)?;
+            check_delete_task(&workspace, positive_phases, tasks)?;
             check_complete(&workspace, positive_phases)?;
             check_insert_before_zero_rejected(&workspace, &roadmap)?;
             Ok(())
@@ -204,11 +204,22 @@ fn check_task_edit(
     Ok(())
 }
 
-fn check_delete_task(workspace: &Workspace, positive_phases: usize) -> TestCaseResult {
+fn check_delete_task(
+    workspace: &Workspace,
+    positive_phases: usize,
+    tasks: usize,
+) -> TestCaseResult {
     let output = run_edit(&["delete", workspace.target.as_str(), "0.1.2"])
         .expect("deleting a leaf task under phase zero should succeed");
     assert_phase_headings(&output, positive_phases)?;
     assert_phase_zero_references(&output)?;
+    prop_assert!(
+        !output.contains("Phase zero task 1-2."),
+        "the deleted task must be absent:\n{output}"
+    );
+    if tasks >= 3 {
+        prop_assert_contains(&output, "- [ ] 0.1.2. Phase zero task 1-3.")?;
+    }
     Ok(())
 }
 
@@ -225,23 +236,30 @@ fn check_insert_before_zero_rejected(workspace: &Workspace, roadmap: &str) -> Te
     workspace
         .write_fragment(ADDED_PHASE)
         .expect("fragment should be written");
-    let error = run_from_args([
-        "mapsplice",
-        "insert",
-        workspace.target.as_str(),
-        "0",
-        workspace.fragment.as_str(),
-    ])
-    .expect_err("inserting before phase zero must be rejected");
-    prop_assert!(
-        error.to_string().contains("before phase 0"),
-        "rejection must explain that nothing precedes phase zero: {error}"
-    );
-    prop_assert_eq!(
-        workspace.read_target().expect("target should be readable"),
-        roadmap.to_owned(),
-        "a rejected insert must leave the target byte-identical"
-    );
+    for in_place in [false, true] {
+        let mut args = vec!["mapsplice"];
+        if in_place {
+            args.push("--in-place");
+        }
+        args.extend([
+            "insert",
+            workspace.target.as_str(),
+            "0",
+            workspace.fragment.as_str(),
+        ]);
+        let error = run_from_args(args).expect_err("inserting before phase zero must be rejected");
+        prop_assert!(
+            error.to_string().contains("before phase 0"),
+            "rejection must explain that nothing precedes phase zero: {error} \
+             (in_place={in_place})"
+        );
+        prop_assert_eq!(
+            workspace.read_target().expect("target should be readable"),
+            roadmap.to_owned(),
+            "a rejected insert must leave the target byte-identical (in_place={})",
+            in_place
+        );
+    }
     Ok(())
 }
 

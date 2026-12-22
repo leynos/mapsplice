@@ -104,8 +104,9 @@ document's C2 contract records the same rules.
 - Editors and reviewers can rely on a single origin rule: explicit phase zero
   when present, otherwise one.
 - Diagnostics for invalid zero descendants are component-specific across CLI
-  anchors, Markdown headings and checklists, strict export, and dependency
-  scanning.
+  anchors, Markdown headings and checklists, and strict export. Edit-time
+  dependency rewriting keeps malformed dependency tokens silent until roadmap
+  item 6.1.2.
 - The Verus grammar specification and its mutation control accept the
   phase-zero exception and continue to reject zero descendants.
 

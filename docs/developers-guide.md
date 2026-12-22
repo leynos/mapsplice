@@ -150,7 +150,7 @@ boundary, and roadmap domain modules:
   explicit phase-zero numbering origin. The phase-zero placement and ordinal
   policy is shared by document validation, fragment validation, and the edit
   commit boundary; see
-  [ADR 0033](adrs/adr-0033-phase-zero-numbering-origin.md).
+  [ADR 0033](adrs/adr-0033-phase-zero-as-a-numbering-origin.md).
   `src/roadmap/ops/dependency_containers.rs` owns which Markdown containers the
   shared dependency visitor descends into and treats inline code, HTML, link
   destinations, and footnote definitions as unscanned leaves;

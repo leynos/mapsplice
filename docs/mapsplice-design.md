@@ -274,8 +274,8 @@ Untouched gate-clean content remains byte-exact.
   numbering survive an operation. `complete` is exempt. It changes no number
   and must preserve the document's existing numbering byte-for-byte, so a
   roadmap that already carries a gap keeps it. See
-  [ADR 0033](adrs/adr-0033-phase-zero-numbering-origin.md) for the phase-zero
-  placement rationale.
+  [ADR 0033](adrs/adr-0033-phase-zero-as-a-numbering-origin.md) for the
+  phase-zero placement rationale.
 
   A task has no separate `body` field. Its nested body Markdown lives only in
   the ordered `TaskChild::Body` runs, so every source child has exactly one
