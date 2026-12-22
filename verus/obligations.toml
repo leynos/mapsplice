@@ -660,7 +660,7 @@ prerequisites = ["A parsed document or fragment."]
 
 [[claim]]
 id = "CANONICAL-NUMBERING"
-title = "Open: every level is contiguous from one after a committed edit"
+title = "Open: phases are contiguous from zero when phase zero is present and from one otherwise; descendants are contiguous from one"
 result_class = "open"
 recorded_result = "open"
 reviewed_by = ""
@@ -876,7 +876,7 @@ function = "task_source_stops_before_the_next_marker_indentation"
 attribute = "rstest"
 registered_by = "self"
 cargo_target = "lib"
-cargo_filter = "roadmap::source_preservation::tests::task_source_stops_before_the_next_marker_indentation"
+cargo_filter = "roadmap::source_preservation::tests::task_source_stops_before_the_next_marker_indentation::case_3_cr"
 demonstrates = "Each item's source stops at the next marker line start for LF, CRLF and CR; dropping the CR test changes the copied span."
 
 [[witness]]
@@ -1235,7 +1235,7 @@ claim = "SPAN-EXTRACTION"
 mandatory = false
 file = "src/roadmap/source_span_kernel.macro.rs"
 find = '''            after { index }'''
-replace = '''            after { index + 1 }'''
+replace = '''            after { if index == usize::MAX { index } else { index + 1 } }'''
 description = "Return an index one past the line start while the specification is unchanged; the postcondition rejects it."
 proof_module = "verus/lib.rs"
 expected_verified = 45

@@ -218,6 +218,12 @@ refuses a fifth component or an accumulating value above `u32::MAX`.
 `parse_anchor_range` proves its result equals that grammar, so the soundness
 and completeness directions are one obligation.
 
+The proof is a refinement of `spec_remaining`, whose parameters track partial
+component state alongside the executable loop. It does not establish
+equivalence with an independently stated declarative grammar; that equivalence
+remains open, and review relates the recursive specification to the informal
+grammar by inspection.
+
 The renderer proves only that it returns a one-to-ten byte slice of a ten-byte
 buffer. Its decimal-value relation is witnessed by the property test
 `kernel_rendering_matches_the_standard_library`, which compares the production
