@@ -8,9 +8,9 @@
 // range is one to four canonical decimal components with an optional zero phase. The print half —
 // that the production rendering parses back to the same components and level —
 // remains open because the renderer's decimal-value relation is only witnessed
-// by the property and boundary tests. The specification `spec_remaining` is the
-// grammar; it is recursive over bytes and independent of the loop that
-// implements it.
+// by the property and boundary tests. The specification `spec_remaining` is
+// recursive over bytes and parallels the executable condition rather than
+// serving as an independently stated declarative grammar.
 
 use vstd::{
     prelude::*,

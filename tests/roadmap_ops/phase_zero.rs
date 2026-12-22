@@ -159,6 +159,7 @@ fn commands_keep_zero(
 }
 
 #[rstest]
+#[serial_test::serial(observability_metrics)]
 fn zero_boundary_edits(workspace: TestResult<Workspace>) {
     let ws = workspace.expect("temporary workspace");
     ws.write_target(&TARGET.replace(" Requires 0.1.2.", ""))
@@ -260,6 +261,7 @@ fn insert_before_first_positive_establishes_zero_origin(workspace: TestResult<Wo
         "replacing phase 1 cannot introduce phase 0",
     )
 )]
+#[serial_test::serial(observability_metrics)]
 fn rejects_invalid_phase_zero_edits(
     workspace: TestResult<Workspace>,
     #[case] command: &str,
@@ -284,6 +286,7 @@ fn rejects_invalid_phase_zero_edits(
 }
 
 #[rstest]
+#[serial_test::serial(observability_metrics)]
 fn deleting_phase_zero_rejects_surviving_zero_reference(workspace: TestResult<Workspace>) {
     let ws = workspace.expect("temporary workspace");
     let source = concat!(

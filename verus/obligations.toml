@@ -364,7 +364,7 @@ evidence = ["E-BASELINE-LIB"]
 
 [[claim]]
 id = "ANCHOR-GRAMMAR-SOUND"
-title = "Anchor grammar soundness: an accepted range is one to four canonical decimal components, with zero allowed only as the phase"
+title = "Anchor grammar soundness: parse_anchor_range refines the recursive specification, accepting one to four canonical decimal components with zero only as the phase"
 result_class = "local_correctness"
 recorded_result = "verified"
 reviewed_by = "issue-157 review"
@@ -620,13 +620,22 @@ evidence = []
 
 [[claim]]
 id = "RENDER-VALUE"
-title = "Open: the rendered digits evaluate to the supplied value"
-result_class = "open"
-recorded_result = "open"
-reviewed_by = ""
+title = "Sampled: the rendered digits evaluate to the supplied value"
+result_class = "sampled"
+recorded_result = "sampled"
+reviewed_by = "issue-304 review"
 completion_issue = 158
-description = "The print half of the anchor parse-print lemma is conditional on the rendering-value witness."
-prerequisites = ["A value accepted by render_component."]
+executable_file = "src/roadmap/anchor_kernel.macro.rs"
+executable_function = "render_component"
+input_domain = "Any positive u32 and a ten-byte buffer."
+prerequisites = ["The caller of render_component supplies a value above zero."]
+argument_preparation = "Display and the typed constructors call render_component with the component value they hold."
+production_callers = [
+    { file = "src/roadmap/anchor.rs", function = "write_component", review_aid = true },
+]
+witnesses = ["W-ANCHOR-RENDER", "W-ANCHOR-RENDER-VALUE"]
+mutations = []
+evidence = []
 
 [[claim]]
 id = "PREFIX-LOCATION"
@@ -1093,12 +1102,23 @@ demonstrates = "The RenumberPlan case behind the fragment-local precedence: the 
 [[witness]]
 id = "W-ANCHOR-RENDER"
 claim = "RENDER-BOUNDS"
+also_supports = ["RENDER-VALUE"]
 kind = "unit"
 file = "src/roadmap/anchor_kernel.rs"
 function = "deterministic_rendering_boundaries"
 attribute = "rstest"
 registered_by = "self"
 demonstrates = "The renderer's exact bytes are checked at every digit-count boundary, including u32::MAX."
+
+[[witness]]
+id = "W-ANCHOR-RENDER-VALUE"
+claim = "RENDER-VALUE"
+kind = "property"
+file = "src/roadmap/anchor_kernel.rs"
+function = "kernel_rendering_matches_the_standard_library"
+attribute = "proptest"
+registered_by = "self"
+demonstrates = "The renderer's decimal digits match the standard library over generated positive u32 values."
 
 [[witness]]
 id = "W-ANCHOR-ESCAPED-PREFIX"

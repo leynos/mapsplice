@@ -86,6 +86,7 @@ fn parse_anchor_zero_descendants_name_the_component(#[case] case: AnchorCase) {
 }
 
 #[rstest]
+#[serial_test::serial(observability_metrics)]
 fn strict_export_names_a_zero_descendant_dependency(workspace: TestResult<Workspace>) {
     let ws = workspace.expect("temporary workspace");
     ws.write_target(concat!(
@@ -186,4 +187,98 @@ fn non_step_zero_like_headings_keep_generic_diagnostic(#[case] case: DiagnosticC
         "expected {:?} in {error}",
         case.expected
     );
+}
+
+#[rstest]
+fn zero_component_anchor_diagnostics_snapshot() {
+    let rendered = ["1.0", "0.0", "1.1.0", "1.1.1.0"]
+        .iter()
+        .map(|raw| {
+            parse_anchor(raw)
+                .expect_err("a zero descendant anchor must be rejected")
+                .to_string()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    insta::assert_snapshot!(rendered, @r"
+invalid roadmap anchor `1.0: step number 0 is invalid`
+invalid roadmap anchor `0.0: step number 0 is invalid`
+invalid roadmap anchor `1.1.0: task number 0 is invalid`
+invalid roadmap anchor `1.1.1.0: sub-task number 0 is invalid`
+");
+}
+
+#[rstest]
+fn phase_zero_placement_diagnostics_snapshot() {
+    let misplaced = "## 1. Product\n\n## 0. Late\n";
+    let duplicate = "## 0. First\n\n## 0. Second\n";
+    let rendered = [
+        parse_roadmap_text(misplaced)
+            .expect_err("misplaced document phase zero must be rejected")
+            .to_string(),
+        parse_roadmap_text(duplicate)
+            .expect_err("duplicate document phase zero must be rejected")
+            .to_string(),
+        parse_fragment_text(misplaced)
+            .expect_err("misplaced fragment phase zero must be rejected")
+            .to_string(),
+        parse_fragment_text(duplicate)
+            .expect_err("duplicate fragment phase zero must be rejected")
+            .to_string(),
+    ]
+    .join("\n");
+
+    insta::assert_snapshot!(rendered, @r"
+phase 0 must be the first phase
+phase 0 may appear only once
+phase 0 must be the first phase
+phase 0 may appear only once
+");
+}
+
+#[rstest]
+fn located_zero_step_fragment_diagnostics_snapshot() {
+    let rendered = ["### 1.0. Invalid\n", "### 9.1. Step\n\n### 1.0. Invalid\n"]
+        .iter()
+        .map(|source| {
+            parse_fragment_text(source)
+                .expect_err("a zero step heading must be rejected")
+                .to_string()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    insta::assert_snapshot!(rendered, @r"
+line 1, column 1: step number 0 is invalid in `1.0. Invalid`
+line 3, column 1: step number 0 is invalid in `1.0. Invalid`
+");
+}
+
+#[rstest]
+fn malformed_zero_component_prefix_diagnostics_snapshot() {
+    let sources = [
+        concat!(
+            "## 1. Product\n\n### 1.1. Step\n\n",
+            "- [ ] 1.1.0. Invalid\n",
+        ),
+        concat!(
+            "## 1. Product\n\n### 1.1. Step\n\n",
+            "- [ ] 1.1.1. Task.\n  - [ ] 1.1.1.0. Invalid\n",
+        ),
+    ];
+    let rendered = sources
+        .iter()
+        .map(|source| {
+            parse_roadmap_text(source)
+                .expect_err("a zero task or sub-task prefix must be rejected")
+                .to_string()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    insta::assert_snapshot!(rendered, @r"
+line 5, column 7: malformed anchor prefix in `1.1.0. Invalid`: task number 0 is invalid
+line 6, column 9: malformed anchor prefix in `1.1.1.0. Invalid`: sub-task number 0 is invalid
+");
 }

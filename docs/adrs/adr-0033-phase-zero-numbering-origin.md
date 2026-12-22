@@ -93,9 +93,9 @@ document's C2 contract records the same rules.
   canonicalizes to one after an edit; phase zero is the only origin exception.
 - Documents that place phase zero later in the file are rejected rather than
   reordered. Authors must move the phase manually before editing.
-- The renderer half of the anchor proof remains open as recorded in the
-  verification ledger; phase-zero rendering is covered by boundary and property
-  tests.
+- The renderer's decimal-value relation is sampled rather than proved, as
+  recorded in the verification manifest; phase-zero rendering is covered by
+  boundary and property tests.
 
 ## Consequences
 

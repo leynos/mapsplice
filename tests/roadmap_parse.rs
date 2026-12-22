@@ -117,7 +117,12 @@ fn assert_located_invalid_roadmap_error(
 #[case(AnchorCase { raw: "0.1.2.3", rendered: "0.1.2.3" })]
 fn parse_anchor_accepts_supported_forms(#[case] case: AnchorCase) {
     let anchor = parse_anchor(case.raw).expect("supported anchors should parse");
-    assert_eq!(anchor.to_string(), case.rendered);
+    assert_eq!(
+        anchor.to_string(),
+        case.rendered,
+        "anchor {:?} must render canonically",
+        case.raw
+    );
 }
 
 /// A leading zero never starts a canonical anchor component.
@@ -176,7 +181,12 @@ fn parse_anchor_rejects_invalid_forms(#[case] raw: &str) {
 })]
 fn parse_fragment_detects_supported_level(#[case] case: FragmentLevelCase) {
     let parsed = parse_fragment_text(case.fragment).expect("supported fragment should parse");
-    assert_eq!(fragment_level(&parsed), case.level);
+    assert_eq!(
+        fragment_level(&parsed),
+        case.level,
+        "fragment {:?} reported the wrong structural level",
+        case.fragment
+    );
 }
 
 #[rstest]

@@ -59,6 +59,7 @@ const REPLACE_TASK_EDIT: TaskEdit<'static> = TaskEdit {
 };
 
 #[test]
+#[serial_test::serial(observability_metrics)]
 fn phase_zero_commands_keep_origin_and_references() -> TestCaseResult {
     let config = Config {
         cases: 64,

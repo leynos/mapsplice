@@ -80,6 +80,9 @@ pub struct CaseInputs<'a> {
     /// Selector choosing the edit operation.
     pub edit_selector: u8,
     /// Raw shape options byte.
+    ///
+    /// `Shape::CRLF` and `Shape::ZERO_PHASE_ORIGIN` are masked out here and
+    /// owned by the `crlf` and `zero_origin` fields.
     pub shape_options: u8,
     /// Whether to force CRLF terminators.
     pub crlf: bool,
@@ -224,4 +227,39 @@ fn read_target(workspace: &Workspace) -> Result<String, MapspliceError> {
             path: workspace.target.clone(),
             source: error,
         })
+}
+
+#[cfg(test)]
+mod tests {
+    //! Tests that the shape options byte cannot override the independent
+    //! line-ending and phase-origin dimensions.
+
+    use super::{CaseInputs, build_case};
+    use crate::{generation::Shape, oracle::STEP_COUNT};
+
+    /// Setting the CRLF and zero-origin bits in `shape_options` does not
+    /// override the explicit `crlf` and `zero_origin` fields.
+    #[test]
+    fn shape_options_masks_line_ending_and_origin_bits() {
+        let selectors = [0u8; STEP_COUNT];
+        let case = build_case(CaseInputs {
+            step_selectors: &selectors,
+            edit_selector: 0,
+            shape_options: Shape::CRLF | Shape::ZERO_PHASE_ORIGIN,
+            crlf: false,
+            zero_origin: false,
+            anchorless_selector: 0,
+        })
+        .expect("build_case should mask the CRLF and zero-origin bits");
+
+        assert_eq!(
+            case.generated.phase_origin, 1,
+            "zero_origin false must keep phase origin one even when shape_options sets the bit"
+        );
+        assert!(
+            !case.generated.target.contains('\r'),
+            "crlf false must keep LF terminators even when shape_options sets the CRLF bit:\n{}",
+            case.generated.target
+        );
+    }
 }
