@@ -191,20 +191,43 @@ pub(super) fn validate_tasks_belong_to_step(
     Ok(())
 }
 
+/// Number type extracted from a roadmap paragraph at a structural level.
+trait ParagraphNumber: Sized {
+    /// Structural level expected for this number.
+    const LEVEL: RoadmapItemLevel;
+
+    /// Extract this number from a parsed anchor, if its level matches.
+    fn from_anchor(anchor: RoadmapAnchor) -> Option<Self>;
+}
+
+impl ParagraphNumber for TaskNumber {
+    const LEVEL: RoadmapItemLevel = RoadmapItemLevel::Task;
+
+    fn from_anchor(anchor: RoadmapAnchor) -> Option<Self> {
+        match anchor {
+            RoadmapAnchor::Task(number) => Some(number),
+            RoadmapAnchor::Phase(_) | RoadmapAnchor::Step(_) | RoadmapAnchor::SubTask(_) => None,
+        }
+    }
+}
+
+impl ParagraphNumber for SubTaskNumber {
+    const LEVEL: RoadmapItemLevel = RoadmapItemLevel::SubTask;
+
+    fn from_anchor(anchor: RoadmapAnchor) -> Option<Self> {
+        match anchor {
+            RoadmapAnchor::SubTask(number) => Some(number),
+            RoadmapAnchor::Phase(_) | RoadmapAnchor::Step(_) | RoadmapAnchor::Task(_) => None,
+        }
+    }
+}
+
 /// Extract a task number and summary nodes from its opening paragraph.
 fn parse_task_paragraph(
     paragraph: &Paragraph,
     source_text: &str,
 ) -> RoadmapResult<(TaskNumber, Vec<Node>)> {
-    let (anchor, summary) =
-        parse_numbered_paragraph(paragraph, RoadmapItemLevel::Task, "task", source_text)?;
-    let RoadmapAnchor::Task(number) = anchor else {
-        return Err(RoadmapError::InvalidRoadmap {
-            message: "expected a task number".to_owned(),
-            location: None,
-        });
-    };
-    Ok((number, summary))
+    parse_paragraph_number::<TaskNumber>(paragraph, source_text)
 }
 
 /// Extract a sub-task number and summary nodes from its opening paragraph.
@@ -212,15 +235,20 @@ fn parse_sub_task_paragraph(
     paragraph: &Paragraph,
     source_text: &str,
 ) -> RoadmapResult<(SubTaskNumber, Vec<Node>)> {
-    let (anchor, summary) = parse_numbered_paragraph(
-        paragraph,
-        RoadmapItemLevel::SubTask,
-        "sub-task",
-        source_text,
-    )?;
-    let RoadmapAnchor::SubTask(number) = anchor else {
+    parse_paragraph_number::<SubTaskNumber>(paragraph, source_text)
+}
+
+/// Extract the paragraph anchor at the level expected by its number type.
+fn parse_paragraph_number<T: ParagraphNumber>(
+    paragraph: &Paragraph,
+    source_text: &str,
+) -> RoadmapResult<(T, Vec<Node>)> {
+    let level = T::LEVEL;
+    let level_name = level.to_string();
+    let (anchor, summary) = parse_numbered_paragraph(paragraph, level, &level_name, source_text)?;
+    let Some(number) = T::from_anchor(anchor) else {
         return Err(RoadmapError::InvalidRoadmap {
-            message: "expected a sub-task number".to_owned(),
+            message: format!("expected a {level_name} number"),
             location: None,
         });
     };
