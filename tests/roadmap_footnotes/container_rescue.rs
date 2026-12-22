@@ -72,6 +72,7 @@ fn assert_rescued_source(output: &str) {
 /// Replacing the first child of a list item must keep the list opener,
 /// without repeating it on a promoted definition's continuation lines.
 #[rstest]
+#[case::non_breaking_space("", "\n      \u{a0}\n\n      Keep.", &["\u{a0}", "Keep."])]
 #[case::quoted_paragraph("> > ", "    >>\n    >>   Keep this list item.", &["Keep this list item."])]
 #[case::tab_indented_paragraph("", "\n\t  Keep this list item.", &["Keep this list item."])]
 #[case::surviving_paragraph("", "\n      Keep this list item.", &["Keep this list item."])]
@@ -118,8 +119,11 @@ fn replacing_a_list_opener_keeps_one_item(
     if output.contains("Old definition.") {
         return Err(format!("old definition survived in {output}").into());
     }
+    if continuation.contains('\u{a0}') {
+        assert_contains(&output, "    - \u{a0}\n\n      Keep.");
+    }
     let item = outer_list_item(&output, quotes)?;
-    assert_item_paragraphs(&item, paragraphs)
+    assert_item_paragraphs(&item, paragraphs, continuation.contains("[^keep]"))
 }
 
 /// Reparse the outer definition and require exactly one list with one item.
@@ -163,12 +167,12 @@ fn inside_quotes(mut block: &Node, depth: usize) -> TestResult<&Node> {
 }
 
 /// Verify the surviving paragraphs belong to the correct parent after pruning.
-fn assert_item_paragraphs(item: &ListItem, expected: &[&str]) -> TestResult {
+fn assert_item_paragraphs(item: &ListItem, expected: &[&str], promoted: bool) -> TestResult {
     let children = match item.children.as_slice() {
-        [Node::FootnoteDefinition(note)] if note.identifier == "keep" && expected.len() == 2 => {
+        [Node::FootnoteDefinition(note)] if promoted && note.identifier == "keep" => {
             note.children.as_slice()
         }
-        [Node::Paragraph(_)] if expected.len() == 1 => item.children.as_slice(),
+        [Node::Paragraph(_), ..] if !promoted => item.children.as_slice(),
         _ => return Err(format!("unexpected list item contents: {item:?}").into()),
     };
     let actual = children
