@@ -97,7 +97,7 @@ fn assert_replacement_order(output: &str, ordered: &[(&str, &str)]) -> TestResul
     expected: ReplacementExpectations {
         present: &["Read.[^keep][^drop]"],
         absent: &["[^drop]: [^keep]"],
-        exact_lines: &["[^keep]:   Retained.", "[^drop]: New."],
+        exact_lines: &["[^keep]:   Retained.", "[^drop]: New.", "[^keep]: Later duplicate."],
         ordered: &[("[^keep]:   Retained.", "[^keep]: Later duplicate.")],
         definition_counts: &[("^drop", 1), ("^keep", 2)],
     },
