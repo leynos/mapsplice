@@ -11,7 +11,7 @@ use super::{
     RoadmapAnchor,
     RoadmapFragment,
     SubTaskEntry,
-    model::{ItemIdentity, PhaseSection, SourceId, StepSection, TaskEntry},
+    model::{ItemIdentity, MarkdownNodes, PhaseSection, SourceId, StepSection, TaskEntry},
     model_validation::{
         check_markdown,
         invalid,
@@ -41,45 +41,97 @@ impl RoadmapFragment {
 
 /// Validate a phase fragment.
 fn validate_phase_fragment(phases: &[PhaseSection]) -> RoadmapResult<()> {
-    if phases.is_empty() {
-        return Err(invalid("phase fragment must contain at least one phase"));
-    }
     validate_phase_zero_placement(phases)?;
-    let mut identities = BTreeSet::new();
-    for phase in phases {
-        validate_fragment_phase(phase, &mut identities)?;
-    }
-    Ok(())
+    validate_fragment_group(
+        phases,
+        FragmentGroupMessages {
+            empty: "phase fragment must contain at least one phase",
+            parent: "",
+        },
+        |_, _| true,
+        validate_fragment_section,
+    )
 }
 
-/// Validate one phase inside a phase fragment.
-fn validate_fragment_phase(
-    phase: &PhaseSection,
-    identities: &mut BTreeSet<(SourceId, RoadmapAnchor)>,
-) -> RoadmapResult<()> {
-    check_fragment_identity(identities, phase.identity, "phase")?;
-    check_markdown(&phase.title, "phase title")?;
-    check_markdown(&phase.body, "phase body")?;
-    check_markdown(&phase.trailing, "phase trailing content")?;
-    for step in &phase.steps {
-        validate_fragment_step(step, identities)?;
-    }
-    Ok(())
+/// Fields shared by phase and step sections inside fragments.
+trait FragmentSection {
+    /// Return the section's identity in its declaring source.
+    fn identity(&self) -> ItemIdentity;
+
+    /// Return the structural level name used in diagnostics.
+    fn level_name() -> &'static str;
+
+    /// Return the title Markdown collection.
+    fn title(&self) -> &MarkdownNodes;
+
+    /// Return the body Markdown collection.
+    fn body(&self) -> &MarkdownNodes;
+
+    /// Return the trailing Markdown collection.
+    fn trailing(&self) -> &MarkdownNodes;
+
+    /// Validate the section's direct children.
+    fn validate_children(
+        &self,
+        identities: &mut BTreeSet<(SourceId, RoadmapAnchor)>,
+    ) -> RoadmapResult<()>;
 }
 
-/// Validate one step inside a phase fragment.
-fn validate_fragment_step(
-    step: &StepSection,
+impl FragmentSection for PhaseSection {
+    fn identity(&self) -> ItemIdentity { self.identity }
+
+    fn level_name() -> &'static str { "phase" }
+
+    fn title(&self) -> &MarkdownNodes { &self.title }
+
+    fn body(&self) -> &MarkdownNodes { &self.body }
+
+    fn trailing(&self) -> &MarkdownNodes { &self.trailing }
+
+    fn validate_children(
+        &self,
+        identities: &mut BTreeSet<(SourceId, RoadmapAnchor)>,
+    ) -> RoadmapResult<()> {
+        for step in &self.steps {
+            validate_fragment_section(step, identities)?;
+        }
+        Ok(())
+    }
+}
+
+impl FragmentSection for StepSection {
+    fn identity(&self) -> ItemIdentity { self.identity }
+
+    fn level_name() -> &'static str { "step" }
+
+    fn title(&self) -> &MarkdownNodes { &self.title }
+
+    fn body(&self) -> &MarkdownNodes { &self.body }
+
+    fn trailing(&self) -> &MarkdownNodes { &self.trailing }
+
+    fn validate_children(
+        &self,
+        identities: &mut BTreeSet<(SourceId, RoadmapAnchor)>,
+    ) -> RoadmapResult<()> {
+        for task in self.tasks() {
+            validate_fragment_task(task, identities)?;
+        }
+        Ok(())
+    }
+}
+
+/// Validate one phase or step section inside a fragment.
+fn validate_fragment_section<Section: FragmentSection>(
+    section: &Section,
     identities: &mut BTreeSet<(SourceId, RoadmapAnchor)>,
 ) -> RoadmapResult<()> {
-    check_fragment_identity(identities, step.identity, "step")?;
-    check_markdown(&step.title, "step title")?;
-    check_markdown(&step.body, "step body")?;
-    check_markdown(&step.trailing, "step trailing content")?;
-    for task in step.tasks() {
-        validate_fragment_task(task, identities)?;
-    }
-    Ok(())
+    let level = Section::level_name();
+    check_fragment_identity(identities, section.identity(), level)?;
+    check_markdown(section.title(), &format!("{level} title"))?;
+    check_markdown(section.body(), &format!("{level} body"))?;
+    check_markdown(section.trailing(), &format!("{level} trailing content"))?;
+    section.validate_children(identities)
 }
 
 /// Validate one task inside a fragment.
@@ -100,55 +152,76 @@ fn validate_fragment_task(
     validate_child_correspondence(task)
 }
 
-/// Validate a step fragment.
-fn validate_step_fragment(steps: &[StepSection]) -> RoadmapResult<()> {
-    let Some(first) = steps.first() else {
-        return Err(invalid("step fragment must contain at least one step"));
+/// Diagnostic messages for one non-empty sibling group.
+#[derive(Clone, Copy)]
+struct FragmentGroupMessages<'a> {
+    /// Error when the group is empty.
+    empty: &'a str,
+    /// Error when a member does not share the first member's parent.
+    parent: &'a str,
+}
+
+/// Validate a non-empty sibling group that optionally shares one parent.
+fn validate_fragment_group<T>(
+    items: &[T],
+    messages: FragmentGroupMessages<'_>,
+    same_parent: impl Fn(&T, &T) -> bool,
+    validate_item: impl Fn(&T, &mut BTreeSet<(SourceId, RoadmapAnchor)>) -> RoadmapResult<()>,
+) -> RoadmapResult<()> {
+    let Some(first) = items.first() else {
+        return Err(invalid(messages.empty));
     };
     let mut identities = BTreeSet::new();
-    for step in steps {
-        if step.number.phase() != first.number.phase() {
-            return Err(invalid("step fragments must contain steps from one phase"));
+    for item in items {
+        if !same_parent(item, first) {
+            return Err(invalid(messages.parent));
         }
-        validate_fragment_step(step, &mut identities)?;
+        validate_item(item, &mut identities)?;
     }
     Ok(())
+}
+
+/// Validate a step fragment.
+fn validate_step_fragment(steps: &[StepSection]) -> RoadmapResult<()> {
+    validate_fragment_group(
+        steps,
+        FragmentGroupMessages {
+            empty: "step fragment must contain at least one step",
+            parent: "step fragments must contain steps from one phase",
+        },
+        |step, first| step.number.phase() == first.number.phase(),
+        validate_fragment_section,
+    )
 }
 
 /// Validate a task fragment.
 fn validate_task_fragment(tasks: &[TaskEntry]) -> RoadmapResult<()> {
-    let Some(first) = tasks.first() else {
-        return Err(invalid("task fragment must contain at least one task"));
-    };
-    let mut identities = BTreeSet::new();
-    for task in tasks {
-        if task.number().step_number() != first.number().step_number() {
-            return Err(invalid("task fragments must contain tasks from one step"));
-        }
-        validate_fragment_task(task, &mut identities)?;
-    }
-    Ok(())
+    validate_fragment_group(
+        tasks,
+        FragmentGroupMessages {
+            empty: "task fragment must contain at least one task",
+            parent: "task fragments must contain tasks from one step",
+        },
+        |task, first| task.number().step_number() == first.number().step_number(),
+        validate_fragment_task,
+    )
 }
 
 /// Validate an addendum sub-task fragment.
 fn validate_sub_task_fragment(sub_tasks: &[SubTaskEntry]) -> RoadmapResult<()> {
-    let Some(first) = sub_tasks.first() else {
-        return Err(invalid(
-            "sub-task fragment must contain at least one sub-task",
-        ));
-    };
-    let mut identities = BTreeSet::new();
-    for sub_task in sub_tasks {
-        if sub_task.number.task_number() != first.number.task_number() {
-            return Err(invalid(
-                "sub-task fragments must contain sub-tasks from one task",
-            ));
-        }
-        check_fragment_identity(&mut identities, sub_task.identity, "sub-task")?;
-        check_markdown(&sub_task.summary, "sub-task summary")?;
-        check_markdown(&sub_task.body, "sub-task body")?;
-    }
-    Ok(())
+    validate_fragment_group(
+        sub_tasks,
+        FragmentGroupMessages {
+            empty: "sub-task fragment must contain at least one sub-task",
+            parent: "sub-task fragments must contain sub-tasks from one task",
+        },
+        |sub_task, first| sub_task.number.task_number() == first.number.task_number(),
+        |sub_task, identities| {
+            check_fragment_identity(identities, sub_task.identity, "sub-task")?;
+            check_markdown(&sub_task.summary, "sub-task summary")?;
+            check_markdown(&sub_task.body, "sub-task body")
+        },
+    )
 }
 
 /// Insert one fragment identity and reject a duplicate or target identity.

@@ -26,6 +26,57 @@ const NESTED_TASK_AFTER_ADDENDUM: &str = concat!(
     "  - [ ] 1.1.2. Nested roadmap task.\n",
 );
 
+/// One canonical anchor spelling and its expected rendering.
+#[derive(Clone, Copy)]
+struct AnchorCase {
+    /// Raw anchor text passed to [`parse_anchor`].
+    raw: &'static str,
+    /// Canonical rendering the parsed anchor must produce.
+    rendered: &'static str,
+}
+
+/// One supported fragment shape and the structural level it names.
+#[derive(Clone, Copy)]
+struct FragmentLevelCase {
+    /// Fragment Markdown passed to [`parse_fragment_text`].
+    fragment: &'static str,
+    /// Structural level the parsed fragment must report.
+    level: RoadmapItemLevel,
+}
+
+/// Parser entry point used by a malformed-input case.
+#[derive(Clone, Copy)]
+enum ParseTarget {
+    /// Parse the input as a roadmap document.
+    Roadmap,
+    /// Parse the input as a roadmap fragment.
+    Fragment,
+}
+
+/// One malformed parser input and the diagnostic it must produce.
+#[derive(Clone, Copy)]
+struct DiagnosticCase {
+    /// Parser entry point to call.
+    target: ParseTarget,
+    /// Malformed Markdown input.
+    input: &'static str,
+    /// Expected invalid-roadmap diagnostic text.
+    expected: &'static str,
+}
+
+/// One malformed roadmap input whose error also carries source coordinates.
+#[derive(Clone, Copy)]
+struct LocatedDiagnosticCase {
+    /// Malformed roadmap input.
+    input: &'static str,
+    /// Expected invalid-roadmap diagnostic text.
+    expected: &'static str,
+    /// Expected one-based line number.
+    line: usize,
+    /// Expected one-based byte column.
+    column: usize,
+}
+
 const fn invalid_roadmap_message(error: &RoadmapError) -> Option<&str> {
     match error {
         RoadmapError::InvalidRoadmap { message, .. } => Some(message.as_str()),
@@ -57,16 +108,16 @@ fn assert_located_invalid_roadmap_error(
 }
 
 #[rstest]
-#[case("8", "8")]
-#[case("8.2", "8.2")]
-#[case("8.2.3", "8.2.3")]
-#[case("8.2.3.4", "8.2.3.4")]
-#[case("0", "0")]
-#[case("0.1", "0.1")]
-#[case("0.1.2.3", "0.1.2.3")]
-fn parse_anchor_accepts_supported_forms(#[case] raw: &str, #[case] expected: &str) {
-    let anchor = parse_anchor(raw).expect("supported anchors should parse");
-    assert_eq!(anchor.to_string(), expected);
+#[case(AnchorCase { raw: "8", rendered: "8" })]
+#[case(AnchorCase { raw: "8.2", rendered: "8.2" })]
+#[case(AnchorCase { raw: "8.2.3", rendered: "8.2.3" })]
+#[case(AnchorCase { raw: "8.2.3.4", rendered: "8.2.3.4" })]
+#[case(AnchorCase { raw: "0", rendered: "0" })]
+#[case(AnchorCase { raw: "0.1", rendered: "0.1" })]
+#[case(AnchorCase { raw: "0.1.2.3", rendered: "0.1.2.3" })]
+fn parse_anchor_accepts_supported_forms(#[case] case: AnchorCase) {
+    let anchor = parse_anchor(case.raw).expect("supported anchors should parse");
+    assert_eq!(anchor.to_string(), case.rendered);
 }
 
 /// A leading zero never starts a canonical anchor component.
@@ -107,176 +158,210 @@ fn parse_anchor_rejects_invalid_forms(#[case] raw: &str) {
 }
 
 #[rstest]
-#[case(
-    "## 9. Phase\n\n### 9.1. Step\n\n- [ ] 9.1.1. Task.\n",
-    RoadmapItemLevel::Phase
-)]
-#[case("### 9.2. Step\n\n- [ ] 9.2.1. Task.\n", RoadmapItemLevel::Step)]
-#[case("- [ ] 9.9.9. Task.\n", RoadmapItemLevel::Task)]
-#[case("- [ ] 9.9.9.9. Sub-task.\n", RoadmapItemLevel::SubTask)]
-fn parse_fragment_detects_supported_level(
-    #[case] fragment: &str,
-    #[case] expected: RoadmapItemLevel,
-) {
-    let parsed = parse_fragment_text(fragment).expect("supported fragment should parse");
-    assert_eq!(fragment_level(&parsed), expected);
+#[case(FragmentLevelCase {
+    fragment: "## 9. Phase\n\n### 9.1. Step\n\n- [ ] 9.1.1. Task.\n",
+    level: RoadmapItemLevel::Phase,
+})]
+#[case(FragmentLevelCase {
+    fragment: "### 9.2. Step\n\n- [ ] 9.2.1. Task.\n",
+    level: RoadmapItemLevel::Step,
+})]
+#[case(FragmentLevelCase {
+    fragment: "- [ ] 9.9.9. Task.\n",
+    level: RoadmapItemLevel::Task,
+})]
+#[case(FragmentLevelCase {
+    fragment: "- [ ] 9.9.9.9. Sub-task.\n",
+    level: RoadmapItemLevel::SubTask,
+})]
+fn parse_fragment_detects_supported_level(#[case] case: FragmentLevelCase) {
+    let parsed = parse_fragment_text(case.fragment).expect("supported fragment should parse");
+    assert_eq!(fragment_level(&parsed), case.level);
 }
 
 #[rstest]
-#[case::ordered_task_list(
-    "1. [ ] 9.9.1. Ordered task.\n",
-    "roadmap task lists must be unordered checklist items"
-)]
-#[case::non_checklist_task_item(
-    "- 9.9.1. Missing checklist marker.\n",
-    concat!(
+#[case::ordered_task_list(DiagnosticCase {
+    target: ParseTarget::Fragment,
+    input: "1. [ ] 9.9.1. Ordered task.\n",
+    expected: "roadmap task lists must be unordered checklist items",
+})]
+#[case::non_checklist_task_item(DiagnosticCase {
+    target: ParseTarget::Fragment,
+    input: "- 9.9.1. Missing checklist marker.\n",
+    expected: concat!(
         "fragment must start with a phase heading, step heading, numbered task list, or numbered ",
         "sub-task list"
-    )
-)]
-#[case::task_paragraph_without_plain_text(
-    concat!("- [ ] 9.9.1. First task.\n", "- [ ] **9.9.2. Bold task.**\n"),
-    "fragment lists cannot mix numbered checklist items with ordinary bullets"
-)]
-#[case::sub_task_prefix_in_task_context(
-    concat!("- [ ] 9.9.1. First task.\n", "- [ ] 9.9.2.1. Wrong level.\n"),
-    "a fragment list must contain items from one structural level"
-)]
-fn parse_task_checklist_head_diagnostics(#[case] fragment: &str, #[case] expected: &str) {
-    let error = parse_fragment_text(fragment).expect_err("malformed task item should fail");
-
-    assert_invalid_roadmap_error(&error, expected);
-}
-
-#[rstest]
-#[case::sub_task_paragraph_without_plain_text(
-    concat!(
+    ),
+})]
+#[case::task_paragraph_without_plain_text(DiagnosticCase {
+    target: ParseTarget::Fragment,
+    input: concat!("- [ ] 9.9.1. First task.\n", "- [ ] **9.9.2. Bold task.**\n"),
+    expected: "fragment lists cannot mix numbered checklist items with ordinary bullets",
+})]
+#[case::sub_task_prefix_in_task_context(DiagnosticCase {
+    target: ParseTarget::Fragment,
+    input: concat!("- [ ] 9.9.1. First task.\n", "- [ ] 9.9.2.1. Wrong level.\n"),
+    expected: "a fragment list must contain items from one structural level",
+})]
+#[case::sub_task_paragraph_without_plain_text(DiagnosticCase {
+    target: ParseTarget::Fragment,
+    input: concat!(
         "- [ ] 9.9.1.1. First sub-task.\n",
         "- [ ] **9.9.1.2. Bold sub-task.**\n",
     ),
-    "fragment lists cannot mix numbered checklist items with ordinary bullets"
-)]
-#[case::task_prefix_in_sub_task_context(
-    concat!("- [ ] 9.9.1.1. First sub-task.\n", "- [ ] 9.9.2. Wrong level.\n"),
-    "a fragment list must contain items from one structural level"
-)]
-fn parse_sub_task_fragment_checklist_head_diagnostics(
-    #[case] fragment: &str,
-    #[case] expected: &str,
-) {
-    let error = parse_fragment_text(fragment).expect_err("malformed sub-task item should fail");
-
-    assert_invalid_roadmap_error(&error, expected);
-}
-
-#[rstest]
-#[case::ordered_nested_sub_task_list(
-    concat!(
+    expected: "fragment lists cannot mix numbered checklist items with ordinary bullets",
+})]
+#[case::task_prefix_in_sub_task_context(DiagnosticCase {
+    target: ParseTarget::Fragment,
+    input: concat!("- [ ] 9.9.1.1. First sub-task.\n", "- [ ] 9.9.2. Wrong level.\n"),
+    expected: "a fragment list must contain items from one structural level",
+})]
+#[case::ordered_nested_sub_task_list(DiagnosticCase {
+    target: ParseTarget::Roadmap,
+    input: concat!(
         "## 1. Phase one\n\n",
         "### 1.1. Step one\n\n",
         "- [ ] 1.1.1. Parent task.\n",
         "  1. [ ] 1.1.1.1. Ordered sub-task.\n",
     ),
-    "roadmap sub-task lists must be unordered checklist items"
-)]
-fn parse_nested_sub_task_checklist_head_diagnostics(#[case] roadmap: &str, #[case] expected: &str) {
-    let error = parse_roadmap_text(roadmap).expect_err("malformed sub-task item should fail");
-
-    assert_invalid_roadmap_error(&error, expected);
-}
-
-#[rstest]
-#[case::ordinary_body_before_task_level_item(NESTED_TASK_AFTER_BODY_ITEM)]
-#[case::addendum_before_task_level_item(NESTED_TASK_AFTER_ADDENDUM)]
-fn parse_nested_task_lists_reject_task_level_items_after_other_items(#[case] roadmap: &str) {
-    let error =
-        parse_roadmap_text(roadmap).expect_err("nested task-level roadmap items must be rejected");
-
-    assert_invalid_roadmap_error(
-        &error,
-        "nested roadmap task lists must use sub-task numbers",
-    );
-}
-
-#[rstest]
-fn parse_rejects_numbered_details_beneath_other_details() {
-    let roadmap = concat!(
-        "## 1. Phase one\n\n",
-        "### 1.1. Step one\n\n",
-        "- [ ] 1.1.1. Parent task.\n",
-        "  - [ ] Unnumbered detail.\n",
-        "    - [ ] 1.1.1.1. Nested numbered detail.\n",
-    );
-
-    let error =
-        parse_roadmap_text(roadmap).expect_err("the export adapter cannot represent this nesting");
-
-    let location = assert_located_invalid_roadmap_error(
-        &error,
-        "numbered checkbox details are not valid beneath a checkbox detail",
-    );
-    assert_eq!(
-        location.line, 7,
-        "the rejection should point at the nested item, got {location}"
-    );
-    assert_eq!(
-        location.column, 5,
-        "the rejection should point at the item marker, got {location}"
-    );
-}
-
-#[rstest]
-fn parse_rejects_sub_task_body_list_with_a_later_numbered_checkbox() {
-    let roadmap = concat!(
-        "## 1. Phase one\n\n",
-        "### 1.1. Step one\n\n",
-        "- [ ] 1.1.1. Parent task.\n",
-        "  - [ ] 1.1.1.1. Sub-task.\n",
-        "    - Ordinary bullet.\n",
-        "      - [ ] 1.1.1.2. Nested numbered detail.\n",
-    );
-
-    let error =
-        parse_roadmap_text(roadmap).expect_err("a nested numbered checkbox must be refused");
-
-    let location = assert_located_invalid_roadmap_error(
-        &error,
-        "sub-tasks cannot contain nested roadmap lists",
-    );
-    assert_eq!(
-        location.line, 7,
-        "the rejection should point at the list that contains the nested item, got {location}"
-    );
-    assert_eq!(
-        location.column, 5,
-        "the rejection should point at the list marker, got {location}"
-    );
-}
-
-#[rstest]
-#[case::wrong_parent(
-    concat!(
+    expected: "roadmap sub-task lists must be unordered checklist items",
+})]
+#[case::ordinary_body_before_task_level_item(DiagnosticCase {
+    target: ParseTarget::Roadmap,
+    input: NESTED_TASK_AFTER_BODY_ITEM,
+    expected: "nested roadmap task lists must use sub-task numbers",
+})]
+#[case::addendum_before_task_level_item(DiagnosticCase {
+    target: ParseTarget::Roadmap,
+    input: NESTED_TASK_AFTER_ADDENDUM,
+    expected: "nested roadmap task lists must use sub-task numbers",
+})]
+#[case::sub_task_wrong_parent(DiagnosticCase {
+    target: ParseTarget::Roadmap,
+    input: concat!(
         "## 1. Phase one\n\n",
         "### 1.1. Step one\n\n",
         "- [ ] 1.1.1. Parent task.\n",
         "  - [ ] 1.1.2.1. Wrong parent.\n",
     ),
-    "sub-task `1.1.2.1` does not belong to task `1.1.1`"
-)]
-#[case::out_of_order(
-    concat!(
+    expected: "sub-task `1.1.2.1` does not belong to task `1.1.1`",
+})]
+#[case::sub_task_out_of_order(DiagnosticCase {
+    target: ParseTarget::Roadmap,
+    input: concat!(
         "## 1. Phase one\n\n",
         "### 1.1. Step one\n\n",
         "- [ ] 1.1.1. Parent task.\n",
         "  - [ ] 1.1.1.1. First sub-task.\n",
         "  - [ ] 1.1.1.3. Third sub-task.\n",
     ),
-    "sub-task `1.1.1.3` is not in document order"
-)]
-fn parse_sub_task_checklist_validation_diagnostics(#[case] roadmap: &str, #[case] expected: &str) {
-    let error = parse_roadmap_text(roadmap).expect_err("malformed sub-task should fail");
+    expected: "sub-task `1.1.1.3` is not in document order",
+})]
+#[case::task_fragment_with_trailing_paragraph(DiagnosticCase {
+    target: ParseTarget::Fragment,
+    input: concat!("- [ ] 9.1.1. First.\n\n", "Trailing paragraph.\n"),
+    expected: "task fragments must contain only a single task list",
+})]
+#[case::sub_task_fragment_with_trailing_paragraph(DiagnosticCase {
+    target: ParseTarget::Fragment,
+    input: concat!("- [ ] 9.1.1.1. First.\n\n", "Trailing paragraph.\n"),
+    expected: "sub-task fragments must contain only a single sub-task list",
+})]
+#[case::task_fragment_keeps_sibling_step(DiagnosticCase {
+    target: ParseTarget::Fragment,
+    input: concat!("- [ ] 9.1.1. First.\n", "- [ ] 9.2.1. Second.\n"),
+    expected: "task fragments must contain tasks from one step",
+})]
+#[case::sub_task_fragment_keeps_sibling_task(DiagnosticCase {
+    target: ParseTarget::Fragment,
+    input: concat!("- [ ] 9.1.1.1. First.\n", "- [ ] 9.1.2.1. Second.\n"),
+    expected: "sub-task fragments must contain sub-tasks from one task",
+})]
+#[case::step_fragment_non_step_heading(DiagnosticCase {
+    target: ParseTarget::Fragment,
+    input: concat!("### 9.1. Step\n\n", "#### Non-step heading\n"),
+    expected: "step fragments must contain only step sections",
+})]
+#[case::step_fragment_task_after_trailing_content(DiagnosticCase {
+    target: ParseTarget::Fragment,
+    input: concat!(
+        "### 9.1. Step\n\n",
+        "- [ ] 9.1.1. First.\n\n",
+        "Trailing paragraph.\n\n",
+        "- [ ] 9.1.2. Second.\n",
+    ),
+    expected: "task list for step `9.1` cannot appear after trailing step content",
+})]
+#[case::step_fragment_sibling_phase(DiagnosticCase {
+    target: ParseTarget::Fragment,
+    input: concat!("### 9.1. First step\n\n", "### 10.1. Second step\n"),
+    expected: "step fragments must contain steps from one phase",
+})]
+#[case::roadmap_task_from_another_step(DiagnosticCase {
+    target: ParseTarget::Roadmap,
+    input: concat!(
+        "## 1. Phase one\n\n",
+        "### 1.1. Step one\n\n",
+        "- [ ] 1.2.1. Wrong step.\n",
+    ),
+    expected: "task `1.2.1` does not belong to step `1.1`",
+})]
+#[case::step_fragment_task_from_another_step(DiagnosticCase {
+    target: ParseTarget::Fragment,
+    input: concat!("### 9.1. Step\n\n", "- [ ] 9.2.1. Wrong step.\n"),
+    expected: "task `9.2.1` does not belong to step `9.1`",
+})]
+fn parse_rejects_malformed_inputs(#[case] case: DiagnosticCase) {
+    let error = match case.target {
+        ParseTarget::Roadmap => {
+            parse_roadmap_text(case.input).expect_err("malformed roadmap must be rejected")
+        }
+        ParseTarget::Fragment => {
+            parse_fragment_text(case.input).expect_err("malformed fragment must be rejected")
+        }
+    };
 
-    assert_invalid_roadmap_error(&error, expected);
+    assert_invalid_roadmap_error(&error, case.expected);
+}
+
+#[rstest]
+#[case::numbered_details_beneath_other_details(LocatedDiagnosticCase {
+    input: concat!(
+        "## 1. Phase one\n\n",
+        "### 1.1. Step one\n\n",
+        "- [ ] 1.1.1. Parent task.\n",
+        "  - [ ] Unnumbered detail.\n",
+        "    - [ ] 1.1.1.1. Nested numbered detail.\n",
+    ),
+    expected: "numbered checkbox details are not valid beneath a checkbox detail",
+    line: 7,
+    column: 5,
+})]
+#[case::sub_task_body_list_with_later_numbered_checkbox(LocatedDiagnosticCase {
+    input: concat!(
+        "## 1. Phase one\n\n",
+        "### 1.1. Step one\n\n",
+        "- [ ] 1.1.1. Parent task.\n",
+        "  - [ ] 1.1.1.1. Sub-task.\n",
+        "    - Ordinary bullet.\n",
+        "      - [ ] 1.1.1.2. Nested numbered detail.\n",
+    ),
+    expected: "sub-tasks cannot contain nested roadmap lists",
+    line: 7,
+    column: 5,
+})]
+fn parse_rejects_nested_details_with_location(#[case] case: LocatedDiagnosticCase) {
+    let error = parse_roadmap_text(case.input)
+        .expect_err("the export adapter cannot represent this nesting");
+    let location = assert_located_invalid_roadmap_error(&error, case.expected);
+    assert_eq!(
+        location.line, case.line,
+        "the rejection should point at the expected line, got {location}"
+    );
+    assert_eq!(
+        location.column, case.column,
+        "the rejection should point at the expected column, got {location}"
+    );
 }
 
 #[rstest]
@@ -303,90 +388,6 @@ fn parse_roadmap_keeps_preamble_and_structure() {
         .first()
         .expect("phase should contain one step");
     assert_eq!(first_step.tasks().len(), 1);
-}
-
-#[rstest]
-fn parse_roadmap_rejects_task_from_another_step() {
-    let error = parse_roadmap_text(concat!(
-        "## 1. Phase one\n\n",
-        "### 1.1. Step one\n\n",
-        "- [ ] 1.2.1. Wrong step.\n",
-    ))
-    .expect_err("task numbers must belong to their containing step");
-
-    assert_invalid_roadmap_error(&error, "task `1.2.1` does not belong to step `1.1`");
-}
-
-#[rstest]
-fn parse_step_fragment_rejects_task_from_another_step() {
-    let error = parse_fragment_text(concat!("### 9.1. Step\n\n", "- [ ] 9.2.1. Wrong step.\n",))
-        .expect_err("step fragments must reject tasks from another step");
-
-    assert_invalid_roadmap_error(&error, "task `9.2.1` does not belong to step `9.1`");
-}
-
-#[rstest]
-#[case::task_fragment_with_trailing_paragraph(
-    concat!("- [ ] 9.1.1. First.\n\n", "Trailing paragraph.\n"),
-    "task fragments must contain only a single task list"
-)]
-#[case::sub_task_fragment_with_trailing_paragraph(
-    concat!("- [ ] 9.1.1.1. First.\n\n", "Trailing paragraph.\n"),
-    "sub-task fragments must contain only a single sub-task list"
-)]
-fn parse_single_list_fragments_reject_extra_root_nodes(
-    #[case] fragment: &str,
-    #[case] expected: &str,
-) {
-    let error = parse_fragment_text(fragment).expect_err("extra root nodes should fail");
-
-    assert_invalid_roadmap_error(&error, expected);
-}
-
-#[rstest]
-fn parse_task_fragment_keeps_sibling_step_diagnostic() {
-    let error = parse_fragment_text(concat!("- [ ] 9.1.1. First.\n", "- [ ] 9.2.1. Second.\n",))
-        .expect_err("task fragments must contain tasks from one step");
-
-    assert_invalid_roadmap_error(&error, "task fragments must contain tasks from one step");
-}
-
-#[rstest]
-fn parse_sub_task_fragment_keeps_sibling_task_diagnostic() {
-    let error = parse_fragment_text(concat!(
-        "- [ ] 9.1.1.1. First.\n",
-        "- [ ] 9.1.2.1. Second.\n",
-    ))
-    .expect_err("sub-task fragments must contain sub-tasks from one task");
-
-    assert_invalid_roadmap_error(
-        &error,
-        "sub-task fragments must contain sub-tasks from one task",
-    );
-}
-
-#[rstest]
-#[case::non_step_heading(
-    concat!("### 9.1. Step\n\n", "#### Non-step heading\n"),
-    "step fragments must contain only step sections"
-)]
-#[case::task_after_trailing_content(
-    concat!(
-        "### 9.1. Step\n\n",
-        "- [ ] 9.1.1. First.\n\n",
-        "Trailing paragraph.\n\n",
-        "- [ ] 9.1.2. Second.\n",
-    ),
-    "task list for step `9.1` cannot appear after trailing step content"
-)]
-#[case::sibling_step_from_another_phase(
-    concat!("### 9.1. First step\n\n", "### 10.1. Second step\n"),
-    "step fragments must contain steps from one phase"
-)]
-fn parse_step_fragment_keeps_lifecycle_diagnostics(#[case] fragment: &str, #[case] expected: &str) {
-    let error = parse_fragment_text(fragment).expect_err("malformed step fragment should fail");
-
-    assert_invalid_roadmap_error(&error, expected);
 }
 
 #[rstest]

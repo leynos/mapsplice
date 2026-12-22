@@ -42,6 +42,42 @@ use support::{
     workspace,
 };
 
+/// One fragment-backed edit run through the CLI against a fresh workspace.
+#[derive(Clone, Copy)]
+struct FragmentEdit<'a> {
+    /// Target roadmap fixture written to `target.md`.
+    target: &'a str,
+    /// Fragment fixture written to `fragment.md`.
+    fragment: &'a str,
+    /// Rewriting command to invoke.
+    command: &'a str,
+    /// Addressed anchor, when the command takes one.
+    anchor: Option<&'a str>,
+    /// Whether insertion uses the `--after` option.
+    after: bool,
+}
+
+/// Write the fixtures and return the rendered standard output of one edit.
+fn render_fragment_edit(
+    workspace: TestResult<Workspace>,
+    edit: FragmentEdit<'_>,
+) -> TestResult<String> {
+    let test_workspace = workspace?;
+    test_workspace.write_target(edit.target)?;
+    test_workspace.write_fragment(edit.fragment)?;
+    let mut args = vec!["mapsplice", edit.command];
+    if edit.after {
+        args.push("--after");
+    }
+    args.push(test_workspace.target.as_str());
+    if let Some(anchor) = edit.anchor {
+        args.push(anchor);
+    }
+    args.push(test_workspace.fragment.as_str());
+    let outcome = run_from_args(args)?;
+    Ok(outcome.stdout.unwrap_or_default())
+}
+
 #[rstest]
 #[serial_test::serial(observability_metrics)]
 fn append_emits_stdout_and_keeps_target_unchanged(workspace: TestResult<Workspace>) -> TestResult {
@@ -86,24 +122,16 @@ fn append_emits_stdout_and_keeps_target_unchanged(workspace: TestResult<Workspac
 fn insert_before_phase_renumbers_later_phases_and_dependencies(
     workspace: TestResult<Workspace>,
 ) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace
-        .write_target(TARGET_TWO_PHASES)
-        .expect("target should be written");
-    test_workspace
-        .write_fragment(PHASE_FRAGMENT)
-        .expect("fragment should be written");
-
-    let outcome = run_from_args([
-        "mapsplice",
-        "insert",
-        test_workspace.target.as_str(),
-        "2",
-        test_workspace.fragment.as_str(),
-    ])
-    .expect("insert command should succeed");
-
-    let stdout = outcome.stdout.unwrap_or_default();
+    let stdout = render_fragment_edit(
+        workspace,
+        FragmentEdit {
+            target: TARGET_TWO_PHASES,
+            fragment: PHASE_FRAGMENT,
+            command: "insert",
+            anchor: Some("2"),
+            after: false,
+        },
+    )?;
     assert_contains(&stdout, "## 3. Phase two");
     assert_contains(&stdout, "Requires 3.1.1.");
     Ok(())
@@ -114,25 +142,16 @@ fn insert_before_phase_renumbers_later_phases_and_dependencies(
 fn insert_after_task_renumbers_later_tasks_within_the_step(
     workspace: TestResult<Workspace>,
 ) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace
-        .write_target(TARGET_TWO_TASKS)
-        .expect("target should be written");
-    test_workspace
-        .write_fragment(TASK_FRAGMENT)
-        .expect("fragment should be written");
-
-    let outcome = run_from_args([
-        "mapsplice",
-        "insert",
-        "--after",
-        test_workspace.target.as_str(),
-        "1.1.1",
-        test_workspace.fragment.as_str(),
-    ])
-    .expect("insert-after command should succeed");
-
-    let stdout = outcome.stdout.unwrap_or_default();
+    let stdout = render_fragment_edit(
+        workspace,
+        FragmentEdit {
+            target: TARGET_TWO_TASKS,
+            fragment: TASK_FRAGMENT,
+            command: "insert",
+            anchor: Some("1.1.1"),
+            after: true,
+        },
+    )?;
     assert_contains(&stdout, "- [ ] 1.1.2. Inserted task. Requires 1.1.2.");
     assert_contains(
         &stdout,
@@ -216,24 +235,16 @@ fn delete_phase_rewrites_downstream_identifiers(workspace: TestResult<Workspace>
 #[rstest]
 #[serial_test::serial(observability_metrics)]
 fn replace_phase_with_multiple_phases(workspace: TestResult<Workspace>) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace
-        .write_target(TARGET_TWO_PHASES)
-        .expect("target should be written");
-    test_workspace
-        .write_fragment(REPLACEMENT_FRAGMENT)
-        .expect("fragment should be written");
-
-    let outcome = run_from_args([
-        "mapsplice",
-        "replace",
-        test_workspace.target.as_str(),
-        "2",
-        test_workspace.fragment.as_str(),
-    ])
-    .expect("replace command should succeed");
-
-    let stdout = outcome.stdout.unwrap_or_default();
+    let stdout = render_fragment_edit(
+        workspace,
+        FragmentEdit {
+            target: TARGET_TWO_PHASES,
+            fragment: REPLACEMENT_FRAGMENT,
+            command: "replace",
+            anchor: Some("2"),
+            after: false,
+        },
+    )?;
     assert_contains(&stdout, "## 2. Replacement phase A");
     assert_contains(&stdout, "## 3. Replacement phase B");
     assert_contains(&stdout, "Requires 3.1.1.");

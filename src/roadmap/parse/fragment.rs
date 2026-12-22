@@ -69,7 +69,7 @@ pub fn parse_fragment(markdown: &str) -> RoadmapResult<RoadmapFragment> {
     }
 
     if let Node::List(list) = first {
-        let class = classify_root_list(list, markdown)
+        let class = classify_root_list(list, &source_text)
             .map_err(|error| locate(error, list.position.as_ref()))?;
         return match class {
             RootListClass::Task => validate_fragment(parse_task_fragment_root(root, &source_text)),

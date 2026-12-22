@@ -102,13 +102,6 @@ fn write_component(formatter: &mut fmt::Formatter<'_>, value: u32) -> fmt::Resul
     formatter.write_str(text)
 }
 
-/// Write a dotted pair of components.
-fn write_components(formatter: &mut fmt::Formatter<'_>, outer: u32, inner: u32) -> fmt::Result {
-    write_component(formatter, outer)?;
-    formatter.write_str(".")?;
-    write_component(formatter, inner)
-}
-
 impl fmt::Display for PhaseNumber {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write_component(formatter, self.0)
@@ -117,29 +110,19 @@ impl fmt::Display for PhaseNumber {
 
 impl fmt::Display for StepNumber {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write_components(formatter, self.phase.get(), self.step)
+        write!(formatter, "{}.{}", self.phase, self.step)
     }
 }
 
 impl fmt::Display for TaskNumber {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write_components(formatter, self.step.phase().get(), self.step.step())?;
-        formatter.write_str(".")?;
-        write_component(formatter, self.task)
+        write!(formatter, "{}.{}", self.step, self.task)
     }
 }
 
 impl fmt::Display for SubTaskNumber {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write_components(
-            formatter,
-            self.task.step_number().phase().get(),
-            self.task.step_number().step(),
-        )?;
-        formatter.write_str(".")?;
-        write_component(formatter, self.task.task())?;
-        formatter.write_str(".")?;
-        write_component(formatter, self.sub_task)
+        write!(formatter, "{}.{}", self.task, self.sub_task)
     }
 }
 
@@ -311,17 +294,19 @@ impl AnchorInput<'_> {
         let parts =
             super::anchor_kernel::parse_anchor_components(self.0).map_err(|_| self.invalid())?;
         let component = |index: usize| parts.component(index).ok_or_else(|| self.invalid());
+        let phase = PhaseNumber::new(component(0)?)?;
         match parts.count {
-            1 => Ok(PhaseNumber::new(component(0)?)?.into()),
-            2 => Ok(build_step_number(component(0)?, component(1)?)?.into()),
-            3 => Ok(build_task_number(component(0)?, component(1)?, component(2)?)?.into()),
-            4 => Ok(build_sub_task_number(
-                component(0)?,
-                component(1)?,
-                component(2)?,
-                component(3)?,
-            )?
-            .into()),
+            1 => Ok(phase.into()),
+            2 => Ok(StepNumber::new(phase, component(1)?)?.into()),
+            3 => {
+                let step = StepNumber::new(phase, component(1)?)?;
+                Ok(TaskNumber::new(step, component(2)?)?.into())
+            }
+            4 => {
+                let step = StepNumber::new(phase, component(1)?)?;
+                let task = TaskNumber::new(step, component(2)?)?;
+                Ok(SubTaskNumber::new(task, component(3)?)?.into())
+            }
             _ => Err(self.invalid()),
         }
     }
@@ -332,26 +317,6 @@ impl AnchorInput<'_> {
             anchor: invalid_anchor_text(self.0),
         }
     }
-}
-
-/// Validate and assemble a step from its numeric components.
-fn build_step_number(phase: u32, step: u32) -> RoadmapResult<StepNumber> {
-    StepNumber::new(PhaseNumber::new(phase)?, step)
-}
-
-/// Validate and assemble a task from its numeric components.
-fn build_task_number(phase: u32, step: u32, task: u32) -> RoadmapResult<TaskNumber> {
-    TaskNumber::new(build_step_number(phase, step)?, task)
-}
-
-/// Validate and assemble a sub-task from its numeric components.
-fn build_sub_task_number(
-    phase: u32,
-    step: u32,
-    task: u32,
-    sub_task: u32,
-) -> RoadmapResult<SubTaskNumber> {
-    SubTaskNumber::new(build_task_number(phase, step, task)?, sub_task)
 }
 
 /// Identify the first zero component below the phase in an anchor spelling.

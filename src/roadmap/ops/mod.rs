@@ -281,11 +281,14 @@ fn insert_phases(
             location: None,
         });
     }
-    roadmap.phases.splice(
-        index + usize::from(after)..index + usize::from(after),
-        phases,
-    );
+    splice_at(&mut roadmap.phases, index, after, phases);
     Ok(())
+}
+
+/// Insert siblings into a vector immediately before or after one index.
+fn splice_at<T>(items: &mut Vec<T>, index: usize, after: bool, inserted: Vec<T>) {
+    let position = index + usize::from(after);
+    items.splice(position..position, inserted);
 }
 
 /// Splice step siblings within the addressed step's parent phase.
@@ -296,10 +299,7 @@ fn insert_steps(
     steps: Vec<StepSection>,
 ) -> RoadmapResult<()> {
     let (_, phase, step_index) = find_step_parent_mut(roadmap, target)?;
-    phase.steps.splice(
-        step_index + usize::from(after)..step_index + usize::from(after),
-        steps,
-    );
+    splice_at(&mut phase.steps, step_index, after, steps);
     Ok(())
 }
 
@@ -312,10 +312,7 @@ fn insert_tasks(
 ) -> RoadmapResult<()> {
     let (_, _, step, task_index) = find_task_parent_mut(roadmap, target)?;
     step.clear_task_list_source();
-    step.tasks.splice(
-        task_index + usize::from(after)..task_index + usize::from(after),
-        tasks,
-    );
+    splice_at(&mut step.tasks, task_index, after, tasks);
     Ok(())
 }
 

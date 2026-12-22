@@ -72,7 +72,7 @@ impl RoadmapDocument {
         let first = usize::from(!self.starts_at_zero());
         for (phase_index, phase) in self.phases.iter().enumerate() {
             check_number(phase.number.get(), phase_index + first, "phase")?;
-            validate_canonical_steps(phase)?;
+            phase.validate_children()?;
         }
         Ok(())
     }
@@ -106,50 +106,110 @@ pub(super) fn validate_phase_zero_placement(phases: &[PhaseSection]) -> RoadmapR
     Ok(())
 }
 
-/// Validate contiguously numbered steps within one phase.
-fn validate_canonical_steps(phase: &PhaseSection) -> RoadmapResult<()> {
-    for (step_index, step) in phase.steps.iter().enumerate() {
-        check_number(step.number.step(), step_index + 1, "step")?;
-        if step.number.phase() != phase.number {
+/// A structural level whose children can be checked for canonical numbering.
+trait CanonicalNode {
+    /// Return the rendered anchor used in parent-mismatch diagnostics.
+    fn anchor_text(&self) -> String;
+
+    /// Return the structural level name used in diagnostics.
+    fn level_name() -> &'static str;
+
+    /// Validate this node's direct children and their descendants.
+    fn validate_children(&self) -> RoadmapResult<()>;
+}
+
+/// A numbered child that must be contiguous and belong to its parent.
+trait CanonicalChild<Parent: CanonicalNode>: CanonicalNode {
+    /// Return this child's one-based ordinal within its parent.
+    fn ordinal(&self) -> u32;
+
+    /// Return whether this child names the supplied parent.
+    fn belongs_to(&self, parent: &Parent) -> bool;
+}
+
+/// Validate a contiguous child sequence and recurse into each child.
+fn validate_child_sequence<Parent, Child>(
+    parent: &Parent,
+    children: &[Child],
+    level: &str,
+) -> RoadmapResult<()>
+where
+    Parent: CanonicalNode,
+    Child: CanonicalChild<Parent>,
+{
+    for (index, child) in children.iter().enumerate() {
+        check_number(child.ordinal(), index + 1, level)?;
+        if !child.belongs_to(parent) {
             return Err(invalid(&format!(
-                "step `{}` does not belong to phase `{}`",
-                step.number, phase.number
+                "{level} `{}` does not belong to {} `{}`",
+                child.anchor_text(),
+                Parent::level_name(),
+                parent.anchor_text()
             )));
         }
-        validate_canonical_tasks(step)?;
+        child.validate_children()?;
     }
     Ok(())
 }
 
-/// Validate contiguously numbered tasks within one step.
-fn validate_canonical_tasks(step: &StepSection) -> RoadmapResult<()> {
-    for (task_index, task) in step.tasks().iter().enumerate() {
-        check_number(task.number().task(), task_index + 1, "task")?;
-        if task.number().step_number() != step.number {
-            return Err(invalid(&format!(
-                "task `{}` does not belong to step `{}`",
-                task.number(),
-                step.number
-            )));
-        }
-        validate_canonical_sub_tasks(task)?;
+impl CanonicalNode for PhaseSection {
+    fn anchor_text(&self) -> String { self.number.to_string() }
+
+    fn level_name() -> &'static str { "phase" }
+
+    fn validate_children(&self) -> RoadmapResult<()> {
+        validate_child_sequence(self, &self.steps, "step")
     }
-    Ok(())
 }
 
-/// Validate contiguously numbered sub-tasks within one task.
-fn validate_canonical_sub_tasks(task: &TaskEntry) -> RoadmapResult<()> {
-    for (sub_task_index, sub_task) in task.sub_tasks().iter().enumerate() {
-        check_number(sub_task.number.sub_task(), sub_task_index + 1, "sub-task")?;
-        if sub_task.number.task_number() != task.number() {
-            return Err(invalid(&format!(
-                "sub-task `{}` does not belong to task `{}`",
-                sub_task.number,
-                task.number()
-            )));
-        }
+impl CanonicalNode for StepSection {
+    fn anchor_text(&self) -> String { self.number.to_string() }
+
+    fn level_name() -> &'static str { "step" }
+
+    fn validate_children(&self) -> RoadmapResult<()> {
+        validate_child_sequence(self, self.tasks(), "task")
     }
-    Ok(())
+}
+
+impl CanonicalNode for TaskEntry {
+    fn anchor_text(&self) -> String { self.number().to_string() }
+
+    fn level_name() -> &'static str { "task" }
+
+    fn validate_children(&self) -> RoadmapResult<()> {
+        validate_child_sequence(self, self.sub_tasks(), "sub-task")
+    }
+}
+
+impl CanonicalNode for SubTaskEntry {
+    fn anchor_text(&self) -> String { self.number.to_string() }
+
+    fn level_name() -> &'static str { "sub-task" }
+
+    fn validate_children(&self) -> RoadmapResult<()> { Ok(()) }
+}
+
+impl CanonicalChild<PhaseSection> for StepSection {
+    fn ordinal(&self) -> u32 { self.number.step() }
+
+    fn belongs_to(&self, parent: &PhaseSection) -> bool { self.number.phase() == parent.number }
+}
+
+impl CanonicalChild<StepSection> for TaskEntry {
+    fn ordinal(&self) -> u32 { self.number().task() }
+
+    fn belongs_to(&self, parent: &StepSection) -> bool {
+        self.number().step_number() == parent.number
+    }
+}
+
+impl CanonicalChild<TaskEntry> for SubTaskEntry {
+    fn ordinal(&self) -> u32 { self.number.sub_task() }
+
+    fn belongs_to(&self, parent: &TaskEntry) -> bool {
+        self.number.task_number() == parent.number()
+    }
 }
 
 /// Validate one phase of a document.

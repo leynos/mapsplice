@@ -95,32 +95,10 @@ const fn mode_source_text<'a>(mode: &DependencyVisitMode<'a>) -> Option<&'a str>
     }
 }
 
-/// Visit each Markdown node in order and rewrite eligible text descendants.
-///
-/// A footnote reference joins the surrounding text run, so `Requires
-/// 1.1.1[^note], 1.1.2.` keeps the anchor after the citation. Errors report
-/// unresolved dependency anchors from the traversal.
-pub(crate) fn visit_dependency_nodes(nodes: &mut [Node], mode: &mut DependencyVisitMode<'_>) {
-    let mut index = 0;
-    while index < nodes.len() {
-        if should_skip_checkbox(nodes.get(index), mode) {
-            index += 1;
-            continue;
-        }
-        if is_clause_text(nodes.get(index)) {
-            let start = index;
-            while index < nodes.len() && is_clause_text(nodes.get(index)) {
-                index += 1;
-            }
-            if let Some(group) = nodes.get_mut(start..index) {
-                visit_text_group(group, mode);
-            }
-        } else if let Some(node) = nodes.get_mut(index) {
-            visit_dependency_node(node, mode);
-            index += 1;
-        }
-    }
-}
+#[path = "dependency_walker.rs"]
+mod dependency_walker;
+
+pub(crate) use dependency_walker::visit_dependency_nodes;
 
 /// Skip checked list items when collecting content for their parent item.
 const fn should_skip_checkbox(node: Option<&Node>, mode: &DependencyVisitMode<'_>) -> bool {

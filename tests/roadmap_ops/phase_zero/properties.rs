@@ -22,6 +22,41 @@ const ZERO_PHASE_FRAGMENT: &str = concat!(
 );
 const INSERTED_TASK: &str = "- [ ] 9.9.9. Inserted task.\n";
 const REPLACED_TASK: &str = "- [ ] 9.9.9. Replaced task.\n";
+const INSERT_TASK_EXPECTED: &[&str] = &[
+    "- [ ] 0.1.2. Inserted task.",
+    "- [ ] 0.1.3. Phase zero task 1-2.",
+];
+const REPLACE_TASK_EXPECTED: &[&str] = &["- [ ] 0.1.2. Replaced task."];
+
+/// One fragment edit addressed to a task under phase zero.
+#[derive(Clone, Copy)]
+struct TaskEdit<'a> {
+    /// Rewriting command to invoke.
+    command: &'a str,
+    /// Whether insertion uses the `--after` option.
+    after: bool,
+    /// Fragment contents written to the temporary workspace.
+    fragment: &'a str,
+    /// Anchor addressed by the edit.
+    anchor: &'a str,
+    /// Rendered fragments that must appear after the edit.
+    expected: &'a [&'a str],
+}
+
+const INSERT_TASK_EDIT: TaskEdit<'static> = TaskEdit {
+    command: "insert",
+    after: true,
+    fragment: INSERTED_TASK,
+    anchor: "0.1.1",
+    expected: INSERT_TASK_EXPECTED,
+};
+const REPLACE_TASK_EDIT: TaskEdit<'static> = TaskEdit {
+    command: "replace",
+    after: false,
+    fragment: REPLACED_TASK,
+    anchor: "0.1.2",
+    expected: REPLACE_TASK_EXPECTED,
+};
 
 #[test]
 fn phase_zero_commands_keep_origin_and_references() -> TestCaseResult {
@@ -43,8 +78,8 @@ fn phase_zero_commands_keep_origin_and_references() -> TestCaseResult {
 
             check_append(&workspace, positive_phases)?;
             check_insert_phase_after_zero(&workspace, positive_phases)?;
-            check_insert_task(&workspace, positive_phases)?;
-            check_replace_task(&workspace, positive_phases)?;
+            check_task_edit(&workspace, positive_phases, INSERT_TASK_EDIT)?;
+            check_task_edit(&workspace, positive_phases, REPLACE_TASK_EDIT)?;
             check_delete_task(&workspace, positive_phases)?;
             check_complete(&workspace, positive_phases)?;
             check_insert_before_zero_rejected(&workspace, &roadmap)?;
@@ -144,38 +179,26 @@ fn check_insert_phase_after_zero(workspace: &Workspace, positive_phases: usize) 
     Ok(())
 }
 
-fn check_insert_task(workspace: &Workspace, positive_phases: usize) -> TestCaseResult {
+fn check_task_edit(
+    workspace: &Workspace,
+    positive_phases: usize,
+    edit: TaskEdit<'_>,
+) -> TestCaseResult {
     workspace
-        .write_fragment(INSERTED_TASK)
+        .write_fragment(edit.fragment)
         .expect("fragment should be written");
-    let output = run_edit(&[
-        "insert",
-        "--after",
-        workspace.target.as_str(),
-        "0.1.1",
-        workspace.fragment.as_str(),
-    ])
-    .expect("inserting a task under phase zero should succeed");
+    let mut args = vec![edit.command];
+    if edit.after {
+        args.push("--after");
+    }
+    args.push(workspace.target.as_str());
+    args.push(edit.anchor);
+    args.push(workspace.fragment.as_str());
+    let output = run_edit(&args).expect("task edit under phase zero should succeed");
     assert_phase_headings(&output, positive_phases)?;
-    prop_assert_contains(&output, "- [ ] 0.1.2. Inserted task.")?;
-    prop_assert_contains(&output, "- [ ] 0.1.3. Phase zero task 1-2.")?;
-    assert_phase_zero_references(&output)?;
-    Ok(())
-}
-
-fn check_replace_task(workspace: &Workspace, positive_phases: usize) -> TestCaseResult {
-    workspace
-        .write_fragment(REPLACED_TASK)
-        .expect("fragment should be written");
-    let output = run_edit(&[
-        "replace",
-        workspace.target.as_str(),
-        "0.1.2",
-        workspace.fragment.as_str(),
-    ])
-    .expect("replacing a task under phase zero should succeed");
-    assert_phase_headings(&output, positive_phases)?;
-    prop_assert_contains(&output, "- [ ] 0.1.2. Replaced task.")?;
+    for expected in edit.expected {
+        prop_assert_contains(&output, expected)?;
+    }
     assert_phase_zero_references(&output)?;
     Ok(())
 }
