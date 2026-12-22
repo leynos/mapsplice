@@ -1,9 +1,38 @@
-//! Phase-zero preservation across the public commands.
+//! Phase-zero parsing, diagnostics and preservation across the public commands.
 
 use mapsplice::{parse_roadmap_text, run_from_args};
 use rstest::rstest;
+use serde_json::Value;
 
 use super::{PHASE_FRAGMENT, TestResult, Workspace, workspace};
+
+#[path = "phase_zero/diagnostics.rs"]
+mod diagnostics;
+#[path = "phase_zero/reexport.rs"]
+mod reexport;
+
+const REPRODUCTION: &str = concat!(
+    "# Roadmap\n\n",
+    "## 0. Scaffolding\n\n",
+    "### 0.1. Workspace\n\n",
+    "- [ ] 0.1.1. Create the workspace.\n",
+    "- [ ] 0.1.2. Add CI. Requires 0.1.1.\n\n",
+    "## 1. Product\n\n",
+    "### 1.1. Core\n\n",
+    "- [ ] 1.1.1. Build it. Requires 0.1.2.\n",
+);
+
+const POSITIVE_ROADMAP: &str = concat!(
+    "## 1. Product\n\n",
+    "### 1.1. Core\n\n",
+    "- [ ] 1.1.1. Build it. Requires 1.1.1.\n",
+);
+
+const ZERO_PHASE_FRAGMENT: &str = concat!(
+    "## 0. Foundations\n\n",
+    "### 0.1. Workspace\n\n",
+    "- [ ] 0.1.1. Create the workspace. Requires 0.1.1.\n",
+);
 
 const TARGET: &str = concat!(
     "## 0. Foundations\n\n### 0.1. Workspace\n\n",
@@ -12,6 +41,69 @@ const TARGET: &str = concat!(
     "## 1. Product\n\n### 1.1. Build\n\n",
     "- [ ] 1.1.1. Build it. Requires 0.1.2.\n",
 );
+
+#[rstest]
+fn export_reproduction_keeps_phase_zero(workspace: TestResult<Workspace>) {
+    let ws = workspace.expect("temporary workspace");
+    ws.write_target(REPRODUCTION).expect("valid fixture");
+    let exported = run_from_args(["mapsplice", "export", ws.target.as_str()])
+        .expect("reproduction should export")
+        .stdout
+        .expect("export should write JSON");
+    let document: Value = serde_json::from_str(&exported).expect("export should be valid JSON");
+    let phases = array_field(&document, "phases").expect("export should contain phases");
+    assert_eq!(
+        phases.len(),
+        2,
+        "reproduction exports two phases: {exported}"
+    );
+    let zero_phase = phases.first().expect("export should contain phase zero");
+    assert_eq!(
+        field(zero_phase, "number"),
+        "0",
+        "phase zero must export as the dotted string \"0\": {exported}"
+    );
+    let zero_steps = array_field(zero_phase, "steps").expect("phase zero should contain steps");
+    let zero_step = zero_steps
+        .first()
+        .expect("phase zero should contain step 0.1");
+    assert_eq!(
+        field(zero_step, "number"),
+        "0.1",
+        "step one of phase zero must export as \"0.1\": {exported}"
+    );
+    let tasks = array_field(zero_step, "tasks").expect("step 0.1 should contain tasks");
+    let zero_task = tasks.get(1).expect("step 0.1 should contain task 0.1.2");
+    assert_eq!(field(zero_task, "number"), "0.1.2", "task anchor is 0.1.2");
+    assert_eq!(
+        field(zero_task, "requires"),
+        &serde_json::json!(["0.1.1"]),
+        "phase-zero dependencies must export without qualification"
+    );
+    let positive_phase = phases.get(1).expect("export should contain phase one");
+    assert_eq!(
+        field(positive_phase, "number"),
+        "1",
+        "positive phase stays phase one"
+    );
+    let positive_tasks = array_field(
+        array_field(positive_phase, "steps")
+            .and_then(|steps| steps.first())
+            .expect("phase one should contain step 1.1"),
+        "tasks",
+    )
+    .expect("step 1.1 should contain tasks");
+    assert_eq!(
+        field(
+            positive_tasks
+                .first()
+                .expect("step 1.1 should contain task 1.1.1"),
+            "requires"
+        ),
+        &serde_json::json!(["0.1.2"]),
+        "positive phases may require phase-zero tasks"
+    );
+}
 
 #[rstest]
 #[case("append", "", "## 2.")]
@@ -73,20 +165,172 @@ fn zero_boundary_edits(workspace: TestResult<Workspace>) {
     let target = ws.target.as_str();
     let err = run_from_args(["mapsplice", "insert", target, "0", ws.fragment.as_str()])
         .expect_err("no predecessor for phase zero");
-    assert!(err.to_string().contains("before phase 0"), "{err}");
+    assert!(
+        err.to_string().contains("before phase 0"),
+        "rejection should explain that nothing can precede phase zero: {err}"
+    );
     let text = run_from_args(["mapsplice", "delete", target, "0"])
         .expect("delete phase zero")
         .stdout
         .expect("rendered phases");
-    assert!(text.contains("## 1. Product"));
-    assert!(!text.contains("## 0."));
+    assert!(
+        text.contains("## 1. Product"),
+        "phase one must stay numbered one after deleting zero: {text}"
+    );
+    assert!(
+        !text.contains("## 0."),
+        "the deleted zero phase must not survive: {text}"
+    );
 }
 
 #[rstest]
-#[case("### 1.0. Invalid", "step number 0")]
-#[case("### 1.1. Step\n\n- [ ] 1.1.0. Invalid", "task number 0")]
-fn reports_zero_below_phase(#[case] suffix: &str, #[case] diagnostic: &str) {
-    let source = format!("## 1. Product\n\n{suffix}\n");
-    let error = parse_roadmap_text(&source).expect_err("zero below phase");
-    assert!(error.to_string().contains(diagnostic), "{error}");
+fn insert_before_first_positive_establishes_zero_origin(workspace: TestResult<Workspace>) {
+    let ws = workspace.expect("temporary workspace");
+    ws.write_target(POSITIVE_ROADMAP).expect("valid fixture");
+    ws.write_fragment(ZERO_PHASE_FRAGMENT)
+        .expect("valid fixture");
+    let text = run_edit(&ws, "insert", Some(("1", false)))
+        .expect("phase zero may be established before the first positive phase")
+        .stdout
+        .expect("rendered document");
+    for needle in [
+        "## 0. Foundations",
+        "### 0.1. Workspace",
+        "- [ ] 0.1.1. Create the workspace. Requires 0.1.1.",
+        "## 1. Product",
+        "- [ ] 1.1.1. Build it. Requires 1.1.1.",
+    ] {
+        assert!(
+            text.contains(needle),
+            "missing {needle} in established zero-origin roadmap: {text}"
+        );
+    }
+    assert!(
+        !text.contains("## 1. Foundations"),
+        "the inserted phase zero must not be renumbered to phase one: {text}"
+    );
+}
+
+#[rstest]
+#[case::append_zero_phase_to_positive(
+    "append",
+    None,
+    (
+        POSITIVE_ROADMAP,
+        ZERO_PHASE_FRAGMENT,
+        "phase 0 must be the first phase",
+    )
+)]
+#[case::append_duplicate_zero_phase(
+    "append",
+    None,
+    (TARGET, ZERO_PHASE_FRAGMENT, "phase 0 may appear only once")
+)]
+#[case::insert_zero_phase_after_positive(
+    "insert",
+    Some(("1", true)),
+    (
+        POSITIVE_ROADMAP,
+        ZERO_PHASE_FRAGMENT,
+        "phase 0 must be the first phase",
+    )
+)]
+#[case::insert_duplicate_zero_phase(
+    "insert",
+    Some(("0", true)),
+    (TARGET, ZERO_PHASE_FRAGMENT, "phase 0 may appear only once")
+)]
+#[case::replace_zero_phase_with_positive_fragment(
+    "replace",
+    Some(("0", false)),
+    (
+        TARGET,
+        PHASE_FRAGMENT,
+        "replacing phase 0 requires a fragment beginning with phase 0",
+    )
+)]
+#[case::replace_positive_phase_with_zero_phase(
+    "replace",
+    Some(("1", false)),
+    (
+        POSITIVE_ROADMAP,
+        ZERO_PHASE_FRAGMENT,
+        "replacing phase 1 cannot introduce phase 0",
+    )
+)]
+fn rejects_invalid_phase_zero_edits(
+    workspace: TestResult<Workspace>,
+    #[case] command: &str,
+    #[case] anchor: Option<(&str, bool)>,
+    #[case] fixture: (&str, &str, &str),
+) {
+    let (target_source, fragment_source, expected) = fixture;
+    let ws = workspace.expect("temporary workspace");
+    ws.write_target(target_source).expect("valid fixture");
+    ws.write_fragment(fragment_source).expect("valid fixture");
+    let error =
+        run_edit(&ws, command, anchor).expect_err("invalid phase-zero edit must be rejected");
+    assert!(
+        error.to_string().contains(expected),
+        "expected {expected:?} in {error}"
+    );
+    assert_eq!(
+        ws.read_target().expect("target should stay readable"),
+        target_source,
+        "a rejected edit must leave the target unchanged"
+    );
+}
+
+#[rstest]
+fn deleting_phase_zero_rejects_surviving_zero_reference(workspace: TestResult<Workspace>) {
+    let ws = workspace.expect("temporary workspace");
+    let source = concat!(
+        "## 0. Foundations\n\n### 0.1. Workspace\n\n",
+        "- [ ] 0.1.1. Create it.\n\n",
+        "## 1. Product\n\n### 1.1. Core\n\n",
+        "- [ ] 1.1.1. Build it. Requires 0.1.1.\n",
+    );
+    ws.write_target(source).expect("valid fixture");
+    let error = run_from_args(["mapsplice", "delete", ws.target.as_str(), "0"])
+        .expect_err("a surviving reference to a deleted zero phase must fail");
+    assert!(
+        error.to_string().contains("dependency anchor `0.1.1`"),
+        "the dangling reference must name the deleted phase-zero anchor: {error}"
+    );
+    assert_eq!(
+        ws.read_target().expect("target should stay readable"),
+        source,
+        "a rejected delete must leave the target unchanged"
+    );
+}
+
+/// Run one edit command against a workspace fixture.
+fn run_edit(
+    workspace: &Workspace,
+    command: &str,
+    anchor: Option<(&str, bool)>,
+) -> mapsplice::Result<mapsplice::RunOutcome> {
+    let mut args = vec!["mapsplice", command];
+    if let Some((_, true)) = anchor {
+        args.push("--after");
+    }
+    args.push(workspace.target.as_str());
+    if let Some((value, _)) = anchor {
+        args.push(value);
+    }
+    args.push(workspace.fragment.as_str());
+    run_from_args(args)
+}
+
+/// Borrow one named JSON field from an object value.
+fn field<'a>(value: &'a Value, name: &str) -> &'a Value {
+    let Some(field) = value.get(name) else {
+        panic!("missing JSON field `{name}` in {value}");
+    };
+    field
+}
+
+/// Borrow one named array field from an object value.
+fn array_field<'a>(value: &'a Value, name: &str) -> Option<&'a Vec<Value>> {
+    field(value, name).as_array()
 }

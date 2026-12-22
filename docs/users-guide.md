@@ -1,10 +1,16 @@
 # Mapsplice users' guide
 
-An optional phase `0` may precede phase `1`. Its descendants and dependency
-references use ordinary anchors such as `0.1.2` and `0.1.2.1`. Steps, tasks and
-sub-tasks start at one. Leading zeros remain invalid. Structural edits retain
-the original numbering origin, even when replacing phase zero. Inserting before
-phase zero is an error. Deleting it leaves phase one numbered one.
+An optional phase `0` may precede phase `1`. It must be the unique first phase.
+Its descendants and dependency references use ordinary anchors such as `0.1.2`
+and `0.1.2.1`. Steps, tasks and sub-tasks start at one. Leading zeros remain
+invalid.
+
+Structural edits retain the numbering origin: phases are numbered from zero
+when the first phase is zero and from one otherwise. Replacing phase zero
+requires a fragment beginning with phase zero, and replacing another phase
+cannot introduce phase zero. Inserting before phase zero is an error; inserting
+a phase-zero fragment before the first positive phase establishes the origin.
+Deleting phase zero leaves the first remaining phase numbered one.
 
 This guide is for `mapsplice` users who need to edit roadmap-shaped Markdown
 documents and understand the tool's supported grammar and constraints.
@@ -84,13 +90,15 @@ items at the same level as the target anchor.
 
 ### Anchor and list recognition
 
-An anchor has one to four canonical decimal components. The phase may be zero.
-Every later component must be positive. Valid examples include `0`, `0.1`,
-`8.2.3` and `8.2.3.1`. Invalid examples include `1.0`, `08`, `8.02`, `8.`,
-`8..2` and `8.2.3.4.5`. There are no accepted noncanonical spellings, and an
-anchor rendered canonically parses back to the same components and level.
-Component values are bounded by `u32`; an overlong digit run is rejected rather
-than wrapped.
+An anchor has one to four canonical decimal components. The phase may be zero,
+but only as the unique first phase. Every later component must be positive.
+Valid examples include `0`, `0.1`, `8.2.3` and `8.2.3.1`. Invalid examples
+include `1.0`, `08`, `8.02`, `8.`, `8..2` and `8.2.3.4.5`. A zero step, task,
+or sub-task component is rejected with a diagnostic naming that component, such
+as `step number 0` or `task number 0`. There are no accepted noncanonical
+spellings, and an anchor rendered canonically parses back to the same
+components and level. Component values are bounded by `u32`; an overlong digit
+run is rejected rather than wrapped.
 
 The parser recognizes a structural prefix from the **original source bytes**,
 not from the decoded Markdown text node. A checkbox item whose source begins
@@ -470,7 +478,8 @@ mapsplice append <target> <file-to-append>
 
 `append` is phase-only in the current release. The fragment file must contain
 one or more phases, and those phases are appended to the end of the target
-roadmap.
+roadmap. A fragment containing phase `0` is rejected because phase zero must be
+the first phase.
 
 When the target roadmap is gate-clean, `append` preserves untouched existing
 task lists byte-for-byte, including deliberate blank lines and nested body
@@ -486,7 +495,11 @@ mapsplice insert --after <target> <anchor> <file-to-insert>
 ```
 
 `insert` places sibling content before the addressed anchor by default. Pass
-`--after` to place the fragment after the anchor instead.
+`--after` to place the fragment after the anchor instead. Inserting before
+phase zero is rejected because no phase can precede it. Inserting a fragment
+beginning with phase zero before the first positive phase of a roadmap without
+phase zero establishes that origin; inserting a phase-zero fragment anywhere
+else is rejected.
 
 Task-level inserts preserve unchanged task source byte-for-byte, including
 continuation-line indentation.
@@ -514,7 +527,8 @@ mapsplice delete <target> <anchor>
 ```
 
 `delete` removes exactly one addressed phase, step, or task. Any later items at
-the same or deeper levels are renumbered as needed.
+the same or deeper levels are renumbered as needed. Deleting phase zero removes
+the zero origin, so the remaining phases compact from one.
 
 Task-level deletes preserve unchanged surviving task source byte-for-byte,
 including continuation-line indentation.
@@ -532,7 +546,9 @@ mapsplice replace <target> <anchor> <file-to-replace-with>
 
 `replace` removes the addressed item and splices in one or more sibling items
 from the fragment file. Replacing a phase with multiple phases is supported,
-provided the fragment itself contains phases.
+provided the fragment itself contains phases. Replacing phase zero requires a
+fragment beginning with phase zero; replacing any other phase cannot introduce
+phase zero.
 
 Task-level replacements preserve unchanged sibling task source byte-for-byte,
 including continuation-line indentation and interior line terminators; only the
@@ -882,6 +898,8 @@ for the upstream rules.
   with the same identity in one source
 - a component below the phase is zero, or any component has a leading zero,
   is empty, is not decimal digits, or does not fit in `u32`
+- phase zero is not the first phase, appears more than once, or a replacement
+  changes which phase owns the zero origin
 - a step appears before the first phase
 - a task list appears without a containing step
 - a `complete` anchor names a phase or step, which has no checkbox

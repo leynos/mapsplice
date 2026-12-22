@@ -364,7 +364,7 @@ evidence = ["E-BASELINE-LIB"]
 
 [[claim]]
 id = "ANCHOR-GRAMMAR-SOUND"
-title = "Anchor grammar soundness: an accepted range is one to four canonical positive components"
+title = "Anchor grammar soundness: an accepted range is one to four canonical decimal components, with zero allowed only as the phase"
 result_class = "local_correctness"
 recorded_result = "verified"
 reviewed_by = "issue-157 review"
@@ -1253,7 +1253,7 @@ mandatory = false
 file = "src/roadmap/anchor_kernel.macro.rs"
 find = "                    if !zero_phase && (byte < b'1' || byte > b'9') {"
 replace = "                    if !zero_phase && (byte < b'0' || byte > b'9') {"
-description = "Accept a leading 0 as the first digit of a component while the grammar specification is unchanged."
+description = "Accept a leading 0 as the first digit of any component outside the phase-zero exception while the grammar specification is unchanged."
 proof_module = "verus/lib.rs"
 expected_verified = 45
 expected_errors = 1

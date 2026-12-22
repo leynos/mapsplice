@@ -12,7 +12,12 @@ use super::{
     RoadmapFragment,
     SubTaskEntry,
     model::{ItemIdentity, PhaseSection, SourceId, StepSection, TaskEntry},
-    model_validation::{check_markdown, invalid, validate_child_correspondence},
+    model_validation::{
+        check_markdown,
+        invalid,
+        validate_child_correspondence,
+        validate_phase_zero_placement,
+    },
 };
 use crate::roadmap::error::RoadmapResult;
 
@@ -39,6 +44,7 @@ fn validate_phase_fragment(phases: &[PhaseSection]) -> RoadmapResult<()> {
     if phases.is_empty() {
         return Err(invalid("phase fragment must contain at least one phase"));
     }
+    validate_phase_zero_placement(phases)?;
     let mut identities = BTreeSet::new();
     for phase in phases {
         validate_fragment_phase(phase, &mut identities)?;

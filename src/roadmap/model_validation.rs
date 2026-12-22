@@ -7,13 +7,14 @@
 //! the renderer therefore validate the model they are about to trust.
 //!
 //! [`RoadmapDocument::validate_well_formed`] states the invariants that hold
-//! for any accepted document: parent prefixes match, identities are unique per
-//! source, structural child markers correspond exactly to the sub-task vector,
-//! and every node collection stays aligned with its preserved source blocks.
-//! [`RoadmapDocument::validate_canonical_numbering`] is the stronger post-edit
-//! state: each structural level is contiguous from one. Input roadmaps may
-//! begin at any number, so the parser checks only the former; the commit
-//! boundary checks both.
+//! for any accepted document: parent prefixes match, phase zero is unique and
+//! first, identities are unique per source, structural child markers correspond
+//! exactly to the sub-task vector, and every node collection stays aligned with
+//! its preserved source blocks. [`RoadmapDocument::validate_canonical_numbering`]
+//! is the stronger post-edit state: phases are contiguous from zero when the
+//! first phase is zero and from one otherwise, while descendants are contiguous
+//! from one. Input roadmaps may start at zero or at any positive number, so the
+//! parser checks only the former invariants; the commit boundary checks both.
 //!
 //! Fragment validation additionally rejects empty fragments, `SourceId::Target`
 //! identities, and siblings that do not share one parent. These are the
@@ -49,6 +50,7 @@ impl RoadmapDocument {
         if self.phases.is_empty() {
             return Err(invalid("roadmap must contain at least one numbered phase"));
         }
+        validate_phase_zero_placement(&self.phases)?;
         check_markdown(&self.preamble, "preamble")?;
         let mut identities = BTreeSet::new();
         for phase in &self.phases {
@@ -57,7 +59,10 @@ impl RoadmapDocument {
         Ok(())
     }
 
-    /// Validate that every structural level is numbered contiguously from one.
+    /// Validate that every structural level is numbered contiguously.
+    ///
+    /// Phases start at zero when the first phase is zero and at one otherwise;
+    /// steps, tasks, and sub-tasks always start at one.
     ///
     /// # Errors
     ///
@@ -74,12 +79,31 @@ impl RoadmapDocument {
 }
 
 impl RoadmapDocument {
-    /// The original first phase fixes the numbering origin throughout an edit.
+    /// The first phase fixes the numbering origin for this document.
     pub(super) fn starts_at_zero(&self) -> bool {
         self.phases
             .first()
             .is_some_and(|phase| phase.number.get() == 0)
     }
+}
+
+/// Require phase 0, when present, to be unique and the first phase.
+///
+/// Documents and phase fragments share this boundary: a zero phase is an
+/// explicit numbering origin, never an ordinary slot that renumbering could
+/// silently normalize into phase 1 or move behind a positive phase.
+pub(super) fn validate_phase_zero_placement(phases: &[PhaseSection]) -> RoadmapResult<()> {
+    let zero_count = phases
+        .iter()
+        .filter(|phase| phase.number.get() == 0)
+        .count();
+    if zero_count > 1 {
+        return Err(invalid("phase 0 may appear only once"));
+    }
+    if zero_count == 1 && phases.first().is_some_and(|phase| phase.number.get() != 0) {
+        return Err(invalid("phase 0 must be the first phase"));
+    }
+    Ok(())
 }
 
 /// Validate contiguously numbered steps within one phase.

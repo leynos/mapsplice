@@ -70,6 +70,7 @@ use super::{
     StepNumber,
     TaskNumber,
     model::{PhaseSection, StepSection, TaskEntry},
+    model_validation::validate_phase_zero_placement,
     preservation_events::PreservationReport,
 };
 use crate::roadmap::error::{RoadmapError, RoadmapResult};
@@ -193,10 +194,8 @@ pub(crate) fn apply_command_with_report(
         }
     };
 
-    let removed_zero = matches!(operation, RoadmapOperation::Delete {
-        anchor: RoadmapAnchor::Phase(number)
-    } if number.get() == 0);
-    let first_phase = usize::from(removed_zero || !roadmap.starts_at_zero());
+    validate_phase_zero_placement(&staged.phases)?;
+    let first_phase = usize::from(!staged.starts_at_zero());
     let mut plan = renumber_document(&mut staged, &mut report, first_phase)?;
     continuity.apply(&staged, &mut plan);
     let (dependency_rewrites, anchorless) = rewrite_dependencies(&mut staged, &plan, &mut report)?;
@@ -277,7 +276,7 @@ fn insert_phases(
     let index = find_phase_index(roadmap, target)?;
     if target.get() == 0 && !after {
         return Err(RoadmapError::InvalidRoadmap {
-            message: "cannot insert before phase 0".to_owned(),
+            message: "cannot insert before phase 0; insert after phase 0 instead".to_owned(),
             location: None,
         });
     }

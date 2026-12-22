@@ -7,6 +7,7 @@ use markdown::mdast::{Node, Text};
 use super::{
     super::{
         RoadmapAnchor,
+        anchor::zero_component_level,
         model::{RenumberPlan, SourceId},
         source_location::source_locations_at,
     },
@@ -27,6 +28,8 @@ use crate::roadmap::source_location::SourceLocation;
 pub(crate) struct CollectedDependency {
     /// Parsed anchor, or `None` for a malformed dependency token.
     pub(crate) anchor: Option<RoadmapAnchor>,
+    /// First zero descendant for a malformed token, named by its level.
+    pub(crate) zero_component: Option<&'static str>,
     /// Source location of the text node containing the candidate.
     pub(crate) location: Option<SourceLocation>,
 }
@@ -154,6 +157,18 @@ fn visit_text_group(nodes: &mut [Node], mode: &mut DependencyVisitMode<'_>) {
     visitor.apply_replacements();
 }
 
+/// Name a zero component below the phase for a malformed dependency token.
+fn malformed_zero_component(
+    anchor: Option<&RoadmapAnchor>,
+    raw: Option<&str>,
+) -> Option<&'static str> {
+    if anchor.is_none() {
+        raw.and_then(zero_component_level)
+    } else {
+        None
+    }
+}
+
 /// Record each dependency token that lies wholly inside one text node.
 fn record_group_candidates(
     visitor: &mut TextGroupVisitor<'_, '_, '_>,
@@ -189,13 +204,20 @@ fn record_group_candidates(
         locate_group_ranges(visitor.nodes, mode_source_text(visitor.mode), &requests).into_iter();
     for (candidate, segment_index, local_range) in candidates {
         let location = locations.next().flatten();
+        let zero_component = malformed_zero_component(
+            candidate.anchor.as_ref(),
+            flattened.get(candidate.range.clone()),
+        );
         visitor.record_candidate(
-            candidate.anchor,
+            CollectedDependency {
+                anchor: candidate.anchor,
+                zero_component,
+                location,
+            },
             ReplacementTarget {
                 segment_index,
                 range: local_range,
             },
-            location,
         );
     }
     if let Some(placements) = keyword_placements {
@@ -227,21 +249,13 @@ struct ReplacementTarget {
 
 impl TextGroupVisitor<'_, '_, '_> {
     /// Collect a candidate or record its rewrite outcome at its source node.
-    fn record_candidate(
-        &mut self,
-        candidate_anchor: Option<RoadmapAnchor>,
-        target: ReplacementTarget,
-        location: Option<SourceLocation>,
-    ) {
+    fn record_candidate(&mut self, candidate: CollectedDependency, target: ReplacementTarget) {
         match self.mode {
             DependencyVisitMode::Rewrite { .. } => {
-                self.record_rewrite(candidate_anchor, target, location);
+                self.record_rewrite(candidate.anchor, target, candidate.location);
             }
             DependencyVisitMode::Collect { references, .. } => {
-                references.push(CollectedDependency {
-                    anchor: candidate_anchor,
-                    location,
-                });
+                references.push(candidate);
             }
         }
     }
@@ -356,9 +370,16 @@ fn visit_single_text(text: &mut Text, mode: &mut DependencyVisitMode<'_>) {
                 .collect();
             let locations = source_locations_at(text, *source_text, &ranges);
             references.extend(candidates.into_iter().zip(locations).map(
-                |(candidate, location)| CollectedDependency {
-                    anchor: candidate.anchor,
-                    location,
+                |(candidate, location)| {
+                    let zero_component = malformed_zero_component(
+                        candidate.anchor.as_ref(),
+                        text.value.get(candidate.range),
+                    );
+                    CollectedDependency {
+                        anchor: candidate.anchor,
+                        zero_component,
+                        location,
+                    }
                 },
             ));
         }

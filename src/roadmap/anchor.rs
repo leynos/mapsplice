@@ -280,7 +280,7 @@ impl FromStr for RoadmapAnchor {
     fn from_str(value: &str) -> RoadmapResult<Self> { parse_anchor(value) }
 }
 
-/// Parse a CLI anchor such as `8`, `8.2`, `8.2.3`, or `8.2.3.4`.
+/// Parse a CLI anchor such as `8`, `0.2`, `8.2.3`, or `8.2.3.4`.
 ///
 /// # Example
 ///
@@ -298,8 +298,8 @@ impl FromStr for RoadmapAnchor {
 /// # Errors
 ///
 /// Returns [`RoadmapError::InvalidAnchor`] when the value is empty, contains
-/// empty path segments, includes non-numeric components, or has more than
-/// four numeric parts.
+/// empty path segments, includes non-numeric components, has more than four
+/// numeric parts, or has a zero component below the phase.
 pub fn parse_anchor(value: &str) -> RoadmapResult<RoadmapAnchor> { AnchorInput(value).parse() }
 
 /// Preserve the original text while validating each numeric path component.
@@ -329,7 +329,7 @@ impl AnchorInput<'_> {
     /// Preserve the original anchor in the user-facing validation error.
     fn invalid(&self) -> RoadmapError {
         RoadmapError::InvalidAnchor {
-            anchor: self.0.to_owned(),
+            anchor: invalid_anchor_text(self.0),
         }
     }
 }
@@ -352,6 +352,28 @@ fn build_sub_task_number(
     sub_task: u32,
 ) -> RoadmapResult<SubTaskNumber> {
     SubTaskNumber::new(build_task_number(phase, step, task)?, sub_task)
+}
+
+/// Identify the first zero component below the phase in an anchor spelling.
+///
+/// The input may be a whole anchor token or a numbered text prefix such as
+/// `1.1.0. Invalid`; the part before the first `. ` separator is inspected.
+pub(crate) fn zero_component_level(raw: &str) -> Option<&'static str> {
+    let anchor = raw.split_once(". ").map_or(raw, |(prefix, _)| prefix);
+    let mut parts = anchor.split('.');
+    parts.next()?;
+    ["step", "task", "sub-task"]
+        .into_iter()
+        .zip(parts)
+        .find_map(|(level, value)| (value == "0").then_some(level))
+}
+
+/// Explain a rejected anchor, naming a zero descendant when one is present.
+pub(crate) fn invalid_anchor_text(raw: &str) -> String {
+    zero_component_level(raw).map_or_else(
+        || raw.to_owned(),
+        |level| format!("{raw}: {level} number 0 is invalid"),
+    )
 }
 
 /// Reject a zero-valued component of a roadmap number.
