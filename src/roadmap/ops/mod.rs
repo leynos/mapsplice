@@ -30,6 +30,8 @@ mod level_edit;
 
 mod lookup;
 
+mod phase_edit;
+
 mod remap_kernel;
 
 mod rewrite;
@@ -44,14 +46,13 @@ pub(crate) use dependency_visitor::collect_dependencies;
 pub(crate) use edit_report::AnchorlessClause;
 use edit_report::EditReport;
 use level_edit::{
-    delete_phase,
     delete_step,
     delete_task,
-    replace_phase_with_continuity,
     replace_step_with_continuity,
     replace_task_with_continuity,
 };
 use lookup::{find_phase_index, find_step_parent_mut, find_task_parent_mut};
+use phase_edit::{delete_phase, replace_phase_with_continuity};
 pub(crate) use remap_kernel::select_resolution;
 use rewrite::{renumber_document, rewrite_dependencies};
 use sub_task::{

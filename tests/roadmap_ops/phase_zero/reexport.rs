@@ -30,116 +30,108 @@ const ZERO_REPLACEMENT: &str = concat!(
     "- [ ] 0.1.2. Wire CI. Requires 0.1.1.\n",
 );
 
-#[rstest]
-fn append_reexports_phase_zero_dependencies(workspace: TestResult<Workspace>) {
-    let ws = workspace.expect("temporary workspace");
-    ws.write_target(ACYCLIC_ZERO).expect("valid fixture");
-    ws.write_fragment(PHASE_FRAGMENT).expect("valid fixture");
-    let text = run_from_args([
-        "mapsplice",
-        "append",
-        ws.target.as_str(),
-        ws.fragment.as_str(),
-    ])
-    .expect("append should succeed")
-    .stdout
-    .expect("rendered document");
-    let document = export_text(&ws, &text);
-    assert_eq!(
-        phase_numbers(&document),
-        ["0", "1", "2"],
-        "append keeps the zero origin and adds phase two"
-    );
-    assert_requires(&document, "0.1.1.1", &["1.1.1"]);
-    assert_requires(&document, "0.1.2", &["0.1.1"]);
-    assert_requires(&document, "1.1.1", &["0.1.2"]);
-    assert_requires(&document, "2.1.1", &["2.1.1"]);
+/// One command over the acyclic zero-origin roadmap and its re-export shape.
+struct ReexportCase {
+    /// Edit command to run.
+    command: &'static str,
+    /// Addressed anchor and whether to insert after it.
+    anchor: Option<(&'static str, bool)>,
+    /// Fragment supplied to the command.
+    fragment: &'static str,
+    /// Expected phase numbers after the edit.
+    phases: &'static [&'static str],
+    /// Expected `requires` list for each surviving anchor.
+    requires: &'static [(&'static str, &'static [&'static str])],
+    /// Expected titles for anchors whose title changes.
+    titles: &'static [(&'static str, &'static str)],
 }
 
 #[rstest]
-fn insert_after_zero_reexports_shifted_positive_phase(workspace: TestResult<Workspace>) {
+#[case::append(ReexportCase {
+    command: "append",
+    anchor: None,
+    fragment: PHASE_FRAGMENT,
+    phases: &["0", "1", "2"],
+    requires: &[
+        ("0.1.1.1", &["1.1.1"]),
+        ("0.1.2", &["0.1.1"]),
+        ("1.1.1", &["0.1.2"]),
+        ("2.1.1", &["2.1.1"]),
+    ],
+    titles: &[],
+})]
+#[case::insert_after_zero(ReexportCase {
+    command: "insert",
+    anchor: Some(("0", true)),
+    fragment: PHASE_FRAGMENT,
+    phases: &["0", "1", "2"],
+    requires: &[
+        ("0.1.1.1", &["2.1.1"]),
+        ("0.1.2", &["0.1.1"]),
+        ("1.1.1", &["1.1.1"]),
+        ("2.1.1", &["0.1.2"]),
+    ],
+    titles: &[],
+})]
+#[case::insert_task(ReexportCase {
+    command: "insert",
+    anchor: Some(("0.1.1", true)),
+    fragment: TASK_FRAGMENT,
+    phases: &["0", "1"],
+    requires: &[
+        ("0.1.1.1", &["1.1.1"]),
+        ("0.1.2", &["0.1.2"]),
+        ("0.1.3", &["0.1.1"]),
+        ("1.1.1", &["0.1.3"]),
+    ],
+    titles: &[],
+})]
+#[case::replace_phase_zero(ReexportCase {
+    command: "replace",
+    anchor: Some(("0", false)),
+    fragment: ZERO_REPLACEMENT,
+    phases: &["0", "1"],
+    requires: &[("0.1.2", &["0.1.1"]), ("1.1.1", &["0.1.2"])],
+    titles: &[("0", "Foundations rebuilt")],
+})]
+fn commands_reexport_phase_zero_dependencies(
+    workspace: TestResult<Workspace>,
+    #[case] case: ReexportCase,
+) {
     let ws = workspace.expect("temporary workspace");
     ws.write_target(ACYCLIC_ZERO).expect("valid fixture");
-    ws.write_fragment(PHASE_FRAGMENT).expect("valid fixture");
-    let text = run_from_args([
-        "mapsplice",
-        "insert",
-        "--after",
-        ws.target.as_str(),
-        "0",
-        ws.fragment.as_str(),
-    ])
-    .expect("insert after phase zero should succeed")
-    .stdout
-    .expect("rendered document");
+    ws.write_fragment(case.fragment).expect("valid fixture");
+    let mut args = vec!["mapsplice", case.command];
+    if let Some((_, true)) = case.anchor {
+        args.push("--after");
+    }
+    args.push(ws.target.as_str());
+    if let Some((anchor, _)) = case.anchor {
+        args.push(anchor);
+    }
+    args.push(ws.fragment.as_str());
+    let text = run_from_args(args)
+        .expect("valid edit")
+        .stdout
+        .expect("rendered document");
     let document = export_text(&ws, &text);
     assert_eq!(
         phase_numbers(&document),
-        ["0", "1", "2"],
-        "insert removes the gap after phase zero"
+        case.phases,
+        "unexpected phase numbers after {}: {document}",
+        case.command
     );
-    assert_requires(&document, "0.1.1.1", &["2.1.1"]);
-    assert_requires(&document, "0.1.2", &["0.1.1"]);
-    assert_requires(&document, "1.1.1", &["1.1.1"]);
-    assert_requires(&document, "2.1.1", &["0.1.2"]);
-}
-
-#[rstest]
-fn insert_task_in_phase_zero_rewrites_descendant_references(workspace: TestResult<Workspace>) {
-    let ws = workspace.expect("temporary workspace");
-    ws.write_target(ACYCLIC_ZERO).expect("valid fixture");
-    ws.write_fragment(TASK_FRAGMENT).expect("valid fixture");
-    let text = run_from_args([
-        "mapsplice",
-        "insert",
-        "--after",
-        ws.target.as_str(),
-        "0.1.1",
-        ws.fragment.as_str(),
-    ])
-    .expect("insert after a phase-zero task should succeed")
-    .stdout
-    .expect("rendered document");
-    let document = export_text(&ws, &text);
-    assert_eq!(
-        phase_numbers(&document),
-        ["0", "1"],
-        "inserting a task keeps both phases"
-    );
-    assert_requires(&document, "0.1.1.1", &["1.1.1"]);
-    assert_requires(&document, "0.1.2", &["0.1.2"]);
-    assert_requires(&document, "0.1.3", &["0.1.1"]);
-    assert_requires(&document, "1.1.1", &["0.1.3"]);
-}
-
-#[rstest]
-fn replace_phase_zero_preserves_reference_continuity(workspace: TestResult<Workspace>) {
-    let ws = workspace.expect("temporary workspace");
-    ws.write_target(ACYCLIC_ZERO).expect("valid fixture");
-    ws.write_fragment(ZERO_REPLACEMENT).expect("valid fixture");
-    let text = run_from_args([
-        "mapsplice",
-        "replace",
-        ws.target.as_str(),
-        "0",
-        ws.fragment.as_str(),
-    ])
-    .expect("replacing phase zero in place should succeed")
-    .stdout
-    .expect("rendered document");
-    let document = export_text(&ws, &text);
-    assert_eq!(
-        phase_numbers(&document),
-        ["0", "1"],
-        "replacing phase zero keeps its slot"
-    );
-    assert_eq!(
-        title_of(&document, "0"),
-        "Foundations rebuilt",
-        "replacement content is rendered"
-    );
-    assert_requires(&document, "0.1.2", &["0.1.1"]);
-    assert_requires(&document, "1.1.1", &["0.1.2"]);
+    for &(anchor, expected) in case.requires {
+        assert_requires(&document, anchor, expected);
+    }
+    for &(anchor, expected) in case.titles {
+        assert_eq!(
+            title_of(&document, anchor),
+            expected,
+            "unexpected title for {anchor} after {}",
+            case.command
+        );
+    }
 }
 
 #[rstest]
@@ -201,11 +193,11 @@ fn export_text(workspace: &Workspace, source: &str) -> Value {
 }
 
 /// Return the exported phase numbers in order.
-fn phase_numbers(document: &Value) -> Vec<String> {
+fn phase_numbers(document: &Value) -> Vec<&str> {
     array_field(document, "phases")
         .expect("export should contain phases")
         .iter()
-        .map(|phase| text_of(phase, "number").to_owned())
+        .map(|phase| text_of(phase, "number"))
         .collect()
 }
 
