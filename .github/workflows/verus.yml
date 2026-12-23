@@ -38,7 +38,7 @@ jobs:
       # pinned shared action. The manifest's mutation control compiles the
       # exported copy, so the linker must be present before that step runs.
       - name: Setup Rust
-        uses: leynos/shared-actions/.github/actions/setup-rust@82feb2b7aac45b7efff40c9c4bb632551b14521c
+        uses: leynos/shared-actions/.github/actions/setup-rust@705e71b7d83d14971184cd0184cc3e3eccf904b6
         with:
           # Let the exported copy's `.cargo/config.toml` supply the development
           # frontend and linker flags to the mutation Cargo leg.
@@ -50,7 +50,7 @@ jobs:
       # caches the verified archives. The Make targets below install no prover;
       # the runner still ensures the Rust toolchain Verus builds with.
       - name: Install Verus
-        uses: leynos/shared-actions/.github/actions/install-prover-tools@a0519a1476ab769ca7b8badfa794f3751213f1ea
+        uses: leynos/shared-actions/.github/actions/install-prover-tools@705e71b7d83d14971184cd0184cc3e3eccf904b6
         with:
           tools: verus
           runner-image: ubuntu2404
