@@ -97,8 +97,8 @@ fn take_anchor(value: &DependencyText<'_>, index: usize, tokens: &mut Vec<Clause
 /// The cheap lexical scan runs first, so the clause-context search (which walks
 /// backwards over the prefix) only runs when a document type is actually
 /// present. A recognized range of internal references consumes its whole span
-/// and yields a [`ClauseTokenKind::UnsupportedRange`] token, so the export path
-/// can reject it while rewriting leaves it untouched.
+/// and yields a [`ClauseTokenKind::UnsupportedRange`] token. Export and
+/// rewriting both reject the range. The edit leaves the target unchanged.
 fn external_token_at(value: &DependencyText<'_>, index: usize) -> ExternalAt {
     // An unsupported range keeps the offending span so the diagnostic points at
     // `H4-H5`, not at the document that precedes it. A successful reference
