@@ -504,18 +504,19 @@ comparable prior issue ExecPlan needed a budget increase after approval;
 - [x] (2026-12-23) At `14978c3`, removed nested emphasis markers that remained
   around a complete dependency clause, preserving surrounding formatted prose.
   Full local gates and hosted CI passed with 1,765 tests, 16 active doctests,
-  five ignored doctests, 403 workflow contracts and 46 Verus proofs. The final
-  candidate's gate record is linked from the published
-  [review record](https://github.com/leynos/mapsplice/pull/309#issuecomment-7922238446).
+  five ignored doctests, 403 workflow contracts and 46 Verus proofs.
 - [x] (2026-12-23) Review 6486891246 identified abbreviated ranges and
   neighbouring formatting spans. Both endpoint spellings now reject a
   digit-only upper bound. The projection pairs actual formatting nodes and
-  removes markers only around a complete clause.
+  removes markers only around a complete clause. The
+  [gate record for `987e391`](https://github.com/leynos/mapsplice/pull/309#issuecomment-8009075401)
+  reports 1,772 tests, 16 active doctests, 403 workflow contracts and 46 Verus
+  proofs. Five doctests were ignored.
 - [ ] Validate the review repairs, renew the assessments, resolve review
   threads and verify the squash merge and main workflows. Record the final
   candidate and its dated gate results in the
-  [review record](https://github.com/leynos/mapsplice/pull/309#issuecomment-7922238446)
-  so publishing evidence does not itself change the tested revision.
+  [PR discussion](https://github.com/leynos/mapsplice/pull/309) so publishing
+  evidence does not itself change the tested revision.
 
 ## Surprises & discoveries
 
