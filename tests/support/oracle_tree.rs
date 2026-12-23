@@ -150,13 +150,17 @@ fn append_fragment_tasks(tasks: &mut Vec<TaskNode>) {
 /// Assign an anchor to every identity in the post-edit tree, by position.
 ///
 /// This is the C2 renumber contract recomputed from the model rather than
-/// observed from the pipeline: numbers are contiguous from 1, in document
-/// order, at every level. Fragment identities renumbered into the target are
-/// ordinary tasks at their spliced position, so the same rule applies to them.
-pub(super) fn number_tree(tree: &EditTree) -> BTreeMap<ItemId, String> {
+/// observed from the pipeline: phases start at zero when the surviving first
+/// phase is the zero-origin phase, otherwise from one, and descendants always
+/// start at one. Fragment identities renumbered into the target are ordinary
+/// tasks at their spliced position, so the same rule applies to them.
+pub(super) fn number_tree(tree: &EditTree, phase_origin: usize) -> BTreeMap<ItemId, String> {
+    let has_zero_origin =
+        phase_origin == 0 && tree.phases.first().is_some_and(|phase| phase.id.index == 0);
+    let start = usize::from(!has_zero_origin);
     let mut anchors = BTreeMap::new();
     for (phase_position, phase) in tree.phases.iter().enumerate() {
-        let phase_number = phase_position + 1;
+        let phase_number = phase_position + start;
         anchors.insert(phase.id, phase_number.to_string());
         for (step_position, step) in phase.steps.iter().enumerate() {
             let step_anchor = format!("{phase_number}.{}", step_position + 1);

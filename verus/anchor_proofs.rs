@@ -5,12 +5,12 @@
 // proof-side definitions and the verified expansion live here.
 //
 // The parser half of LEM-ANCHOR-PARSE-PRINT is proved here: an accepted byte
-// range is one to four positive canonical decimal components. The print half —
+// range is one to four canonical decimal components with an optional zero phase. The print half —
 // that the production rendering parses back to the same components and level —
 // remains open because the renderer's decimal-value relation is only witnessed
-// by the property and boundary tests. The specification `spec_remaining` is the
-// grammar; it is recursive over bytes and independent of the loop that
-// implements it.
+// by the property and boundary tests. The specification `spec_remaining` is
+// recursive over bytes and parallels the executable condition rather than
+// serving as an independently stated declarative grammar.
 
 use vstd::{
     prelude::*,
@@ -33,8 +33,7 @@ pub open spec fn is_digit(byte: u8) -> bool { b'0' <= byte && byte <= b'9' }
 
 /// True when `byte` may start a canonical positive component.
 ///
-/// A canonical component never starts with `0`: either the value is zero or
-/// the spelling has a leading zero, and neither is accepted.
+/// The parser handles a single zero in the phase position separately.
 pub open spec fn is_canonical_first_digit(byte: u8) -> bool { b'1' <= byte && byte <= b'9' }
 
 /// The value of one decimal digit.
@@ -94,7 +93,7 @@ pub open spec fn spec_digits(value: int) -> Seq<u8>
 /// is their value. The function returns every component from this state on, or
 /// `None` when the bytes leave the grammar. It mirrors the grammar rather than
 /// the loop: components are separated by single dots, each starts with a
-/// nonzero digit, and at most four are accepted.
+/// nonzero digit except for phase zero. At most four are accepted.
 pub open spec fn spec_remaining(
     bytes: Seq<u8>,
     start: int,
@@ -119,7 +118,9 @@ pub open spec fn spec_remaining(
     } else {
         let byte = bytes[index];
         if digits == 0 {
-            if !is_canonical_first_digit(byte) {
+            let zero_phase = count == 0 && byte == b'0'
+                && (index + 1 == end || bytes[index + 1] == b'.');
+            if !zero_phase && !is_canonical_first_digit(byte) {
                 None
             } else {
                 spec_remaining(bytes, start, end, index + 1, count, digit_value(byte), 1)

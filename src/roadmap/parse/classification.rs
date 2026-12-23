@@ -20,6 +20,7 @@
 use markdown::mdast::List;
 
 use super::{
+    SourceText,
     block_events::{BlockEvent, list_item_events, validate_events},
     numbered_prefix::{SourcePrefix, source_prefix_span},
 };
@@ -54,7 +55,7 @@ pub(super) enum RootListClass {
 /// Returns [`RoadmapError::InvalidRoadmap`] for a malformed prefix, a
 /// numbered item at another structural level, an ordered structural list, or a
 /// list that mixes numbered tasks with ordinary bullets.
-pub(super) fn classify_step_list(list: &List, source: &str) -> RoadmapResult<ListClass> {
+pub(super) fn classify_step_list(list: &List, source: &SourceText) -> RoadmapResult<ListClass> {
     let classes = classify_items(list, source)?;
     let structural = classes.iter().filter(|parts| parts.is_some()).count();
     if structural == 0 {
@@ -89,7 +90,7 @@ pub(super) fn classify_step_list(list: &List, source: &str) -> RoadmapResult<Lis
 /// Returns [`RoadmapError::InvalidRoadmap`] with the mixed-list, ordered-list
 /// or wrong-level diagnostic, or `Body` when the list holds no numbered
 /// checklist item.
-pub(super) fn classify_root_list(list: &List, source: &str) -> RoadmapResult<RootListClass> {
+pub(super) fn classify_root_list(list: &List, source: &SourceText) -> RoadmapResult<RootListClass> {
     let classes = classify_items(list, source)?;
     let structural = classes.iter().filter(|parts| parts.is_some()).count();
     if structural == 0 {
@@ -151,7 +152,7 @@ fn unordered_error(level: RootListClass) -> RoadmapError {
 /// ordered structural list, or a non-item child beside structural items.
 pub(super) fn classify_task_child_list(
     list: &List,
-    source: &str,
+    source: &SourceText,
 ) -> RoadmapResult<Vec<Option<AnchorParts>>> {
     let classes = classify_items(list, source)?;
     if classes.iter().any(Option::is_some) && classes.len() != list.children.len() {
@@ -183,7 +184,7 @@ pub(super) fn classify_task_child_list(
 }
 
 /// Build and classify every list item, validating the adapter events first.
-fn classify_items(list: &List, source: &str) -> RoadmapResult<Vec<Option<AnchorParts>>> {
+fn classify_items(list: &List, source: &SourceText) -> RoadmapResult<Vec<Option<AnchorParts>>> {
     let events = list_item_events(list);
     validate_events(&events, source)?;
     events
@@ -193,7 +194,7 @@ fn classify_items(list: &List, source: &str) -> RoadmapResult<Vec<Option<AnchorP
 }
 
 /// Classify one item event.
-fn classify_event(event: &BlockEvent, source: &str) -> RoadmapResult<Option<AnchorParts>> {
+fn classify_event(event: &BlockEvent, source: &SourceText) -> RoadmapResult<Option<AnchorParts>> {
     if event.checked.is_none() {
         return Ok(None);
     }
@@ -208,7 +209,12 @@ fn classify_event(event: &BlockEvent, source: &str) -> RoadmapResult<Option<Anch
                 .get(head_start..head_end)
                 .unwrap_or("numbered checklist item");
             Err(RoadmapError::InvalidRoadmap {
-                message: format!("numbered checklist item `{text}` has a malformed anchor prefix"),
+                message: super::numbered_prefix::zero_component(text).map_or_else(
+                    || format!("numbered checklist item `{text}` has a malformed anchor prefix"),
+                    |level| {
+                        format!("malformed anchor prefix in `{text}`: {level} number 0 is invalid")
+                    },
+                ),
                 location: Some(location_at(source, head_start)),
             })
         }
@@ -219,7 +225,7 @@ fn classify_event(event: &BlockEvent, source: &str) -> RoadmapResult<Option<Anch
 ///
 /// Columns are byte columns, matching `markdown` 1.0.0's `Position`. Both LF
 /// and a lone CR advance the line; a CRLF pair counts once.
-fn location_at(source: &str, offset: usize) -> SourceLocation {
+fn location_at(source: &SourceText, offset: usize) -> SourceLocation {
     let bytes = source.as_bytes();
     let limit = offset.min(bytes.len());
     let mut line = 1usize;
@@ -263,10 +269,14 @@ mod tests {
     use super::{
         ListClass,
         RootListClass,
+        SourceText,
         classify_root_list,
         classify_step_list,
         classify_task_child_list,
     };
+
+    /// Wrap fixture Markdown as the shared source-text type.
+    fn source_text(text: &str) -> SourceText { std::sync::Arc::from(text) }
 
     /// Parse the first list in a document.
     fn first_list(source: &str) -> markdown::mdast::List {
@@ -282,8 +292,8 @@ mod tests {
 
     #[test]
     fn step_list_with_a_structural_item_after_an_ordinary_bullet_is_rejected() {
-        let source = "- Ordinary bullet.\n- [ ] 1.1.1. Task.\n";
-        let error = classify_step_list(&first_list(source), source)
+        let source = source_text("- Ordinary bullet.\n- [ ] 1.1.1. Task.\n");
+        let error = classify_step_list(&first_list(&source), &source)
             .expect_err("a mixed step list must fail closed");
 
         assert!(
@@ -294,21 +304,21 @@ mod tests {
 
     #[test]
     fn plain_step_list_is_body() {
-        let source = "- Ordinary bullet.\n- Another bullet.\n";
+        let source = source_text("- Ordinary bullet.\n- Another bullet.\n");
         assert_eq!(
-            classify_step_list(&first_list(source), source).expect("plain list classifies"),
+            classify_step_list(&first_list(&source), &source).expect("plain list classifies"),
             ListClass::Body,
         );
     }
 
     #[test]
     fn mixed_task_body_list_keeps_body_and_addendum_items() {
-        let source = concat!(
+        let source = source_text(concat!(
             "- [ ] 1.1.2. Parent.\n",
             "  - A non-structural body bullet.\n",
             "  - [ ] 1.1.2.1. Sub one.\n",
-        );
-        let Node::Root(root) = to_mdast(source, &ParseOptions::gfm()).expect("source parses")
+        ));
+        let Node::Root(root) = to_mdast(&source, &ParseOptions::gfm()).expect("source parses")
         else {
             panic!("a document parses into a root node");
         };
@@ -323,7 +333,7 @@ mod tests {
         };
 
         let classes =
-            classify_task_child_list(nested, source).expect("the #149 shape must classify");
+            classify_task_child_list(nested, &source).expect("the #149 shape must classify");
         assert_eq!(classes.len(), 2, "both nested items must be classified");
         let body = classes.first().expect("the body bullet is classified");
         let sub_task = classes.get(1).expect("the addendum is classified");
@@ -337,17 +347,17 @@ mod tests {
 
     #[test]
     fn escaped_prefix_in_a_checkbox_item_is_ordinary() {
-        let source = "- [ ] 1\\.1\\.1\\. Not a task\n";
+        let source = source_text("- [ ] 1\\.1\\.1\\. Not a task\n");
         assert_eq!(
-            classify_step_list(&first_list(source), source).expect("literal prefix classifies"),
+            classify_step_list(&first_list(&source), &source).expect("literal prefix classifies"),
             ListClass::Body,
         );
     }
 
     #[test]
     fn malformed_checkbox_prefix_is_rejected() {
-        let source = "- [ ] 01.1.1. Leading zero\n";
-        let error = classify_step_list(&first_list(source), source)
+        let source = source_text("- [ ] 01.1.1. Leading zero\n");
+        let error = classify_step_list(&first_list(&source), &source)
             .expect_err("a malformed prefix must fail closed");
 
         assert!(
@@ -358,11 +368,11 @@ mod tests {
 
     #[test]
     fn malformed_prefix_locations_use_byte_columns() {
-        let source = "α\r\n  - [ ] 01.1.1. Bad\n";
+        let source = source_text("α\r\n  - [ ] 01.1.1. Bad\n");
         let offset = source
             .find('0')
             .expect("the fixture has a malformed prefix");
-        let location = super::location_at(source, offset);
+        let location = super::location_at(&source, offset);
 
         assert_eq!(location.line, 2, "CRLF advances one line");
         assert_eq!(
@@ -373,14 +383,14 @@ mod tests {
 
     #[test]
     fn root_list_detects_task_and_sub_task_levels() {
-        let task = "- [ ] 1.1.1. Task.\n";
-        let sub_task = "- [ ] 1.1.1.1. Sub-task.\n";
+        let task = source_text("- [ ] 1.1.1. Task.\n");
+        let sub_task = source_text("- [ ] 1.1.1.1. Sub-task.\n");
         assert_eq!(
-            classify_root_list(&first_list(task), task).expect("task root"),
+            classify_root_list(&first_list(&task), &task).expect("task root"),
             RootListClass::Task,
         );
         assert_eq!(
-            classify_root_list(&first_list(sub_task), sub_task).expect("sub-task root"),
+            classify_root_list(&first_list(&sub_task), &sub_task).expect("sub-task root"),
             RootListClass::SubTask,
         );
     }

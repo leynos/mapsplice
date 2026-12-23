@@ -107,8 +107,17 @@ fn requirements(
     let mut collected = ItemRequirements::default();
     for token in tokens {
         match token {
-            CollectedToken::Anchor { anchor, location } => {
-                collect_anchor(&mut collected, anchor, location, known_anchors)?;
+            CollectedToken::Anchor {
+                anchor,
+                location,
+                zero_component,
+            } => {
+                collect_anchor(
+                    &mut collected,
+                    anchor.ok_or(zero_component),
+                    location,
+                    known_anchors,
+                )?;
             }
             CollectedToken::External { external, .. } => {
                 collected
@@ -129,16 +138,17 @@ fn requirements(
 /// Validate one anchor token and record it in first-occurrence order.
 fn collect_anchor(
     collected: &mut ItemRequirements,
-    anchor: Option<crate::roadmap::RoadmapAnchor>,
+    anchor: Result<crate::roadmap::RoadmapAnchor, Option<&'static str>>,
     location: Option<SourceLocation>,
     known_anchors: &std::collections::HashSet<String>,
 ) -> RoadmapResult<()> {
-    let Some(parsed) = anchor else {
-        return Err(RoadmapError::InvalidRoadmap {
-            message: "invalid dependency anchor token".to_owned(),
-            location,
-        });
-    };
+    let parsed = anchor.map_err(|zero_component| RoadmapError::InvalidRoadmap {
+        message: zero_component.map_or_else(
+            || "invalid dependency anchor token".to_owned(),
+            |level| format!("invalid dependency anchor token: {level} number 0 is invalid"),
+        ),
+        location,
+    })?;
     let number = parsed.to_string();
     if !known_anchors.contains(&number) {
         return Err(RoadmapError::DanglingDependency {

@@ -6,7 +6,7 @@
 
 use markdown::mdast::Node;
 
-use super::dependency_visitor::{DependencyVisitMode, visit_dependency_nodes};
+use super::{dependency_visitor::DependencyVisitMode, dependency_walker::visit_dependency_nodes};
 
 /// Visit children of a Markdown container while respecting excluded leaves.
 ///

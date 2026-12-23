@@ -14,6 +14,8 @@ mod metrics;
 mod nested_requires;
 #[path = "roadmap_ops/assertions.rs"]
 mod ops_assertions;
+#[path = "roadmap_ops/phase_zero.rs"]
+mod phase_zero;
 #[path = "support/ops.rs"]
 mod support;
 
@@ -41,6 +43,42 @@ use support::{
     Workspace,
     workspace,
 };
+
+/// One fragment-backed edit run through the CLI against a fresh workspace.
+#[derive(Clone, Copy)]
+struct FragmentEdit<'a> {
+    /// Target roadmap fixture written to `target.md`.
+    target: &'a str,
+    /// Fragment fixture written to `fragment.md`.
+    fragment: &'a str,
+    /// Rewriting command to invoke.
+    command: &'a str,
+    /// Addressed anchor, when the command takes one.
+    anchor: Option<&'a str>,
+    /// Whether insertion uses the `--after` option.
+    after: bool,
+}
+
+/// Write the fixtures and return the rendered standard output of one edit.
+fn render_fragment_edit(
+    workspace: TestResult<Workspace>,
+    edit: FragmentEdit<'_>,
+) -> TestResult<String> {
+    let test_workspace = workspace?;
+    test_workspace.write_target(edit.target)?;
+    test_workspace.write_fragment(edit.fragment)?;
+    let mut args = vec!["mapsplice", edit.command];
+    if edit.after {
+        args.push("--after");
+    }
+    args.push(test_workspace.target.as_str());
+    if let Some(anchor) = edit.anchor {
+        args.push(anchor);
+    }
+    args.push(test_workspace.fragment.as_str());
+    let outcome = run_from_args(args)?;
+    Ok(outcome.stdout.unwrap_or_default())
+}
 
 #[rstest]
 #[serial_test::serial(observability_metrics)]
@@ -81,63 +119,56 @@ fn append_emits_stdout_and_keeps_target_unchanged(workspace: TestResult<Workspac
     Ok(())
 }
 
-#[rstest]
-#[serial_test::serial(observability_metrics)]
-fn insert_before_phase_renumbers_later_phases_and_dependencies(
-    workspace: TestResult<Workspace>,
-) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace
-        .write_target(TARGET_TWO_PHASES)
-        .expect("target should be written");
-    test_workspace
-        .write_fragment(PHASE_FRAGMENT)
-        .expect("fragment should be written");
-
-    let outcome = run_from_args([
-        "mapsplice",
-        "insert",
-        test_workspace.target.as_str(),
-        "2",
-        test_workspace.fragment.as_str(),
-    ])
-    .expect("insert command should succeed");
-
-    let stdout = outcome.stdout.unwrap_or_default();
-    assert_contains(&stdout, "## 3. Phase two");
-    assert_contains(&stdout, "Requires 3.1.1.");
-    Ok(())
+/// One insert operation and the rendered fragments its output must contain.
+struct InsertCase {
+    /// Target roadmap fixture written to `target.md`.
+    target: &'static str,
+    /// Fragment fixture written to `fragment.md`.
+    fragment: &'static str,
+    /// Anchor to insert relative to.
+    anchor: &'static str,
+    /// Whether insertion uses the `--after` option.
+    after: bool,
+    /// Substrings expected in the rendered output.
+    expected: &'static [&'static str],
 }
 
 #[rstest]
-#[serial_test::serial(observability_metrics)]
-fn insert_after_task_renumbers_later_tasks_within_the_step(
-    workspace: TestResult<Workspace>,
-) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace
-        .write_target(TARGET_TWO_TASKS)
-        .expect("target should be written");
-    test_workspace
-        .write_fragment(TASK_FRAGMENT)
-        .expect("fragment should be written");
-
-    let outcome = run_from_args([
-        "mapsplice",
-        "insert",
-        "--after",
-        test_workspace.target.as_str(),
-        "1.1.1",
-        test_workspace.fragment.as_str(),
-    ])
-    .expect("insert-after command should succeed");
-
-    let stdout = outcome.stdout.unwrap_or_default();
-    assert_contains(&stdout, "- [ ] 1.1.2. Inserted task. Requires 1.1.2.");
-    assert_contains(
-        &stdout,
+#[case::before_phase(InsertCase {
+    target: TARGET_TWO_PHASES,
+    fragment: PHASE_FRAGMENT,
+    anchor: "2",
+    after: false,
+    expected: &["## 3. Phase two", "Requires 3.1.1."],
+})]
+#[case::after_task(InsertCase {
+    target: TARGET_TWO_TASKS,
+    fragment: TASK_FRAGMENT,
+    anchor: "1.1.1",
+    after: true,
+    expected: &[
+        "- [ ] 1.1.2. Inserted task. Requires 1.1.2.",
         "- [ ] 1.1.3. Second task. Depends on 1.1.1 and 1.1.2.",
-    );
+    ],
+})]
+#[serial_test::serial(observability_metrics)]
+fn insert_renumbers_surviving_items_and_dependencies(
+    workspace: TestResult<Workspace>,
+    #[case] case: InsertCase,
+) -> TestResult {
+    let stdout = render_fragment_edit(
+        workspace,
+        FragmentEdit {
+            target: case.target,
+            fragment: case.fragment,
+            command: "insert",
+            anchor: Some(case.anchor),
+            after: case.after,
+        },
+    )?;
+    for expected in case.expected {
+        assert_contains(&stdout, expected);
+    }
     Ok(())
 }
 
@@ -216,24 +247,16 @@ fn delete_phase_rewrites_downstream_identifiers(workspace: TestResult<Workspace>
 #[rstest]
 #[serial_test::serial(observability_metrics)]
 fn replace_phase_with_multiple_phases(workspace: TestResult<Workspace>) -> TestResult {
-    let test_workspace = workspace?;
-    test_workspace
-        .write_target(TARGET_TWO_PHASES)
-        .expect("target should be written");
-    test_workspace
-        .write_fragment(REPLACEMENT_FRAGMENT)
-        .expect("fragment should be written");
-
-    let outcome = run_from_args([
-        "mapsplice",
-        "replace",
-        test_workspace.target.as_str(),
-        "2",
-        test_workspace.fragment.as_str(),
-    ])
-    .expect("replace command should succeed");
-
-    let stdout = outcome.stdout.unwrap_or_default();
+    let stdout = render_fragment_edit(
+        workspace,
+        FragmentEdit {
+            target: TARGET_TWO_PHASES,
+            fragment: REPLACEMENT_FRAGMENT,
+            command: "replace",
+            anchor: Some("2"),
+            after: false,
+        },
+    )?;
     assert_contains(&stdout, "## 2. Replacement phase A");
     assert_contains(&stdout, "## 3. Replacement phase B");
     assert_contains(&stdout, "Requires 3.1.1.");

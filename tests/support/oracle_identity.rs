@@ -141,28 +141,33 @@ pub(super) fn sub_tasks_of_task(task: usize) -> Vec<ItemId> {
 
 /// The anchor an identity holds in the *unmodified* generated target.
 ///
-/// Fragment identities are numbered from `1` because a fragment is a standalone
-/// document whose own numbering the target numbering replaces on splice.
+/// `phase_origin` is `0` when the generator numbers its first phase zero and
+/// `1` otherwise. Fragment identities are numbered from `1` because a fragment
+/// is a standalone document whose own numbering the target numbering replaces
+/// on splice.
 #[must_use]
-pub(crate) fn old_anchor(id: ItemId) -> String {
+pub(crate) fn old_anchor(id: ItemId, phase_origin: usize) -> String {
     match id.level {
-        Level::Phase => (id.index + 1).to_string(),
+        Level::Phase => (id.index + phase_origin).to_string(),
         Level::Step => {
             let phase = id.index.div_euclid(STEPS_PER_PHASE);
             let offset = id.index.rem_euclid(STEPS_PER_PHASE);
-            format!("{}.{}", phase + 1, offset + 1)
+            format!("{}.{}", phase + phase_origin, offset + 1)
         }
         Level::Task if id.is_fragment() => (id.index - FRAGMENT_BASE + 1).to_string(),
         Level::Task => {
             let position = id.index.rem_euclid(TASKS_PER_STEP);
-            let step = old_anchor(ItemId::new(Level::Step, step_of_task(id.index)));
+            let step = old_anchor(
+                ItemId::new(Level::Step, step_of_task(id.index)),
+                phase_origin,
+            );
             format!("{step}.{}", position + 1)
         }
         Level::SubTask => {
             let position = id.index.rem_euclid(SUB_TASKS_PER_TAIL);
             let step = id.index.div_euclid(SUB_TASKS_PER_TAIL);
             let task = task_in_step(step, TASKS_PER_STEP - 1);
-            format!("{}.{}", old_anchor(task), position + 1)
+            format!("{}.{}", old_anchor(task, phase_origin), position + 1)
         }
     }
 }

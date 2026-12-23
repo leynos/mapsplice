@@ -487,6 +487,11 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   render-segment and export-text helpers, domain ownership of exact external
   requirement deduplication, and `concat!()` for a diagnostic string. The
   repairs are implemented and await validation and final review.
+- [x] (2026-12-23) At `f7ed7fc`, 1,701 tests, 16 active doctests and 403
+  workflow contracts passed. The review follow-up confirmed both warnings and
+  the diagnostic fix. Main then added phase zero in PR #324. The merge retains
+  its walker and zero-component diagnostics while using the shared clause-token
+  path for grouped and single-node references.
 - [ ] Validate the review repairs, renew the assessments, resolve review
   threads and verify the squash merge and main workflows. Record the final
   candidate and its dated gate results in the

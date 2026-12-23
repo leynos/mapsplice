@@ -2,33 +2,15 @@
 
 use super::{
     continuity::{ContinuityPlan, ItemPosition, Replacement, RetiredSubtree, continuity_for},
-    lookup::{
-        find_phase,
-        find_phase_index,
-        find_step,
-        find_step_parent_mut,
-        find_task,
-        find_task_parent_mut,
-    },
+    lookup::{find_step, find_step_parent_mut, find_task, find_task_parent_mut},
 };
 use crate::roadmap::{
-    PhaseNumber,
     RoadmapDocument,
     StepNumber,
     TaskNumber,
     error::RoadmapResult,
-    model::{PhaseSection, StepSection, TaskEntry},
+    model::{StepSection, TaskEntry},
 };
-
-/// Remove one phase by number.
-pub(super) fn delete_phase(
-    roadmap: &mut RoadmapDocument,
-    target: PhaseNumber,
-) -> RoadmapResult<()> {
-    let index = find_phase_index(roadmap, target)?;
-    roadmap.phases.remove(index);
-    Ok(())
-}
 
 /// Remove one step by number.
 pub(super) fn delete_step(roadmap: &mut RoadmapDocument, target: StepNumber) -> RoadmapResult<()> {
@@ -51,7 +33,7 @@ pub(super) fn delete_task(roadmap: &mut RoadmapDocument, target: TaskNumber) -> 
 /// [`Replacement`] reports how many items now occupy it, which is what
 /// descendant pairing needs. The count is read before the splice consumes the
 /// vector.
-fn splice_replacement<T>(
+pub(super) fn splice_replacement<T>(
     collection: &mut Vec<T>,
     index: usize,
     replacements: Vec<T>,
@@ -60,21 +42,6 @@ fn splice_replacement<T>(
     let count = replacements.len();
     collection.splice(index..=index, replacements);
     Replacement::new(position, count)
-}
-
-/// Replace one phase with the fragment's phases.
-pub(super) fn replace_phase(
-    roadmap: &mut RoadmapDocument,
-    target: PhaseNumber,
-    phases: Vec<PhaseSection>,
-) -> RoadmapResult<Replacement> {
-    let index = find_phase_index(roadmap, target)?;
-    Ok(splice_replacement(
-        &mut roadmap.phases,
-        index,
-        phases,
-        ItemPosition::Phase(index),
-    ))
 }
 
 /// Replace one step with the fragment's steps.
@@ -113,17 +80,6 @@ pub(super) fn replace_task(
             task: task_index,
         },
     ))
-}
-
-/// Replace one phase and continue the identities that stay in place.
-pub(super) fn replace_phase_with_continuity(
-    roadmap: &mut RoadmapDocument,
-    target: PhaseNumber,
-    phases: Vec<PhaseSection>,
-) -> RoadmapResult<ContinuityPlan> {
-    let retired = RetiredSubtree::phase(find_phase(roadmap, target)?);
-    let replacement = replace_phase(roadmap, target, phases)?;
-    Ok(continuity_for(roadmap, &retired, replacement))
 }
 
 /// Replace one step and continue the identities that stay in place.

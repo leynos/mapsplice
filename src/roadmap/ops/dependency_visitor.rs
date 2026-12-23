@@ -1,8 +1,8 @@
 //! Shared dependency traversal for rewrite and export collection.
 //!
 //! The traversal walks Markdown nodes and hands each run of adjacent text and
-//! break nodes to [`visit_text_group`]. Rewriting resolves anchors through a
-//! renumber plan and records anchorless keywords for warnings; collection
+//! break nodes to [`super::dependency_group::visit_text_group`]. Rewriting resolves anchors through
+//! a renumber plan and records anchorless keywords for warnings; collection
 //! retains every anchor and range but only distinct design-document references
 //! for the export adapter. Both share one scanner so they cannot disagree about
 //! what a clause contains.
@@ -17,10 +17,9 @@ use super::{
         model::{RenumberPlan, SourceId},
         source_location::source_locations_at,
     },
-    dependency_containers::visit_container_node,
     dependency_external::ExternalReference,
-    dependency_group::visit_text_group,
-    dependency_text::{ClauseTokenKind, clause_tokens, is_clause_text, rewrite_text_value},
+    dependency_text::{ClauseTokenKind, clause_tokens, rewrite_text_value},
+    dependency_walker::visit_dependency_nodes,
 };
 use crate::roadmap::{error::RoadmapError, source_location::SourceLocation};
 
@@ -29,6 +28,8 @@ use crate::roadmap::{error::RoadmapError, source_location::SourceLocation};
 pub(crate) enum CollectedToken {
     /// A roadmap anchor, valid or malformed.
     Anchor {
+        /// Invalid zero component below the phase level.
+        zero_component: Option<&'static str>,
         /// Parsed anchor, or `None` for a malformed dependency token.
         anchor: Option<RoadmapAnchor>,
         /// Source location of the text node containing the token.
@@ -120,29 +121,11 @@ pub(super) const fn mode_source_text<'a>(mode: &DependencyVisitMode<'a>) -> Opti
     }
 }
 
-/// Visit each Markdown node in order and rewrite eligible text descendants.
-///
-/// A footnote reference joins the surrounding text run, so `Requires
-/// 1.1.1[^note], 1.1.2.` keeps the anchor after the citation. Errors report
-/// unresolved dependency anchors from the traversal.
-pub(crate) fn visit_dependency_nodes(nodes: &mut [Node], mode: &mut DependencyVisitMode<'_>) {
-    // Only adjacent clause nodes can share a run. Every container forms a
-    // singleton so its checkbox policy is evaluated independently.
-    for group in
-        nodes.chunk_by_mut(|left, right| is_clause_text(Some(left)) && is_clause_text(Some(right)))
-    {
-        if is_clause_text(group.first()) {
-            visit_text_group(group, mode);
-        } else if let [node] = group
-            && !should_skip_checkbox(Some(node), mode)
-        {
-            visit_container_node(node, mode);
-        }
-    }
-}
-
 /// Skip checked list items when collecting content for their parent item.
-const fn should_skip_checkbox(node: Option<&Node>, mode: &DependencyVisitMode<'_>) -> bool {
+pub(super) const fn should_skip_checkbox(
+    node: Option<&Node>,
+    mode: &DependencyVisitMode<'_>,
+) -> bool {
     matches!(
         (node, mode),
         (
@@ -158,10 +141,19 @@ const fn should_skip_checkbox(node: Option<&Node>, mode: &DependencyVisitMode<'_
 /// Build a collected token from a clause token and its source location.
 pub(super) fn collected_token(
     kind: ClauseTokenKind,
+    raw: Option<&str>,
     location: Option<SourceLocation>,
 ) -> CollectedToken {
     match kind {
-        ClauseTokenKind::Anchor(anchor) => CollectedToken::Anchor { anchor, location },
+        ClauseTokenKind::Anchor(anchor) => CollectedToken::Anchor {
+            anchor,
+            location,
+            zero_component: if anchor.is_none() {
+                raw.and_then(super::super::anchor::zero_component_level)
+            } else {
+                None
+            },
+        },
         ClauseTokenKind::External(external) => CollectedToken::External { external, location },
         ClauseTokenKind::UnsupportedRange => CollectedToken::UnsupportedRange { location },
     }
@@ -221,12 +213,9 @@ pub(super) fn visit_single_text(text: &mut Text, mode: &mut DependencyVisitMode<
             let ranges: Vec<Range<usize>> =
                 tokens.iter().map(|token| token.range.clone()).collect();
             let locations = source_locations_at(text, *source_text, &ranges);
-            references.extend(
-                tokens
-                    .into_iter()
-                    .zip(locations)
-                    .map(|(token, location)| collected_token(token.kind, location)),
-            );
+            references.extend(tokens.into_iter().zip(locations).map(|(token, location)| {
+                collected_token(token.kind, text.value.get(token.range), location)
+            }));
         }
     }
 }

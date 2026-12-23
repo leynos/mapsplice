@@ -23,6 +23,7 @@ use super::{
     },
     dependency_text_group::{TextSegment, candidate_text_segment, flatten_text_group},
     dependency_visitor::{
+        CollectedToken,
         DependencyVisitMode,
         collected_token,
         mode_source_text,
@@ -93,20 +94,14 @@ fn record_group_tokens(
     };
     let mut locations =
         locate_group_ranges(visitor.nodes, mode_source_text(visitor.mode), &requests).into_iter();
-    for (token, (target, request)) in tokens.into_iter().zip(token_placements) {
+    for (token, (placement, request)) in tokens.into_iter().zip(token_placements) {
         let location = request.and_then(|_| locations.next().flatten());
-        if let Some((segment_index, range)) = target {
-            visitor.record_token(
-                ReplacementTarget {
-                    segment_index,
-                    range,
-                },
-                token.kind,
-                location,
-            );
-        } else {
-            visitor.record_spanning_token(&token, location);
-        }
+        let target = placement.map(|(segment_index, range)| ReplacementTarget {
+            segment_index,
+            range,
+        });
+        let collected = collected_token(token.kind, flattened.get(token.range), location);
+        visitor.record_token(target, collected);
     }
     if let Some(placements) = anchorless_placements {
         let keyword_locations = placements
@@ -159,42 +154,25 @@ struct ReplacementTarget {
 }
 
 impl TextGroupVisitor<'_, '_, '_> {
-    /// Collect a token or record its rewrite outcome at its source node.
-    ///
-    /// The rewrite path only moves anchors. External references and
-    /// unsupported ranges are left untouched by rewriting and recorded only by
-    /// collection, so the two modes cannot diverge on what is preserved.
-    fn record_token(
-        &mut self,
-        target: ReplacementTarget,
-        kind: ClauseTokenKind,
-        location: Option<SourceLocation>,
-    ) {
-        if matches!(self.mode, DependencyVisitMode::Rewrite { .. }) {
-            match kind {
-                ClauseTokenKind::Anchor(anchor) => {
-                    self.record_rewrite(anchor, target, location);
-                }
-                ClauseTokenKind::External(_) => {}
-                ClauseTokenKind::UnsupportedRange => self.record_unsupported_range(location),
-            }
+    /// Collect every token, but only rewrite anchors contained in one node.
+    fn record_token(&mut self, target: Option<ReplacementTarget>, token: CollectedToken) {
+        if let DependencyVisitMode::Collect { references, .. } = self.mode {
+            references.push(token);
             return;
         }
-        if let DependencyVisitMode::Collect { references, .. } = self.mode {
-            references.push(collected_token(kind, location));
-        }
-    }
-
-    /// Record a token whose span crosses a hard break at its starting node.
-    fn record_spanning_token(&mut self, token: &ClauseToken, location: Option<SourceLocation>) {
-        if matches!(self.mode, DependencyVisitMode::Rewrite { .. }) {
-            if matches!(token.kind, ClauseTokenKind::UnsupportedRange) {
+        match (token, target) {
+            (
+                CollectedToken::Anchor {
+                    anchor, location, ..
+                },
+                Some(destination),
+            ) => {
+                self.record_rewrite(anchor, destination, location);
+            }
+            (CollectedToken::UnsupportedRange { location }, _) => {
                 self.record_unsupported_range(location);
             }
-            return;
-        }
-        if let DependencyVisitMode::Collect { references, .. } = self.mode {
-            references.push(collected_token(token.kind.clone(), location));
+            (CollectedToken::Anchor { .. }, None) | (CollectedToken::External { .. }, _) => {}
         }
     }
 

@@ -11,6 +11,7 @@ use super::{
     parse_phase_heading,
     parse_step_heading,
     step_accumulator::StepAccumulator,
+    zero_heading_error,
 };
 use crate::roadmap::{
     RoadmapAnchor,
@@ -151,6 +152,9 @@ impl<'source> DocumentParser<'source> {
             return Ok(());
         }
 
+        if let Some(error) = zero_heading_error(&heading, self.source_text) {
+            return Err(error);
+        }
         let location = heading
             .position
             .as_ref()

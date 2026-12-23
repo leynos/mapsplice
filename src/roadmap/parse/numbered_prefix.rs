@@ -8,6 +8,7 @@
 
 use markdown::mdast::Text;
 
+use super::super::anchor::{invalid_anchor_text, zero_component_level};
 use crate::roadmap::{
     PhaseNumber,
     RoadmapAnchor,
@@ -43,7 +44,7 @@ pub(super) fn source_prefix_span(
 ) -> RoadmapResult<SourcePrefix> {
     let parsed = anchor_kernel::split_numbered_prefix_source(source, start, end).map_err(|_| {
         RoadmapError::InvalidAnchor {
-            anchor: source.get(start..end).unwrap_or_default().to_owned(),
+            anchor: invalid_anchor_text(source.get(start..end).unwrap_or_default()),
         }
     })?;
     Ok(match parsed {
@@ -65,9 +66,10 @@ pub(super) fn source_prefix(text: &Text, source: &str) -> RoadmapResult<SourcePr
 
 /// Build a typed anchor from canonical components.
 ///
-/// The kernel guarantees one to four positive components, so the only possible
-/// failure is the typed constructor rejecting a value it cannot represent; the
-/// original text is retained for that diagnostic.
+/// The kernel guarantees one to four canonical components with only the phase
+/// allowed to be zero, so the only possible failure is a typed constructor
+/// rejecting a zero descendant; the original text is retained for that
+/// diagnostic.
 pub(super) fn anchor_from_parts(
     parts: AnchorParts,
     original: &str,
@@ -156,3 +158,6 @@ pub(super) fn split_numbered_prefix(
         })?;
     Ok((anchor, remainder.trim_start().to_owned()))
 }
+
+/// Explain a forbidden zero below the phase, for example the step in 1.0.
+pub(super) fn zero_component(text: &str) -> Option<&'static str> { zero_component_level(text) }

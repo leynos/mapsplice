@@ -19,9 +19,107 @@ use super::{
     visit_dependency_nodes,
 };
 use crate::roadmap::{
+    RoadmapAnchor,
     model::{RenumberPlan, SourceId},
+    parse_anchor,
     source_location::SourceLocation,
 };
+
+/// Run Rewrite mode over a node group with an empty plan.
+fn rewrite_group(
+    nodes: &mut [Node],
+    source: &str,
+) -> (
+    u64,
+    Vec<RoadmapAnchor>,
+    Option<SourceLocation>,
+    Vec<Option<SourceLocation>>,
+) {
+    let plan = RenumberPlan::default();
+    let mut rewrite_count = 0_u64;
+    let mut unresolved = Vec::new();
+    let mut unresolved_location = None;
+    let mut anchorless = Vec::new();
+    visit_dependency_nodes(
+        nodes,
+        &mut DependencyVisitMode::Rewrite {
+            source: SourceId::Target,
+            source_text: Some(source),
+            plan: &plan,
+            rewrite_count: &mut rewrite_count,
+            unresolved: &mut unresolved,
+            unresolved_location: &mut unresolved_location,
+            unsupported_range_error: &mut None,
+            anchorless: &mut anchorless,
+        },
+    );
+    (rewrite_count, unresolved, unresolved_location, anchorless)
+}
+
+#[test]
+fn collect_and_rewrite_share_candidates_but_only_rewrite_reports_anchorless() {
+    let source = "Requires 1.1.1. Requires none.";
+    let mut nodes = [
+        text_node("Requires 1.1.1. ", 0),
+        text_node("Requires none.", 16),
+    ];
+    let before = nodes.clone();
+    let mut references = Vec::new();
+    visit_dependency_nodes(
+        &mut nodes,
+        &mut DependencyVisitMode::Collect {
+            references: &mut references,
+            source_text: Some(source),
+            skip_checkbox_items: false,
+        },
+    );
+    let anchor = parse_anchor("1.1.1").expect("fixture anchor should parse");
+    let expected_candidate = CollectedToken::Anchor {
+        anchor: Some(anchor),
+        zero_component: None,
+        location: Some(SourceLocation {
+            line: 1,
+            column: 10,
+        }),
+    };
+    assert_eq!(
+        references,
+        vec![expected_candidate.clone()],
+        "Collect should record the candidate and no anchorless clause"
+    );
+    assert_eq!(
+        nodes, before,
+        "Collect must leave the visited nodes unchanged"
+    );
+
+    let (rewrite_count, unresolved, unresolved_location, anchorless) =
+        rewrite_group(&mut nodes, source);
+    assert_eq!(
+        unresolved_location,
+        Some(SourceLocation {
+            line: 1,
+            column: 10
+        }),
+        "Rewrite should locate an unresolved candidate at the Collect location"
+    );
+    assert_eq!(
+        unresolved,
+        vec![anchor],
+        "Rewrite should expose the same candidate as an unresolved reference"
+    );
+    assert_eq!(
+        anchorless,
+        vec![Some(SourceLocation {
+            line: 1,
+            column: 17
+        })],
+        "Rewrite should record the anchorless keyword location"
+    );
+    assert_eq!(
+        rewrite_count, 0,
+        "an unmapped candidate should not count as rewritten"
+    );
+}
 
 /// Build a text node with a one-line source position starting at `offset`.
 fn text_node(value: &str, offset: usize) -> Node {
