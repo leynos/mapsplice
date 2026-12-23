@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use markdown::mdast::Node;
 
-use super::{continuation_cut, dedent_definition};
+use super::{continuation_cut, dedent_definition, source_lines};
 use crate::roadmap::footnote::definition_label;
 
 /// Source fragments keyed by the original definition's unique source offset.
@@ -66,7 +66,7 @@ impl DefinitionSources {
             return Self::default();
         };
         let mut projection = Projection {
-            lines: block.split_inclusive('\n').collect(),
+            lines: source_lines(block).collect(),
             first_line: position.start.line,
             openers: BTreeMap::new(),
             replaced,
@@ -265,7 +265,7 @@ fn quote_blank(continuation: &str) -> &str {
 
 /// Attach the opener once, then use indentation for later paragraphs.
 fn append_survivor(rendered: &mut String, part: &Survivor, opener: &str, continuation: &str) {
-    for (index, line) in part.raw.split_inclusive('\n').enumerate() {
+    for (index, line) in source_lines(&part.raw).enumerate() {
         if line.trim_matches(['\r', '\n']).is_empty() {
             rendered.push_str(quote_blank(continuation));
         } else {
@@ -299,7 +299,7 @@ fn restore_list_marker(raw: &mut String, offset: usize, marker: &str) {
     };
     let depth = continuation.matches('>').count();
     let mut following = tail;
-    for line in tail.split_inclusive('\n') {
+    for line in source_lines(tail) {
         if !is_container_blank(line, depth) {
             break;
         }
@@ -320,7 +320,15 @@ fn is_container_blank(line: &str, depth: usize) -> bool {
 }
 
 /// Reuse the original line ending at a splice boundary.
-fn line_ending(line: &str) -> &'static str { if line.ends_with("\r\n") { "\r\n" } else { "\n" } }
+fn line_ending(line: &str) -> &'static str {
+    if line.ends_with("\r\n") {
+        "\r\n"
+    } else if line.ends_with('\r') {
+        "\r"
+    } else {
+        "\n"
+    }
+}
 
 #[cfg(test)]
 mod tests {

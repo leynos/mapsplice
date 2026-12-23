@@ -239,6 +239,9 @@ If the source or span is unavailable, the renderer uses canonical Markdown. Both
 block, `restore_list_marker` calls `continuation_cut` to locate the surviving
 content. These operations share `ContainerPrefix`, which accounts for quote
 padding and tab stops and retains unused columns of a partially consumed tab.
+The adapter locates openers with the existing `checked_line_start` kernel. Its
+private `source_lines` iterator keeps each CR, LF or CRLF terminator intact for
+indentation changes and projection.
 
 `src/roadmap/definition_source/projection.rs` owns `DefinitionSources`, keyed
 by the definition opener offset. Its source projection retains surviving lines

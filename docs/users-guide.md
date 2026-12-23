@@ -104,6 +104,11 @@ the outer definition survives; any non-conflicting definition nested inside the
 removed copy takes its place inside the surviving definition, preserving the
 original order between surviving duplicate labels.
 
+Rescue moves the footnote itself. If it contains `[guide][manual]`, deleting
+the section containing a separate `[manual]: …` link definition removes that
+destination. Keep shared link definitions in the preamble or write an inline
+link inside the footnote so its destination travels with it.
+
 Byte preservation is tracked per block and nested definition. An unchanged
 definition inside a rewritten list keeps its original source bytes. Split or
 pruned definitions retain their surviving original source lines, adjusting
@@ -126,7 +131,10 @@ Anchors on the command line map directly to those levels:
 - `8.2.3.1` targets an addendum sub-task
 
 Fragments supplied to `insert` and `replace` must contain one or more sibling
-items at the same level as the target anchor.
+items at the same level as the target anchor. A task or sub-task fragment
+contains exactly one top-level list. Indent a footnote definition inside its
+item, or put a standalone definition in the roadmap or a phase or step body. A
+standalone definition after the fragment list would be a second root block.
 
 ### Anchor and list recognition
 

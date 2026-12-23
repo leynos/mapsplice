@@ -36,10 +36,8 @@ pub(super) fn preserved_definition(
     let position = node.position()?;
     let document = source?;
     let raw = document.get(position.start.offset..position.end.offset)?;
-    let line_start = document
-        .get(..position.start.offset)?
-        .rfind('\n')
-        .map_or(0, |index| index + 1);
+    let line_start =
+        super::source_span_kernel::checked_line_start(document, position.start.offset)?;
     let prefix = document.get(line_start..position.start.offset)?;
     if prefix.bytes().all(|byte| matches!(byte, b' ' | b'\t'))
         && indentation_width(prefix.as_bytes()) == indent
@@ -49,11 +47,29 @@ pub(super) fn preserved_definition(
     Some(dedent_definition(raw, prefix, indent))
 }
 
+/// Yield complete source lines without normalizing CR, LF or CRLF.
+fn source_lines(mut source: &str) -> impl Iterator<Item = &str> {
+    std::iter::from_fn(move || {
+        if source.is_empty() {
+            return None;
+        }
+        let end = source.find(['\r', '\n']).map_or(source.len(), |index| {
+            let pair = source
+                .get(index..)
+                .is_some_and(|tail| tail.starts_with("\r\n"));
+            index + if pair { 2 } else { 1 }
+        });
+        let (line, rest) = source.split_at_checked(end)?;
+        source = rest;
+        Some(line)
+    })
+}
+
 /// Remove enclosing list and quote syntax while retaining definition content bytes.
 fn dedent_definition(raw: &str, prefix: &str, indent: usize) -> String {
     let parts = ContainerPrefix::parse(prefix.as_bytes());
     let mut rendered = String::new();
-    for (index, line) in raw.split_inclusive('\n').enumerate() {
+    for (index, line) in source_lines(raw).enumerate() {
         let content = if index == 0 {
             line.to_owned()
         } else {
@@ -194,7 +210,7 @@ impl ContainerPrefix {
             let tail = line.get(bytes..)?;
             match part {
                 PrefixPart::Indent(width) => {
-                    let target = column + width;
+                    let target = column - remainder + width;
                     let (consumed, end) = indentation_cut(tail, column, target);
                     remainder = end.checked_sub(target)?;
                     column = end;
@@ -203,6 +219,7 @@ impl ContainerPrefix {
                 PrefixPart::Quote => {
                     let length = quote_prefix_length(tail.as_bytes());
                     (length > 0).then_some(())?;
+                    let start = column;
                     column = tail
                         .as_bytes()
                         .get(..length)?
@@ -210,7 +227,8 @@ impl ContainerPrefix {
                         .copied()
                         .fold(column, advance_column);
                     bytes += length;
-                    remainder = 0;
+                    // A quote consumes at most one column of tab padding.
+                    remainder = column - start - length;
                 }
             }
         }
@@ -287,6 +305,8 @@ mod tests {
         "[^n]:   first\n    second"
     )]
     #[case::quote("> [^n]:   first\n>     second", "[^n]:   first\n    second")]
+    #[case::bare_cr("Intro\r\r> [^n]: first\r>     second", "[^n]: first\r    second")]
+    #[case::quote_tab("> [^n]: first\n>\n>\t      code", "[^n]: first\n\n        code")]
     #[case::varying_quotes("> > [^n]: first\n>>\n>>     second", "[^n]: first\n\n    second")]
     #[case::crlf(
         "- bullet\r\n\r\n  [^n]:   first\r\n      second",
