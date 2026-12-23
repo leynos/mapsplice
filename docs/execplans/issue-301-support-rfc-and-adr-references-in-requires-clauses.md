@@ -496,6 +496,21 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   Verus proofs passed. The review exposed stray delimiters around a later
   formatted clause. The classifier now checks delimiter provenance at both
   ends, with export cases for a following plain or strong label.
+- [x] (2026-12-23) At `f922a19`, the external lexer rejects en-dash
+  internal-reference ranges such as `H4–H5` and reports the full range with
+  located endpoints. Rendering also preserves an adjacent strong label after a
+  complete dependency clause. Full local gates and hosted CI passed with 1,763
+  tests, 16 active doctests and five ignored doctests.
+- [x] (2026-12-23) At `14978c3`, removed nested emphasis markers that remained
+  around a complete dependency clause, preserving surrounding formatted prose.
+  Full local gates and hosted CI passed with 1,765 tests, 16 active doctests,
+  five ignored doctests, 403 workflow contracts and 46 Verus proofs. The final
+  candidate's gate record is linked from the published
+  [review record](https://github.com/leynos/mapsplice/pull/309#issuecomment-7922238446).
+- [x] (2026-12-23) Review 6486891246 identified abbreviated ranges and
+  neighbouring formatting spans. Both endpoint spellings now reject a
+  digit-only upper bound. The projection pairs actual formatting nodes and
+  removes markers only around a complete clause.
 - [ ] Validate the review repairs, renew the assessments, resolve review
   threads and verify the squash merge and main workflows. Record the final
   candidate and its dated gate results in the
@@ -521,6 +536,13 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   `byte_at(..) .is_some_and(u8::is_ascii_alphanumeric)` sites. Impact: helper
   sites that own the byte use `|byte| byte.is_ascii_*()` closures; sites reading
   `bytes.get(..)` keep the method reference because that yields `Option<&u8>`.
+- Observation: RFC/ADR references exposed two adjacent formatting boundaries.
+  En-dash ranges looked like separate references unless the lexer treated the
+  whole span as unsupported, and a complete clause could leave emphasis
+  delimiters in prose recovered after it. The lexer now reports hyphen and
+  en-dash ranges with both endpoints; render segments carry opening and closing
+  delimiter provenance so export classification trims only delimiters belonging
+  to the clause. Both behaviours have regression coverage.
 - Observation: the shared Cargo build directory is locked by this worktree's
   `rust-analyzer` full-targets check, which re-runs on each save and queues in
   the same compile-admission pool. Builds therefore progressed slowly but
@@ -1062,3 +1084,13 @@ merge.
   and project aliases resembling documents. Share recognized spans between
   ownership and warning lookup. Defer project alias positions to the existing
   selector parser. Cover both paths through export and local renumbering.
+
+- D16. Decision: reject en-dash ranges such as `H4–H5` alongside hyphen
+  ranges. Rationale: both spellings express a range of internal references,
+  while the supported grammar accepts individual references separated by commas
+  or `and`. Treating the en dash as punctuation would silently accept an
+  incomplete list. The lexer reports the complete range so both endpoints are
+  available to the source-location mapper. The design contract is recorded in
+  `docs/mapsplice-design.md` and the export diagnostic in
+  `docs/roadmap-export-format.md`. Date/Author: 2026-12-23, implementation
+  decision.

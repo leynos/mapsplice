@@ -349,6 +349,8 @@ fn a_dotted_internal_reference_is_not_exported_as_a_prefix(
 #[rstest]
 #[case("H4-H5")]
 #[case("H4–H5")]
+#[case("G1-3")]
+#[case("G1–3")]
 fn an_internal_reference_range_is_rejected(
     workspace: TestResult<Workspace>,
     #[case] range: &str,

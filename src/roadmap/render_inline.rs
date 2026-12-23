@@ -32,6 +32,8 @@ enum InlineMode {
 /// substitutes whitespace for it, so a `Requires` keyword before it still shares
 /// a group with the anchors after it.
 pub(in crate::roadmap) struct RenderSegment {
+    /// Opening or closing edge of a Markdown formatting node, when present.
+    pub(crate) edge: Option<FormattingEdge>,
     /// The rendered characters.
     pub(crate) text: String,
     /// Whether the dependency collector scans these characters as clause text.
@@ -40,10 +42,20 @@ pub(in crate::roadmap) struct RenderSegment {
     pub(crate) grouped: bool,
 }
 
+/// Direction of a wrapper emitted by the inline renderer.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::roadmap) enum FormattingEdge {
+    /// Opening marker before the child segments.
+    Open,
+    /// Closing marker after the child segments.
+    Close,
+}
+
 impl RenderSegment {
     /// A run the collector does not scan and that ends its current group.
     pub(crate) fn masked(text: impl Into<String>) -> Self {
         Self {
+            edge: None,
             text: text.into(),
             scanned: false,
             grouped: false,
@@ -57,6 +69,7 @@ impl RenderSegment {
     /// but it is not dependency text, so no token may be recognized in it.
     pub(crate) fn masked_continuous(text: impl Into<String>) -> Self {
         Self {
+            edge: None,
             text: text.into(),
             scanned: false,
             grouped: true,
@@ -66,6 +79,7 @@ impl RenderSegment {
     /// A run the collector scans.
     fn scanned(text: impl Into<String>) -> Self {
         Self {
+            edge: None,
             text: text.into(),
             scanned: true,
             grouped: true,
@@ -222,9 +236,15 @@ fn render_wrapped(
     children: &[Node],
     mode: InlineMode,
 ) -> RoadmapResult<Vec<RenderSegment>> {
-    let mut segments = vec![RenderSegment::masked(marker)];
+    let mut segments = vec![RenderSegment {
+        edge: Some(FormattingEdge::Open),
+        ..RenderSegment::masked(marker)
+    }];
     segments.extend(render_inline_children(children, mode)?);
-    segments.push(RenderSegment::masked(marker));
+    segments.push(RenderSegment {
+        edge: Some(FormattingEdge::Close),
+        ..RenderSegment::masked(marker)
+    });
     Ok(segments)
 }
 

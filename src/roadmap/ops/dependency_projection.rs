@@ -9,10 +9,15 @@
 //! dependency token only when a `Requires` keyword shares its group — exactly
 //! the collector's rule, so the two never disagree.
 
+use std::collections::HashMap;
+
 use markdown::mdast::Node;
 
 use super::dependency_text::dependency_keywords;
-use crate::roadmap::{error::RoadmapResult, render::inline::render_inline_export_segments};
+use crate::roadmap::{
+    error::RoadmapResult,
+    render::inline::{FormattingEdge, RenderSegment, render_inline_export_segments},
+};
 
 /// A per-byte "the collector scans this" mask over a paragraph's rendered text.
 ///
@@ -36,6 +41,8 @@ use crate::roadmap::{error::RoadmapResult, render::inline::render_inline_export_
 /// opaque marker. Classification then agrees with collection about where the
 /// clause ends, without reading a document number out of a citation label.
 pub(super) struct ScanMask {
+    /// Inner byte bounds of each formatting node mapped to its outer bounds.
+    wrappers: HashMap<(usize, usize), (usize, usize)>,
     /// `scanned[i]` is true when rendered byte `i` came from scanned nodes.
     scanned: Vec<bool>,
     /// `grouped[i]` is true when rendered byte `i` continues the collector run.
@@ -52,7 +59,44 @@ pub(super) struct ScanMask {
     citation: Vec<bool>,
 }
 
+/// Match whole formatting nodes, including nested emphasis. Whitespace
+/// collapse preserves every non-space character in source order, so only
+/// these characters need to be aligned to recover marker offsets.
+fn formatting_bounds(
+    segments: &[RenderSegment],
+    rendered: &str,
+) -> HashMap<(usize, usize), (usize, usize)> {
+    let mut positions = rendered.char_indices().filter(|(_, c)| !c.is_whitespace());
+    let mut stack = Vec::new();
+    let mut bounds = HashMap::new();
+    for segment in segments {
+        let count = segment.text.chars().filter(|c| !c.is_whitespace()).count();
+        let first = positions
+            .by_ref()
+            .take(count)
+            .fold(None, |first, (offset, _)| first.or(Some(offset)));
+        let (Some(edge), Some(start)) = (segment.edge, first) else {
+            continue;
+        };
+        let end = start + segment.text.len();
+        match edge {
+            FormattingEdge::Open => stack.push((start, end)),
+            FormattingEdge::Close => {
+                if let Some((opening, inner)) = stack.pop() {
+                    bounds.insert((inner, start), (opening, end));
+                }
+            }
+        }
+    }
+    bounds
+}
+
 impl ScanMask {
+    /// Expand only a complete node's contents to include its paired markers.
+    pub(super) fn enclosing_pair(&self, left: usize, right: usize) -> Option<(usize, usize)> {
+        self.wrappers.get(&(left, right)).copied()
+    }
+
     /// Build the mask for a paragraph whose rendered text is `rendered`.
     ///
     /// The returned mask indexes `rendered.trim_start()`, because that is the
@@ -114,6 +158,7 @@ impl ScanMask {
             })
             .collect();
         Ok(Self {
+            wrappers: formatting_bounds(&segments, rendered.trim_start()),
             scanned: scanned.get(trimmed_start..).unwrap_or_default().to_vec(),
             grouped,
             groups,

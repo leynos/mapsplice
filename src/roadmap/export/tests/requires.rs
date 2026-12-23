@@ -135,6 +135,8 @@ fn first_inline(source: &str) -> Node {
 )]
 // A formatted anchor in a multi-clause paragraph keeps its closing `**` with
 // its opening one, rather than leaving a stray marker as prose.
+#[case::adjacent_emphasis("Requires 1.1.1. **Success: keep**Requires ADR-003*Tail*", RequiresParagraph::ClauseWithProse("**Success: keep** *Tail*".to_owned()))]
+#[case::adjacent_strong("Requires 1.1.1. **Success: keep**Requires ADR-003**Tail**", RequiresParagraph::ClauseWithProse("**Success: keep** **Tail**".to_owned()))]
 #[case::two_clauses_formatted_anchor(
     "Requires **1.1.1**. Requires 1.1.2.",
     RequiresParagraph::ClauseWithProse("**1.1.1**.".to_owned())

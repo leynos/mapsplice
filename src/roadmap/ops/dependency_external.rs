@@ -293,7 +293,12 @@ fn consume_reference_tail(bytes: &[u8], letters_end: usize) -> Option<usize> {
 /// Detect hyphen and en-dash ranges such as `H4-H5` and `H4–H5`.
 fn range_after(value: &str, end: usize) -> Option<usize> {
     let second = value.get(end..)?.strip_prefix(['-', '–'])?;
-    let letters_end = consume_letters(value.as_bytes(), value.len() - second.len())?;
+    let start = value.len() - second.len();
+    let letters_end = if second.as_bytes().first().is_some_and(u8::is_ascii_digit) {
+        start
+    } else {
+        consume_letters(value.as_bytes(), start)?
+    };
     consume_reference_tail(value.as_bytes(), letters_end)
 }
 

@@ -123,13 +123,16 @@ boundary, and roadmap domain modules:
   because the JSON is data rather than Markdown source. Formatting nodes keep
   their Markdown delimiters in both modes and render their children in the same
   mode; export-side text must not reuse the rewriter's escaping.
-  `RenderSegment` carries rendered text and `scanned` and `grouped` flags.
-  `render_inline_export_segments` returns these tagged segments; the string
-  renderers concatenate their text. The export projection uses the flags to
-  scan only dependency text and exclude masked content while preserving group
-  boundaries for footnotes and hard breaks. `dependency_projection` calls the
-  segment renderer for domain paragraph classification. `render_text` renders
-  export text and collapses whitespace.
+  `RenderSegment` carries rendered text and `scanned` and `grouped` flags. Its
+  optional `FormattingEdge` marks the start or end of a formatting node.
+  `ScanMask` pairs those edges in `formatting_bounds` so clause removal keeps
+  delimiters belonging to neighbouring prose. `render_inline_export_segments`
+  returns these tagged segments; the string renderers concatenate their text.
+  The export projection uses the flags to scan only dependency text and exclude
+  masked content while preserving group boundaries for footnotes and hard
+  breaks. `dependency_projection` calls the segment renderer for domain
+  paragraph classification. `render_text` renders export text and collapses
+  whitespace.
 - The private `anchor::deserialize` module, implemented in
   `src/roadmap/anchor_deserialize.rs`, validates serialized phase, step, task,
   and sub-task numbers through their domain constructors.
@@ -240,8 +243,13 @@ The dependency scanner shares a private `ByteCursor` between anchor and
 document recognition so a byte offset stays paired with its source.
 `DependencyText` owns keyword boundaries and clause context for both paths.
 Within the external dependency module, `ContextToken` handles punctuation
-around citation cues. These borrowed views operate on text only. The Markdown
-visitor maps their ranges to source locations and applies edits.
+around citation cues.
+`external_dependency::project_context::is_project_alias_at` checks whether a
+candidate starts a recognized project alias before a numeric span is treated as
+an external selector. `dependency_bytes::anchor_candidate_at` returns a bounded
+candidate range for the domain clause scanner. These borrowed views operate on
+text only. The Markdown visitor maps their ranges to source locations and
+applies edits.
 
 ## 4. Roadmap export schema changes
 
@@ -256,7 +264,9 @@ pre-commit quality gates must pass before the change is reviewed.
 Within the export drift module, `compare_numbered` matches phases, steps and
 tasks by number and reports additions and removals. Each callback compares the
 matched item's fields and children. Use `DriftReport::value` only for fields
-with a stable debug representation. Project prerequisites and design documents
+with a stable debug representation. `DriftReport` in
+`src/roadmap/export/drift_report.rs` formats scalar, ordered-list, external
+requirement and table differences. Project prerequisites and design documents
 retain their own formatting.
 
 The task-level `external_requires` field and its shared project-alias and

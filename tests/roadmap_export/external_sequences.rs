@@ -87,6 +87,7 @@ fn a_keyword_label_keeps_the_following_dotted_reference_documentary(
 #[rstest]
 #[case::nested_emphasis("***Requires ADR-0003.*** Success: keep.")]
 #[case::nested_strikethrough("~~**Requires ADR-0003.**~~ Success: keep.")]
+#[case::adjacent_label("**Requires ADR-0003**Success: keep.")]
 #[case::strong_clause("**Requires ADR-0003.** Success: keep.")]
 #[case::emphasized_clause("*Requires ADR-0003.* Success: keep.")]
 #[case::strong_label("Requires ADR-0003. **Success:** keep.")]

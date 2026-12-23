@@ -156,6 +156,8 @@ fn a_second_document_ends_the_first_reference_list() {
 #[rstest]
 #[case("RFC-0002 H4-H5")]
 #[case("RFC-0002 H4–H5")]
+#[case("RFC-0002 G1-3")]
+#[case("RFC-0002 G1–3")]
 fn a_range_of_internal_references_is_rejected(#[case] source: &str) {
     let error = scan(source, 0).expect_err("a range is not supported");
 

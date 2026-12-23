@@ -202,20 +202,10 @@ fn prose_between_clauses(
 /// from the preceding gap and start the next gap after the closing delimiter.
 /// Literal punctuation and formatting around retained prose stay in place.
 fn absorb_clause_formatting(text: &str, scanned: &ScanMask, start: &mut usize, end: &mut usize) {
-    let enclosing_pair = |left: usize, right: usize| {
-        ["**", "~~", "*"].into_iter().find_map(|marker| {
-            let opening = left.checked_sub(marker.len())?;
-            let after = right + marker.len();
-            let is_marker = |range: std::ops::Range<usize>| {
-                text.get(range.clone()) == Some(marker) && scanned.is_delimiter(range)
-            };
-            (is_marker(opening..left) && is_marker(right..after)).then_some((opening, after))
-        })
-    };
     let mut closing = *end + count_leading_trim(text, *end);
     // Each matched layer moves both boundaries outwards, including mixed
     // nesting such as strikethrough around strong emphasis.
-    while let Some((opening, after)) = enclosing_pair(*start, closing) {
+    while let Some((opening, after)) = scanned.enclosing_pair(*start, closing) {
         *start = opening;
         *end = after;
         closing = after;
