@@ -112,6 +112,12 @@ rendering. Raw reference-style image syntax in surviving definition content is
 preserved. Canonical inline text also uses the original source spelling for
 footnote references when available.
 
+When an edit requires canonical Markdown rendering, inline images such as
+`![Map](map.png "Overview")` retain their alternative text, destination and
+optional title. Inline HTML and reference-style links and images still fail
+when they require canonical rendering. JSON export still rejects images in
+exported text and skips the contents of footnote definitions.
+
 Anchors on the command line map directly to those levels:
 
 - `8` targets a phase
@@ -947,7 +953,8 @@ for the upstream rules.
 - a `complete --detail` ordinal is zero or exceeds the item's unnumbered detail
   count
 - unsupported heading structure appears inside the roadmap body
-- unsupported inline HTML appears in rendered roadmap text
+- canonical Markdown rendering encounters inline HTML or a reference-style
+  link or image. Inline images with an explicit destination are supported
 - a valid `Requires` dependency reference cannot be resolved to a roadmap item
   after a structural edit; `complete` does not validate dependencies
 
