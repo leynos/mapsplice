@@ -82,3 +82,35 @@ fn a_keyword_label_keeps_the_following_dotted_reference_documentary(
         "the keyword label should stay with its document while the dotted suffix remains prose",
     )
 }
+
+/// Only formatting around a complete dependency clause should disappear.
+#[rstest]
+#[case::strong_clause("**Requires ADR-0003.** Success: keep.")]
+#[case::emphasized_clause("*Requires ADR-0003.* Success: keep.")]
+#[case::strong_label("Requires ADR-0003. **Success:** keep.")]
+fn formatted_clauses_preserve_the_following_entry(
+    workspace: TestResult<Workspace>,
+    #[case] tail: &str,
+) -> TestResult {
+    let test_workspace = workspace?;
+    let source = format!(
+        "## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task.\n  - Requires RFC-0002. {tail}\n"
+    );
+    let document = export_document(&test_workspace, &source)?;
+    require_equal(
+        task_external(&document, 0)?,
+        &serde_json::json!([
+            {"document": "RFC-0002", "refs": []},
+            {"document": "ADR-0003", "refs": []},
+        ]),
+        "both design documents should survive clause removal",
+    )?;
+    let entries = task_value(&document, 0)?
+        .get("entries")
+        .ok_or("missing entries")?;
+    require_equal(
+        entries,
+        &serde_json::json!([{"key":"Success","value":"keep.","entries":[],"table":null}]),
+        "clause delimiters must not obscure the following label",
+    )
+}

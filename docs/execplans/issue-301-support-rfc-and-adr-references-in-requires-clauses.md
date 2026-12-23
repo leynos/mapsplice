@@ -492,6 +492,10 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   the diagnostic fix. Main then added phase zero in PR #324. The merge retains
   its walker and zero-component diagnostics while using the shared clause-token
   path for grouped and single-node references.
+- [x] (2026-12-23) Integrated main at `8aa9b2f`. All 1,756 tests and 46
+  Verus proofs passed. The review exposed stray delimiters around a later
+  formatted clause. The classifier now checks delimiter provenance at both
+  ends, with export cases for a following plain or strong label.
 - [ ] Validate the review repairs, renew the assessments, resolve review
   threads and verify the squash merge and main workflows. Record the final
   candidate and its dated gate results in the

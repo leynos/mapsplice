@@ -153,16 +153,22 @@ fn a_second_document_ends_the_first_reference_list() {
     );
 }
 
-#[test]
-fn a_range_of_internal_references_is_rejected() {
-    let error = scan("RFC-0002 H4-H5", 0).expect_err("a range is not supported");
+#[rstest]
+#[case("RFC-0002 H4-H5")]
+#[case("RFC-0002 H4–H5")]
+fn a_range_of_internal_references_is_rejected(#[case] source: &str) {
+    let error = scan(source, 0).expect_err("a range is not supported");
 
     assert!(
         error.message.contains("H4-H5"),
         "unexpected error message: {}",
         error.message
     );
-    assert_eq!(error.range, 9..14, "the range should name both endpoints");
+    assert_eq!(
+        error.range,
+        9..source.len(),
+        "the range should name both endpoints"
+    );
 }
 
 #[test]

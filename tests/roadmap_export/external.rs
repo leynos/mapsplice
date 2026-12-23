@@ -347,12 +347,15 @@ fn a_dotted_internal_reference_is_not_exported_as_a_prefix(
 
 /// A range of internal references is rejected with a located message.
 #[rstest]
-fn an_internal_reference_range_is_rejected(workspace: TestResult<Workspace>) -> TestResult {
+#[case("H4-H5")]
+#[case("H4–H5")]
+fn an_internal_reference_range_is_rejected(
+    workspace: TestResult<Workspace>,
+    #[case] range: &str,
+) -> TestResult {
     let test_workspace = workspace?;
-    test_workspace.write_target(concat!(
-        "## 1. Phase\n\n",
-        "### 1.1. Step\n\n",
-        "- [ ] 1.1.1. Task. Requires RFC-0002 H4-H5.\n",
+    test_workspace.write_target(&format!(
+        "## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task. Requires RFC-0002 {range}.\n",
     ))?;
 
     let error = export(&test_workspace).expect_err("a range is not supported");

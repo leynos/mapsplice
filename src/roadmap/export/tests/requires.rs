@@ -108,6 +108,14 @@ fn first_inline(source: &str) -> Node {
     "Requires RFC-0002 and `notes`.",
     RequiresParagraph::ClauseWithProse("and `notes`.".to_owned())
 )]
+#[case::formatted_clause_only(
+    "Requires RFC-0002. **Requires ADR-0003.**",
+    RequiresParagraph::ClauseOnly
+)]
+#[case::formatted_prose_after_second_clause(
+    "Requires RFC-0002. Requires ADR-0003. **Success:** keep.",
+    RequiresParagraph::ClauseWithProse("**Success:** keep.".to_owned())
+)]
 // Two clauses in one paragraph are both dependencies, but the sentence between
 // them is ordinary content. It must be exported, not discarded.
 #[case::two_clauses_keep_middle_prose(

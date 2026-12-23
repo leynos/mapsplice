@@ -166,8 +166,11 @@ fn prose_between_clauses(
     keywords: &[usize],
     tokens: &[std::ops::Range<usize>],
 ) -> (String, bool) {
-    let ends = clause_ends(keywords, tokens);
-    let bounds = keyword_gap_bounds(trimmed, keywords);
+    let mut ends = clause_ends(keywords, tokens);
+    let mut bounds = keyword_gap_bounds(trimmed, keywords);
+    for (bound, end) in bounds.iter_mut().zip(ends.iter_mut().skip(1)) {
+        absorb_clause_formatting(trimmed, scanned, bound, end);
+    }
     let mut prose = String::new();
     // The label can only come from the leading bytes of the assembled prose, so
     // its provenance is taken from the first retained fragment.
@@ -191,6 +194,29 @@ fn prose_between_clauses(
         }
     }
     (prose, strong_label)
+}
+
+/// Remove paired Markdown delimiters around a complete later clause.
+///
+/// For `**Requires ADR-003.** Success: keep.`, exclude the opening delimiter
+/// from the preceding gap and start the next gap after the closing delimiter.
+/// Literal punctuation and formatting around retained prose stay in place.
+fn absorb_clause_formatting(text: &str, scanned: &ScanMask, start: &mut usize, end: &mut usize) {
+    let closing = *end + count_leading_trim(text, *end);
+    for marker in ["**", "~~", "*"] {
+        let Some(opening) = start.checked_sub(marker.len()) else {
+            continue;
+        };
+        let after = closing + marker.len();
+        let is_marker = |range: std::ops::Range<usize>| {
+            text.get(range.clone()) == Some(marker) && scanned.is_delimiter(range)
+        };
+        if is_marker(opening..*start) && is_marker(closing..after) {
+            *start = opening;
+            *end = after;
+            break;
+        }
+    }
 }
 
 /// Return the end offset of each clause, pairing each keyword with its tokens.

@@ -241,7 +241,7 @@ fn next_reference(value: &str, end: usize) -> Result<Option<ReferenceToken>, Sca
     let Some(reference_end) = consume_reference_tail(bytes, letters_end) else {
         return Ok(None);
     };
-    if let Some(range_end) = range_after(bytes, reference_end) {
+    if let Some(range_end) = range_after(value, reference_end) {
         return Err(ScanError {
             message: concat!(
                 "an internal reference range such as `H4-H5` is not supported; name each ",
@@ -290,14 +290,11 @@ fn consume_reference_tail(bytes: &[u8], letters_end: usize) -> Option<usize> {
     Some(digits_end)
 }
 
-/// Return the end of a `-` range whose second endpoint is another reference.
-fn range_after(bytes: &[u8], end: usize) -> Option<usize> {
-    if ByteCursor::at(bytes, end).byte_at() != Some(b'-') {
-        return None;
-    }
-    let second_start = end + 1;
-    let letters_end = consume_letters(bytes, second_start)?;
-    consume_reference_tail(bytes, letters_end)
+/// Detect hyphen and en-dash ranges such as `H4-H5` and `H4–H5`.
+fn range_after(value: &str, end: usize) -> Option<usize> {
+    let second = value.get(end..)?.strip_prefix(['-', '–'])?;
+    let letters_end = consume_letters(value.as_bytes(), value.len() - second.len())?;
+    consume_reference_tail(value.as_bytes(), letters_end)
 }
 
 #[cfg(test)]

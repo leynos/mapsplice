@@ -263,9 +263,9 @@ lists, such as `RFC-0002 G1` and `RFC-0002 G2`, stay separate entries so their
 grouping survives. External references never resolve against the roadmap and
 are never renumbered.
 
-A range of internal references such as `H4-H5` is not supported and is rejected
-with a source location, because guessing which references it means would be
-unsafe. Name each reference separately instead.
+An internal reference range such as `H4-H5` or `H4–H5` is rejected with a
+source location, because guessing which references it means would be unsafe.
+Name each reference separately instead.
 
 ## Footnotes
 
