@@ -17,6 +17,7 @@ use rstest::rstest;
 use support::{
     CliInvocation,
     CliOutcome,
+    TARGET_TWO_PHASES,
     TARGET_TWO_TASKS,
     TASK_FRAGMENT,
     TestResult,
@@ -60,6 +61,17 @@ fn run_insert(
         workspace.fragment.as_str(),
     ]);
     invocation.run(&arguments)
+}
+
+#[rstest]
+fn insert_after_defaults_to_insert_before(workspace: TestResult<Workspace>) -> TestResult {
+    let test_workspace = workspace?;
+    let invocation = test_workspace.invocation()?;
+
+    let stdout = run_insert(&test_workspace, &invocation, &[])?.into_stdout()?;
+
+    assert_contains(&stdout, "- [ ] 1.1.1. Inserted task. Requires 1.1.1.");
+    Ok(())
 }
 
 #[rstest]
@@ -197,17 +209,37 @@ fn invalid_insert_config_surfaces_configuration_error(
     let xdg_home = test_workspace.write_xdg_config("[cmds.insert]\nafter = \"later\"\n")?;
     let mut invocation = test_workspace.invocation()?;
     invocation.set_env("XDG_CONFIG_HOME", xdg_home.as_str());
-    // The child reports `MapspliceError::class()` as a tracing field, which is
-    // how a process boundary exposes the typed `Configuration` variant.
     invocation.set_env("RUST_LOG", "error");
 
     let outcome = run_insert(&test_workspace, &invocation, &[])?;
 
-    assert_equal(&outcome.success, &false);
-    assert_contains(&outcome.stderr, "mapsplice command failed");
-    assert_contains(&outcome.stderr, "\"configuration\"");
-    assert_contains(&outcome.stderr, "later");
+    assert_configuration_failure(&outcome, "later");
     Ok(())
 }
 
-// your resolution
+#[rstest]
+fn invalid_global_config_surfaces_configuration_error(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_local_config("in_place = \"later\"\n")?;
+    test_workspace.write_target(TARGET_TWO_PHASES)?;
+    let mut invocation = test_workspace.invocation()?;
+    invocation.set_env("RUST_LOG", "error");
+
+    let outcome = invocation.run(&["delete", test_workspace.target.as_str(), "1"])?;
+
+    assert_configuration_failure(&outcome, "must be a boolean");
+    Ok(())
+}
+
+/// Assert that a child invocation failed with a configuration diagnostic.
+///
+/// The child reports `MapspliceError::class()` as a tracing field, which is how
+/// a process boundary exposes the typed `Configuration` variant.
+fn assert_configuration_failure(outcome: &CliOutcome, detail: &str) {
+    assert_equal(&outcome.success, &false);
+    assert_contains(&outcome.stderr, "mapsplice command failed");
+    assert_contains(&outcome.stderr, "\"configuration\"");
+    assert_contains(&outcome.stderr, detail);
+}
