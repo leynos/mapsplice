@@ -40,7 +40,7 @@ pub(super) struct ClauseRender {
     /// boundary.
     pub(super) boundary: String,
     /// Each reference's byte offset in the collapsed rendering, paired with its
-    /// real marker.
+    /// whitespace-normalized marker.
     markers: Vec<(usize, String)>,
 }
 
@@ -53,7 +53,7 @@ impl ClauseRender {
         let markers: Vec<(usize, String)> = raw_markers
             .into_iter()
             .zip(positions)
-            .map(|(marker, position)| (position, marker.marker))
+            .map(|(marker, position)| (position, collapse_whitespace(&marker.marker)))
             .collect();
         let boundary = blank_marker_spans(&rendered, &markers);
         Ok(Self {
@@ -110,10 +110,7 @@ fn blank_marker_spans(rendered: &str, markers: &[(usize, String)]) -> String {
 fn marker_spans(markers: &[(usize, String)]) -> Vec<(usize, usize)> {
     markers
         .iter()
-        .map(|(position, marker)| {
-            let collapsed_length = collapse_whitespace(marker).len();
-            (*position, position.saturating_add(collapsed_length))
-        })
+        .map(|(position, marker)| (*position, position.saturating_add(marker.len())))
         .collect()
 }
 

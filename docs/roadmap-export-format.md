@@ -204,7 +204,8 @@ source roadmap. For example, `- [ ] 1.1.1. Task.[^1]` exports
 entry that carries the clause's remaining prose:
 `Requires 1.1.1.[^note] See source.` yields the `1.1.1` dependency and keeps
 `[^note] See source.` in the containing text field, so the citation is not
-consumed with the clause.
+consumed with the clause. Whitespace runs inside a decoded citation marker
+collapse to one space in both clauses and prose.
 
 References are accepted wherever inline text is: phase and step titles and
 prose, task titles and bodies, entries, and checkbox details. A definition block

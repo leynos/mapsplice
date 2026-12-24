@@ -76,7 +76,15 @@ struct ClauseCase {
         paragraph: "Requires [^a&#32;&#32;b] 1.1.1. See source.",
         definitions: "[^a&#32;&#32;b]: Source.",
         requires: &["1.1.1"],
-        question: Some("[^a  b] See source."),
+        question: Some("[^a b] See source."),
+    }
+)]
+#[case::non_breaking_space_in_clause_and_prose(
+    ClauseCase {
+        paragraph: "Requires [^two&#160;words] 1.1.1. See [^two&#160;words].",
+        definitions: "[^two&#160;words]: Source.",
+        requires: &["1.1.1"],
+        question: Some("[^two words] See [^two words]."),
     }
 )]
 #[case::numeric_marker_label(
