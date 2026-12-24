@@ -57,6 +57,21 @@ impl DefinitionSources {
         self.0.remove(&node.position()?.start.offset)
     }
 
+    /// Pair a pruned owner with positions in its shortened source block.
+    ///
+    /// For example, removing the first child shifts every later sibling.
+    /// Keep the original inline nodes because their references may resolve
+    /// against definitions outside this block.
+    pub(in crate::roadmap) fn take_pruned(&mut self, node: &mut Node) -> Option<String> {
+        let raw = self.take(node)?;
+        let parsed = crate::roadmap::parse::parse_root(&raw).ok()?;
+        let [owner] = parsed.children.as_slice() else {
+            return None;
+        };
+        align_definition(node, owner)?;
+        Some(raw)
+    }
+
     /// Project only positioned source, leaving synthetic nodes to the renderer.
     fn project(root: &Node, source: Option<&str>, replaced: Option<&BTreeSet<String>>) -> Self {
         let Some(position) = root.position() else {
@@ -210,6 +225,32 @@ impl<'a> Projection<'a> {
                 .to_owned(),
         )
     }
+}
+
+/// Match each level by label and occurrence, including duplicate siblings.
+fn align_definition(node: &mut Node, owner: &Node) -> Option<()> {
+    if definition_label(node)? != definition_label(owner)? {
+        return None;
+    }
+    let mut children = direct_definitions(owner).into_iter();
+    align_children(node, &mut children)?;
+    if children.next().is_some() {
+        return None;
+    }
+    node.position_set(owner.position().cloned());
+    Some(())
+}
+
+/// Skip intervening containers just as `direct_definitions` does.
+fn align_children<'a>(node: &mut Node, owners: &mut impl Iterator<Item = &'a Node>) -> Option<()> {
+    for child in node.children_mut().into_iter().flatten() {
+        if matches!(child, Node::FootnoteDefinition(_)) {
+            align_definition(child, owners.next()?)?;
+        } else {
+            align_children(child, owners)?;
+        }
+    }
+    Some(())
 }
 
 /// A compact ancestor contributes four continuation columns regardless of

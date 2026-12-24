@@ -217,9 +217,12 @@ changed, so an unchanged definition that owns an untouched block keeps its
 bytes. An unchanged nested definition inside a rewritten block keeps its source
 span. Split or pruned definitions retain surviving source lines from
 `definition_source/projection.rs::DefinitionSources`, keyed by opener offset,
-with container indentation adjusted on promotion. Missing spans fall back to
-canonical rendering. Raw reference-style image syntax in surviving source lines
-is kept.
+with container indentation adjusted on promotion. After pruning, the rescue
+path parses each projected block to refresh definition positions for successive
+edits. It matches nested definitions by label and sibling order, retaining the
+original inline nodes so references outside the block still resolve. Missing
+spans or a mismatched definition tree fall back to canonical rendering. Raw
+reference-style image syntax in surviving source lines is kept.
 
 A footnote marker inside canonically rendered inline text uses its original
 source spelling when the source span is available. This covers titles,

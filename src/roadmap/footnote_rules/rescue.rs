@@ -232,9 +232,9 @@ pub(in crate::roadmap) fn retain_unreplaced_definitions(
                 DefinitionSources::prune(&node, source.as_deref(), replacement_labels);
             let (retained, changed) = prune_replaced_definitions(node, replacement_labels);
             let mut original = source;
-            retained.into_iter().map(move |survivor| {
+            retained.into_iter().map(move |mut survivor| {
                 let bytes = if changed {
-                    sources.take(&survivor)
+                    sources.take_pruned(&mut survivor)
                 } else {
                     original.take()
                 };
