@@ -462,8 +462,9 @@ rewrites. Property tests cover generated invalid dependency tokens, incidental
 numeric text, scoped reference preservation beside mapped `Requires`
 references, and append preservation across generated task-list shapes.
 
-For phase, step and task insertion, `insert_fragment` owns parent lookup and
-source invalidation. Its private `insert_siblings` helper only splices items at
+`insert_fragment` dispatches phase, step and task insertion to `insert_phases`,
+`insert_steps` and `insert_tasks`. These functions locate the target and handle
+any source invalidation. The private `splice_at` helper only splices items at
 the selected boundary. Sub-task insertion retains its own source preservation
 rules.
 
