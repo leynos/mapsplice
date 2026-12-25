@@ -2,15 +2,19 @@
 
 use markdown::mdast::{AlignKind, Node, Table};
 
-use super::{indent_block, render_inline};
+use super::{indent_block, inline::render_inline_in};
 use crate::roadmap::error::{RoadmapError, RoadmapResult};
 
 /// Render a GitHub-flavoured Markdown table.
-pub(super) fn render_table(table: &Table, indent: usize) -> RoadmapResult<String> {
+pub(super) fn render_table(
+    table: &Table,
+    indent: usize,
+    source: Option<&str>,
+) -> RoadmapResult<String> {
     let rows = table
         .children
         .iter()
-        .map(render_table_row)
+        .map(|row| render_table_row(row, source))
         .collect::<RoadmapResult<Vec<_>>>()?;
     let header = rows.first().ok_or_else(|| RoadmapError::InvalidRoadmap {
         message: "tables must contain at least one row".to_owned(),
@@ -39,7 +43,7 @@ fn validate_table_widths(rows: &[Vec<String>], width: usize) -> RoadmapResult<()
 }
 
 /// Render one mdast table row into cell text.
-fn render_table_row(node: &Node) -> RoadmapResult<Vec<String>> {
+fn render_table_row(node: &Node, source: Option<&str>) -> RoadmapResult<Vec<String>> {
     let Node::TableRow(row) = node else {
         return Err(RoadmapError::InvalidRoadmap {
             message: "tables must contain only table rows".to_owned(),
@@ -48,19 +52,19 @@ fn render_table_row(node: &Node) -> RoadmapResult<Vec<String>> {
     };
     row.children
         .iter()
-        .map(render_table_cell)
+        .map(|cell| render_table_cell(cell, source))
         .collect::<RoadmapResult<Vec<_>>>()
 }
 
 /// Render one mdast table cell.
-fn render_table_cell(node: &Node) -> RoadmapResult<String> {
+fn render_table_cell(node: &Node, source: Option<&str>) -> RoadmapResult<String> {
     let Node::TableCell(cell) = node else {
         return Err(RoadmapError::InvalidRoadmap {
             message: "table rows must contain only table cells".to_owned(),
             location: None,
         });
     };
-    render_inline(&cell.children)
+    render_inline_in(&cell.children, source)
 }
 
 /// Render table delimiters for the declared alignments.

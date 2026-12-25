@@ -89,3 +89,42 @@ fn append_phase(document: &mut RoadmapDocument) -> RoadmapResult<()> {
     let fragment = parse_fragment(APPENDED_PHASE_FRAGMENT)?;
     apply_command(document, RoadmapOperation::Append, Some(fragment)).map(|_| ())
 }
+
+/// Removing one nested definition shifts the source lines of later siblings.
+#[rstest::rstest]
+fn successive_replacements_keep_the_last_nested_definition() {
+    let source = concat!(
+        "## 1. Phase\n\n[^outer]:   Original.\n\n",
+        "    [^a]: Old A.\n    [^b]: Old B.\n    [^c]:   Keep C.\n\n",
+        "### 1.1. Step\n\n- [ ] 1.1.1. Task.\n",
+    );
+    let mut document = parse_roadmap(source).expect("nested definitions should parse");
+    for label in ["a", "b"] {
+        let fragment =
+            format!("## 1. Phase\n\n[^{label}]: New.\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task.\n");
+        let anchor = parse_anchor("1").expect("phase anchor should parse");
+        apply_command(
+            &mut document,
+            RoadmapOperation::Replace { anchor },
+            Some(parse_fragment(&fragment).expect("phase fragment should parse")),
+        )
+        .expect("phase replacement should succeed");
+    }
+    let output = render_roadmap(&document).expect("edited document should render");
+    for expected in [
+        "[^outer]:   Original.",
+        "[^a]: New.",
+        "[^b]: New.",
+        "    [^c]:   Keep C.",
+    ] {
+        assert_eq!(
+            output.matches(expected).count(),
+            1,
+            "expected {expected:?} once in {output}"
+        );
+    }
+    assert!(
+        !output.contains("Old "),
+        "stale definition survived in {output}"
+    );
+}

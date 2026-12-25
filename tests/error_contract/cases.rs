@@ -254,12 +254,11 @@ fn renderer_failure_contract() -> TestResult<Contract> {
     let roadmap = parse_roadmap(RENDER_FAILURE_TARGET)?;
     let error = require_error(
         render_roadmap(&roadmap),
-        "the renderer must reject an image node",
+        "the renderer must reject inline HTML",
     )?;
-    let (line, column) = line_and_column(RENDER_FAILURE_TARGET, "![unsupported]");
-    let display = format!(
-        "line {line}, column {column}: unsupported inline node `image` in rendered roadmap"
-    );
+    let (line, column) = line_and_column(RENDER_FAILURE_TARGET, "<span>");
+    let display =
+        format!("line {line}, column {column}: unsupported inline node `html` in rendered roadmap");
     let boundary: MapspliceError = error.into();
     Ok(Contract {
         name: "renderer_failure",

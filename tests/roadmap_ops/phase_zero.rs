@@ -8,6 +8,8 @@ use super::{PHASE_FRAGMENT, TestResult, Workspace, workspace};
 
 #[path = "phase_zero/diagnostics.rs"]
 mod diagnostics;
+#[path = "phase_zero/footnotes.rs"]
+mod footnotes;
 #[path = "phase_zero/properties.rs"]
 mod properties;
 #[path = "phase_zero/reexport.rs"]

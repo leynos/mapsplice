@@ -73,10 +73,55 @@ is accepted wherever inline text is — phase and step titles, task titles and
 bodies, entries and checkbox details — and a definition such as
 `[^1]: Background reference.` is accepted wherever a body block is, including
 after the last phase. Definitions are citation material, not roadmap content:
-every rewriting command preserves them byte for byte, the JSON export keeps the
-visible `[^marker]` in the field that cites it but emits no value for the
-definition, and neither a reference nor a definition is scanned for `Requires`
-anchors.
+every rewriting command preserves a definition's bytes whenever it leaves the
+containing block untouched, the JSON export keeps the visible `[^marker]` in
+the field that cites it but emits no value for the definition, and neither a
+reference nor a definition is scanned for `Requires` anchors. A citation inside
+a `Requires` clause is visible rather than consumed with the clause, so
+`Requires 1.1.1.[^note] See source.` keeps its dependency and its marker.
+
+A definition never closes its section. One written between two task lists of
+the same step leaves both lists in that step. Placement is decided per label: a
+definition whose label is not already defined by a task or sub-task body moves
+ahead of the merged list so it precedes later tasks and their definitions,
+while a definition whose label is already defined by a task or sub-task body
+stays after the task list so the earlier definition keeps the citation binding.
+A subtree carrying both kinds of label is split so each definition follows its
+own rule, and definitions sharing a label stay in source order. A split subtree
+promotes its nested definitions to the top level of their destination so copies
+extracted from different ancestors keep source order.
+
+Definitions in non-task containers, including lists and block quotes, are
+recovered when their step or phase is deleted or replaced, then carried into a
+surviving section so citations elsewhere keep their source. Definitions in task
+bodies belong to those tasks and leave with them when the task is deleted or
+replaced. When the replacement fragment defines the same label, the fragment's
+definition wins and the rescued copy is dropped; any nested definition inside
+the dropped copy whose own label does not collide takes its place, so a
+citation to it keeps its source. If the fragment replaces only a nested
+definition inside a rescued outer definition, the nested copy is removed and
+the outer definition survives; any non-conflicting definition nested inside the
+removed copy takes its place inside the surviving definition, preserving the
+original order between surviving duplicate labels.
+
+Rescue moves the footnote itself. If it contains `[guide][manual]`, deleting
+the section containing a separate `[manual]: …` link definition removes that
+destination. Keep shared link definitions in the preamble or write an inline
+link inside the footnote so its destination travels with it.
+
+Byte preservation is tracked per block and nested definition. An unchanged
+definition inside a rewritten list keeps its original source bytes. Split or
+pruned definitions retain their surviving original source lines, adjusting
+container indentation when promoted. Missing source spans use canonical
+rendering. Raw reference-style image syntax in surviving definition content is
+preserved. Canonical inline text also uses the original source spelling for
+footnote references when available.
+
+When an edit requires canonical Markdown rendering, inline images such as
+`![Map](map.png "Overview")` retain their alternative text, destination and
+optional title. Inline HTML and reference-style links and images still fail
+when they require canonical rendering. JSON export still rejects images in
+exported text and skips the contents of footnote definitions.
 
 Anchors on the command line map directly to those levels:
 
@@ -86,7 +131,10 @@ Anchors on the command line map directly to those levels:
 - `8.2.3.1` targets an addendum sub-task
 
 Fragments supplied to `insert` and `replace` must contain one or more sibling
-items at the same level as the target anchor.
+items at the same level as the target anchor. A task or sub-task fragment
+contains exactly one top-level list. Indent a footnote definition inside its
+item, or put a standalone definition in the roadmap or a phase or step body. A
+standalone definition after the fragment list would be a second root block.
 
 ### Anchor and list recognition
 
@@ -409,6 +457,13 @@ anchors keeps exactly two anchors, however many items the range spanned.
 Deleting `1.1.2` from a roadmap requiring `1.1.1-1.1.3` therefore yields
 `Requires 1.1.1-1.1.2.`, while deleting an endpoint fails the edit as a
 dangling dependency.
+
+Footnote definitions are citation material, so a dependency rewrite does not
+scan or renumber anchors inside one. A definition such as `[^n]: See 1.1.1.`
+keeps `1.1.1` byte for byte even when the task it names is renumbered by the
+same command; only the task and sub-task text around it is rewritten. A
+citation written inside a task's `Requires` clause is likewise left alone, so
+`Requires 1.1.1.[^note]` keeps both its dependency and its marker.
 
 Dependency references follow the item, not the number. Inserting items shifts
 the anchors of everything after the insertion point while leaving every
@@ -906,7 +961,8 @@ for the upstream rules.
 - a `complete --detail` ordinal is zero or exceeds the item's unnumbered detail
   count
 - unsupported heading structure appears inside the roadmap body
-- an unsupported inline node, such as an image, appears in rendered roadmap text
+- canonical Markdown rendering encounters inline HTML or a reference-style
+  link or image. Inline images with an explicit destination are supported
 - a valid `Requires` dependency reference cannot be resolved to a roadmap item
   after a structural edit; `complete` does not validate dependencies
 

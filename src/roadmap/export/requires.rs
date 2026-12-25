@@ -30,8 +30,7 @@ pub(super) enum RequiresParagraph {
 /// entry. Text between the keyword and the final anchor remains part of the
 /// clause, matching the shared rewriter's scanner.
 pub(super) fn classify_paragraph(nodes: &[Node]) -> RoadmapResult<RequiresParagraph> {
-    let rendered = render_text(nodes)?;
-    let trimmed = rendered.trim_start();
+    let scan = super::requires_scan::ClauseRender::new(nodes)?;
     if opens_with_formatted_keyword(nodes)? {
         // `dependencies` rejects this form; classification only keeps the
         // paragraph from being exported as content on the way to that error.
@@ -40,20 +39,33 @@ pub(super) fn classify_paragraph(nodes: &[Node]) -> RoadmapResult<RequiresParagr
     if !opens_with_plain_keyword(nodes, "Requires") {
         return Ok(RequiresParagraph::Content);
     }
-    let clause_end = super::super::ops::dependency_candidates(trimmed)
+    // The boundary rendering decides where the clause ends. Each marker is
+    // blanked to spaces of equal byte length, so its label can never be read as
+    // an anchor while a marker between the keyword and an anchor still counts
+    // as a separator, matching dependency collection. Both renderings are
+    // collapsed and trimmed together, so the same offsets address them.
+    let clause_end = super::super::ops::dependency_candidates(&scan.boundary)
         .last()
         .map_or("Requires".len(), |candidate| candidate.range.end);
-    let prose = trimmed
+    let prose = scan
+        .rendered
         .get(clause_end..)
         .unwrap_or_default()
         .trim_start_matches(|character: char| {
             character.is_whitespace() || matches!(character, '.' | ',' | ';' | ':')
         });
-    Ok(if prose.is_empty() {
-        RequiresParagraph::ClauseOnly
-    } else {
-        RequiresParagraph::ClauseWithProse(prose.to_owned())
-    })
+    // A citation marker inside the clause is content, not metadata: the
+    // dependency itself is consumed, but the reference must stay visible so a
+    // consumer can tell the requirement is sourced. Every occurrence counted
+    // before the boundary is kept, so a label repeated twice stays twice.
+    let markers = scan.markers_before(clause_end).join(" ");
+    let content = match (markers.is_empty(), prose.is_empty()) {
+        (true, true) => return Ok(RequiresParagraph::ClauseOnly),
+        (true, false) => prose.to_owned(),
+        (false, true) => markers,
+        (false, false) => format!("{markers} {prose}"),
+    };
+    Ok(RequiresParagraph::ClauseWithProse(content))
 }
 
 /// Return the entry a paragraph contributes, or `None` for a dependency clause.

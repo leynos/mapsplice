@@ -1,7 +1,10 @@
 //! Deterministic renderer for the supported roadmap subset.
 
+use super::definition_source;
 #[path = "render_inline.rs"]
 pub(super) mod inline;
+#[path = "render_list.rs"]
+mod list;
 #[path = "render_preservation.rs"]
 mod preservation;
 #[cfg(test)]
@@ -20,10 +23,11 @@ mod task;
 #[path = "render_text.rs"]
 mod text;
 use inline::{node_name, render_inline};
-use markdown::mdast::{Code, FootnoteDefinition, Heading, List, ListItem, Node};
+use list::render_list;
+use markdown::mdast::{FootnoteDefinition, Heading, Node};
 use preservation::render_preserved_or_canonical;
 use table::render_table;
-use text::{indent_block, push_blank_separator, render_code_block, render_item_summary};
+use text::{indent_block, push_blank_separator, render_code_block};
 
 use super::{
     RoadmapDocument,
@@ -57,7 +61,7 @@ pub(crate) fn render_roadmap_with_report(
         blocks.push(format!(
             "## {}. {}",
             phase.number,
-            render_inline(phase.title.nodes())?
+            inline::render_inline_in(phase.title.nodes(), phase.title.source().as_deref())?
         ));
         blocks.extend(render_markdown_nodes(&phase.body, 0)?);
         for step in &phase.steps {
@@ -83,7 +87,7 @@ fn render_step(step: &StepSection, report: &mut PreservationReport) -> RoadmapRe
     let mut blocks = vec![format!(
         "### {}. {}",
         step.number,
-        render_inline(step.title.nodes())?
+        inline::render_inline_in(step.title.nodes(), step.title.source().as_deref())?
     )];
     blocks.extend(render_markdown_nodes(&step.body, 0)?);
     if !step.tasks.is_empty() {
@@ -189,61 +193,71 @@ fn render_nested_body(markdown: &MarkdownNodes, indent: usize) -> RoadmapResult<
     Ok(nested_blocks)
 }
 
-/// Append one blank block unless the previous block is already blank.
 /// Reuse preserved blocks where available and render the others canonically.
 fn render_markdown_nodes(markdown: &MarkdownNodes, indent: usize) -> RoadmapResult<Vec<String>> {
+    let document = markdown.source();
     markdown
         .nodes()
         .iter()
         .zip(markdown.original_blocks())
         .map(|(node, original)| {
+            let source = definition_source::container_source(node, document.as_deref());
             original.as_ref().map_or_else(
-                || render_block(node, indent),
-                |block| render_preserved_or_canonical(node, block, indent),
+                || render_block_in(node, indent, source),
+                |block| render_preserved_or_canonical(node, block, indent, source),
             )
         })
         .collect()
 }
 
 /// Render a sequence of Markdown block nodes at one indentation level.
-fn render_blocks(nodes: &[Node], indent: usize) -> RoadmapResult<Vec<String>> {
+fn render_blocks(
+    nodes: &[Node],
+    indent: usize,
+    source: Option<&str>,
+) -> RoadmapResult<Vec<String>> {
     nodes
         .iter()
-        .map(|node| render_block(node, indent))
+        .map(|node| render_block_in(node, indent, source))
         .collect()
 }
 
 /// Render one supported Markdown block or reject an unsupported node.
+#[cfg(test)]
 fn render_block(node: &Node, indent: usize) -> RoadmapResult<String> {
+    render_block_in(node, indent, None)
+}
+
+/// Render a block with provenance restricted to an unchanged container.
+fn render_block_in(node: &Node, indent: usize, source: Option<&str>) -> RoadmapResult<String> {
+    if let Some(raw) = definition_source::preserved_definition(node, source, indent) {
+        return Ok(raw);
+    }
     match node {
-        Node::Paragraph(paragraph) => {
-            Ok(indent_block(&render_inline(&paragraph.children)?, indent))
-        }
+        Node::Paragraph(paragraph) => Ok(indent_block(
+            &inline::render_inline_in(&paragraph.children, source)?,
+            indent,
+        )),
         Node::Heading(Heading {
             depth, children, ..
         }) => Ok(indent_block(
             &format!(
                 "{} {}",
                 "#".repeat((*depth).into()),
-                render_inline(children)?
+                inline::render_inline_in(children, source)?
             ),
             indent,
         )),
-        Node::List(list) => render_list(list, indent),
-        Node::Blockquote(blockquote) => render_blocks(&blockquote.children, 0)
+        Node::List(list) => render_list(list, indent, source),
+        Node::Blockquote(blockquote) => render_blocks(&blockquote.children, 0, source)
             .map(|parts| indent_block(&render_blockquote_parts(parts), indent)),
-        Node::Code(Code {
-            value, lang, meta, ..
-        }) => Ok(render_code_block(
-            value,
-            lang.as_deref(),
-            meta.as_deref(),
-            indent,
-        )),
+        Node::Code(code) => Ok(render_code_block(code, indent)),
         Node::Html(html) => Ok(indent_block(&html.value, indent)),
-        Node::Table(table) => render_table(table, indent),
+        Node::Table(table) => render_table(table, indent, source),
         Node::ThematicBreak(_) => Ok(indent_block("---", indent)),
-        Node::FootnoteDefinition(definition) => render_footnote_definition(definition, indent),
+        Node::FootnoteDefinition(definition) => {
+            render_footnote_definition(definition, indent, source)
+        }
         other => Err(RoadmapError::InvalidRoadmap {
             message: format!(
                 "unsupported block node `{}` in rendered roadmap",
@@ -259,80 +273,13 @@ fn render_blockquote_parts(parts: Vec<String>) -> String {
     parts
         .into_iter()
         .map(|part| {
-            part.lines()
+            part.split_terminator('\n')
                 .map(|line| format!("> {line}"))
                 .collect::<Vec<_>>()
                 .join("\n")
         })
         .collect::<Vec<_>>()
         .join("\n>\n")
-}
-
-/// Render an ordered or unordered Markdown list.
-fn render_list(list: &List, indent: usize) -> RoadmapResult<String> {
-    let mut rendered = Vec::new();
-    for (index, node) in list.children.iter().enumerate() {
-        let Node::ListItem(item) = node else {
-            return Err(RoadmapError::InvalidRoadmap {
-                message: "lists must contain only list items".to_owned(),
-                location: None,
-            });
-        };
-        rendered.push(render_list_item(
-            item,
-            indent,
-            list.ordered,
-            list.start.unwrap_or(1) + list_offset(index)?,
-        )?);
-    }
-    Ok(rendered.join("\n"))
-}
-
-/// Render one list item with the given marker state.
-fn render_list_item(
-    item: &ListItem,
-    indent: usize,
-    ordered: bool,
-    ordinal: u32,
-) -> RoadmapResult<String> {
-    let prefix = list_item_prefix(item, ordered, ordinal);
-    let first = item
-        .children
-        .first()
-        .ok_or_else(|| RoadmapError::InvalidRoadmap {
-            message: "list items must contain at least one child block".to_owned(),
-            location: None,
-        })?;
-    let mut lines = vec![render_first_item_block(first, &prefix)?];
-    for child in item.children.iter().skip(1) {
-        lines.push(indent_block(&render_block(child, 0)?, prefix.len()));
-    }
-
-    Ok(indent_block(&lines.join("\n\n"), indent))
-}
-
-/// Build a list item's marker: its ordinal when ordered, otherwise a bullet and any checkbox.
-fn list_item_prefix(item: &ListItem, ordered: bool, ordinal: u32) -> String {
-    if ordered {
-        format!("{ordinal}. ")
-    } else {
-        format!("- {}", checkbox_marker(item.checked))
-    }
-}
-
-/// Render a list item's first block after its marker, inlining a leading paragraph.
-///
-/// A leading paragraph becomes one line after the marker. Any other first block
-/// may render over several lines — a footnote definition is the current case —
-/// so its continuation lines are indented by the marker width to stay inside
-/// the list item rather than returning to column zero. The first line keeps the
-/// block's own indentation, because the marker already sits before it.
-fn render_first_item_block(first: &Node, prefix: &str) -> RoadmapResult<String> {
-    let body = match first {
-        Node::Paragraph(paragraph) => render_inline(&paragraph.children)?,
-        other => render_item_summary(&render_block(other, 0)?, prefix.len()),
-    };
-    Ok(format!("{prefix}{body}"))
 }
 
 /// Render a footnote definition canonically as the `[^label]:` opener and its
@@ -356,6 +303,7 @@ fn render_first_item_block(first: &Node, prefix: &str) -> RoadmapResult<String> 
 fn render_footnote_definition(
     definition: &FootnoteDefinition,
     indent: usize,
+    source: Option<&str>,
 ) -> RoadmapResult<String> {
     let FootnoteDefinition {
         children,
@@ -364,28 +312,18 @@ fn render_footnote_definition(
         ..
     } = definition;
     let name = inline::markdown_footnote_label(identifier.as_str(), label.as_deref());
-    let blocks = render_blocks(children, 0)?;
+    let blocks = render_blocks(children, 0, source)?;
     let rendered = match blocks.as_slice() {
         [] => format!("[^{name}]:"),
         [only] if !only.contains('\n') => format!("[^{name}]: {only}"),
         several => {
-            let mut rendered = format!("[^{name}]:");
-            for (index, block) in several.iter().enumerate() {
-                // The first block follows the opener on a continuation line;
-                // each later block adds a separating blank line.
-                rendered.push_str(if index == 0 { "\n" } else { "\n\n" });
-                rendered.push_str(&indent_block(block, 4));
-            }
-            rendered
+            let body = several
+                .iter()
+                .map(|block| indent_block(block, 4))
+                .collect::<Vec<_>>()
+                .join("\n\n");
+            format!("[^{name}]:\n{body}")
         }
     };
     Ok(indent_block(&rendered, indent))
-}
-
-/// Convert a zero-based list index into a renderable ordinal offset.
-fn list_offset(index: usize) -> RoadmapResult<u32> {
-    u32::try_from(index).map_err(|_| RoadmapError::InvalidRoadmap {
-        message: "list item count exceeds supported numbering range".to_owned(),
-        location: None,
-    })
 }

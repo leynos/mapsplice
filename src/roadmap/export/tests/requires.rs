@@ -70,6 +70,18 @@ fn first_inline(source: &str) -> Node {
     "Requires 1.1.1. **Success**: keep this.",
     RequiresParagraph::ClauseWithProse("**Success**: keep this.".to_owned())
 )]
+#[case::citation_before_anchor(
+    "Requires [^note] 1.1.1. See source.\n\n[^note]: Source.\n",
+    RequiresParagraph::ClauseWithProse("[^note] See source.".to_owned())
+)]
+#[case::citation_after_anchor(
+    "Requires 1.1.1.[^note] See source.\n\n[^note]: Source.\n",
+    RequiresParagraph::ClauseWithProse("[^note] See source.".to_owned())
+)]
+#[case::clause_only_citation(
+    "Requires 1.1.1.[^note]\n\n[^note]: Source.\n",
+    RequiresParagraph::ClauseWithProse("[^note]".to_owned())
+)]
 fn classify_paragraph_separates_clauses_from_content(
     #[case] source: &str,
     #[case] expected: RequiresParagraph,

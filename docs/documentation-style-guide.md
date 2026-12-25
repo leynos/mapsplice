@@ -82,8 +82,9 @@ consistent, and easy to maintain across projects.
 - Roadmap-shaped Markdown processed by the `mapsplice` tool accepts footnotes.
   A reference is valid wherever inline text is, and a definition is valid
   wherever a body block is, including after the last phase. `mapsplice` treats
-  a definition as citation material: it preserves the definition byte for byte
-  but exports no value for it. See the
+  a definition as citation material: it preserves a definition's bytes whenever
+  a rewrite leaves its containing block untouched but exports no value for it.
+  See the
   [`mapsplice` users' guide](users-guide.md#the-roadmap-shape-mapsplice-expects).
 - Caption every table, and caption every diagram.
 

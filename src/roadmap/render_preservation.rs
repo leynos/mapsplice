@@ -2,7 +2,7 @@
 
 use markdown::mdast::Node;
 
-use super::render_block;
+use super::render_block_in;
 use crate::roadmap::{
     error::RoadmapResult,
     preservation_events::{CanonicalFallbackReason, PreservationRenderOutcome},
@@ -24,6 +24,27 @@ struct Fence {
     character: char,
     /// Number of repeated opener characters.
     length: usize,
+}
+
+/// A list or fence line with its indentation measured once per scan.
+/// Keeping both values together prevents a trimmed line being mistaken for
+/// an unindented marker when it follows a fenced or indented code block.
+#[derive(Clone, Copy)]
+struct MarkdownLine<'a> {
+    /// Content after leading whitespace.
+    content: &'a str,
+    /// Leading whitespace in bytes, as used by the formatter stability rules.
+    indent: usize,
+}
+
+impl<'a> From<&'a str> for MarkdownLine<'a> {
+    fn from(raw: &'a str) -> Self {
+        let content = raw.trim_start();
+        Self {
+            content,
+            indent: raw.len() - content.len(),
+        }
+    }
 }
 
 /// Stateful linear scan for formatter-unstable task-list content.
@@ -59,8 +80,8 @@ impl TaskListStabilityScan {
     }
 
     /// Scan one source line and return whether it makes list formatting unstable.
-    fn scan_line(&mut self, line: &str) -> bool {
-        let line_is_blank = line.trim().is_empty();
+    fn scan_line(&mut self, line: MarkdownLine<'_>) -> bool {
+        let line_is_blank = line.content.is_empty();
         if self.open_fence.is_some() && self.is_fenced_line(line) {
             self.previous_line_was_blank = line_is_blank;
             return false;
@@ -78,7 +99,7 @@ impl TaskListStabilityScan {
     }
 
     /// Return whether `line` is part of a fenced code region.
-    fn is_fenced_line(&mut self, line: &str) -> bool {
+    fn is_fenced_line(&mut self, line: MarkdownLine<'_>) -> bool {
         if let Some(opening) = self.open_fence {
             if closes_fence(line, opening) {
                 self.open_fence = None;
@@ -94,9 +115,9 @@ impl TaskListStabilityScan {
     }
 
     /// Return whether `line` belongs to an indented-code region in a task body.
-    fn is_indented_code_line(&mut self, line: &str) -> bool {
+    fn is_indented_code_line(&mut self, line: MarkdownLine<'_>) -> bool {
         if self.in_indented_code {
-            if line.trim().is_empty() || is_indented_code_block_line(line, self.checklist_indent) {
+            if line.content.is_empty() || is_indented_code_block_line(line, self.checklist_indent) {
                 return true;
             }
             self.in_indented_code = false;
@@ -143,9 +164,10 @@ pub(super) fn render_preserved_or_canonical(
     node: &Node,
     original: &str,
     indent: usize,
+    source: Option<&str>,
 ) -> RoadmapResult<String> {
     if is_formatter_unstable(node, original) {
-        render_block(node, indent)
+        render_block_in(node, indent, source)
     } else {
         Ok(trim_preserved_separator(original).to_owned())
     }
@@ -178,7 +200,7 @@ pub(super) fn render_preserved_task_or_canonical(
 fn formatter_fallback_reason(original: &str) -> Option<CanonicalFallbackReason> {
     let mut scan = TaskListStabilityScan::new(original);
     for line in original.lines() {
-        if scan.scan_line(line) {
+        if scan.scan_line(line.into()) {
             return Some(CanonicalFallbackReason::UnstableListMarker);
         }
     }
@@ -201,7 +223,7 @@ fn is_formatter_unstable(node: &Node, original: &str) -> bool {
 /// Detect fence forms whose formatting is not stable under the canonical renderer.
 fn has_unstable_code_fence(original: &str) -> bool {
     let mut open_fence = None;
-    original.lines().any(|line| {
+    original.lines().map(MarkdownLine::from).any(|line| {
         if let Some(fence) = open_fence {
             if closes_fence(line, fence) {
                 open_fence = None;
@@ -223,27 +245,25 @@ fn has_unstable_code_fence(original: &str) -> bool {
 /// Detect ordered or nested list markers that can change during formatting.
 fn has_unstable_list_marker(original: &str) -> bool {
     let mut scan = TaskListStabilityScan::new(original);
-    original.lines().any(|line| scan.scan_line(line))
+    original.lines().any(|line| scan.scan_line(line.into()))
 }
 
 /// Return the leading indentation of the first task-list marker in `original`.
 fn checklist_marker_indent(original: &str) -> Option<usize> {
-    original.lines().find_map(|line| {
-        let trimmed = line.trim_start();
-        (trimmed.starts_with("- [ ") || trimmed.starts_with("- [x]"))
-            .then_some(line.len() - trimmed.len())
+    original.lines().map(MarkdownLine::from).find_map(|line| {
+        (line.content.starts_with("- [ ") || line.content.starts_with("- [x]"))
+            .then_some(line.indent)
     })
 }
 
 /// Return whether a blank-separated line is indented as a task item's code body.
-fn is_indented_code_block_line(line: &str, checklist_indent: Option<usize>) -> bool {
-    let trimmed = line.trim_start();
-    checklist_indent.is_some_and(|indent| line.len() - trimmed.len() >= indent + 10)
+fn is_indented_code_block_line(line: MarkdownLine<'_>, checklist_indent: Option<usize>) -> bool {
+    checklist_indent.is_some_and(|indent| line.indent >= indent + 10)
 }
 
 /// Parse a Markdown fence opener from a line, if present.
-fn fence(line: &str) -> Option<Fence> {
-    let trimmed = line.trim_start();
+fn fence(line: MarkdownLine<'_>) -> Option<Fence> {
+    let trimmed = line.content;
     let character = trimmed.chars().next()?;
     matches!(character, '`' | '~').then_some(())?;
     let length = trimmed
@@ -254,17 +274,17 @@ fn fence(line: &str) -> Option<Fence> {
 }
 
 /// Return whether a line closes a fence with at least the opener's width.
-fn closes_fence(line: &str, opening: Fence) -> bool {
-    let trimmed = line.trim_start();
+fn closes_fence(line: MarkdownLine<'_>, opening: Fence) -> bool {
+    let trimmed = line.content;
     let remainder = trimmed.trim_start_matches(opening.character);
     let length = trimmed.len() - remainder.len();
     length >= opening.length && remainder.trim().is_empty()
 }
 
 /// Parse a list marker and its leading indentation from a Markdown line.
-fn list_marker(line: &str) -> Option<(usize, ListMarker)> {
-    let trimmed = line.trim_start();
-    let indent = line.len() - trimmed.len();
+fn list_marker(line: MarkdownLine<'_>) -> Option<(usize, ListMarker)> {
+    let trimmed = line.content;
+    let indent = line.indent;
     if trimmed.starts_with("- ") && !trimmed.starts_with("- [") {
         return Some((indent, ListMarker::Unordered));
     }

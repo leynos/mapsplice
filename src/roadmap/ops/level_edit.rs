@@ -9,13 +9,27 @@ use crate::roadmap::{
     StepNumber,
     TaskNumber,
     error::RoadmapResult,
+    footnote_rules::{
+        place_rescued_definitions,
+        remove_step_and_rescue,
+        replacement_step_labels,
+        retain_unreplaced_definitions,
+        take_step_definitions,
+    },
     model::{StepSection, TaskEntry},
 };
 
 /// Remove one step by number.
+///
+/// Standalone footnote definitions in the removed step survive: another step
+/// may still cite them, and a definition is citation source that must outlive
+/// the section that happened to hold it. Both body and trailing definitions are
+/// rescued; a definition inside a task body belongs to that task and is removed
+/// with it.
 pub(super) fn delete_step(roadmap: &mut RoadmapDocument, target: StepNumber) -> RoadmapResult<()> {
     let (_, phase, step_index) = find_step_parent_mut(roadmap, target)?;
-    phase.steps.remove(step_index);
+    let rescued = remove_step_and_rescue(&mut phase.steps, step_index);
+    place_rescued_definitions(phase, step_index, rescued);
     Ok(())
 }
 
@@ -51,7 +65,16 @@ pub(super) fn replace_step(
     steps: Vec<StepSection>,
 ) -> RoadmapResult<Replacement> {
     let (phase_index, phase, step_index) = find_step_parent_mut(roadmap, target)?;
-    Ok(splice_replacement(
+    let replacement_labels = replacement_step_labels(&steps);
+    // A definition held by the replaced step is citation source; keep it so a
+    // surviving citation is not orphaned by the replacement, unless the
+    // fragment supplies its own copy of the same label.
+    let rescued = phase
+        .steps
+        .get_mut(step_index)
+        .map_or_else(Vec::new, take_step_definitions);
+    let retained = retain_unreplaced_definitions(rescued, &replacement_labels);
+    let replacement = splice_replacement(
         &mut phase.steps,
         step_index,
         steps,
@@ -59,7 +82,9 @@ pub(super) fn replace_step(
             phase: phase_index,
             step: step_index,
         },
-    ))
+    );
+    place_rescued_definitions(phase, step_index, retained);
+    Ok(replacement)
 }
 
 /// Replace one task with the fragment's tasks and invalidate its parent's list source.

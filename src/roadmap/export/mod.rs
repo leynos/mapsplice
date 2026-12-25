@@ -8,10 +8,13 @@ mod external;
 mod invisible;
 mod references;
 mod requires;
+mod requires_scan;
 mod schema;
 mod tables;
 mod text;
 
+#[cfg(test)]
+mod requires_scan_property_tests;
 #[cfg(test)]
 mod tests;
 

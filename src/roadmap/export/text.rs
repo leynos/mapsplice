@@ -136,6 +136,6 @@ fn is_label(label: &str) -> bool {
 }
 
 /// Collapse every whitespace run and trim both ends.
-fn collapse_whitespace(value: &str) -> String {
+pub(super) fn collapse_whitespace(value: &str) -> String {
     value.split_whitespace().collect::<Vec<_>>().join(" ")
 }

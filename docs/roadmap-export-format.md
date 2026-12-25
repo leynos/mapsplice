@@ -200,7 +200,12 @@ so a consumer can tell that a citation exists and can match it against the
 source roadmap. For example, `- [ ] 1.1.1. Task.[^1]` exports
 `"title": "Task.[^1]"`, and a cited paragraph exports the marker inside its
 `value`. A reference is never renumbered or resolved, so it does not appear in
-`requires`.
+`requires`. A marker written inside a dependency clause stays visible in the
+entry that carries the clause's remaining prose:
+`Requires 1.1.1.[^note] See source.` yields the `1.1.1` dependency and keeps
+`[^note] See source.` in the containing text field, so the citation is not
+consumed with the clause. Whitespace runs inside a decoded citation marker
+collapse to one space in both clauses and prose.
 
 References are accepted wherever inline text is: phase and step titles and
 prose, task titles and bodies, entries, and checkbox details. A definition block
@@ -209,8 +214,13 @@ after the last phase, and contributes no export value. Definitions are excluded
 from entry mapping, so one can never become an unlabelled step question, and
 from both export and rewrite dependency scanning, so citation prose cannot
 alter a `requires` array or raise a dangling-anchor error. Their Markdown stays
-in the roadmap document and is preserved byte for byte by every rewriting
-command; only the non-content classification differs.
+in the roadmap document. Rewriting commands preserve unchanged definition
+source spans byte for byte, including definitions nested inside changed blocks.
+Split or pruned definitions retain surviving source lines when available,
+adjusting container indentation when promoted. Missing spans use canonical
+rendering. Raw reference-style image syntax in surviving definition source is
+preserved. See the
+[users' guide](users-guide.md#the-roadmap-shape-mapsplice-expects).
 
 Definitions are not exported as a root-level `footnotes` map. Version 3 kept
 the existing field set, so adding a definition catalogue would be an additive
