@@ -241,11 +241,12 @@ rule changes.
 
 The dependency scanner shares a private `ByteCursor` between anchor and
 document recognition so a byte offset stays paired with its source.
-`DependencyText` owns keyword boundaries and clause context for both paths.
-Within the external dependency module, `ContextToken` handles punctuation
-around citation cues. In `src/roadmap/external_dependency/project_context.rs`,
-`is_project_alias_at` checks whether a candidate starts a recognized project
-alias before a numeric span is treated as an external selector. In
+`DependencyText` implements keyword boundaries and clause context for both
+paths in `dependency_text_context.rs`. Within the external dependency module,
+`ContextToken` handles punctuation around citation cues. In
+`src/roadmap/external_dependency/project_context.rs`, `is_project_alias_at`
+checks whether a candidate starts a recognized project alias before a numeric
+span is treated as an external selector. In
 `src/roadmap/ops/dependency_bytes.rs`, `anchor_candidate_at` returns a bounded
 candidate range for the domain clause scanner. These borrowed views operate on
 text only. The Markdown visitor maps their ranges to source locations and

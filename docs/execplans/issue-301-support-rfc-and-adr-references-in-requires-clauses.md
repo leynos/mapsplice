@@ -483,10 +483,10 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   The hosted `build-test` and `verify` checks passed. The original-issue and
   whole-plan assessments are clear for this candidate. Five doctests were
   ignored.
-- [ ] (2026-12-22) Review `6463026440` requested documentation for the
+- [x] (2026-12-22) Review `6463026440` requested documentation for the
   render-segment and export-text helpers, domain ownership of exact external
   requirement deduplication, and `concat!()` for a diagnostic string. The
-  repairs are implemented and await validation and final review.
+  repairs passed validation at `f7ed7fc`, as recorded below.
 - [x] (2026-12-23) At `f7ed7fc`, 1,701 tests, 16 active doctests and 403
   workflow contracts passed. The review follow-up confirmed both warnings and
   the diagnostic fix. Main then added phase zero in PR #324. The merge retains
