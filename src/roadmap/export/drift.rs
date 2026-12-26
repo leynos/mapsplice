@@ -1,14 +1,8 @@
 //! Semantic comparison for committed roadmap export documents.
 
-use super::schema::{
-    ExportDetail,
-    ExportDocument,
-    ExportEntry,
-    ExportPhase,
-    ExportState,
-    ExportStep,
-    ExportTable,
-    ExportTask,
+use super::{
+    drift_report::DriftReport,
+    schema::{ExportDetail, ExportDocument, ExportEntry, ExportPhase, ExportStep, ExportTask},
 };
 
 /// Return stable item-oriented differences between two decoded exports.
@@ -21,124 +15,89 @@ pub(crate) fn differences(committed: &ExportDocument, fresh: &ExportDocument) ->
     }
     let mut output = Vec::new();
     let mut report = DriftReport::new(&mut output);
-    let old_phase_numbers = old_numbers(&committed.phases, |phase| phase.number.clone());
-    let new_phase_numbers = old_numbers(&fresh.phases, |phase| phase.number.clone());
-    report.order("roadmap phases", &old_phase_numbers, &new_phase_numbers);
     compare_phases(&committed.phases, &fresh.phases, &mut report);
     output
 }
 
-/// Collect semantic drift lines without coupling comparisons to formatting.
-struct DriftReport<'a> {
-    /// Ordered human-readable difference lines.
-    lines: &'a mut Vec<String>,
+/// A collection whose dotted numbers identify items across exports.
+struct NumberedItems<'a, T> {
+    /// User-facing item kind for addition and removal messages.
+    kind: &'static str,
+    /// Label for ordering differences within the parent.
+    order_label: &'a str,
+    /// Previously committed items in source order.
+    old: &'a [T],
+    /// Freshly exported items in source order.
+    new: &'a [T],
+    /// Borrow the stable identifier of an item.
+    number: fn(&T) -> &str,
 }
 
-impl<'a> DriftReport<'a> {
-    /// Start a report over the supplied output buffer.
-    const fn new(lines: &'a mut Vec<String>) -> Self { Self { lines } }
-
-    /// Report a changed sequence of identifiers.
-    fn order(&mut self, field: &str, old: &[String], new: &[String]) {
-        if old != new {
-            self.lines
-                .push(format!("~ {field} order: {old:?} -> {new:?}"));
+/// Match numbered collections once, delegating fields and children to their owner.
+fn compare_numbered<T>(
+    items: &NumberedItems<'_, T>,
+    report: &mut DriftReport<'_>,
+    compare: impl Fn(&str, &T, &T, &mut DriftReport<'_>),
+) {
+    let numbers = |slice: &[T]| {
+        slice
+            .iter()
+            .map(|item| (items.number)(item).to_owned())
+            .collect::<Vec<_>>()
+    };
+    report.order(items.order_label, &numbers(items.old), &numbers(items.new));
+    for current in items.new {
+        let number = (items.number)(current);
+        let name = format!("{} {number}", items.kind);
+        if let Some(previous) = items.old.iter().find(|item| (items.number)(item) == number) {
+            compare(&name, previous, current, report);
+        } else {
+            report.lines.push(format!("+ {name} added"));
         }
     }
-
-    /// Report a changed string value.
-    fn string(&mut self, field: &str, old: &str, new: &str) {
-        if old != new {
-            self.lines.push(format!("~ {field}: {old:?} -> {new:?}"));
-        }
-    }
-
-    /// Report a changed string list.
-    fn strings(&mut self, field: &str, old: &[String], new: &[String]) {
-        if old != new {
-            self.lines.push(format!("~ {field}: {old:?} -> {new:?}"));
-        }
-    }
-
-    /// Report a changed optional string value.
-    fn optional_string(&mut self, field: &str, old: Option<&str>, new: Option<&str>) {
-        if old != new {
-            self.lines.push(format!("~ {field}: {old:?} -> {new:?}"));
-        }
-    }
-
-    /// Report a changed checkbox state.
-    fn state(&mut self, item: &str, old: ExportState, new: ExportState) {
-        self.string(&format!("{item} state"), old.as_str(), new.as_str());
-    }
-
-    /// Report an entry's optional table gaining, losing or changing cells.
-    fn table(&mut self, entry_name: &str, old: Option<&ExportTable>, new: Option<&ExportTable>) {
-        let name = format!("{entry_name} table");
-        match (old, new) {
-            (None, None) => {}
-            (None, Some(_)) => self.lines.push(format!("+ {name} added")),
-            (Some(_), None) => self.lines.push(format!("- {name} removed")),
-            (Some(previous), Some(table)) => {
-                self.strings(&format!("{name} header"), &previous.header, &table.header);
-                self.rows(&name, &previous.rows, &table.rows);
-            }
-        }
-    }
-
-    /// Report added, removed and changed body rows by source ordinal.
-    fn rows(&mut self, table_name: &str, old: &[Vec<String>], new: &[Vec<String>]) {
-        for (index, row) in new.iter().enumerate() {
-            let name = format!("{table_name} row {}", index + 1);
-            let Some(previous) = old.get(index) else {
-                self.lines.push(format!("+ {name} added"));
-                continue;
-            };
-            if previous != row {
-                // Debug-format each row so cell boundaries stay visible even
-                // when a cell carries a literal `|`; joining with pipes could
-                // render two different rows identically.
-                self.lines
-                    .push(format!("~ {name}: {previous:?} -> {row:?}"));
-            }
-        }
-        for index in new.len()..old.len() {
-            self.lines
-                .push(format!("- {table_name} row {} removed", index + 1));
-        }
-    }
+    let removed = items
+        .old
+        .iter()
+        .map(items.number)
+        .filter(|number| !items.new.iter().any(|item| (items.number)(item) == *number));
+    report
+        .lines
+        .extend(removed.map(|number| format!("- {} {number} removed", items.kind)));
 }
 
 /// Compare phases by their dotted number.
 fn compare_phases(old: &[ExportPhase], new: &[ExportPhase], report: &mut DriftReport<'_>) {
-    for phase in new {
-        let Some(previous) = old.iter().find(|item| item.number == phase.number) else {
-            report.lines.push(format!("+ phase {} added", phase.number));
-            continue;
-        };
-        let item = format!("phase {}", phase.number);
-        report.string(&format!("{item} title"), &previous.title, &phase.title);
-        report.strings(
-            &format!("{item} requires"),
-            &previous.requires,
-            &phase.requires,
-        );
-        compare_entries(&item, &previous.entries, &phase.entries, report);
-        compare_entries(
-            &format!("{item} trailing"),
-            &previous.trailing,
-            &phase.trailing,
-            report,
-        );
-        compare_steps(&phase.number, &previous.steps, &phase.steps, report);
-    }
-    for phase in old {
-        if !new.iter().any(|item| item.number == phase.number) {
-            report
-                .lines
-                .push(format!("- phase {} removed", phase.number));
-        }
-    }
+    compare_numbered(
+        &NumberedItems {
+            kind: "phase",
+            order_label: "roadmap phases",
+            old,
+            new,
+            number: |item| &item.number,
+        },
+        report,
+        |item, previous, phase, sink| {
+            sink.value(&format!("{item} title"), &previous.title, &phase.title);
+            sink.value(
+                &format!("{item} requires"),
+                &previous.requires,
+                &phase.requires,
+            );
+            sink.external(
+                &format!("{item} design_document_requires"),
+                &previous.design_document_requires,
+                &phase.design_document_requires,
+            );
+            compare_entries(item, &previous.entries, &phase.entries, sink);
+            compare_entries(
+                &format!("{item} trailing"),
+                &previous.trailing,
+                &phase.trailing,
+                sink,
+            );
+            compare_steps(&phase.number, &previous.steps, &phase.steps, sink);
+        },
+    );
 }
 
 /// Compare steps by their dotted number.
@@ -148,44 +107,45 @@ fn compare_steps(
     new: &[ExportStep],
     report: &mut DriftReport<'_>,
 ) {
-    let old_step_numbers = old_numbers(old, |step| step.number.clone());
-    let new_step_numbers = old_numbers(new, |step| step.number.clone());
-    report.order(
-        &format!("phase {phase_number} steps"),
-        &old_step_numbers,
-        &new_step_numbers,
+    compare_numbered(
+        &NumberedItems {
+            kind: "step",
+            order_label: &format!("phase {phase_number} steps"),
+            old,
+            new,
+            number: |item| &item.number,
+        },
+        report,
+        compare_step,
     );
-    for step in new {
-        let item = format!("step {}", step.number);
-        let Some(previous) = old.iter().find(|candidate| candidate.number == step.number) else {
-            report.lines.push(format!("+ {item} added"));
-            continue;
-        };
-        report.string(&format!("{item} title"), &previous.title, &step.title);
-        report.optional_string(
-            &format!("{item} question"),
-            previous.question.as_deref(),
-            step.question.as_deref(),
-        );
-        report.strings(
-            &format!("{item} requires"),
-            &previous.requires,
-            &step.requires,
-        );
-        compare_entries(&item, &previous.entries, &step.entries, report);
-        compare_entries(
-            &format!("{item} trailing"),
-            &previous.trailing,
-            &step.trailing,
-            report,
-        );
-        compare_tasks(&step.number, &previous.tasks, &step.tasks, report);
-    }
-    for step in old {
-        if !new.iter().any(|candidate| candidate.number == step.number) {
-            report.lines.push(format!("- step {} removed", step.number));
-        }
-    }
+}
+
+/// Compare a matched step, including its question and nested tasks.
+fn compare_step(item: &str, previous: &ExportStep, step: &ExportStep, sink: &mut DriftReport<'_>) {
+    sink.value(&format!("{item} title"), &previous.title, &step.title);
+    sink.value(
+        &format!("{item} question"),
+        &previous.question,
+        &step.question,
+    );
+    sink.value(
+        &format!("{item} requires"),
+        &previous.requires,
+        &step.requires,
+    );
+    sink.external(
+        &format!("{item} design_document_requires"),
+        &previous.design_document_requires,
+        &step.design_document_requires,
+    );
+    compare_entries(item, &previous.entries, &step.entries, sink);
+    compare_entries(
+        &format!("{item} trailing"),
+        &previous.trailing,
+        &step.trailing,
+        sink,
+    );
+    compare_tasks(&step.number, &previous.tasks, &step.tasks, sink);
 }
 
 /// Compare tasks by their dotted number.
@@ -195,39 +155,36 @@ fn compare_tasks(
     new: &[ExportTask],
     report: &mut DriftReport<'_>,
 ) {
-    let old_task_numbers = old_numbers(old, |task| task.number.clone());
-    let new_task_numbers = old_numbers(new, |task| task.number.clone());
-    report.order(
-        &format!("step {step_number} tasks"),
-        &old_task_numbers,
-        &new_task_numbers,
+    compare_numbered(
+        &NumberedItems {
+            kind: "task",
+            order_label: &format!("step {step_number} tasks"),
+            old,
+            new,
+            number: |item| &item.number,
+        },
+        report,
+        |item, previous, task, sink| {
+            sink.value(&format!("{item} title"), &previous.title, &task.title);
+            sink.state(item, previous.state, task.state);
+            sink.value(
+                &format!("{item} requires"),
+                &previous.requires,
+                &task.requires,
+            );
+            sink.external(
+                &format!("{item} design_document_requires"),
+                &previous.design_document_requires,
+                &task.design_document_requires,
+            );
+            if previous.external_requires != task.external_requires {
+                sink.lines
+                    .push(format!("~ {item} external_requires changed"));
+            }
+            compare_entries(item, &previous.entries, &task.entries, sink);
+            compare_details(item, &previous.details, &task.details, sink);
+        },
     );
-    for task in new {
-        let item = format!("task {}", task.number);
-        let Some(previous) = old.iter().find(|candidate| candidate.number == task.number) else {
-            report.lines.push(format!("+ {item} added"));
-            continue;
-        };
-        report.string(&format!("{item} title"), &previous.title, &task.title);
-        report.state(&item, previous.state, task.state);
-        report.strings(
-            &format!("{item} requires"),
-            &previous.requires,
-            &task.requires,
-        );
-        if previous.external_requires != task.external_requires {
-            report
-                .lines
-                .push(format!("~ {item} external_requires changed"));
-        }
-        compare_entries(&item, &previous.entries, &task.entries, report);
-        compare_details(&item, &previous.details, &task.details, report);
-    }
-    for task in old {
-        if !new.iter().any(|candidate| candidate.number == task.number) {
-            report.lines.push(format!("- task {} removed", task.number));
-        }
-    }
 }
 
 /// Compare numbered details by number and unnumbered details by source ordinal.
@@ -336,11 +293,6 @@ fn removed_details<'a>(
         .collect()
 }
 
-/// Collect identifiers from an ordered collection.
-fn old_numbers<T>(items: &[T], number: impl Fn(&T) -> String) -> Vec<String> {
-    items.iter().map(number).collect()
-}
-
 /// Describe structural and unnumbered details in their source order.
 fn detail_order(details: &[ExportDetail]) -> Vec<String> {
     details
@@ -362,9 +314,14 @@ fn compare_detail(
     new: &ExportDetail,
     report: &mut DriftReport<'_>,
 ) {
-    report.string(&format!("{name} title"), &old.title, &new.title);
+    report.value(&format!("{name} title"), &old.title, &new.title);
     report.state(name, old.state, new.state);
-    report.strings(&format!("{name} requires"), &old.requires, &new.requires);
+    report.value(&format!("{name} requires"), &old.requires, &new.requires);
+    report.external(
+        &format!("{name} design_document_requires"),
+        &old.design_document_requires,
+        &new.design_document_requires,
+    );
     compare_entries(name, &old.entries, &new.entries, report);
     compare_details(name, &old.details, &new.details, report);
 }
@@ -382,12 +339,8 @@ fn compare_entries(
             report.lines.push(format!("+ {name} added"));
             continue;
         };
-        report.optional_string(
-            &format!("{name} key"),
-            previous.key.as_deref(),
-            entry.key.as_deref(),
-        );
-        report.string(&format!("{name} value"), &previous.value, &entry.value);
+        report.value(&format!("{name} key"), &previous.key, &entry.key);
+        report.value(&format!("{name} value"), &previous.value, &entry.value);
         report.table(&name, previous.table.as_ref(), entry.table.as_ref());
         compare_entries(&name, &previous.entries, &entry.entries, report);
     }

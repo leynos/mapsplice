@@ -6,7 +6,7 @@ use rstest::rstest;
 
 use super::paragraph;
 use crate::roadmap::{
-    export::text::{paragraph_entry, render_text},
+    export::text::{entry_from_rendered, paragraph_entry, render_text},
     render::inline::render_inline_export,
 };
 
@@ -65,6 +65,33 @@ fn strong_label_splits_and_is_removed_from_the_value() {
 
     assert_eq!(key.as_deref(), Some("Note"));
     assert_eq!(value, "body text");
+}
+
+/// Recovered prose splits labels, gated on real strong provenance.
+#[rstest]
+#[case::plain_label("Success: keep this.", false, Some("Success"), "keep this.")]
+#[case::strong_label("**Success:** keep this.", true, Some("Success"), "keep this.")]
+#[case::strong_lookalike_without_provenance(
+    "**Success:** keep this.",
+    false,
+    None,
+    "**Success:** keep this."
+)]
+#[case::escaped_colon_outside("**Success**: keep this.", true, None, "**Success**: keep this.")]
+fn entry_from_rendered_recognizes_labels(
+    #[case] rendered: &str,
+    #[case] strong_label: bool,
+    #[case] expected_key: Option<&str>,
+    #[case] expected_value: &str,
+) {
+    let (key, value) = entry_from_rendered(rendered, strong_label);
+
+    assert_eq!(
+        key.as_deref(),
+        expected_key,
+        "unexpected label for {rendered:?}"
+    );
+    assert_eq!(value, expected_value, "unexpected value for {rendered:?}");
 }
 
 #[test]

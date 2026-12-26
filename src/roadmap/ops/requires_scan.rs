@@ -26,10 +26,7 @@
 //! whitespace-only, multi-byte (`é`), or repeated can neither duplicate a
 //! marker, swallow one, nor shift the prose boundary.
 
-use markdown::mdast::Node;
-
-use super::{super::render::inline::render_inline_export_with_markers, text::collapse_whitespace};
-use crate::roadmap::error::RoadmapResult;
+use crate::roadmap::render::inline::{RenderSegment, collapse_whitespace};
 
 /// A paragraph rendered in both forms the clause scan needs.
 pub(super) struct ClauseRender {
@@ -46,40 +43,34 @@ pub(super) struct ClauseRender {
 
 impl ClauseRender {
     /// Render a paragraph for clause scanning.
-    pub(super) fn new(nodes: &[Node]) -> RoadmapResult<Self> {
-        let (raw_rendered, raw_markers) = render_inline_export_with_markers(nodes)?;
-        let raw_offsets: Vec<usize> = raw_markers.iter().map(|marker| marker.offset).collect();
-        let (rendered, positions) = collapse_with_offsets(&raw_rendered, &raw_offsets);
-        let markers: Vec<(usize, String)> = raw_markers
-            .into_iter()
-            .zip(positions)
-            .map(|(marker, position)| (position, collapse_whitespace(&marker.marker)))
-            .collect();
+    pub(super) fn new(segments: &[RenderSegment]) -> Self {
+        let mut raw_rendered = String::new();
+        let mut offsets = Vec::new();
+        let mut labels = Vec::new();
+        for segment in segments {
+            if segment.grouped && !segment.scanned {
+                offsets.push(raw_rendered.len());
+                labels.push(collapse_whitespace(&segment.text));
+            }
+            raw_rendered.push_str(&segment.text);
+        }
+        let (rendered, positions) = collapse_with_offsets(&raw_rendered, &offsets);
+        let markers: Vec<_> = positions.into_iter().zip(labels).collect();
         let boundary = blank_marker_spans(&rendered, &markers);
-        Ok(Self {
+        Self {
             rendered,
             boundary,
             markers,
-        })
+        }
     }
 
-    /// Return the markers whose position in the collapsed rendering precedes
-    /// `end`.
-    ///
-    /// `end` is a byte offset into the boundary rendering; blanking preserves
-    /// byte length, so the same offset addresses the rendered text.
-    /// A marker at or after the boundary sits in the prose the caller keeps
-    /// verbatim, so it is not repeated. Every marker that precedes the boundary
-    /// is returned, so a label written twice stays twice.
-    ///
-    /// Position, not presence, decides membership, and each position is the
-    /// offset reported by the renderer. Searching for marker text would match
-    /// prose that happens to spell a marker; this cannot affect a position taken
-    /// from the renderer.
-    pub(super) fn markers_before(&self, end: usize) -> Vec<String> {
+    /// Return only citations consumed by this clause, preserving repeats.
+    pub(super) fn markers_in(&self, start: usize, end: usize) -> Vec<String> {
+        let first = self.markers.partition_point(|(offset, _)| *offset < start);
         self.markers
             .iter()
-            .filter(|(position, _)| *position < end)
+            .skip(first)
+            .take_while(|(offset, _)| *offset < end)
             .map(|(_, marker)| marker.clone())
             .collect()
     }

@@ -1,30 +1,29 @@
 //! Splice operations and anchor-aware mutation helpers.
 
 mod complete;
-
 mod complete_detail;
-
 mod complete_selector;
-
 mod complete_suffix;
-
 mod complete_text;
-
 mod complete_wrap;
 
 mod continuity;
 
+mod dependency_bytes;
+mod dependency_clause;
 mod dependency_containers;
-
+mod dependency_external;
+mod dependency_group;
 mod dependency_locations;
-
+mod dependency_paragraph;
+mod dependency_projection;
 mod dependency_text;
-
 mod dependency_text_group;
-
 mod dependency_visitor;
-
 mod dependency_walker;
+mod requires_scan;
+#[cfg(test)]
+mod requires_scan_property_tests;
 
 mod edit_report;
 
@@ -43,8 +42,11 @@ mod sub_task;
 pub(crate) use complete::complete_item;
 pub(crate) use complete_selector::CompletionSelector;
 use continuity::ContinuityPlan;
-pub(crate) use dependency_text::dependency_candidates;
-pub(crate) use dependency_visitor::collect_dependencies;
+#[cfg(test)]
+pub(crate) use dependency_paragraph::classify_paragraph;
+pub(crate) use dependency_paragraph::{RequiresParagraph, classify_with_provenance};
+pub(crate) use dependency_text::{DEPENDENCY_KEYWORD, clause_tokens};
+pub(crate) use dependency_visitor::{CollectedToken, collect_clause_tokens};
 pub(crate) use edit_report::AnchorlessClause;
 use edit_report::EditReport;
 use level_edit::{

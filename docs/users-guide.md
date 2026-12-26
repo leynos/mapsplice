@@ -72,13 +72,14 @@ GitHub-flavoured Markdown footnotes are supported. A reference such as `[^1]`
 is accepted wherever inline text is — phase and step titles, task titles and
 bodies, entries and checkbox details — and a definition such as
 `[^1]: Background reference.` is accepted wherever a body block is, including
-after the last phase. Definitions are citation material, not roadmap content:
-every rewriting command preserves a definition's bytes whenever it leaves the
-containing block untouched, the JSON export keeps the visible `[^marker]` in
-the field that cites it but emits no value for the definition, and neither a
-reference nor a definition is scanned for `Requires` anchors. A citation inside
-a `Requires` clause is visible rather than consumed with the clause, so
-`Requires 1.1.1.[^note] See source.` keeps its dependency and its marker.
+after the last phase. Definitions are citation material, not roadmap content: a
+rewrite preserves their bytes whenever it leaves the containing block
+untouched. The JSON export keeps the visible `[^marker]` in the field that
+cites it but emits no value for the definition, and neither a reference nor a
+definition is scanned for `Requires` anchors. A citation inside a `Requires`
+clause stays visible even when the clause's dependency text is removed from the
+prose. For example, `Requires 1.1.1.[^note] See source.` keeps its dependency
+and its citation marker in the exported text.
 
 A definition never closes its section. One written between two task lists of
 the same step leaves both lists in that step. Placement is decided per label: a
@@ -116,12 +117,6 @@ container indentation when promoted. Missing source spans use canonical
 rendering. Raw reference-style image syntax in surviving definition content is
 preserved. Canonical inline text also uses the original source spelling for
 footnote references when available.
-
-When an edit requires canonical Markdown rendering, inline images such as
-`![Map](map.png "Overview")` retain their alternative text, destination and
-optional title. Inline HTML and reference-style links and images still fail
-when they require canonical rendering. JSON export still rejects images in
-exported text and skips the contents of footnote definitions.
 
 Anchors on the command line map directly to those levels:
 
@@ -279,7 +274,8 @@ mapsplice export --check docs/roadmap.json docs/roadmap.md
 `export` reads the canonical Markdown roadmap and writes a deterministic,
 versioned JSON representation to standard output. The JSON contains phases,
 steps, tasks, checkbox states, dependency references, labelled content, nested
-checkbox details, and structured GFM tables. Its complete version 4 contract is
+checkbox details, external design-document requirements, project-qualified
+prerequisites, and structured GFM tables. Its complete version 5 contract is
 documented in the [roadmap export format](roadmap-export-format.md). The
 Markdown preamble is excluded. Plain text is exported literally, so characters
 such as `(` and `_` appear as written rather than backslash-escaped; formatting
@@ -289,7 +285,8 @@ keeps its `[^1]` marker in the text that cites it. Reference-style links — ful
 `[text](destination)` links resolved from the roadmap's link reference
 definitions, and the definitions themselves are excluded. A link therefore
 exports the same value however its source spells it, and `--check` reports no
-drift when it moves between inline and reference syntax.
+drift when it moves between inline and reference syntax. JSON export rejects
+images in exported text, including inline images with explicit destinations.
 
 A GFM table in a phase preamble, in step content before the task list, or in
 trailing phase or step content exports as one entry whose `table` field holds
@@ -434,6 +431,10 @@ reported as a warning on standard error, and the edit still succeeds (see
 fenced code, HTML, a link destination, or a footnote definition are not
 dependency text and do not warn.
 
+An internal label in a recognized document reference does not start another
+clause. For example, `Requires RFC-0002 Requires-2.` produces no warning.
+Standalone `Requires-2.` still warns.
+
 To fix an anchorless warning, make the dependency recognizable or make clear
 that the clause is deliberate. If a number is meant to be a dependency but sits
 in a different inline group, move it into the same plain-text run as the
@@ -458,12 +459,38 @@ Deleting `1.1.2` from a roadmap requiring `1.1.1-1.1.3` therefore yields
 `Requires 1.1.1-1.1.2.`, while deleting an endpoint fails the edit as a
 dangling dependency.
 
-Footnote definitions are citation material, so a dependency rewrite does not
-scan or renumber anchors inside one. A definition such as `[^n]: See 1.1.1.`
-keeps `1.1.1` byte for byte even when the task it names is renumbered by the
-same command; only the task and sub-task text around it is rewritten. A
-citation written inside a task's `Requires` clause is likewise left alone, so
-`Requires 1.1.1.[^note]` keeps both its dependency and its marker.
+A clause may also name an external design document, such as an RFC or an ADR.
+Write the type, `RFC` or `ADR` (matched case-sensitively), then the number,
+with a hyphen (`RFC-0002`) or a space, optionally followed by a hyphen
+(`RFC 0002`, `RFC -0002`). Zero padding is kept, so `ADR 007` and `ADR-007`
+both name ADR 7. One or more internal references may follow the number, naming
+a gate, decision or section: letters followed by digits, with or without a
+hyphen (`G1` or `G-2`), separated by spaces or commas. External references may
+appear anywhere in the clause, before, between, or after roadmap anchors, with
+prose around them, as in
+`Requires 1.1.1 and the scope foundation from RFC 0002`. They never resolve
+against the roadmap, are never renumbered, and edits preserve their reference
+text. A rewrite may normalize whitespace in the containing summary, as it does
+for other rendered prose. A range of internal references such as `H4-H5` is
+rejected by `export` and rewriting edits rather than guessed at; name each
+reference separately instead. The document number and each internal reference
+must be complete: a dotted citation such as `RFC 1.1.3` is not read as `RFC-1`,
+and `G1.2` is not read as `G1`; their text stays ordinary prose. When a
+document reference and a hyphen-prefixed word meet in one clause, such as
+`RFC-0002,task-2.1.1`, documentary context takes precedence: a letters-then-
+hyphen prefix followed by dotted digits is prose when connected to the document
+only by whitespace, commas, or `and`. An intervening word such as `the` ends
+that context, so `RFC-0002 and the task-2.1.1` lets the base anchor scanner see
+`2.1.1`. Outside a document context, `task-2.1.1` still scans `2.1.1` as
+before. Leading punctuation before a reference does not hide its context:
+`(RFC-0002 G-2.1.1)` protects the dotted suffix just as the unparenthesized
+form does, and parenthesized dotted citations such as `(RFC 1.1.3)`,
+`(ADR-1.1.4)`, `(RFC -1.1.3)`, and `(ADR -1.1.4)` also stay prose. A trailing
+comma after the document word ends the cue, so in `Requires RFC, 2.1.1.` the
+`2.1.1` remains an anchor and `Requires RFC, 007.` still fails validation.
+Footnote references are transparent to this scan: their labels are never read
+as anchors or document references, and a citation marker remains visible in
+exported text even when it falls inside a removed dependency span.
 
 Dependency references follow the item, not the number. Inserting items shifts
 the anchors of everything after the insertion point while leaving every

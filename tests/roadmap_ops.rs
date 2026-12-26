@@ -6,6 +6,8 @@ mod assertions;
 mod dependency_locations;
 #[path = "roadmap_ops/dependency_rewrite.rs"]
 mod dependency_rewrite;
+#[path = "roadmap_ops/design_document_requires.rs"]
+mod design_document_requires;
 #[path = "roadmap_ops/metrics.rs"]
 mod metrics;
 #[path = "roadmap_ops/nested_requires.rs"]

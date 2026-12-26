@@ -7,6 +7,9 @@
 
 use super::{RoadmapAnchor, parse_anchor};
 
+mod project_context;
+pub(crate) use project_context::is_project_alias_at;
+
 /// Why a project-qualified dependency clause cannot be exported.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub(crate) enum ExternalClauseError {
@@ -205,16 +208,176 @@ impl ReferenceContext<'_> {
         })
     }
 
+    /// Protect a dotted internal reference whose suffix looks like an anchor.
+    ///
+    /// A document reference followed by an incomplete internal-reference prefix
+    /// such as `G-` owns the digits after that hyphen, so `RFC-0002 G-2.1.1`
+    /// stays documentary prose instead of yielding a local `2.1.1` anchor.
+    /// Whitespace and commas separate reference-list tokens, matching the
+    /// external lexer even in compact forms such as `RFC-0002 G1,G-2.1.1`, and
+    /// punctuation around a token is ignored just as the lexer's word boundary
+    /// ignores it, so `(RFC-0002 G-2.1.1)` is protected too. Ordinary
+    /// hyphenated text such as `task-2.1.1` has no preceding document reference
+    /// and is left to the base anchor scanner.
+    fn has_document_reference_prefix(self) -> bool {
+        // The candidate begins immediately after this context. A separator
+        // after the hyphen ends the incomplete reference instead of owning
+        // the candidate's digits.
+        if !self.0.ends_with('-') {
+            return false;
+        }
+        let mut words: Vec<ContextToken<'_>> = self
+            .0
+            .split_whitespace()
+            .flat_map(|word| word.split_inclusive(','))
+            .map(ContextToken::normalized)
+            .filter(|word| !word.0.is_empty())
+            .collect();
+        words.pop().is_some_and(ContextToken::is_reference_prefix)
+            && has_document_before_references(&mut words)
+    }
+
     /// Decide whether this candidate is owned by a foreign or document cue.
+    ///
+    /// The hyphenated cues cover dotted citations such as `RFC-1.1.3`, whose
+    /// document prefix is not a complete document number but whose numeric
+    /// suffix must still stay out of local renumbering. Punctuation around
+    /// the cue, such as the opening parenthesis in `(RFC-2.1.1)`, does not
+    /// remove its documentary meaning.
     fn is_nonlocal(self) -> bool {
         if self.has_project_qualified_prefix() {
             return true;
         }
-        if matches!(self.0.split_whitespace().next_back(), Some("RFC" | "ADR")) {
+        if self.has_direct_document_cue() {
+            return true;
+        }
+        if self.has_document_reference_prefix() {
             return true;
         }
         self.has_archive_work_prefix()
     }
+
+    /// Return whether the context ends with a direct document-type cue.
+    ///
+    /// Leading punctuation is allowed, as in `(RFC 2.1.1)`, but trailing
+    /// punctuation is not: `RFC,` ends the document type, so the number after
+    /// it is an ordinary anchor. A hyphen attached to the candidate accepts
+    /// both the `RFC-` and spaced `RFC -` spellings; a whitespace-separated
+    /// hyphen such as `RFC - 2.1.1` is malformed and does not create a cue.
+    fn has_direct_document_cue(self) -> bool {
+        if let Some(before_hyphen) = self.0.strip_suffix('-') {
+            return before_hyphen
+                .split_whitespace()
+                .next_back()
+                .map(ContextToken::leading_punctuation_removed)
+                .is_some_and(ContextToken::is_document_type);
+        }
+        self.0
+            .split_whitespace()
+            .next_back()
+            .map(ContextToken::leading_punctuation_removed)
+            .is_some_and(ContextToken::is_document_type)
+    }
+}
+
+/// A borrowed citation token with its own normalization and lexical grammar.
+#[derive(Clone, Copy)]
+struct ContextToken<'a>(&'a str);
+
+impl<'a> ContextToken<'a> {
+    /// Strip punctuation around a context token without losing a hyphen that
+    /// belongs to a spaced number or an incomplete internal-reference prefix.
+    fn normalized(token: &'a str) -> Self {
+        // A spaced document type must be followed directly by whitespace.
+        // Preserve punctuation after the type, but allow commas between refs.
+        if !token.bytes().any(|byte| byte.is_ascii_alphanumeric()) {
+            return Self(token.trim_matches(','));
+        }
+        let leading = Self::leading_punctuation_removed(token);
+        let clean = Self(
+            leading
+                .0
+                .trim_end_matches(|c: char| !c.is_ascii_alphanumeric() && c != '-'),
+        );
+        if clean.is_document_type() {
+            leading
+        } else {
+            clean
+        }
+    }
+
+    /// Strip opening punctuation from a token that directly precedes a candidate.
+    fn leading_punctuation_removed(token: &'a str) -> Self {
+        Self(token.trim_start_matches(|character: char| !character.is_ascii_alphanumeric()))
+    }
+
+    /// Return whether `token` names an RFC or ADR document type.
+    fn is_document_type(self) -> bool { matches!(self.0, "RFC" | "ADR") }
+
+    /// Return whether `token` is a letters-then-hyphen prefix such as `G-`.
+    fn is_reference_prefix(self) -> bool {
+        let Some(letters) = self.0.strip_suffix('-') else {
+            return false;
+        };
+        !letters.is_empty() && letters.bytes().all(|byte| byte.is_ascii_alphabetic())
+    }
+
+    /// Return whether `token` is empty or the connective `and`.
+    fn is_reference_list_filler(self) -> bool { matches!(self.0, "" | "and") }
+
+    /// Return whether `token` is a hyphenated document reference such as `RFC-0002`.
+    fn is_document_token(self) -> bool {
+        ["RFC-", "ADR-"].into_iter().any(|prefix| {
+            self.0
+                .strip_prefix(prefix)
+                .is_some_and(|number| Self(number).is_ascii_digits())
+        })
+    }
+
+    /// Check whether this numeric token follows a separated document type.
+    fn is_spaced_document_tail(self, words: &[Self]) -> bool {
+        Self(self.0.strip_prefix('-').unwrap_or(self.0)).is_ascii_digits()
+            && words.last().is_some_and(|kind| kind.is_document_type())
+    }
+
+    /// Return whether `token` is a complete or dotted internal reference such as `G1`,
+    /// `G-2`, or `G-2.1`.
+    fn is_internal_reference_token(self) -> bool {
+        let letters = self.0.bytes().take_while(u8::is_ascii_alphabetic).count();
+        if letters == 0 {
+            return false;
+        }
+        let tail = self.0.get(letters..).unwrap_or_default();
+        let digits = tail.strip_prefix('-').unwrap_or(tail);
+        Self(digits).is_dotted_digits()
+    }
+
+    /// Return whether `value` is one or more dot-separated ASCII digit runs.
+    fn is_dotted_digits(self) -> bool {
+        !self.0.is_empty()
+            && self
+                .0
+                .split('.')
+                .all(|number| Self(number).is_ascii_digits())
+    }
+
+    /// Return whether `value` is a non-empty run of ASCII digits.
+    fn is_ascii_digits(self) -> bool {
+        !self.0.is_empty() && self.0.bytes().all(|byte| byte.is_ascii_digit())
+    }
+}
+
+/// Walk a reference list backwards until its document or a prose boundary.
+fn has_document_before_references(words: &mut Vec<ContextToken<'_>>) -> bool {
+    while let Some(word) = words.pop() {
+        if word.is_document_token() || word.is_spaced_document_tail(words) {
+            return true;
+        }
+        if !word.is_reference_list_filler() && !word.is_internal_reference_token() {
+            return false;
+        }
+    }
+    false
 }
 
 /// Exclude references that name another roadmap or documentary provenance.

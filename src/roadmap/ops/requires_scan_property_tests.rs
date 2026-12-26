@@ -10,8 +10,8 @@ use markdown::mdast::{FootnoteReference, Node};
 use proptest::prelude::*;
 
 use super::{
+    super::render::inline::{collapse_whitespace, render_inline_export_segments},
     requires_scan::{ClauseRender, collapse_with_offsets},
-    text::collapse_whitespace,
 };
 
 /// One representative character per UTF-8 width: 1, 2, 3 and 4 bytes.
@@ -91,7 +91,8 @@ proptest! {
         count in 1usize..60,
     ) {
         let nodes = references(count, choice);
-        let render = ClauseRender::new(&nodes).expect("a reference run must render");
+        let segments = render_inline_export_segments(&nodes).expect("a reference run must render");
+        let render = ClauseRender::new(&segments);
         prop_assert_eq!(
             render.boundary.len(),
             render.rendered.len(),
@@ -125,7 +126,8 @@ proptest! {
         offset in 0usize..400,
     ) {
         let nodes = references(count, choice);
-        let render = ClauseRender::new(&nodes).expect("a reference run must render");
+        let segments = render_inline_export_segments(&nodes).expect("a reference run must render");
+        let render = ClauseRender::new(&segments);
         let len = render.boundary.len();
 
         let positions = marker_positions(count, choice);
@@ -146,7 +148,7 @@ proptest! {
             .map(|(_, marker)| marker.clone())
             .collect();
         prop_assert_eq!(
-            render.markers_before(end),
+            render.markers_in(0, end),
             expected,
             "kept markers must be exactly those before boundary {} of {}",
             end,

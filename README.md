@@ -115,6 +115,8 @@ ______________________________________________________________________
   and warn on stderr about `Requires` clauses with no recognizable anchors
   without blocking the edit; see the
   [users' guide](docs/users-guide.md#warnings).
+- Record external design-document requirements such as `RFC-0002` or `ADR-003`
+  in `Requires` clauses without treating their numbers as roadmap anchors.
 - Export a deterministic, versioned JSON roadmap and detect drift against a
   committed export; see the [users' guide](docs/users-guide.md#export) and the
   [roadmap export format](docs/roadmap-export-format.md).

@@ -136,11 +136,13 @@ pub(super) fn structural_detail(
     )?;
     let title = render_text(sub_task.summary.nodes())?;
     let (entries, details) = detail_body(&sub_task.body, known_anchors)?;
+    let requirements = from_sub_task(sub_task, known_anchors)?;
     Ok(ExportDetail {
         number: Some(sub_task.number.to_string()),
         title,
         state,
-        requires: from_sub_task(sub_task, known_anchors)?,
+        requires: requirements.requires,
+        design_document_requires: requirements.design_document_requires,
         entries,
         details,
     })
@@ -167,11 +169,13 @@ fn checkbox_detail(
         source,
     )?;
     let state = checkbox_state(item.checked, "detail", &title, item.position.as_ref())?;
+    let requirements = from_checkbox(item, source.map(std::convert::AsRef::as_ref), known_anchors)?;
     Ok(ExportDetail {
         number,
         title,
         state,
-        requires: from_checkbox(item, source.map(std::convert::AsRef::as_ref), known_anchors)?,
+        requires: requirements.requires,
+        design_document_requires: requirements.design_document_requires,
         entries,
         details,
     })

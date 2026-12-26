@@ -1,7 +1,5 @@
 //! Unit tests for semantic export drift reporting.
 
-use rstest::rstest;
-
 use crate::roadmap::export::{
     drift::differences,
     schema::{
@@ -12,7 +10,6 @@ use crate::roadmap::export::{
         ExportState,
         ExportStep,
         ExportTask,
-        ExternalRequirement,
         FORMAT_VERSION,
     },
 };
@@ -28,7 +25,7 @@ fn entry(key: Option<&str>, value: &str, nested: Vec<ExportEntry>) -> ExportEntr
 }
 
 /// Construct an export detail.
-fn detail(
+pub(super) fn detail(
     number: Option<&str>,
     title: &str,
     entries: Vec<ExportEntry>,
@@ -39,6 +36,7 @@ fn detail(
         title: title.to_owned(),
         state: ExportState::Open,
         requires: Vec::new(),
+        design_document_requires: Vec::new(),
         entries,
         details: nested,
     }
@@ -52,33 +50,40 @@ fn task(number: &str) -> ExportTask {
         external_requires: Vec::new(),
         state: ExportState::Open,
         requires: Vec::new(),
+        design_document_requires: Vec::new(),
         entries: vec![entry(None, "Task entry", Vec::new())],
         details: vec![detail(Some("1.1.1.1"), "Detail", Vec::new(), Vec::new())],
     }
 }
+/// Construct a step with one task.
+fn step(number: &str) -> ExportStep {
+    ExportStep {
+        number: number.to_owned(),
+        title: "Step title".to_owned(),
+        question: Some("Question?".to_owned()),
+        entries: Vec::new(),
+        requires: Vec::new(),
+        design_document_requires: Vec::new(),
+        tasks: vec![task("1.1.1")],
+        trailing: Vec::new(),
+    }
+}
 
 /// Construct a phase with one step.
-fn phase(number: &str) -> ExportPhase {
+pub(super) fn phase(number: &str) -> ExportPhase {
     ExportPhase {
         number: number.to_owned(),
         title: "Phase title".to_owned(),
         entries: Vec::new(),
         requires: Vec::new(),
-        steps: vec![ExportStep {
-            number: "1.1".to_owned(),
-            title: "Step title".to_owned(),
-            question: Some("Question?".to_owned()),
-            entries: Vec::new(),
-            requires: Vec::new(),
-            tasks: vec![task("1.1.1")],
-            trailing: Vec::new(),
-        }],
+        design_document_requires: Vec::new(),
+        steps: vec![step("1.1")],
         trailing: Vec::new(),
     }
 }
 
 /// Construct a document with the supplied phases.
-fn document(phases: Vec<ExportPhase>) -> ExportDocument {
+pub(super) fn document(phases: Vec<ExportPhase>) -> ExportDocument {
     ExportDocument {
         format_version: FORMAT_VERSION,
         phases,
@@ -111,7 +116,7 @@ fn step_mut(document: &mut ExportDocument) -> &mut ExportStep {
 }
 
 /// Borrow the first task of the first step.
-fn task_mut(document: &mut ExportDocument) -> &mut ExportTask {
+pub(super) fn task_mut(document: &mut ExportDocument) -> &mut ExportTask {
     step_mut(document)
         .tasks
         .first_mut()
@@ -119,7 +124,7 @@ fn task_mut(document: &mut ExportDocument) -> &mut ExportTask {
 }
 
 /// Borrow the first detail of the first task.
-fn detail_mut(document: &mut ExportDocument) -> &mut ExportDetail {
+pub(super) fn detail_mut(document: &mut ExportDocument) -> &mut ExportDetail {
     task_mut(document)
         .details
         .first_mut()
@@ -351,35 +356,5 @@ fn nested_detail_drift_names_its_preformatted_owner() {
         reported.contains(
             &"~ detail 1 of sub-task 1.1.1.1 title: \"Nested\" -> \"Changed\"".to_owned()
         )
-    );
-}
-
-#[rstest]
-fn external_requirement_changes_are_reported_only_when_they_differ() {
-    let mut committed = document(vec![phase("1")]);
-    task_mut(&mut committed).external_requires = vec![ExternalRequirement {
-        project: "Tools".to_owned(),
-        start: "6.1".to_owned(),
-        end: None,
-    }];
-
-    let mut fresh = committed.clone();
-    assert_eq!(
-        differences(&committed, &fresh),
-        Vec::<String>::new(),
-        "equal external selectors should produce no drift"
-    );
-    task_mut(&mut fresh)
-        .external_requires
-        .first_mut()
-        .expect("one selector")
-        .end = Some("6.2".to_owned());
-
-    let reported = differences(&committed, &fresh);
-
-    assert_eq!(
-        reported,
-        vec!["~ task 1.1.1 external_requires changed".to_owned()],
-        "changing a selector endpoint should produce exactly one drift line"
     );
 }
