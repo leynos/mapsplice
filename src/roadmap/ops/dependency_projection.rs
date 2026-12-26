@@ -45,9 +45,7 @@ pub(super) struct ScanMask {
     wrappers: HashMap<(usize, usize), (usize, usize)>,
     /// `scanned[i]` is true when rendered byte `i` came from scanned nodes.
     scanned: Vec<bool>,
-    /// `grouped[i]` is true when rendered byte `i` continues the collector run.
-    grouped: Vec<bool>,
-    /// `rendered` with each footnote-marker byte replaced by a space.
+    /// Citation positions and the matching scan boundary.
     pub(super) projection: ClauseRender,
     /// Precomputed run identifiers, indexed by rendered byte offset.
     groups: Vec<Option<usize>>,
@@ -164,7 +162,6 @@ impl ScanMask {
         Ok(Self {
             wrappers: formatting_bounds(&segments, rendered.trim_start()),
             scanned: scanned.get(trimmed_start..).unwrap_or_default().to_vec(),
-            grouped,
             groups,
             projection,
             citation,
@@ -202,23 +199,23 @@ impl ScanMask {
         })
     }
 
-    /// Return whether every byte in `range` came from an unscanned delimiter.
-    ///
-    /// A real `Strong` node renders its `**` markers as masked delimiter runs,
-    /// while escaped source renders them as literal text inside a scanned run.
-    /// The two are visually identical after rendering, so this provenance is the
-    /// only way to tell a real bold label from literal asterisks. A footnote is
-    /// unscanned but still grouped, so it is excluded here: it is citation text,
-    /// never a delimiter.
-    pub(super) fn is_delimiter(&self, range: std::ops::Range<usize>) -> bool {
-        !range.is_empty()
-            && self.scanned.get(range.clone()).is_some_and(|slice| {
-                slice.iter().all(|scanned| !*scanned)
-                    && self
-                        .grouped
-                        .get(range)
-                        .is_some_and(|grouped| grouped.iter().all(|flag| !*flag))
-            })
+    /// Check both ends of a strong label. Escaped stars inside the node
+    /// can otherwise look like an early closing delimiter after rendering.
+    pub(super) fn has_strong_pair(&self, start: usize, fragment: &str) -> bool {
+        let Some(inner) = fragment.strip_prefix("**") else {
+            return false;
+        };
+        let Some(close) = inner.find("**") else {
+            return false;
+        };
+        let left = start + 2;
+        let right = left + close;
+        self.enclosing_pair(left, right) == Some((start, right + 2))
+    }
+
+    /// Keep a closing delimiter attached when a later clause was removed.
+    pub(super) fn closes_formatting(&self, offset: usize) -> bool {
+        self.wrappers.keys().any(|&(_, close)| close == offset)
     }
 
     /// Return the ranges of clause tokens the collector actually records.

@@ -117,3 +117,26 @@ fn formatted_clauses_preserve_the_following_entry(
         "clause delimiters must not obscure the following label",
     )
 }
+
+/// Only matching Markdown delimiters can label prose or close retained emphasis.
+#[rstest]
+#[case::literal_close(r"**Success:\*\*suffix**", "**Success:**suffix**")]
+#[case::retained_emphasis("**Keep this. Requires ADR-0003.**", "**Keep this.**")]
+fn retained_prose_respects_formatting(
+    workspace: TestResult<Workspace>,
+    #[case] tail: &str,
+    #[case] expected: &str,
+) -> TestResult {
+    let test_workspace = workspace?;
+    let source = format!(
+        "## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task.\n  - Requires RFC-0002. {tail}\n"
+    );
+    let document = export_document(&test_workspace, &source)?;
+    require_equal(
+        task_value(&document, 0)?
+            .get("entries")
+            .ok_or("missing entries")?,
+        &serde_json::json!([{"key":null,"value":expected,"entries":[],"table":null}]),
+        "the retained paragraph should remain unlabelled with intact formatting",
+    )
+}

@@ -516,6 +516,11 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   hosted review finished on 995d098. Share citation offsets in roadmap
   operations so each marker survives clause removal, including markers inside
   design references and roadmap anchors.
+- [x] (2026-12-26) Passed the local gates on 587fd9e. Follow-up review
+  identified two formatting edge cases, a punctuated document type and a
+  standalone keyword label. Retain the existing standalone warning contract
+  verified by `tests/roadmap_warnings.rs` and clarify the difference between an
+  opening keyword and a later formatted clause.
 - [ ] Validate the review repairs, renew the assessments, resolve review
   threads and verify the squash merge and main workflows. Record the final
   candidate and its dated gate results in the

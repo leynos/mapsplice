@@ -247,9 +247,11 @@ after roadmap anchors, with prose around them.
 item as the clause that names it and is recorded in that item's
 `design_document_requires` array.
 
-An internal label such as `Requires-1` does not start a clause, even when a
-comma immediately separates it from the next anchor or document. A project
-alias takes precedence in a project-qualified prerequisite. For example,
+Within a document reference, an internal label such as `Requires-1` does not
+start a clause, even when a comma immediately separates it from the next anchor
+or document. Outside a document reference, `Requires-1` retains the ordinary
+keyword boundary and can trigger an anchorless warning. A project alias takes
+precedence in a project-qualified prerequisite. For example,
 `Requires Depends on RFC-0002 99.1.` names project `RFC-0002` and selector
 `99.1` in `external_requires`.
 
@@ -326,11 +328,12 @@ not included in the JSON document; a preamble table is accepted for Markdown
 validity but contributes no JSON value, matching the rest of the excluded
 preamble.
 
-A bold `Requires` keyword is rejected with a source location because the shared
-scanner reads plain text and cannot reach a formatted keyword. A thematic break
-is accepted in phase and step content, task bodies, nested entries and checkbox
-details, but contributes no JSON value. A footnote definition is likewise
-accepted in every one of those positions and contributes no JSON value.
+A bold `Requires` keyword at the start of a paragraph is rejected with a source
+location. After a plain opening clause, a complete later clause such as
+`**Requires ADR-0003.**` can be collected within its own text run. A thematic
+break is accepted in phase and step content, task bodies, nested entries and
+checkbox details, but contributes no JSON value. A footnote definition is
+likewise accepted in every one of those positions and contributes no JSON value.
 
 An HTML block that consists only of comments is also accepted in those places
 and contributes no JSON value. Roadmaps use such comments for tooling

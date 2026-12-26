@@ -65,6 +65,11 @@ enum ExpectedClassification {
     "1.2.17.1",
     ExpectedClassification::Reference("1.2.17.1")
 )]
+#[case::punctuated_document_type(
+    "Requires RFC, 1 task-2.1.1",
+    "2.1.1",
+    ExpectedClassification::Reference("2.1.1")
+)]
 #[case::hyphenated_prefix(
     "Requires task-2.1.1",
     "2.1.1",

@@ -285,7 +285,8 @@ keeps its `[^1]` marker in the text that cites it. Reference-style links — ful
 `[text](destination)` links resolved from the roadmap's link reference
 definitions, and the definitions themselves are excluded. A link therefore
 exports the same value however its source spells it, and `--check` reports no
-drift when it moves between inline and reference syntax.
+drift when it moves between inline and reference syntax. JSON export rejects
+images in exported text, including inline images with explicit destinations.
 
 A GFM table in a phase preamble, in step content before the task list, or in
 trailing phase or step content exports as one entry whose `table` field holds

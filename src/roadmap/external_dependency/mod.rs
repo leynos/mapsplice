@@ -228,7 +228,8 @@ impl ReferenceContext<'_> {
         }
         let mut words: Vec<ContextToken<'_>> = self
             .0
-            .split(|character: char| character.is_whitespace() || character == ',')
+            .split_whitespace()
+            .flat_map(|word| word.split_inclusive(','))
             .map(ContextToken::normalized)
             .filter(|word| !word.0.is_empty())
             .collect();
@@ -287,16 +288,22 @@ impl<'a> ContextToken<'a> {
     /// Strip punctuation around a context token without losing a hyphen that
     /// belongs to a spaced number or an incomplete internal-reference prefix.
     fn normalized(token: &'a str) -> Self {
+        // A spaced document type must be followed directly by whitespace.
+        // Preserve punctuation after the type, but allow commas between refs.
         if !token.bytes().any(|byte| byte.is_ascii_alphanumeric()) {
-            return Self(token);
+            return Self(token.trim_matches(','));
         }
-        Self(
-            token
-                .trim_start_matches(|character: char| !character.is_ascii_alphanumeric())
-                .trim_end_matches(|character: char| {
-                    !character.is_ascii_alphanumeric() && character != '-'
-                }),
-        )
+        let leading = Self::leading_punctuation_removed(token);
+        let clean = Self(
+            leading
+                .0
+                .trim_end_matches(|c: char| !c.is_ascii_alphanumeric() && c != '-'),
+        );
+        if clean.is_document_type() {
+            leading
+        } else {
+            clean
+        }
     }
 
     /// Strip opening punctuation from a token that directly precedes a candidate.

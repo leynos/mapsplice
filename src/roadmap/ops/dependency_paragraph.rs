@@ -85,7 +85,7 @@ pub(crate) fn classify_with_provenance(nodes: &[Node]) -> RoadmapResult<(Require
             .map_or(DEPENDENCY_KEYWORD.len(), |token| token.end);
         let start = clause_end + count_leading_trim(trimmed, clause_end);
         let prose = trimmed.get(start..).unwrap_or_default().to_owned();
-        let strong_label = scanned.is_delimiter(start..start.saturating_add(2));
+        let strong_label = scanned.has_strong_pair(start, &prose);
         let markers = scanned.projection.markers_in(0, clause_end);
         if markers.is_empty() {
             (prose, strong_label)
@@ -197,12 +197,15 @@ fn prose_between_clauses(
         // must survive, matching the single-clause path.
         let fragment = gap.trim_start_matches(starts_prose_after_clause).trim_end();
         if !fragment.is_empty() {
+            let fragment_start = start + count_leading_trim(trimmed, start);
             if prose.is_empty() {
-                let fragment_start = start + count_leading_trim(trimmed, start);
-                strong_label =
-                    scanned.is_delimiter(fragment_start..fragment_start.saturating_add(2));
+                strong_label = scanned.has_strong_pair(fragment_start, fragment);
             }
-            append_fragment(&mut prose, fragment);
+            if scanned.closes_formatting(fragment_start) {
+                prose.push_str(fragment);
+            } else {
+                append_fragment(&mut prose, fragment);
+            }
         }
     }
     (prose, strong_label)
