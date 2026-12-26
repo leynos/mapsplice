@@ -13,7 +13,7 @@ use std::collections::HashMap;
 
 use markdown::mdast::Node;
 
-use super::dependency_text::dependency_keywords;
+use super::{dependency_text::dependency_keywords, requires_scan::ClauseRender};
 use crate::roadmap::{
     error::RoadmapResult,
     render::inline::{FormattingEdge, RenderSegment, render_inline_export_segments},
@@ -48,7 +48,7 @@ pub(super) struct ScanMask {
     /// `grouped[i]` is true when rendered byte `i` continues the collector run.
     grouped: Vec<bool>,
     /// `rendered` with each footnote-marker byte replaced by a space.
-    projection: String,
+    pub(super) projection: ClauseRender,
     /// Precomputed run identifiers, indexed by rendered byte offset.
     groups: Vec<Option<usize>>,
     /// `citation[i]` is true where rendered byte `i` is a footnote marker.
@@ -140,7 +140,11 @@ impl ScanMask {
             .unwrap_or_default()
             .to_vec();
         citation.resize(rendered.len().saturating_sub(trimmed_start), false);
-        let projection = blank_citation(rendered.trim_start(), &citation);
+        let projection = ClauseRender::new(&segments);
+        debug_assert_eq!(
+            projection.rendered, rendered,
+            "citation and clause offsets must agree"
+        );
         let grouped = collapsed_groups
             .get(trimmed_start..)
             .unwrap_or_default()
@@ -240,10 +244,10 @@ impl ScanMask {
     ) -> Vec<std::ops::Range<usize>> {
         debug_assert_eq!(
             text.len(),
-            self.projection.len(),
+            self.projection.boundary.len(),
             "projection must keep the rendered offsets",
         );
-        super::clause_tokens(&self.projection)
+        super::clause_tokens(&self.projection.boundary)
             .into_iter()
             .map(|token| token.range)
             .filter(|range| {
@@ -256,8 +260,8 @@ impl ScanMask {
     ///
     /// A keyword only counts at a word boundary and in a scanned group, so a
     /// `Requires` inside a code span is prose rather than a clause boundary.
-    pub(super) fn clause_keyword_offsets(&self, text: &str) -> Vec<usize> {
-        dependency_keywords(text)
+    pub(super) fn clause_keyword_offsets(&self) -> Vec<usize> {
+        dependency_keywords(&self.projection.boundary)
             .into_iter()
             .filter(|range| self.is_scanned(range.clone()))
             .map(|range| range.start)
@@ -281,27 +285,6 @@ impl ScanMask {
             .and_then(|position| keywords.get(position))
             .is_some_and(|&offset| self.groups.get(offset).copied().flatten() == Some(group))
     }
-}
-
-/// Replace every byte flagged in `citation` with a space of the same length.
-///
-/// The result has the same byte offsets as `text`, so a token found in it
-/// indexes `text` unchanged. It must only be called with `text` and a mask of
-/// equal length; a mismatch leaves the extra bytes untouched.
-fn blank_citation(text: &str, citation: &[bool]) -> String {
-    let mut blanked = String::with_capacity(text.len());
-    for (index, character) in text.char_indices() {
-        if citation.get(index).copied().unwrap_or(false) {
-            // Preserve byte length for multibyte characters so later offsets
-            // still line up; a marker's bytes are ASCII, but this stays total.
-            for _ in 0..character.len_utf8() {
-                blanked.push(' ');
-            }
-        } else {
-            blanked.push(character);
-        }
-    }
-    blanked
 }
 
 /// Collapse whitespace exactly like [`crate::roadmap::render::inline::render_text`] while carrying

@@ -94,17 +94,19 @@ boundary, and roadmap domain modules:
   classifies Markdown nodes — a leading `Strong` node labelled `Requires`, or
   the leading plain-text run — so escaped literal `\*\*Requires\*\*` prose
   stays content. The domain classifier uses the scanned projection to find the
-  clause end; the export adapter maps the result to an entry or omits a
-  dependency-only paragraph. `src/export_command/mod.rs` executes the read-only
-  export, reading the source and committed export files without writing. The
-  reader is injected as a private `ReadUtf8Fn`, so the orchestration is
-  testable without a temporary filesystem. `run_export` is the instrumented
-  command boundary: it records one export attempt and exactly one outcome in
-  the process-local counters. Its `export_request` query performs the work
-  without touching counters and without opening a span of its own, so a caller
-  that only needs the rendered result cannot alter the recorded metrics. The
-  spans owned by its callees, `parse_roadmap` and the injected reader, are
-  unchanged.
+  clause end. `dependency_projection::ScanMask` projects scanned text runs,
+  citation spans, and formatting boundaries onto rendered text, preserving
+  source offsets for clause removal. The export adapter maps the result to an
+  entry or omits a dependency-only paragraph. `src/export_command/mod.rs`
+  executes the read-only export, reading the source and committed export files
+  without writing. The reader is injected as a private `ReadUtf8Fn`, so the
+  orchestration is testable without a temporary filesystem. `run_export` is the
+  instrumented command boundary: it records one export attempt and exactly one
+  outcome in the process-local counters. Its `export_request` query performs
+  the work without touching counters and without opening a span of its own, so
+  a caller that only needs the rendered result cannot alter the recorded
+  metrics. The spans owned by its callees, `parse_roadmap` and the injected
+  reader, are unchanged.
 
   The outcome is derived from the returned result, so every return path records
   exactly one. `export_emitted` counts a render without `--check`;
@@ -133,6 +135,17 @@ boundary, and roadmap domain modules:
   breaks. `dependency_projection` calls the segment renderer for domain
   paragraph classification. `render_text` renders export text and collapses
   whitespace.
+- `src/roadmap/render.rs` delegates canonical list rendering to
+  `src/roadmap/render_list.rs`. Its `render_list(list, indent, source)` emits
+  ordered or unordered items at the requested indentation, aligning
+  continuation blocks under the item content. A non-item child or an empty item
+  returns `RoadmapError::InvalidRoadmap`. The `list_offset` conversion rejects
+  a zero-based item index that does not fit in `u32`. Both this path and
+  `render_table(table, indent, source)` in `src/roadmap/render_table.rs` pass
+  optional container source through to their children so nested definitions and
+  inline citations can reuse their original spelling. In
+  `src/roadmap/render_text.rs`, `render_code_block(code, indent)` takes the
+  complete `&Code` node, keeping its value, language and metadata together.
 - The private `anchor::deserialize` module, implemented in
   `src/roadmap/anchor_deserialize.rs`, validates serialized phase, step, task,
   and sub-task numbers through their domain constructors.
@@ -195,6 +208,98 @@ instead of dropping it, which is what lets a wrapped clause inside a detail
 report the token's own coordinates. When a handle is genuinely unavailable,
 diagnostics fall back to folding from the text node's start, which is exact for
 a single-line node and approximate for a wrapped one.
+
+`src/roadmap/model_nodes.rs` is a child module of `model`, mounted from
+`src/roadmap/model.rs`, and is the only place outside the struct definitions
+that edits `MarkdownNodes` private fields. It owns the node-level mutation
+surface: `take_nodes_with_source` removes every node paired with its preserved
+source, `push_node_with_source`, `prepend_nodes_with_source` and
+`append_nodes_with_source` insert nodes with their source at the back or front
+as one operation so the two cannot drift apart, and
+`clear_changed_original_blocks` drops preserved source only for nodes whose
+value differs from a supplied snapshot. The earlier `clear_original_blocks`
+helper was removed: it discarded source for every node unconditionally. A
+rewrite must instead clear preserved source only for the nodes it actually
+changed, which is what lets an untouched footnote definition keep its exact
+bytes when a sibling anchor is renumbered.
+
+The private source adapter in `src/roadmap/definition_source/mod.rs` protects
+the provenance of nested citations. In `render_markdown_nodes`,
+`container_source` passes the original document only for lists, block quotes,
+paragraphs, headings, and tables. A standalone definition may have come from
+another document, so its offsets cannot identify bytes in the current one.
+
+Both `render_block_in` and `rescue_nested_definitions` call
+`preserved_definition` to reuse a positioned definition at its new indentation.
+If the source or span is unavailable, the renderer uses canonical Markdown. Both
+`preserved_definition` and the projection's `owner_source` call
+`dedent_definition` to remove enclosing syntax. When a list loses its first
+block, `restore_list_marker` calls `continuation_cut` to locate the surviving
+content. These operations share `ContainerPrefix`, which accounts for quote
+padding and tab stops and retains unused columns of a partially consumed tab.
+The adapter locates openers with the existing `checked_line_start` kernel. Its
+private `source_lines` iterator keeps each CR, LF or CRLF terminator intact for
+indentation changes and projection.
+
+`src/roadmap/definition_source/projection.rs` owns `DefinitionSources`, keyed
+by the definition opener offset. Its source projection retains surviving lines
+when definitions are split or pruned, adjusts container indentation when lines
+are promoted, and preserves raw reference-style image syntax. Relative byte
+offsets distinguish definitions sharing an opening line. Blank lines between
+promoted paragraphs retain enclosing quote markers. The label lookup helper
+`definition_label` lives in `src/roadmap/footnote.rs`.
+
+Footnote definitions are citation source rather than roadmap content, so they
+are subject to their own preservation rule. The policy lives in
+`src/roadmap/footnote_rules/`, mounted from `src/roadmap/mod.rs`, as one owning
+unit for definition rules. `footnote_rules/move_to_body.rs` provides
+`move_definitions_to_body`, which the step parser calls when another task list
+opens; it partitions trailing definitions label by label so definitions whose
+label is already defined by a task or sub-task body stay in `trailing` and
+cannot take an earlier citation binding, while non-conflicting definitions move
+into the step body ahead of the merged list. A mixed definition subtree is
+split: a non-conflicting outer definition moves to the body without dragging a
+conflicting nested definition ahead of the task that owns its label, and a
+non-conflicting nested definition is extracted from a retained outer
+definition. Definitions sharing a label stay in source order. A split subtree
+promotes its remaining nested definitions to the top level of their destination
+so copies extracted from different ancestors cannot straddle another copy still
+nested inside a retained ancestor. `footnote_rules/labels.rs` owns
+`collect_definition_labels`. `footnote_rules/rescue.rs` rescues definitions
+from non-task containers such as lists and block quotes when a step or phase is
+deleted or replaced. Definitions inside task bodies leave with their task.
+`take_phase_definitions` and `take_step_definitions` collect rescued
+definitions in render order, `place_phase_definitions` and
+`place_rescued_definitions` re-seat them ahead of the surviving section's own
+definitions, and `retain_unreplaced_definitions` passes each rescued node
+through `footnote_rules/prune.rs`. That helper drops a rescued definition whose
+own label the replacement fragment defines and removes colliding nested
+definitions from a surviving outer definition, so the fragment's definition
+wins while a non-conflicting outer definition stays. A dropped or edited
+definition yields its surviving non-conflicting descendants in place: for a
+dropped definition they are promoted to the enclosing list, and inside a
+surviving parent they replace the removed nested definition, preserving the
+original relative order of surviving duplicate labels so a citation to a nested
+label keeps its source. The canonical renderer supports inline images and
+retains their source, alternative text, and title.
+
+Placement follows source order, not convenience. `footnote_rules/rescue.rs`
+prepends definitions rescued from a removed phase to a phase now at the removed
+slot, which came *after* the removed one; the fallback target is an *earlier*
+phase or the preamble, so its rescued definitions are appended to that phase's
+trailing blocks. In either direction, rescue keeps the relative order of
+surviving, non-replaced definitions. Definitions removed with a task or
+deliberately replaced by a fragment are outside this invariant.
+
+Clause scanning and citation preservation belong to the roadmap domain in
+`src/roadmap/ops/dependency_projection.rs`. `ScanMask` projects each rendered
+segment's scanned and grouped properties onto byte offsets, and replaces
+citation bytes with spaces in the scan projection. Clause boundaries therefore
+follow dependency collection while citation labels cannot be read as anchors.
+`src/roadmap/ops/requires_scan.rs` builds `ClauseRender` from those segments;
+`markers_in(start, end)` retains every citation marker inside a removed
+dependency span at its source position in the output. Repeated citations stay
+repeated. These are domain operations, not a separate export classifier.
 
 ## 3. Public library APIs
 
@@ -374,8 +479,13 @@ The test suite has four layers:
 - `rstest` unit tests cover parser, splice, configuration, and error behaviour.
 - `rstest-bdd` scenarios exercise the compiled binary through user workflows.
 - `proptest` properties cover canonical anchor round-trips, generated
-  dependency rewrites across multiple insertion points, and generated
-  anchorless-clause and warning expectations.
+  dependency rewrites across multiple insertion points, generated
+  anchorless-clause and warning expectations, and footnote-definition ordering
+  across movement, pruning, and rescue.
+  `src/roadmap/ops/requires_scan_property_tests.rs` checks citation masking and
+  that markers are selected only from the removed dependency span. It also
+  checks that whitespace collapse matches the plain export text and maps source
+  offsets to the corresponding word starts in the collapsed text.
 - `trybuild` and `insta` cover compile-time API compatibility and stable CLI
   help output.
 

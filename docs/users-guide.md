@@ -69,21 +69,54 @@ and the document is rejected at parse time. Keep addendum sub-tasks in the
 task's own list instead.
 
 GitHub-flavoured Markdown footnotes are supported. A reference such as `[^1]`
-is accepted in phase and step titles, task titles and bodies, entries and
-checkbox details. A definition such as `[^1]: Background reference.` is
-accepted wherever a body block is, including after the last phase. Definitions
-are citation material, not roadmap content: every rewriting command preserves
-them byte for byte. The JSON export keeps the visible `[^marker]` in the field
-that cites it but emits no value for the definition. Neither a reference nor a
-definition is scanned for `Requires` anchors.
+is accepted wherever inline text is — phase and step titles, task titles and
+bodies, entries and checkbox details — and a definition such as
+`[^1]: Background reference.` is accepted wherever a body block is, including
+after the last phase. Definitions are citation material, not roadmap content: a
+rewrite preserves their bytes whenever it leaves the containing block
+untouched. The JSON export keeps the visible `[^marker]` in the field that
+cites it but emits no value for the definition, and neither a reference nor a
+definition is scanned for `Requires` anchors. A citation inside a `Requires`
+clause stays visible even when the clause's dependency text is removed from the
+prose. For example, `Requires 1.1.1.[^note] See source.` keeps its dependency
+and its citation marker in the exported text.
 
-A reference inside a `Requires` clause does not end the clause, and its label
-is never read as an anchor or RFC/ADR document. Inline task titles retain their
-markers. In a separate dependency bullet, export consumes markers before the
-final dependency token along with the clause. For example,
-`- Requires 1.1.2[^note], 1.1.3.` exports both dependencies, but `[^note]` is
-not present in the exported fields. A marker after the final token, as in
-`Requires RFC-0002[^RFC-0003].`, remains in the exported prose.
+A definition never closes its section. One written between two task lists of
+the same step leaves both lists in that step. Placement is decided per label: a
+definition whose label is not already defined by a task or sub-task body moves
+ahead of the merged list so it precedes later tasks and their definitions,
+while a definition whose label is already defined by a task or sub-task body
+stays after the task list so the earlier definition keeps the citation binding.
+A subtree carrying both kinds of label is split so each definition follows its
+own rule, and definitions sharing a label stay in source order. A split subtree
+promotes its nested definitions to the top level of their destination so copies
+extracted from different ancestors keep source order.
+
+Definitions in non-task containers, including lists and block quotes, are
+recovered when their step or phase is deleted or replaced, then carried into a
+surviving section so citations elsewhere keep their source. Definitions in task
+bodies belong to those tasks and leave with them when the task is deleted or
+replaced. When the replacement fragment defines the same label, the fragment's
+definition wins and the rescued copy is dropped; any nested definition inside
+the dropped copy whose own label does not collide takes its place, so a
+citation to it keeps its source. If the fragment replaces only a nested
+definition inside a rescued outer definition, the nested copy is removed and
+the outer definition survives; any non-conflicting definition nested inside the
+removed copy takes its place inside the surviving definition, preserving the
+original order between surviving duplicate labels.
+
+Rescue moves the footnote itself. If it contains `[guide][manual]`, deleting
+the section containing a separate `[manual]: …` link definition removes that
+destination. Keep shared link definitions in the preamble or write an inline
+link inside the footnote so its destination travels with it.
+
+Byte preservation is tracked per block and nested definition. An unchanged
+definition inside a rewritten list keeps its original source bytes. Split or
+pruned definitions retain their surviving original source lines, adjusting
+container indentation when promoted. Missing source spans use canonical
+rendering. Raw reference-style image syntax in surviving definition content is
+preserved. Canonical inline text also uses the original source spelling for
+footnote references when available.
 
 Anchors on the command line map directly to those levels:
 
@@ -93,7 +126,10 @@ Anchors on the command line map directly to those levels:
 - `8.2.3.1` targets an addendum sub-task
 
 Fragments supplied to `insert` and `replace` must contain one or more sibling
-items at the same level as the target anchor.
+items at the same level as the target anchor. A task or sub-task fragment
+contains exactly one top-level list. Indent a footnote definition inside its
+item, or put a standalone definition in the roadmap or a phase or step body. A
+standalone definition after the fragment list would be a second root block.
 
 ### Anchor and list recognition
 
@@ -432,27 +468,28 @@ hyphen (`G1` or `G-2`), separated by spaces or commas. External references may
 appear anywhere in the clause, before, between, or after roadmap anchors, with
 prose around them, as in
 `Requires 1.1.1 and the scope foundation from RFC 0002`. They never resolve
-against the roadmap, are never renumbered, and no edit alters their text.
-Rewriting an item re-renders its summary, so whitespace inside a reference can
-normalize (a CRLF hard break becomes a single space) as it does for any other
-text; the reference's own characters, padding and internal references are kept.
-A range of internal references such as `H4-H5` is rejected by `export` and by
-rewriting edits rather than guessed at; name each reference separately instead.
-The document number and each internal reference must be complete: a dotted
-citation such as `RFC 1.1.3` is not read as `RFC-1`, and `G1.2` is not read as
-`G1`; their text stays ordinary prose. When a document reference and a
-hyphen-prefixed word meet in one clause, such as `RFC-0002,task-2.1.1`,
-documentary context takes precedence: a letters-then-hyphen prefix followed by
-dotted digits is prose when connected to the document only by whitespace,
-commas, or `and`. An intervening word such as `the` ends that context, so
-`RFC-0002 and the task-2.1.1` lets the base anchor scanner see `2.1.1`. Outside
-a document context, `task-2.1.1` still scans `2.1.1` as before. Leading
-punctuation before a reference does not hide its context: `(RFC-0002 G-2.1.1)`
-protects the dotted suffix just as the unparenthesized form does, and
-parenthesized dotted citations such as `(RFC 1.1.3)`, `(ADR-1.1.4)`,
-`(RFC -1.1.3)`, and `(ADR -1.1.4)` also stay prose. A trailing comma after the
-document word ends the cue, so in `Requires RFC, 2.1.1.` the `2.1.1` remains an
-anchor and `Requires RFC, 007.` still fails validation.
+against the roadmap, are never renumbered, and edits preserve their reference
+text. A rewrite may normalize whitespace in the containing summary, as it does
+for other rendered prose. A range of internal references such as `H4-H5` is
+rejected by `export` and rewriting edits rather than guessed at; name each
+reference separately instead. The document number and each internal reference
+must be complete: a dotted citation such as `RFC 1.1.3` is not read as `RFC-1`,
+and `G1.2` is not read as `G1`; their text stays ordinary prose. When a
+document reference and a hyphen-prefixed word meet in one clause, such as
+`RFC-0002,task-2.1.1`, documentary context takes precedence: a letters-then-
+hyphen prefix followed by dotted digits is prose when connected to the document
+only by whitespace, commas, or `and`. An intervening word such as `the` ends
+that context, so `RFC-0002 and the task-2.1.1` lets the base anchor scanner see
+`2.1.1`. Outside a document context, `task-2.1.1` still scans `2.1.1` as
+before. Leading punctuation before a reference does not hide its context:
+`(RFC-0002 G-2.1.1)` protects the dotted suffix just as the unparenthesized
+form does, and parenthesized dotted citations such as `(RFC 1.1.3)`,
+`(ADR-1.1.4)`, `(RFC -1.1.3)`, and `(ADR -1.1.4)` also stay prose. A trailing
+comma after the document word ends the cue, so in `Requires RFC, 2.1.1.` the
+`2.1.1` remains an anchor and `Requires RFC, 007.` still fails validation.
+Footnote references are transparent to this scan: their labels are never read
+as anchors or document references, and a citation marker remains visible in
+exported text even when it falls inside a removed dependency span.
 
 Dependency references follow the item, not the number. Inserting items shifts
 the anchors of everything after the insertion point while leaving every
@@ -950,7 +987,8 @@ for the upstream rules.
 - a `complete --detail` ordinal is zero or exceeds the item's unnumbered detail
   count
 - unsupported heading structure appears inside the roadmap body
-- an unsupported inline node, such as an image, appears in rendered roadmap text
+- canonical Markdown rendering encounters inline HTML or a reference-style
+  link or image. Inline images with an explicit destination are supported
 - a valid `Requires` dependency reference cannot be resolved to a roadmap item
   after a structural edit; `complete` does not validate dependencies
 

@@ -67,7 +67,7 @@ pub(crate) fn classify_with_provenance(nodes: &[Node]) -> RoadmapResult<(Require
     // classification and collection in agreement: a `Requires` inside a code
     // span, or a reference stranded after formatted text, is prose, not a
     // dependency.
-    let keywords = scanned.clause_keyword_offsets(trimmed);
+    let keywords = scanned.clause_keyword_offsets();
     let tokens = scanned.clause_token_ranges(trimmed, &keywords);
     // Only a `Requires` that opens the paragraph or that owns a dependency
     // token is a clause boundary. A later `Requires` with no token, such as the
@@ -86,7 +86,17 @@ pub(crate) fn classify_with_provenance(nodes: &[Node]) -> RoadmapResult<(Require
         let start = clause_end + count_leading_trim(trimmed, clause_end);
         let prose = trimmed.get(start..).unwrap_or_default().to_owned();
         let strong_label = scanned.is_delimiter(start..start.saturating_add(2));
-        (prose, strong_label)
+        let markers = scanned.projection.markers_in(0, clause_end);
+        if markers.is_empty() {
+            (prose, strong_label)
+        } else {
+            (
+                format!("{} {prose}", markers.join(" "))
+                    .trim_end()
+                    .to_owned(),
+                false,
+            )
+        }
     } else {
         prose_between_clauses(trimmed, &scanned, &boundaries, &tokens)
     };
@@ -177,6 +187,10 @@ fn prose_between_clauses(
     let mut strong_label = false;
     for (index, &next_bound) in bounds.iter().enumerate() {
         let start = ends.get(index).copied().unwrap_or(next_bound);
+        let keyword = keywords.get(index).copied().unwrap_or(start);
+        for marker in scanned.projection.markers_in(keyword, start) {
+            append_fragment(&mut prose, &marker);
+        }
         let gap = trimmed.get(start..next_bound).unwrap_or_default();
         // Trim the clause-terminating punctuation and whitespace from the
         // fragment's start only; a sentence's own final period is content and
@@ -187,13 +201,19 @@ fn prose_between_clauses(
                 let fragment_start = start + count_leading_trim(trimmed, start);
                 strong_label =
                     scanned.is_delimiter(fragment_start..fragment_start.saturating_add(2));
-            } else {
-                prose.push(' ');
             }
-            prose.push_str(fragment);
+            append_fragment(&mut prose, fragment);
         }
     }
     (prose, strong_label)
+}
+
+/// Join retained citations and prose with a single separating space.
+fn append_fragment(prose: &mut String, fragment: &str) {
+    if !prose.is_empty() {
+        prose.push(' ');
+    }
+    prose.push_str(fragment);
 }
 
 /// Remove paired Markdown delimiters around a complete later clause.

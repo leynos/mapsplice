@@ -512,6 +512,10 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   [gate record for `987e391`](https://github.com/leynos/mapsplice/pull/309#issuecomment-8009075401)
   reports 1,772 tests, 16 active doctests, 403 workflow contracts and 46 Verus
   proofs. Five doctests were ignored.
+- [x] (2026-12-26) Integrate footnote support from main (2afa4c1) after
+  hosted review finished on 995d098. Share citation offsets in roadmap
+  operations so each marker survives clause removal, including markers inside
+  design references and roadmap anchors.
 - [ ] Validate the review repairs, renew the assessments, resolve review
   threads and verify the squash merge and main workflows. Record the final
   candidate and its dated gate results in the

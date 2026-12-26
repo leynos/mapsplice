@@ -2,10 +2,12 @@
 
 mod anchor;
 mod anchor_kernel;
+mod definition_source;
 pub(crate) mod error;
 pub(crate) mod export;
 mod external_dependency;
 pub(crate) mod footnote;
+mod footnote_rules;
 mod model;
 mod model_fragment_validation;
 mod model_validation;

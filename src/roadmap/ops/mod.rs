@@ -1,15 +1,10 @@
 //! Splice operations and anchor-aware mutation helpers.
 
 mod complete;
-
 mod complete_detail;
-
 mod complete_selector;
-
 mod complete_suffix;
-
 mod complete_text;
-
 mod complete_wrap;
 
 mod continuity;
@@ -26,6 +21,9 @@ mod dependency_text;
 mod dependency_text_group;
 mod dependency_visitor;
 mod dependency_walker;
+mod requires_scan;
+#[cfg(test)]
+mod requires_scan_property_tests;
 
 mod edit_report;
 

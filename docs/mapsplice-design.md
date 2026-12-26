@@ -173,37 +173,82 @@ on the command line address these levels directly: `8` a phase, `8.2` a step,
 GitHub-flavoured Markdown footnote references (`[^1]`) are accepted wherever
 inline text is, and footnote definitions (`[^1]: Note.`) are accepted wherever
 a body block is, including after the last phase. A definition is citation
-material rather than roadmap content: it is preserved byte for byte by every
-rewriting command, but it contributes no export value, owns no dependency, and
-is never scanned for `Requires` anchors. A reference is transparent to the
-dependency scanner, so a citation between two anchors does not split the
-`Requires` clause around it. Recognition is by mdast node kind, so no source
-spelling can promote citation text into roadmap structure.
-`src/roadmap/footnote.rs` owns that classification for both adapters.
+material rather than roadmap content: a rewriting command preserves its bytes
+whenever it leaves the containing block untouched, but it contributes no export
+value, owns no dependency, and is never scanned for `Requires` anchors. A
+reference is transparent to the dependency scanner, so a citation between two
+anchors does not split the `Requires` clause around it. Recognition is by mdast
+node kind, so no source spelling can promote citation text into roadmap
+structure. `src/roadmap/footnote.rs` owns that classification for both
+adapters. Its `definition_label` function supplies the normalized key shared by
+placement and pruning in `src/roadmap/footnote_rules/` and source projection in
+`src/roadmap/definition_source/`. The domain projection in
+`src/roadmap/ops/dependency_projection.rs` masks citation spans before calling
+the shared dependency scanner.
 
 Export classification honours both halves of that contract through the per-byte
-`ScanMask`. Its `RenderSegment` records two independent facts: `scanned`,
-whether a clause token may be recognized in a run, and `grouped`, whether the
-run continues the collector's current text group. A footnote marker is
-`scanned: false, grouped: true`: no document number is read from its label, yet
-the group spans it, so an anchor after the citation still belongs to the
-clause. A code span, emphasis delimiter, or link destination is
-`scanned: false, grouped: false`, because the collector really does end its
-group there. Classification scans a projection in which each citation byte
-becomes a space the way the collector substitutes one, so a token may span a
-footnote — for example `RFC-0002[^note] G1` keeps `G1` with its document. A
-delimiter or code-span byte in a token's range still rejects it, and a
-`Requires` keyword must share the token's `grouped` run.
+`ScanMask` in `src/roadmap/ops/dependency_projection.rs`. Its `RenderSegment`
+records two independent facts: `scanned`, whether a clause token may be
+recognized in a run, and `grouped`, whether the run continues the collector's
+current text group. A footnote marker is `scanned: false, grouped: true`: no
+document number is read from its label, yet the group spans it, so an anchor
+after the citation still belongs to the clause. A code span, emphasis
+delimiter, or link destination is `scanned: false, grouped: false`, because the
+collector ends its group there. Classification scans a projection in which each
+citation byte becomes a space, so a token may span a footnote — for example
+`RFC-0002[^note] G1` keeps `G1` with its document. A delimiter or code-span
+byte in a token's range still rejects it, and a `Requires` keyword must share
+the token's grouped run.
 
-A footnote marker inside a title or other canonically rendered inline text
-keeps the citation but not necessarily its byte spelling. Canonical inline
-rendering decodes character references and case-folds the label, exactly as it
-already does for plain text in a title, where `&#40;` renders as `\(`. The
-marker therefore emits the raw `identifier` — the spelling footnote matching
-compares — so an entity- or escape-bearing citation still re-parses to the same
-definition, and emits the written `label` when it differs from that identifier
-only by case, so a plain mixed-case label such as `[^Background]` is kept.
-Byte-exact preservation continues to apply to preserved task and body source.
+The domain's `src/roadmap/ops/requires_scan.rs` uses the same rendered segments
+to retain every citation marker inside a removed dependency span at its source
+position in the output. Citation identity comes from the structural segment
+metadata, not a search of rendered prose, so repeated references remain
+repeated and literal text resembling a marker is not mistaken for one.
+
+Because a definition is citation source rather than content, the parser and the
+rewriting commands treat it as non-blocking and portable. A definition between
+two task lists does not close the step. Placement is decided label by label: a
+definition whose label is not already defined by a task or sub-task body moves
+ahead of the merged list so it precedes later tasks and their definitions,
+while one whose label is already defined by a task or sub-task stays after the
+task list so the earlier definition keeps the citation binding. A subtree
+containing both kinds is split so each definition follows its own rule, while
+definitions sharing a label keep source order. A split subtree promotes its
+nested definitions to the top level of their destination so copies extracted
+from different ancestors keep source order.
+
+Deleting or replacing a step or phase rescues definitions from section blocks,
+including lists and block quotes. Task-owned definitions leave with their task.
+A surviving section receives the rescued definitions in render order. When a
+replacement fragment defines a label that was rescued, the fragment's
+definition wins and the rescued copy is dropped, so an edited definition takes
+effect and repeated replacements do not accumulate duplicates. Dropping a
+replaced definition does not drop non-conflicting definitions nested inside it;
+they take its place so surviving citations keep their source and
+first-definition-wins precedence. When only a nested definition inside a
+rescued definition is replaced, that nested copy is removed while the outer
+definition survives, with non-conflicting definitions nested inside the removed
+copy likewise taking its place so surviving duplicates keep their original
+order.
+
+A dependency rewrite clears preserved source only for blocks it actually
+changed, so an unchanged definition that owns an untouched block keeps its
+bytes. An unchanged nested definition inside a rewritten block keeps its source
+span. Split or pruned definitions retain surviving source lines from
+`definition_source/projection.rs::DefinitionSources`, keyed by opener offset,
+with container indentation adjusted on promotion. After pruning, the rescue
+path parses each projected block to refresh definition positions for successive
+edits. It matches nested definitions by label and sibling order, retaining the
+original inline nodes so references outside the block still resolve. Missing
+spans or a mismatched definition tree fall back to canonical rendering. Raw
+reference-style image syntax in surviving source lines is kept.
+
+A footnote marker inside canonically rendered inline text uses its original
+source spelling when the source span is available. This covers titles,
+summaries, and body text and keeps entity- or escape-bearing labels byte exact.
+When source is unavailable, the renderer emits a label that still matches the
+definition's normalized identifier.
 
 Recognition reads the original source bytes at the item's opening text span,
 not the decoded Markdown value. A backslash-escaped or entity-encoded prefix is

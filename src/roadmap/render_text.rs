@@ -1,16 +1,12 @@
 //! Text helpers for roadmap rendering.
 
+use markdown::mdast::Code;
+
 /// Render a fenced code block using a fence longer than its contents.
-pub(super) fn render_code_block(
-    value: &str,
-    lang: Option<&str>,
-    meta: Option<&str>,
-    indent: usize,
-) -> String {
-    let fence = safe_code_fence(value);
-    let info = code_fence_info(lang, meta);
-    let opener = format!("{fence}{info}");
-    indent_block(&format!("{opener}\n{value}\n{fence}"), indent)
+pub(super) fn render_code_block(code: &Code, indent: usize) -> String {
+    let fence = safe_code_fence(code);
+    let info = code_fence_info(code);
+    indent_block(&format!("{fence}{info}\n{}\n{fence}", code.value), indent)
 }
 
 /// Escape Markdown metacharacters in plain text.
@@ -32,7 +28,7 @@ pub(super) fn indent_block(block: &str, spaces: usize) -> String {
     }
     let padding = " ".repeat(spaces);
     block
-        .lines()
+        .split_terminator('\n')
         .map(|line| {
             if line.is_empty() {
                 String::new()
@@ -45,8 +41,8 @@ pub(super) fn indent_block(block: &str, spaces: usize) -> String {
 }
 
 /// Combine optional language and metadata in the opening fence's info string.
-fn code_fence_info(lang: Option<&str>, meta: Option<&str>) -> String {
-    match (lang, meta) {
+fn code_fence_info(code: &Code) -> String {
+    match (code.lang.as_deref(), code.meta.as_deref()) {
         (Some(language), Some(metadata)) => format!("{language} {metadata}"),
         (Some(language), None) => language.to_owned(),
         (None, Some(metadata)) => metadata.to_owned(),
@@ -55,16 +51,20 @@ fn code_fence_info(lang: Option<&str>, meta: Option<&str>) -> String {
 }
 
 /// Choose at least three backticks, longer than any run in the content.
-fn safe_code_fence(value: &str) -> String {
-    "`".repeat(longest_backtick_run(value).saturating_add(1).max(3))
+fn safe_code_fence(code: &Code) -> String {
+    "`".repeat(
+        longest_backtick_run(code.value.bytes())
+            .saturating_add(1)
+            .max(3),
+    )
 }
 
 /// Find the longest contiguous run of backticks in the content.
-fn longest_backtick_run(value: &str) -> usize {
+fn longest_backtick_run(bytes: impl Iterator<Item = u8>) -> usize {
     let mut longest = 0;
     let mut current = 0;
-    for character in value.chars() {
-        if character == '`' {
+    for byte in bytes {
+        if byte == b'`' {
             current += 1;
             longest = longest.max(current);
         } else {
