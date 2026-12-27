@@ -521,6 +521,9 @@ comparable prior issue ExecPlan needed a budget increase after approval;
   standalone keyword label. Retain the existing standalone warning contract
   verified by `tests/roadmap_warnings.rs` and clarify the difference between an
   opening keyword and a later formatted clause.
+- [x] (2026-12-27) Hosted review of 83638e4 found a space inserted after
+  opening emphasis when removing a later clause. Track the opening edge through
+  clause removal and cover strong and italic prose in export tests.
 - [ ] Validate the review repairs, renew the assessments, resolve review
   threads and verify the squash merge and main workflows. Record the final
   candidate and its dated gate results in the

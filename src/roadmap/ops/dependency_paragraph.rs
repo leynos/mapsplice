@@ -185,11 +185,13 @@ fn prose_between_clauses(
     // The label can only come from the leading bytes of the assembled prose, so
     // its provenance is taken from the first retained fragment.
     let mut strong_label = false;
+    let mut after_open = false;
     for (index, &next_bound) in bounds.iter().enumerate() {
         let start = ends.get(index).copied().unwrap_or(next_bound);
         let keyword = keywords.get(index).copied().unwrap_or(start);
         for marker in scanned.projection.markers_in(keyword, start) {
-            append_fragment(&mut prose, &marker);
+            append_fragment(&mut prose, &marker, after_open);
+            after_open = false;
         }
         let gap = trimmed.get(start..next_bound).unwrap_or_default();
         // Trim the clause-terminating punctuation and whitespace from the
@@ -201,19 +203,18 @@ fn prose_between_clauses(
             if prose.is_empty() {
                 strong_label = scanned.has_strong_pair(fragment_start, fragment);
             }
-            if scanned.closes_formatting(fragment_start) {
-                prose.push_str(fragment);
-            } else {
-                append_fragment(&mut prose, fragment);
-            }
+            let adjacent = after_open || scanned.closes_formatting(fragment_start);
+            append_fragment(&mut prose, fragment, adjacent);
+            // The next clause may begin just inside a retained wrapper.
+            after_open = scanned.opens_formatting(next_bound);
         }
     }
     (prose, strong_label)
 }
 
-/// Join retained citations and prose with a single separating space.
-fn append_fragment(prose: &mut String, fragment: &str) {
-    if !prose.is_empty() {
+/// Join retained citations and prose without separating delimiters from their content.
+fn append_fragment(prose: &mut String, fragment: &str, adjacent: bool) {
+    if !adjacent && !prose.is_empty() {
         prose.push(' ');
     }
     prose.push_str(fragment);

@@ -121,6 +121,8 @@ fn formatted_clauses_preserve_the_following_entry(
 /// Only matching Markdown delimiters can label prose or close retained emphasis.
 #[rstest]
 #[case::literal_close(r"**Success:\*\*suffix**", "**Success:**suffix**")]
+#[case::opening_strong("**Requires ADR-0003. Keep this bold.**", "**Keep this bold.**")]
+#[case::opening_emphasis("Before. *Requires ADR-0003. Keep this.*", "Before. *Keep this.*")]
 #[case::retained_emphasis("**Keep this. Requires ADR-0003.**", "**Keep this.**")]
 fn retained_prose_respects_formatting(
     workspace: TestResult<Workspace>,

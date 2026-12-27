@@ -213,6 +213,11 @@ impl ScanMask {
         self.enclosing_pair(left, right) == Some((start, right + 2))
     }
 
+    /// Check whether the preceding fragment ends with a real opening delimiter.
+    pub(super) fn opens_formatting(&self, offset: usize) -> bool {
+        self.wrappers.keys().any(|&(open, _)| open == offset)
+    }
+
     /// Keep a closing delimiter attached when a later clause was removed.
     pub(super) fn closes_formatting(&self, offset: usize) -> bool {
         self.wrappers.keys().any(|&(_, close)| close == offset)
