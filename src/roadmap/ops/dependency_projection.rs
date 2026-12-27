@@ -199,20 +199,6 @@ impl ScanMask {
         })
     }
 
-    /// Check both ends of a strong label. Escaped stars inside the node
-    /// can otherwise look like an early closing delimiter after rendering.
-    pub(super) fn has_strong_pair(&self, start: usize, fragment: &str) -> bool {
-        let Some(inner) = fragment.strip_prefix("**") else {
-            return false;
-        };
-        let Some(close) = inner.find("**") else {
-            return false;
-        };
-        let left = start + 2;
-        let right = left + close;
-        self.enclosing_pair(left, right) == Some((start, right + 2))
-    }
-
     /// Check whether the preceding fragment ends with a real opening delimiter.
     pub(super) fn opens_formatting(&self, offset: usize) -> bool {
         self.wrappers.keys().any(|&(open, _)| open == offset)

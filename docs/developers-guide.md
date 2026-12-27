@@ -385,7 +385,9 @@ fields and their distinct meanings are specified in the
 `export::text::entry_from_rendered` splits recovered rendered prose into an
 optional label and its body. A strong Markdown label is accepted only when the
 caller supplies `strong_label` provenance from the scanned source segments;
-escaped literal asterisks cannot be mistaken for emphasis.
+`dependency_paragraph::StrongLabelBounds` checks the first candidate pair
+against the source node even when clause removal separates the delimiters into
+different fragments. Escaped asterisks remain literal.
 
 Each `ExportEntry` carries an optional `table` payload.
 `src/roadmap/export/tables.rs` maps a GFM table to that payload, and

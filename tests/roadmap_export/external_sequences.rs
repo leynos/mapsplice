@@ -90,6 +90,7 @@ fn a_keyword_label_keeps_the_following_dotted_reference_documentary(
 #[case::adjacent_label("**Requires ADR-0003**Success: keep.")]
 #[case::strong_clause("**Requires ADR-0003.** Success: keep.")]
 #[case::emphasized_clause("*Requires ADR-0003.* Success: keep.")]
+#[case::split_label("**Requires ADR-0003. Success:** keep.")]
 #[case::strong_label("Requires ADR-0003. **Success:** keep.")]
 fn formatted_clauses_preserve_the_following_entry(
     workspace: TestResult<Workspace>,
@@ -120,6 +121,7 @@ fn formatted_clauses_preserve_the_following_entry(
 
 /// Only matching Markdown delimiters can label prose or close retained emphasis.
 #[rstest]
+#[case::split_literal_close(r"**Requires ADR-0003. Success:\*\*suffix**", "**Success:**suffix**")]
 #[case::literal_close(r"**Success:\*\*suffix**", "**Success:**suffix**")]
 #[case::opening_strong("**Requires ADR-0003. Keep this bold.**", "**Keep this bold.**")]
 #[case::opening_emphasis("Before. *Requires ADR-0003. Keep this.*", "Before. *Keep this.*")]

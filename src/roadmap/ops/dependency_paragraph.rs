@@ -46,7 +46,7 @@ pub(crate) fn classify_paragraph(nodes: &[Node]) -> RoadmapResult<RequiresParagr
 /// The prose may join several fragments, such as
 /// `**Success:** keep this.` and `Tail.` from either side of a second clause, so
 /// the joined string need not occur contiguously in the source. Deciding label
-/// provenance here, from the first retained fragment's bytes against the source
+/// provenance here, from both retained delimiters against the source
 /// mask, avoids re-locating the joined text and keeps real bold labels distinct
 /// from escaped literal asterisks.
 pub(crate) fn classify_with_provenance(nodes: &[Node]) -> RoadmapResult<(RequiresParagraph, bool)> {
@@ -85,10 +85,11 @@ pub(crate) fn classify_with_provenance(nodes: &[Node]) -> RoadmapResult<(Require
             .map_or(DEPENDENCY_KEYWORD.len(), |token| token.end);
         let start = clause_end + count_leading_trim(trimmed, clause_end);
         let prose = trimmed.get(start..).unwrap_or_default().to_owned();
-        let strong_label = scanned.has_strong_pair(start, &prose);
+        let mut label = StrongLabelBounds::default();
+        label.observe(true, start, &prose);
         let markers = scanned.projection.markers_in(0, clause_end);
         if markers.is_empty() {
-            (prose, strong_label)
+            (prose, label.is_paired(&scanned))
         } else {
             (
                 format!("{} {prose}", markers.join(" "))
@@ -182,9 +183,7 @@ fn prose_between_clauses(
         absorb_clause_formatting(trimmed, scanned, bound, end);
     }
     let mut prose = String::new();
-    // The label can only come from the leading bytes of the assembled prose, so
-    // its provenance is taken from the first retained fragment.
-    let mut strong_label = false;
+    let mut label = StrongLabelBounds::default();
     let mut after_open = false;
     for (index, &next_bound) in bounds.iter().enumerate() {
         let start = ends.get(index).copied().unwrap_or(next_bound);
@@ -200,16 +199,50 @@ fn prose_between_clauses(
         let fragment = gap.trim_start_matches(starts_prose_after_clause).trim_end();
         if !fragment.is_empty() {
             let fragment_start = start + count_leading_trim(trimmed, start);
-            if prose.is_empty() {
-                strong_label = scanned.has_strong_pair(fragment_start, fragment);
-            }
+            label.observe(prose.is_empty(), fragment_start, fragment);
             let adjacent = after_open || scanned.closes_formatting(fragment_start);
             append_fragment(&mut prose, fragment, adjacent);
             // The next clause may begin just inside a retained wrapper.
             after_open = scanned.opens_formatting(next_bound);
         }
     }
-    (prose, strong_label)
+    (prose, label.is_paired(scanned))
+}
+
+/// Source offsets of the first potential label delimiters in retained prose.
+/// Clause removal can split the opening and closing stars across fragments.
+#[derive(Default)]
+struct StrongLabelBounds {
+    /// Source byte offset of the leading pair of stars.
+    opening: Option<usize>,
+    /// Source byte offset of the first subsequent pair in retained text.
+    closing: Option<usize>,
+}
+
+impl StrongLabelBounds {
+    /// Match the first closing stars used by the export label parser, even
+    /// when escaped stars precede the real end of the formatting node.
+    fn observe(&mut self, first: bool, offset: usize, fragment: &str) {
+        let (start, text) = if first {
+            let Some(inner) = fragment.strip_prefix("**") else {
+                return;
+            };
+            self.opening = Some(offset);
+            (offset + 2, inner)
+        } else {
+            (offset, fragment)
+        };
+        if self.opening.is_some() && self.closing.is_none() {
+            self.closing = text.find("**").map(|index| start + index);
+        }
+    }
+
+    /// Require both delimiters to belong to the same Markdown node.
+    fn is_paired(&self, scanned: &ScanMask) -> bool {
+        self.opening.zip(self.closing).is_some_and(|(open, close)| {
+            scanned.enclosing_pair(open + 2, close) == Some((open, close + 2))
+        })
+    }
 }
 
 /// Join retained citations and prose without separating delimiters from their content.

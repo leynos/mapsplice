@@ -524,6 +524,9 @@ comparable prior issue ExecPlan needed a budget increase after approval;
 - [x] (2026-12-27) Hosted review of 83638e4 found a space inserted after
   opening emphasis when removing a later clause. Track the opening edge through
   clause removal and cover strong and italic prose in export tests.
+- [x] (2026-12-27) Both assessments of f9e1d60 identified a strong label
+  split across retained fragments. Check both source offsets against the same
+  Markdown node and exercise matching and escaped closing stars.
 - [ ] Validate the review repairs, renew the assessments, resolve review
   threads and verify the squash merge and main workflows. Record the final
   candidate and its dated gate results in the
