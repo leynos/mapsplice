@@ -5,7 +5,8 @@ use rstest::rstest;
 
 use super::{anchors, at, list, list_item, markdown, markdown_nodes, task};
 use crate::roadmap::export::{
-    blocks::{entries, list_item_entries, list_items, step_content, task_content},
+    blocks::{list_item_entries, list_items, task_content},
+    region::{entries, step_content},
     schema::ExportDetail,
 };
 
@@ -23,16 +24,27 @@ fn entries_skip_requires_clauses_and_thematic_breaks() {
     let exported = entries(&markdown_nodes(source)).expect("phase content should export");
 
     assert_eq!(exported.len(), 2);
-    assert_eq!(at(&exported, 0).value, "Intro paragraph.");
+    assert_eq!(
+        at(&exported, 0).value.as_deref(),
+        Some("Intro paragraph."),
+        "the entry should retain its normalized text"
+    );
     assert_eq!(at(&exported, 1).key.as_deref(), Some("Label"));
-    assert_eq!(at(&exported, 1).value, "");
+    assert_eq!(
+        at(&exported, 1).value.as_deref(),
+        Some(""),
+        "the entry should retain its normalized text"
+    );
     assert_eq!(at(&exported, 1).entries.len(), 2);
-    assert_eq!(at(&at(&exported, 1).entries, 1).value, "second");
+    assert_eq!(
+        at(&at(&exported, 1).entries, 1).value.as_deref(),
+        Some("second"),
+        "the entry should retain its normalized text"
+    );
 }
 
 /// Structures outside the export grammar are rejected with a specific reason.
 #[rstest]
-#[case::bare_list("- stray\n", "must follow an empty labelled paragraph")]
 #[case::checkbox_outside_task(
     "Label:\n\n- [ ] one\n",
     "checkbox details are only valid in task bodies"
@@ -58,7 +70,11 @@ fn step_content_takes_the_first_unlabelled_paragraph_as_the_question() {
     assert_eq!(question.as_deref(), Some("What is it?"));
     assert_eq!(exported.len(), 2);
     assert_eq!(at(&exported, 0).key.as_deref(), Some("Note"));
-    assert_eq!(at(&exported, 1).value, "Another line.");
+    assert_eq!(
+        at(&exported, 1).value.as_deref(),
+        Some("Another line."),
+        "the entry should retain its normalized text"
+    );
 }
 
 #[test]
@@ -125,10 +141,22 @@ fn list_item_entries_maps_nested_paragraphs_and_bullets() {
 
     assert_eq!(entries.len(), 1);
     let entry = at(&entries, 0);
-    assert_eq!(entry.value, "Outer.");
+    assert_eq!(
+        entry.value.as_deref(),
+        Some("Outer."),
+        "the entry should retain its normalized text"
+    );
     assert_eq!(entry.entries.len(), 3);
-    assert_eq!(at(&entry.entries, 0).value, "Continuation paragraph.");
-    assert_eq!(at(&entry.entries, 2).value, "nested two");
+    assert_eq!(
+        at(&entry.entries, 0).value.as_deref(),
+        Some("Continuation paragraph."),
+        "the entry should retain its normalized text"
+    );
+    assert_eq!(
+        at(&entry.entries, 2).value.as_deref(),
+        Some("nested two"),
+        "the entry should retain its normalized text"
+    );
 }
 
 #[test]
@@ -153,7 +181,11 @@ fn list_item_entries_exports_supported_children_of_a_requires_bullet() {
 
     assert_eq!(entries.len(), 1);
     assert_eq!(at(&entries, 0).key.as_deref(), Some("Success"));
-    assert_eq!(at(&entries, 0).value, "retain this criterion.");
+    assert_eq!(
+        at(&entries, 0).value.as_deref(),
+        Some("retain this criterion."),
+        "the entry should retain its normalized text"
+    );
 }
 
 /// Each unsupported child is reported where it appears, whatever the parent.
@@ -203,7 +235,11 @@ fn task_content_maps_body_paragraphs_and_thematic_breaks() {
         task_content(&task(source), &anchors(source)).expect("task body should export");
 
     assert_eq!(exported.len(), 1);
-    assert_eq!(at(&exported, 0).value, "Body paragraph.");
+    assert_eq!(
+        at(&exported, 0).value.as_deref(),
+        Some("Body paragraph."),
+        "the entry should retain its normalized text"
+    );
     assert_eq!(details, Vec::<ExportDetail>::new());
 }
 
@@ -250,8 +286,8 @@ fn export_definition_in(region: DefinitionRegion) -> usize {
             let source = "Intro paragraph.\n\n[^n]: Step-level citation.\n";
             let exported = entries(&markdown_nodes(source)).expect("step content should export");
             assert_eq!(
-                at(&exported, 0).value,
-                "Intro paragraph.",
+                at(&exported, 0).value.as_deref(),
+                Some("Intro paragraph."),
                 "the definition must not displace the step entry"
             );
             exported.len()
@@ -268,8 +304,8 @@ fn export_definition_in(region: DefinitionRegion) -> usize {
             let (exported, details) =
                 task_content(&task(source), &anchors(source)).expect("task body should export");
             assert_eq!(
-                at(&exported, 0).value,
-                "Body paragraph.",
+                at(&exported, 0).value.as_deref(),
+                Some("Body paragraph."),
                 "the definition must not displace the task body entry"
             );
             assert!(
@@ -283,8 +319,8 @@ fn export_definition_in(region: DefinitionRegion) -> usize {
             let exported = list_item_entries(&list_item(source)).expect("nested blocks should map");
             let children = &at(&exported, 0).entries;
             assert_eq!(
-                at(children, 0).value,
-                "Continuation paragraph.",
+                at(children, 0).value.as_deref(),
+                Some("Continuation paragraph."),
                 "the definition must not displace the nested entry"
             );
             children.len()
@@ -301,4 +337,63 @@ fn a_footnote_definition_contributes_no_entry(#[case] region: DefinitionRegion) 
     let count = export_definition_in(region);
 
     assert_eq!(count, 1, "a definition must not add an entry in {region:?}");
+}
+
+/// Only paragraphs without list children are eligible step questions.
+#[rstest]
+#[case::intro("Criteria.\n\n- first\n", None, Some("Criteria."))]
+#[case::label("Scope: delivery\n\n- first\n", Some("Scope"), Some("delivery"))]
+#[case::bare("- first\n", None, None)]
+#[case::transparent(
+    "Criteria.\n\n---\n\nRequires 1.1.1.\n\n- first\n",
+    None,
+    Some("Criteria.")
+)]
+fn step_lists_keep_their_parent(
+    #[case] source: &str,
+    #[case] key: Option<&str>,
+    #[case] value: Option<&str>,
+) {
+    let body = format!("{source}\n* second\n  - nested\n\nReady?\n");
+    let (question, output) =
+        step_content(&markdown_nodes(&body)).expect("step lists should export");
+    assert_eq!(
+        question.as_deref(),
+        Some("Ready?"),
+        "skip the list introduction"
+    );
+    assert_eq!(output.len(), 1, "consecutive lists must share one parent");
+    let parent = at(&output, 0);
+    assert_eq!(
+        parent.key.as_deref(),
+        key,
+        "preserve the introductory label"
+    );
+    assert_eq!(parent.value.as_deref(), value, "preserve the introduction");
+    assert_eq!(parent.entries.len(), 2, "both bullets must survive");
+    let nested = at(&at(&parent.entries, 1).entries, 0);
+    assert_eq!(
+        nested.value.as_deref(),
+        Some("nested"),
+        "retain bullet nesting"
+    );
+}
+
+#[rstest]
+#[case::bare("", 0)]
+#[case::introduced("Criteria.\n\n", 1)]
+fn dependency_only_list_preserves_question(#[case] intro: &str, #[case] count: usize) {
+    let body = format!("{intro}- Requires 1.1.1.\n\nReady?\n");
+    let (question, output) =
+        step_content(&markdown_nodes(&body)).expect("dependency should export");
+    assert_eq!(
+        question.as_deref(),
+        Some("Ready?"),
+        "a list introduction cannot be the question"
+    );
+    assert_eq!(
+        output.len(),
+        count,
+        "only an explicit introduction should remain"
+    );
 }

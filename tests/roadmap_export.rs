@@ -185,7 +185,7 @@ fn export_of_repository_roadmap_is_deterministic_and_well_formed(
         .map_err(|error| format!("the export should be valid JSON: {error}"))?;
     require_equal(
         &document.get("format_version"),
-        &Some(&serde_json::json!(4)),
+        &Some(&serde_json::json!(5)),
         "format version",
     )?;
 
@@ -383,6 +383,8 @@ mod footnote_clauses;
 mod footnote_marker_positions;
 #[path = "roadmap_export/footnotes.rs"]
 mod footnotes;
+#[path = "roadmap_export/lists.rs"]
+mod lists;
 #[path = "roadmap_export/references.rs"]
 mod references;
 #[path = "roadmap_export/strict.rs"]

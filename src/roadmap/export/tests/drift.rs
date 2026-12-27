@@ -21,7 +21,7 @@ use crate::roadmap::export::{
 fn entry(key: Option<&str>, value: &str, nested: Vec<ExportEntry>) -> ExportEntry {
     ExportEntry {
         key: key.map(str::to_owned),
-        value: value.to_owned(),
+        value: Some(value.to_owned()),
         entries: nested,
         table: None,
     }

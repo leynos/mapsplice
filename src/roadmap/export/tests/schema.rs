@@ -61,3 +61,26 @@ fn export_document_requires_the_format_version() {
         "unexpected error: {error}"
     );
 }
+
+/// A missing value is a schema error even though a standalone list uses null.
+#[test]
+fn entry_requires_an_explicit_nullable_value() {
+    use crate::roadmap::export::schema::ExportEntry;
+
+    let mut json = serde_json::json!({"key": null, "value": null, "entries": [], "table": null});
+    let entry = serde_json::from_value::<ExportEntry>(json.clone())
+        .expect("an explicit null value should decode");
+    assert_eq!(
+        serde_json::to_value(entry).expect("the list parent should serialize"),
+        json,
+        "serialization must retain the null value"
+    );
+    json.as_object_mut()
+        .expect("fixture is an object")
+        .remove("value");
+    let error = serde_json::from_value::<ExportEntry>(json).expect_err("omitting value must fail");
+    assert!(
+        error.to_string().contains("missing field `value`"),
+        "unexpected schema error: {error}"
+    );
+}

@@ -152,7 +152,11 @@ fn to_schema_normalizes_phase_and_step_titles() {
 
     let phase = document.phases.first().expect("phase should be exported");
     assert_eq!(phase.title, "Phase **one**");
-    assert_eq!(at(&phase.entries, 0).value, "Phase introduction.");
+    assert_eq!(
+        at(&phase.entries, 0).value.as_deref(),
+        Some("Phase introduction."),
+        "the entry should retain its normalized text"
+    );
     let step = phase.steps.first().expect("step should be exported");
     assert_eq!(step.title, "Step **one**");
     assert_eq!(
@@ -160,7 +164,11 @@ fn to_schema_normalizes_phase_and_step_titles() {
         Some("What problem does it solve?")
     );
     assert_eq!(at(&step.entries, 0).key.as_deref(), Some("Note"));
-    assert_eq!(at(&step.entries, 0).value, "the answer.");
+    assert_eq!(
+        at(&step.entries, 0).value.as_deref(),
+        Some("the answer."),
+        "the entry should retain its normalized text"
+    );
 }
 
 #[test]
@@ -174,7 +182,11 @@ fn to_schema_normalizes_task_and_detail_titles() {
         .and_then(|step| step.tasks.first())
         .expect("task should be exported");
     assert_eq!(task.title, "Task **title**.");
-    assert_eq!(at(&task.entries, 0).value, "Task body paragraph.");
+    assert_eq!(
+        at(&task.entries, 0).value.as_deref(),
+        Some("Task body paragraph."),
+        "the entry should retain its normalized text"
+    );
     let detail = task.details.first().expect("sub-task should be exported");
     assert_eq!(detail.number.as_deref(), Some("1.1.1.1"));
     assert_eq!(detail.title, "Sub-task **one**.");

@@ -10,7 +10,7 @@ fn invalid_committed_export_preserves_json_location(
     test_workspace.write_target(BASIC_ROADMAP)?;
     let export_path = write_committed_export(
         &test_workspace,
-        "{\n  \"format_version\": 4,\n  \"unknown\": true\n}\n",
+        "{\n  \"format_version\": 5,\n  \"unknown\": true\n}\n",
     )?;
 
     let error = run_from_args([
@@ -324,13 +324,37 @@ struct InvalidExportCase {
     expected_location: "line 7, column 5",
     failure_reason: "invalid export structure should fail",
 })]
+#[case::trailing(InvalidExportCase {
+    source: "## 1. Phase\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task.\n\nAfter.\n\n- First\n",
+    expected_message: "a phase or step list must follow an empty labelled paragraph",
+    expected_location: "line 9, column 1",
+    failure_reason: "trailing must fail at the list boundary",
+})]
+#[case::ordered(InvalidExportCase {
+    source: "## 1. Phase\n\n### 1.1. Step\n\n1. First\n",
+    expected_message: "ordered lists are not supported in roadmap entries",
+    expected_location: "line 5, column 1",
+    failure_reason: "ordered must fail at the list boundary",
+})]
+#[case::introduced_checkbox(InvalidExportCase {
+    source: "## 1. Phase\n\n### 1.1. Step\n\nIntro.\n\n- [ ] Task.\n",
+    expected_message: "step tasks must be numbered",
+    expected_location: "line 7, column 1",
+    failure_reason: "introduced_checkbox must fail at the list boundary",
+})]
+#[case::bare_checkbox(InvalidExportCase {
+    source: "## 1. Phase\n\n### 1.1. Step\n\n- [ ] Task.\n",
+    expected_message: "step tasks must be numbered",
+    expected_location: "line 5, column 1",
+    failure_reason: "bare_checkbox must fail at the list boundary",
+})]
 #[case::task_line_without_checkbox(InvalidExportCase {
     source: concat!(
         "## 1. Phase\n\n",
         "### 1.1. Step\n\n",
         "- 1.1.1. Task without a checkbox.\n",
     ),
-    expected_message: "a phase or step list must follow an empty labelled paragraph",
+    expected_message: "numbered tasks require a checkbox",
     expected_location: "line 5, column 1",
     failure_reason: "a non-checkbox numbered step bullet must fail the export boundary",
 })]

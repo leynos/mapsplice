@@ -11,7 +11,7 @@ use crate::roadmap::export::{
 fn table_entry(header: &[&str], rows: &[&[&str]]) -> ExportEntry {
     ExportEntry {
         key: None,
-        value: String::new(),
+        value: Some(String::new()),
         entries: Vec::new(),
         table: Some(ExportTable {
             header: header.iter().map(|cell| (*cell).to_owned()).collect(),
@@ -27,7 +27,7 @@ fn table_entry(header: &[&str], rows: &[&[&str]]) -> ExportEntry {
 fn plain_entry(value: &str) -> ExportEntry {
     ExportEntry {
         key: None,
-        value: value.to_owned(),
+        value: Some(value.to_owned()),
         entries: Vec::new(),
         table: None,
     }

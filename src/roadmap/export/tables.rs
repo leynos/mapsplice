@@ -41,7 +41,7 @@ pub(super) fn table_entry(table: &Table) -> RoadmapResult<ExportEntry> {
     let payload = export_table(table)?;
     Ok(ExportEntry {
         key: None,
-        value: String::new(),
+        value: Some(String::new()),
         entries: Vec::new(),
         table: Some(payload),
     })

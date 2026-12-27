@@ -7,7 +7,8 @@ use rstest::rstest;
 
 use super::{at, markdown_nodes, roadmap, task};
 use crate::roadmap::export::{
-    blocks::{entries, step_content, task_content},
+    blocks::task_content,
+    region::{entries, step_content},
     schema::{ExportEntry, ExportTable},
 };
 
@@ -96,8 +97,8 @@ fn trailing_table_after_the_last_task_exports_header_and_rows() {
     let exported = entries(&step.trailing).expect("trailing content should export");
 
     assert_eq!(
-        at(&exported, 0).value,
-        "The following boundaries remain explicit after this phase.",
+        at(&exported, 0).value.as_deref(),
+        Some("The following boundaries remain explicit after this phase."),
         "the paragraph before the table must still export"
     );
     let table = at(&exported, 1)

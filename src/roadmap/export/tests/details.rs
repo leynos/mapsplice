@@ -46,7 +46,11 @@ fn structural_sub_tasks_become_numbered_details() {
     assert_eq!(details.len(), 1);
     assert_eq!(at(&details, 0).number.as_deref(), Some("1.1.1.1"));
     assert_eq!(at(&details, 0).title, "Sub-task one.");
-    assert_eq!(at(&at(&details, 0).entries, 0).value, "Sub body paragraph.");
+    assert_eq!(
+        at(&at(&details, 0).entries, 0).value.as_deref(),
+        Some("Sub body paragraph."),
+        "the entry should retain its normalized text"
+    );
 }
 
 #[test]
@@ -176,7 +180,11 @@ fn nested_detail_paragraphs_and_thematic_breaks_are_mapped() {
         task_content(&task(&source), &anchors(&source)).expect("nested detail content should map");
 
     assert_eq!(at(&details, 0).entries.len(), 1);
-    assert_eq!(at(&at(&details, 0).entries, 0).value, "Detail paragraph.");
+    assert_eq!(
+        at(&at(&details, 0).entries, 0).value.as_deref(),
+        Some("Detail paragraph."),
+        "the entry should retain its normalized text"
+    );
 }
 
 #[test]

@@ -65,7 +65,7 @@ fn exported_link(link: &str, definition_label: &str) -> String {
         .expect("the fixture should export one task");
     task.entries
         .first()
-        .map(|entry| entry.value.clone())
+        .and_then(|entry| entry.value.clone())
         .expect("the task should export one entry")
 }
 
