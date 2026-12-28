@@ -338,13 +338,25 @@ struct InvalidExportCase {
 })]
 #[case::introduced_checkbox(InvalidExportCase {
     source: "## 1. Phase\n\n### 1.1. Step\n\nIntro.\n\n- [ ] Task.\n",
-    expected_message: "step tasks must be numbered",
+    expected_message: "step tasks must be numbered in N.N.N. form, for example 1.1.1.",
     expected_location: "line 7, column 1",
     failure_reason: "introduced_checkbox must fail at the list boundary",
 })]
+#[case::bold_number(InvalidExportCase {
+    source: "## 1. Phase\n\n### 1.1. Step\n\n- [ ] **1.1.1** Task.\n",
+    expected_message: "N.N.N. form, for example 1.1.1.",
+    expected_location: "line 5, column 1",
+    failure_reason: "a bold task number must fail with a plain number example",
+})]
+#[case::prefixed_number(InvalidExportCase {
+    source: "## 1. Phase\n\n### 1.1. Step\n\n- [x] Task 1.1.1: Done.\n",
+    expected_message: "N.N.N. form, for example 1.1.1.",
+    expected_location: "line 5, column 1",
+    failure_reason: "a prefixed task number must fail with a plain number example",
+})]
 #[case::bare_checkbox(InvalidExportCase {
     source: "## 1. Phase\n\n### 1.1. Step\n\n- [ ] Task.\n",
-    expected_message: "step tasks must be numbered",
+    expected_message: "step tasks must be numbered in N.N.N. form, for example 1.1.1.",
     expected_location: "line 5, column 1",
     failure_reason: "bare_checkbox must fail at the list boundary",
 })]

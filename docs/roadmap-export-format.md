@@ -188,10 +188,11 @@ Thematic breaks and dependency-only paragraphs do not displace it. Bullets that
 contribute only dependencies leave no empty list parent. Nested bullets retain
 their source order.
 
-Step tasks require both a number and a checkbox. Separate introductory bullets
-from tasks with a paragraph or an HTML comment so that Markdown parses them as
-distinct lists. Ordered lists remain unsupported. In trailing phase and step
-content a list still requires an empty labelled paragraph.
+Step tasks need a checkbox followed by a plain `N.N.N.` number, as in
+`- [ ] 1.1.1. Task.`. Separate introductory bullets from tasks with a paragraph
+or an HTML comment so that Markdown parses them as distinct lists. Ordered
+lists remain unsupported. In trailing phase and step content a list still
+requires an empty labelled paragraph.
 
 ## Dependencies
 

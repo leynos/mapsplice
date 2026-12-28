@@ -157,7 +157,9 @@ fn append_list(
 /// Reject misplaced tasks at the bullet, including a missing checkbox.
 fn validate_item(item: &ListItem, region: Region, source: Option<&str>) -> RoadmapResult<()> {
     let reason = match region {
-        Region::Step if item.checked.is_some() => "step tasks must be numbered",
+        Region::Step if item.checked.is_some() => {
+            "step tasks must be numbered in N.N.N. form, for example 1.1.1."
+        }
         _ if item.checked.is_some() => "checkbox details are only valid in task bodies",
         Region::Step if has_task_prefix(item, source) => "numbered tasks require a checkbox",
         _ => return Ok(()),

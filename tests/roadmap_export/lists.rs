@@ -86,16 +86,51 @@ fn step_lists_preserve_question_and_numbered_task(
 }
 
 #[rstest]
-#[case::version_two(2)]
-#[case::version_four(4)]
-fn regenerate_an_older_export(
+fn dependency_list_retains_its_introduction_and_step_requirement(
     workspace: TestResult<Workspace>,
-    #[case] version: u32,
 ) -> TestResult {
     let fixture = workspace?;
-    fixture.write_target("## 1. Phase\n\n- First\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task.\n")?;
-    let old = json!({"format_version":version,"phases":[]});
-    let path = write_committed_export(&fixture, &old.to_string())?;
+    fixture.write_target(concat!(
+        "## 1. Phase\n\n### 1.1. Step\n\nCriteria.\n\n",
+        "- Requires 1.1.1.\n\nReady?\n\n- [ ] 1.1.1. Task.\n",
+    ))?;
+    let document = parse_export(&export(&fixture)?)?;
+    let step = document
+        .pointer("/phases/0/steps/0")
+        .ok_or("missing step")?;
+    require_equal(
+        &step.get("question"),
+        &Some(&json!("Ready?")),
+        "step question",
+    )?;
+    require_equal(
+        &step.get("entries"),
+        &Some(&json!([{
+            "key":null,"value":"Criteria.","entries":[],"table":null
+        }])),
+        "introduction without visible children",
+    )?;
+    require_equal(
+        &step.get("requires"),
+        &Some(&json!(["1.1.1"])),
+        "step dependencies",
+    )
+}
+
+/// The version 2 golden file predates task external requirements (15fdd52).
+/// Version 4 used the current golden shape for this particular roadmap.
+#[rstest]
+#[case::original_two(include_str!("../roadmap_golden/export_v2.json"), "unsupported format_version 2")]
+#[case::decodable_two(&json!({"format_version":2,"phases":[]}).to_string(), "~ format_version: 2 -> 5")]
+#[case::original_four(&GOLDEN_JSON.replacen("\"format_version\": 5", "\"format_version\": 4", 1), "~ format_version: 4 -> 5")]
+fn regenerate_an_older_export(
+    workspace: TestResult<Workspace>,
+    #[case] old: &str,
+    #[case] diagnostic: &str,
+) -> TestResult {
+    let fixture = workspace?;
+    fixture.write_target(BASIC_ROADMAP)?;
+    let path = write_committed_export(&fixture, old)?;
     let check = || {
         run_from_args([
             "mapsplice",
@@ -105,20 +140,32 @@ fn regenerate_an_older_export(
             fixture.target.as_str(),
         ])
     };
-    let drift = check().expect_err("old versions must require regeneration");
-    require_contains(
-        &drift.to_string(),
-        &format!("~ format_version: {version} -> 5"),
-    )?;
+    let error = check().expect_err("old versions must require regeneration");
+    require_contains(&error.to_string(), diagnostic)?;
     let fresh = export(&fixture)?;
+    require_equal(&fresh.as_str(), &GOLDEN_JSON, "regenerated version 5 bytes")?;
     write_committed_export(&fixture, &fresh)?;
     require_equal(
         &check()?.stdout,
         &None,
         "regenerated export should check silently",
-    )?;
+    )
+}
+
+#[rstest]
+fn edited_child_reports_nested_drift(workspace: TestResult<Workspace>) -> TestResult {
+    let fixture = workspace?;
+    fixture.write_target("## 1. Phase\n\n- First\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task.\n")?;
+    let path = write_committed_export(&fixture, &export(&fixture)?)?;
     fixture.write_target("## 1. Phase\n\n- Changed\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task.\n")?;
-    let changed = check().expect_err("a changed child must cause drift");
+    let changed = run_from_args([
+        "mapsplice",
+        "export",
+        "--check",
+        path.as_str(),
+        fixture.target.as_str(),
+    ])
+    .expect_err("a changed child must cause drift");
     require_contains(
         &changed.to_string(),
         "~ phase 1 entry 1 entry 1 value: \"First\" -> \"Changed\"",
