@@ -46,22 +46,8 @@ impl<'a> DriftReport<'a> {
         }
     }
 
-    /// Report a changed string value.
-    fn string(&mut self, field: &str, old: &str, new: &str) {
-        if old != new {
-            self.lines.push(format!("~ {field}: {old:?} -> {new:?}"));
-        }
-    }
-
-    /// Report a changed string list.
-    fn strings(&mut self, field: &str, old: &[String], new: &[String]) {
-        if old != new {
-            self.lines.push(format!("~ {field}: {old:?} -> {new:?}"));
-        }
-    }
-
-    /// Report a changed optional string value.
-    fn optional_string(&mut self, field: &str, old: Option<&str>, new: Option<&str>) {
+    /// Keep the same quoted representation for strings, lists and nullable fields.
+    fn change<T: std::fmt::Debug + PartialEq + ?Sized>(&mut self, field: &str, old: &T, new: &T) {
         if old != new {
             self.lines.push(format!("~ {field}: {old:?} -> {new:?}"));
         }
@@ -69,7 +55,7 @@ impl<'a> DriftReport<'a> {
 
     /// Report a changed checkbox state.
     fn state(&mut self, item: &str, old: ExportState, new: ExportState) {
-        self.string(&format!("{item} state"), old.as_str(), new.as_str());
+        self.change(&format!("{item} state"), old.as_str(), new.as_str());
     }
 
     /// Report an entry's optional table gaining, losing or changing cells.
@@ -80,7 +66,7 @@ impl<'a> DriftReport<'a> {
             (None, Some(_)) => self.lines.push(format!("+ {name} added")),
             (Some(_), None) => self.lines.push(format!("- {name} removed")),
             (Some(previous), Some(table)) => {
-                self.strings(&format!("{name} header"), &previous.header, &table.header);
+                self.change(&format!("{name} header"), &previous.header, &table.header);
                 self.rows(&name, &previous.rows, &table.rows);
             }
         }
@@ -117,8 +103,8 @@ fn compare_phases(old: &[ExportPhase], new: &[ExportPhase], report: &mut DriftRe
             continue;
         };
         let item = format!("phase {}", phase.number);
-        report.string(&format!("{item} title"), &previous.title, &phase.title);
-        report.strings(
+        report.change(&format!("{item} title"), &previous.title, &phase.title);
+        report.change(
             &format!("{item} requires"),
             &previous.requires,
             &phase.requires,
@@ -161,13 +147,13 @@ fn compare_steps(
             report.lines.push(format!("+ {item} added"));
             continue;
         };
-        report.string(&format!("{item} title"), &previous.title, &step.title);
-        report.optional_string(
+        report.change(&format!("{item} title"), &previous.title, &step.title);
+        report.change(
             &format!("{item} question"),
-            previous.question.as_deref(),
-            step.question.as_deref(),
+            &previous.question,
+            &step.question,
         );
-        report.strings(
+        report.change(
             &format!("{item} requires"),
             &previous.requires,
             &step.requires,
@@ -208,9 +194,9 @@ fn compare_tasks(
             report.lines.push(format!("+ {item} added"));
             continue;
         };
-        report.string(&format!("{item} title"), &previous.title, &task.title);
+        report.change(&format!("{item} title"), &previous.title, &task.title);
         report.state(&item, previous.state, task.state);
-        report.strings(
+        report.change(
             &format!("{item} requires"),
             &previous.requires,
             &task.requires,
@@ -362,9 +348,9 @@ fn compare_detail(
     new: &ExportDetail,
     report: &mut DriftReport<'_>,
 ) {
-    report.string(&format!("{name} title"), &old.title, &new.title);
+    report.change(&format!("{name} title"), &old.title, &new.title);
     report.state(name, old.state, new.state);
-    report.strings(&format!("{name} requires"), &old.requires, &new.requires);
+    report.change(&format!("{name} requires"), &old.requires, &new.requires);
     compare_entries(name, &old.entries, &new.entries, report);
     compare_details(name, &old.details, &new.details, report);
 }
@@ -382,12 +368,12 @@ fn compare_entries(
             report.lines.push(format!("+ {name} added"));
             continue;
         };
-        report.optional_string(
-            &format!("{name} key"),
-            previous.key.as_deref(),
-            entry.key.as_deref(),
-        );
-        report.string(&format!("{name} value"), &previous.value, &entry.value);
+        report.change(&format!("{name} key"), &previous.key, &entry.key);
+        let field = format!("{name} value");
+        match (previous.value.as_deref(), entry.value.as_deref()) {
+            (Some(before), Some(after)) => report.change(&field, before, after),
+            (before, after) => report.change(&field, &before, &after),
+        }
         report.table(&name, previous.table.as_ref(), entry.table.as_ref());
         compare_entries(&name, &previous.entries, &entry.entries, report);
     }

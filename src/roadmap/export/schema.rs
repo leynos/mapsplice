@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Current roadmap export contract version.
-pub(crate) const FORMAT_VERSION: u32 = 4;
+pub(crate) const FORMAT_VERSION: u32 = 5;
 
 /// Supported task checkbox states in the versioned JSON contract.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -129,9 +129,11 @@ pub(crate) struct ExportDetail {
 pub(crate) struct ExportEntry {
     /// Leading label, or `null` for unlabelled content.
     pub(crate) key: Option<String>,
-    /// Normalized inline content after the label.
-    pub(crate) value: String,
-    /// Ordered entries nested beneath an empty labelled paragraph or bullet.
+    /// Normalized inline content, or explicit null for a standalone list.
+    /// Require the field even when its value is null.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub(crate) value: Option<String>,
+    /// Ordered children of a paragraph, standalone list or bullet.
     pub(crate) entries: Vec<Self>,
     /// Structured table rows, or `null` when this entry is not a table.
     pub(crate) table: Option<ExportTable>,
@@ -155,7 +157,7 @@ pub(crate) struct ExportTable {
 pub(super) const fn empty_entry(key: Option<String>, value: String) -> ExportEntry {
     ExportEntry {
         key,
-        value,
+        value: Some(value),
         entries: Vec::new(),
         table: None,
     }

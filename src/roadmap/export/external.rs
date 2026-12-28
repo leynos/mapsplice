@@ -22,8 +22,12 @@ pub(super) fn requirements(
     entries: &[ExportEntry],
 ) -> Result<Vec<ExternalRequirement>, ExternalClauseError> {
     let mut requirements = Vec::new();
-    for entry in entries.iter().filter(|entry| entry.key.is_none()) {
-        if let Some(selectors) = ExternalSelector::parse_clause(&entry.value)? {
+    for value in entries
+        .iter()
+        .filter(|entry| entry.key.is_none())
+        .filter_map(|entry| entry.value.as_deref())
+    {
+        if let Some(selectors) = ExternalSelector::parse_clause(value)? {
             requirements.extend(selectors.into_iter().map(to_requirement));
         }
     }
@@ -47,12 +51,16 @@ mod tests {
         #[case] value: &str,
         #[case] expected_count: usize,
     ) {
-        let entries = [ExportEntry {
-            key: key.map(str::to_owned),
-            value: value.to_owned(),
+        let standalone = ExportEntry {
+            key: None,
+            value: None,
             entries: Vec::new(),
             table: None,
-        }];
+        };
+        let entries = [
+            standalone,
+            super::super::schema::empty_entry(key.map(str::to_owned), value.to_owned()),
+        ];
         let selectors = requirements(&entries).expect("valid prose should export");
         assert_eq!(
             selectors.len(),
@@ -67,7 +75,7 @@ mod tests {
     fn malformed_qualified_prose_reports_an_error(#[case] value: &str) {
         let entries = [ExportEntry {
             key: None,
-            value: value.to_owned(),
+            value: Some(value.to_owned()),
             entries: Vec::new(),
             table: None,
         }];

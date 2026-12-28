@@ -21,7 +21,7 @@ use crate::roadmap::export::{
 fn entry(key: Option<&str>, value: &str, nested: Vec<ExportEntry>) -> ExportEntry {
     ExportEntry {
         key: key.map(str::to_owned),
-        value: value.to_owned(),
+        value: Some(value.to_owned()),
         entries: nested,
         table: None,
     }
@@ -382,4 +382,18 @@ fn external_requirement_changes_are_reported_only_when_they_differ() {
         vec!["~ task 1.1.1 external_requires changed".to_owned()],
         "changing a selector endpoint should produce exactly one drift line"
     );
+}
+
+#[test]
+fn nullable_entry_drift_is_directional() {
+    let mut plain = phase("1");
+    plain.entries.push(entry(None, "text", vec![]));
+    let text = document(vec![plain]);
+    let mut bare = text.clone();
+    let entries = &mut phase_mut(&mut bare).entries;
+    entries.first_mut().expect("fixture entry").value = None;
+    let added = r#"~ phase 1 entry 1 value: None -> Some("text")"#;
+    let removed = r#"~ phase 1 entry 1 value: Some("text") -> None"#;
+    assert_report(&differences(&bare, &text), &[added]);
+    assert_report(&differences(&text, &bare), &[removed]);
 }

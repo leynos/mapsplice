@@ -1,4 +1,8 @@
-//! Pure adapter from the roadmap model to its versioned JSON contract.
+//! Convert the roadmap model to its versioned JSON contract without I/O.
+//!
+//! `region` owns phase and step preambles, question selection and trailing
+//! content. `blocks` maps task bodies and nested items. Both emit ordered
+//! schema entries for serialization and semantic drift comparison.
 
 mod blocks;
 mod details;
@@ -7,6 +11,7 @@ pub(crate) mod drift;
 mod external;
 mod invisible;
 mod references;
+mod region;
 mod requires;
 mod requires_scan;
 mod schema;
@@ -62,14 +67,14 @@ pub(crate) fn to_schema(roadmap: &RoadmapDocument) -> RoadmapResult<ExportDocume
             Ok(ExportPhase {
                 number: phase.number.to_string(),
                 title: text::render_text(phase.title.nodes())?,
-                entries: blocks::entries(&phase.body)?,
+                entries: region::entries(&phase.body)?,
                 requires: requires::from_markdown(&phase.title, &content, &known_anchors)?,
                 steps: phase
                     .steps
                     .iter()
                     .map(|step| export_step(step, &known_anchors))
                     .collect::<RoadmapResult<Vec<_>>>()?,
-                trailing: blocks::entries(&phase.trailing)?,
+                trailing: region::trailing(&phase.trailing)?,
             })
         })
         .collect::<RoadmapResult<Vec<_>>>()?;
@@ -82,7 +87,7 @@ pub(crate) fn to_schema(roadmap: &RoadmapDocument) -> RoadmapResult<ExportDocume
 /// Adapt one step with its first unlabelled paragraph separated as a question.
 fn export_step(step: &StepSection, known_anchors: &HashSet<String>) -> RoadmapResult<ExportStep> {
     let content = [&step.body, &step.trailing];
-    let (question, entries) = blocks::step_content(&step.body)?;
+    let (question, entries) = region::step_content(&step.body)?;
     Ok(ExportStep {
         number: step.number.to_string(),
         title: text::render_text(step.title.nodes())?,
@@ -94,7 +99,7 @@ fn export_step(step: &StepSection, known_anchors: &HashSet<String>) -> RoadmapRe
             .iter()
             .map(|task| export_task(task, known_anchors))
             .collect::<RoadmapResult<Vec<_>>>()?,
-        trailing: blocks::entries(&step.trailing)?,
+        trailing: region::trailing(&step.trailing)?,
     })
 }
 

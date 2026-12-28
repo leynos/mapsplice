@@ -279,17 +279,33 @@ mapsplice export --check docs/roadmap.json docs/roadmap.md
 `export` reads the canonical Markdown roadmap and writes a deterministic,
 versioned JSON representation to standard output. The JSON contains phases,
 steps, tasks, checkbox states, dependency references, labelled content, nested
-checkbox details, and structured GFM tables. Its complete version 4 contract is
+checkbox details, and structured GFM tables. Its complete version 5 contract is
 documented in the [roadmap export format](roadmap-export-format.md). The
-Markdown preamble is excluded. Plain text is exported literally, so characters
-such as `(` and `_` appear as written rather than backslash-escaped; formatting
-such as `**bold**` keeps its Markdown delimiters, and a footnote reference
-keeps its `[^1]` marker in the text that cites it. Reference-style links — full
-`[text][label]`, collapsed `[text][]` and shortcut `[label]` — export as inline
-`[text](destination)` links resolved from the roadmap's link reference
-definitions, and the definitions themselves are excluded. A link therefore
-exports the same value however its source spells it, and `--check` reports no
-drift when it moves between inline and reference syntax.
+document preamble before the first phase is excluded. Plain text is exported
+literally, so characters such as `(` and `_` appear as written rather than
+backslash-escaped. Formatting such as `**bold**` keeps its Markdown delimiters,
+and a footnote reference keeps its `[^1]` marker in the text that cites it.
+Reference-style links — full `[text][label]`, collapsed `[text][]` and shortcut
+`[label]` — export as inline `[text](destination)` links resolved from the
+roadmap's link reference definitions, and the definitions themselves are
+excluded. A link therefore exports the same value however its source spells it,
+and `--check` reports no drift when it moves between inline and reference
+syntax.
+
+The phase preamble before the first step and step content before the tasks can
+include unordered lists. A list stays with its introductory paragraph. A list
+without an introduction has a parent with null `key` and `value`. If every
+bullet supplies only a dependency, such as `Requires 1.1.1.`, the list creates
+no empty parent. Step tasks still need numbered checkboxes.
+
+Before committing a version 2 or 4 export under version 5, update consumers to
+accept a null entry value. Regenerate the JSON from the Markdown and check the
+result. Changing the version number alone can leave missing fields.
+
+```sh
+mapsplice export --format json docs/roadmap.md > roadmap.json
+mapsplice export --check roadmap.json docs/roadmap.md
+```
 
 A GFM table in a phase preamble, in step content before the task list, or in
 trailing phase or step content exports as one entry whose `table` field holds

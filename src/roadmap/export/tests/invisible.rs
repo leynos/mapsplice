@@ -10,8 +10,9 @@ use rstest::rstest;
 
 use super::{anchors, at, list_item, markdown, markdown_nodes, task};
 use crate::roadmap::export::{
-    blocks::{entries, list_item_entries, step_content, task_content},
+    blocks::{list_item_entries, task_content},
     invisible::is_invisible_block,
+    region::{entries, step_content},
 };
 
 #[test]
@@ -30,8 +31,8 @@ fn entries_skip_comment_only_html_blocks() {
         "the comment blocks should contribute no entries: {exported:?}"
     );
     assert_eq!(
-        at(&exported, 0).value,
-        "Intro paragraph.",
+        at(&exported, 0).value.as_deref(),
+        Some("Intro paragraph."),
         "the paragraph beside the comments should survive"
     );
 }
@@ -74,8 +75,8 @@ fn task_content_skips_comments_in_the_task_body() {
         "the comment should contribute no entry: {exported:?}"
     );
     assert_eq!(
-        at(&exported, 0).value,
-        "Body paragraph.",
+        at(&exported, 0).value.as_deref(),
+        Some("Body paragraph."),
         "the body paragraph beside the comment should survive"
     );
 }
@@ -154,8 +155,8 @@ fn a_comment_before_a_bullet_paragraph_does_not_steal_its_clause() {
         "the paragraph after the comment should own the clause"
     );
     assert_eq!(
-        at(&entries, 0).value,
-        "value.",
+        at(&entries, 0).value.as_deref(),
+        Some("value."),
         "the paragraph after the comment must retain its value"
     );
 }

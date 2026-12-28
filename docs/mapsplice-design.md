@@ -150,6 +150,15 @@ time: a numbered checkbox item beneath a checkbox detail has no roadmap level,
 so the parser rejects it with a source location for every command rather than
 leaving the export adapter to discover it later.
 
+Within the adapter, `src/roadmap/export/region.rs` groups ordinary bullets with
+the last paragraph before selecting a step question. This keeps a list
+introduction in one place. Only phase and step bodies can synthesize a parent
+with a null value. Trailing regions retain the empty-label rule. The adapter
+checks task-shaped step bullets against the anchor kernel using their original
+text spans so that Markdown escapes cannot turn prose into a task. Drift
+comparison uses the same field reporter for strings and nullable values,
+preserving the existing quoted form when both values are strings.
+
 ## 4. The roadmap grammar (normative reference)
 
 The accepted grammar is defined normatively in `docs/users-guide.md`. In

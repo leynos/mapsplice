@@ -1,4 +1,8 @@
-//! Strict mapping from roadmap Markdown blocks to ordered JSON entries.
+//! Map task bodies and nested Markdown blocks to ordered JSON entries.
+//!
+//! The `region` mapper owns phase and step content and shares this module's
+//! list validation, leading paragraph recognition and nested item conversion.
+//! Task checkboxes are delegated to `details` to preserve structural numbering.
 
 use std::sync::Arc;
 
@@ -17,39 +21,8 @@ pub(super) use super::{
 };
 use crate::roadmap::{
     error::RoadmapResult,
-    model::{MarkdownNodes, TaskChild, TaskEntry},
+    model::{TaskChild, TaskEntry},
 };
-
-/// Convert phase or trailing content into labelled entries.
-pub(super) fn entries(nodes: &MarkdownNodes) -> RoadmapResult<Vec<ExportEntry>> {
-    let (_, entries) = region_content(nodes, false)?;
-    Ok(entries)
-}
-
-/// Convert step body content into its first question and remaining entries.
-pub(super) fn step_content(
-    nodes: &MarkdownNodes,
-) -> RoadmapResult<(Option<String>, Vec<ExportEntry>)> {
-    region_content(nodes, true)
-}
-
-/// Map a phase or step body while optionally capturing its first question.
-fn region_content(
-    nodes: &MarkdownNodes,
-    allow_question: bool,
-) -> RoadmapResult<(Option<String>, Vec<ExportEntry>)> {
-    let mut entries = Vec::new();
-    let mut question = None;
-    append_region_entries(
-        nodes.nodes(),
-        &mut RegionEntries {
-            entries: &mut entries,
-            allow_question,
-            question: &mut question,
-        },
-    )?;
-    Ok((question, entries))
-}
 
 /// Convert one task and its ordered structural and checkbox details.
 pub(super) fn task_content(
@@ -136,73 +109,7 @@ impl<'a> TaskContentBuilder<'a> {
     }
 }
 
-/// Accumulate phase or step entries and the first unlabelled question.
-struct RegionEntries<'a> {
-    /// Ordered entries mapped from the region's blocks.
-    entries: &'a mut Vec<ExportEntry>,
-    /// Whether the first unlabelled paragraph becomes the step question.
-    allow_question: bool,
-    /// Question captured from that paragraph.
-    question: &'a mut Option<String>,
-}
-
-impl RegionEntries<'_> {
-    /// Record a paragraph as the step question or an ordinary entry.
-    fn push(&mut self, key: Option<String>, value: String, before_list: bool) {
-        if let (true, None, Some(label)) = (before_list, key.as_ref(), value.strip_suffix(':')) {
-            self.entries
-                .push(empty_entry(Some(label.to_owned()), String::new()));
-            return;
-        }
-        if is_question_candidate(self.allow_question, self.question.is_some(), key.is_some()) {
-            *self.question = Some(value);
-        } else {
-            self.entries.push(empty_entry(key, value));
-        }
-    }
-}
-
-/// Append phase or step prose, attaching lists to an immediately preceding empty label.
-///
-/// Footnote definitions are skipped: they are citation material with no export
-/// value, and treating one as an entry would also make it a candidate for the
-/// step question.
-fn append_region_entries(nodes: &[Node], region: &mut RegionEntries<'_>) -> RoadmapResult<()> {
-    for (index, node) in nodes.iter().enumerate() {
-        match node {
-            Node::Paragraph(paragraph) => {
-                if let Some((key, value)) = paragraph_entry_or_clause(paragraph)? {
-                    region.push(
-                        key,
-                        value,
-                        matches!(nodes.get(index + 1), Some(Node::List(_))),
-                    );
-                }
-            }
-            Node::List(list) => append_labelled_list(list, region.entries.as_mut_slice())?,
-            Node::Table(table) => region.entries.push(tables::table_entry(table)?),
-            Node::FootnoteDefinition(_) => {}
-            other if is_invisible_block(other) => {}
-            other => {
-                return Err(invalid_node(
-                    other,
-                    "unsupported block in phase or step content",
-                ));
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Identify the first unlabelled paragraph in a step body.
-const fn is_question_candidate(allow_question: bool, has_question: bool, has_label: bool) -> bool {
-    allow_question && !has_question && !has_label
-}
-
-/// Append task-body blocks, separating checkbox items into recursive details.
-///
-/// Footnote definitions contribute no entry, matching the phase and step
-/// regions and the checkbox-detail region.
+/// Append prose and details from a task body.
 fn append_task_blocks(nodes: &[Node], content: &mut TaskContentBuilder<'_>) -> RoadmapResult<()> {
     for node in nodes {
         match node {
@@ -217,29 +124,6 @@ fn append_task_blocks(nodes: &[Node], content: &mut TaskContentBuilder<'_>) -> R
             other if is_invisible_block(other) => {}
             other => return Err(invalid_node(other, "unsupported block in task body")),
         }
-    }
-    Ok(())
-}
-
-/// Append a following list to the preceding empty labelled entry.
-fn append_labelled_list(list: &List, output: &mut [ExportEntry]) -> RoadmapResult<()> {
-    let Some(parent) = output
-        .last_mut()
-        .filter(|entry| entry.key.is_some() && entry.value.is_empty())
-    else {
-        return Err(invalid_node(
-            &Node::List(list.clone()),
-            "a phase or step list must follow an empty labelled paragraph",
-        ));
-    };
-    for item in list_items(list)? {
-        if item.checked.is_some() {
-            return Err(invalid_node(
-                &Node::ListItem(item.clone()),
-                "checkbox details are only valid in task bodies",
-            ));
-        }
-        parent.entries.extend(region_list_item_entries(item)?);
     }
     Ok(())
 }
@@ -271,7 +155,7 @@ pub(super) fn list_item_entries(item: &ListItem) -> RoadmapResult<Vec<ExportEntr
 /// bullet whose visible content is nothing but comments yields `None`, because
 /// it has no clause and no content to export. Any other leading block is still
 /// rejected: skipping it would drop rendered content without a diagnostic.
-fn leading_clause(item: &ListItem) -> RoadmapResult<Option<(&Paragraph, &[Node])>> {
+pub(super) fn leading_clause(item: &ListItem) -> RoadmapResult<Option<(&Paragraph, &[Node])>> {
     let Some(start) = item
         .children
         .iter()
@@ -292,7 +176,7 @@ fn leading_clause(item: &ListItem) -> RoadmapResult<Option<(&Paragraph, &[Node])
 }
 
 /// Convert a phase or step list item, where nested tables are roadmap content.
-fn region_list_item_entries(item: &ListItem) -> RoadmapResult<Vec<ExportEntry>> {
+pub(super) fn region_list_item_entries(item: &ListItem) -> RoadmapResult<Vec<ExportEntry>> {
     list_item_entries_in(item, BlockContext::Region)
 }
 

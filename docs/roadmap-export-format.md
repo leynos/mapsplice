@@ -20,11 +20,17 @@ checks that a committed view is current.
 
 ## Versioning
 
-The root `format_version` is `4`. Consumers should check this value before
+The root `format_version` is `5`. Consumers should check this value before
 reading other fields. Any change to the JSON shape or to the meaning of an
 existing field requires incrementing `FORMAT_VERSION` and updating this
 document. The exporter emits pretty JSON with two-space indentation, fixed
 field order, and one final newline.
+
+Version 5 makes the required entry field `value` nullable. A standalone list
+uses `null`. An empty label or table still uses the empty string. Consumers
+must distinguish a missing field (invalid) from an explicit null. Regenerate
+older exports from the Markdown as described in the
+[users’ guide](users-guide.md).
 
 Version 4 adds `external_requires` to each task. A direct task bullet such as
 `Depends on Tools 6.1, 7.1.1 through 7.2.2 and 8.1.` contributes three ordered
@@ -81,11 +87,11 @@ value is `null` or an empty array.
 | Entry  | `key`, `value`, `entries`, `table`                                                |
 | Table  | `header`, `rows`                                                                  |
 
-`question` is the first unlabelled step paragraph, or `null` when there is no
-such paragraph. A detail's `number` is its dotted structural sub-task number;
-an unnumbered checkbox detail uses `null`. An entry's `key` is a detected
-label, or `null` for unlabelled content. `entries` and `details` are ordered
-arrays and may be empty.
+`question` is the first unlabelled step paragraph that does not introduce a
+list, or `null` if there is none. A detail's `number` is its dotted structural
+sub-task number; an unnumbered checkbox detail uses `null`. An entry's `key` is
+a detected label, or `null` for unlabelled content. `entries` and `details` are
+ordered arrays and may be empty.
 
 Phase `entries` represent content before the first step. Phase `trailing`
 represents content after the last step. Step `entries` represent content before
@@ -162,9 +168,31 @@ A leading label is a short phrase of ASCII letters, spaces or hyphens ending in
 Label whitespace is normalized before the label is recognized and stored, so a
 label split across a soft or hard line break, or padded with repeated spaces or
 tabs, exports identically to its single-line form. The label becomes `key`; the
-remaining paragraph text becomes `value`. A following bullet list belongs to an
-empty labelled entry, for example `See:`. The document preamble and source file
+remaining paragraph text becomes `value`. The document preamble and source file
 path are intentionally excluded.
+
+### Lists before steps and tasks
+
+An unordered list may appear anywhere between a phase heading and its first
+step or between a step heading and its task list. Its items become ordered
+children in the preceding paragraph's `entries`. That paragraph keeps its `key`
+and `value`, even when the key is null or a label has accompanying text. An
+introduction ending in a colon immediately before a list still acts as a label,
+including a long introduction. For example, `See:` has key `See` and value
+`""`. A step introduction stays with its children and cannot also become the
+step question.
+
+At the start of a region or after a table, a list gets a parent with `key`,
+`value`, and `table` all set to `null`. Consecutive lists share a parent.
+Thematic breaks and dependency-only paragraphs do not displace it. Bullets that
+contribute only dependencies leave no empty list parent. Nested bullets retain
+their source order.
+
+Step tasks need a checkbox followed by a plain `N.N.N.` number, as in
+`- [ ] 1.1.1. Task.`. Separate introductory bullets from tasks with a paragraph
+or an HTML comment so that Markdown parses them as distinct lists. Ordered
+lists remain unsupported. In trailing phase and step content a list still
+requires an empty labelled paragraph.
 
 ## Dependencies
 
@@ -243,8 +271,7 @@ checkbox prefixes fail with a source location, except that a comment-only HTML
 block is skipped as described below. A numbered checkbox nested beneath a
 checkbox detail has no anchor in the four-level grammar, because only a task
 owns addendum sub-tasks, so the parser rejects it with a source location. Phase
-and step lists are accepted only beneath an empty labelled paragraph. Phase and
-step content also accepts GFM tables, which export as structured entries. A
+and step content also accepts GFM tables, which export as structured entries. A
 table inside a task body or checkbox detail fails with a source location that
 suggests a list instead. The preamble is parsed for Markdown validity but is
 not included in the JSON document; a preamble table is accepted for Markdown
@@ -273,7 +300,7 @@ scanner and renderer are unchanged.
 
 ```json
 {
-  "format_version": 4,
+  "format_version": 5,
   "phases": [
     {
       "number": "1",

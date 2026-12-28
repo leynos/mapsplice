@@ -364,11 +364,11 @@ selector grammar are versioned API. A grammar change requires a
 `FORMAT_VERSION` bump and fixture updates alongside the export-format document.
 
 Each `ExportEntry` carries an optional `table` payload.
-`src/roadmap/export/tables.rs` maps a GFM table to that payload, and
-`src/roadmap/export/blocks.rs` routes phase and step tables to it while
-rejecting task-body tables with a suggestion to use a list. When adding a new
-entry-level block, extend `blocks.rs` rather than teaching the renderer a
-second table path.
+`src/roadmap/export/tables.rs` maps a GFM table to that payload.
+`src/roadmap/export/region.rs` handles top-level phase and step blocks,
+including list attachment and question selection. `blocks.rs` maps nested
+blocks and rejects task-body tables with a suggestion to use a list. Both paths
+share the same table mapper.
 
 ## 5. Configuration behaviour
 
