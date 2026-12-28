@@ -10,8 +10,6 @@ use std::ops::Range;
 
 use markdown::mdast::Node;
 
-use super::dependency_text::{DependencyCandidate, dependency_candidates};
-
 /// A source text node's span in the flattened inline sequence.
 pub(super) struct TextSegment {
     /// Position within the current sibling group.
@@ -56,36 +54,4 @@ pub(super) fn candidate_text_segment(
         segment.index,
         candidate.start - segment.range.start..candidate.end - segment.range.start,
     ))
-}
-
-/// One dependency candidate that lies wholly inside a single text node.
-pub(super) struct SegmentCandidate {
-    /// Scanned candidate carrying its flattened and local byte ranges.
-    pub(super) candidate: DependencyCandidate,
-    /// Index of the owning text node in the visited sibling group.
-    pub(super) segment_index: usize,
-    /// Byte range occupied by the candidate in its own text node.
-    pub(super) local_range: Range<usize>,
-}
-
-/// Dependency tokens that fit wholly inside one text node, alongside their owner.
-pub(super) fn collect_group_candidates(
-    flattened: &str,
-    segments: &[TextSegment],
-) -> (Vec<DependencyCandidate>, Vec<SegmentCandidate>) {
-    let mut recorded = Vec::new();
-    let mut placed = Vec::new();
-    for candidate in dependency_candidates(flattened) {
-        let Some((segment_index, local_range)) = candidate_text_segment(&candidate.range, segments)
-        else {
-            continue;
-        };
-        recorded.push(candidate.clone());
-        placed.push(SegmentCandidate {
-            candidate,
-            segment_index,
-            local_range,
-        });
-    }
-    (recorded, placed)
 }

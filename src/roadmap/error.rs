@@ -133,6 +133,21 @@ pub enum RoadmapError {
 }
 
 impl RoadmapError {
+    /// Reject an unsupported internal-reference range even without source positions.
+    ///
+    /// Both collection and rewriting use this diagnostic, for example when
+    /// `RFC-0002 H4-H5` must name `H4` and `H5` separately.
+    pub(crate) fn unsupported_range(location: Option<SourceLocation>) -> Self {
+        Self::InvalidRoadmap {
+            message: concat!(
+                "an internal reference range such as `H4-H5` is not supported; name ",
+                "each reference separately"
+            )
+            .to_owned(),
+            location,
+        }
+    }
+
     /// Return a stable diagnostic class for logs and metrics.
     #[must_use]
     pub const fn class(&self) -> &'static str {

@@ -5,6 +5,7 @@ use rstest::{fixture, rstest};
 use super::golden::{
     ExpectedError,
     FailureOutput,
+    GoldenCase,
     GoldenCommand,
     GoldenFailureSpec,
     GoldenWorkspace,
@@ -58,6 +59,30 @@ fn f3_c5_identity_replace(workspace: TestResult<GoldenWorkspace>) -> TestResult 
             SuccessOutput::OriginalTargetStdout,
         ),
     )
+}
+
+/// Preserve document text in consumers and fragments while renumbering anchors.
+#[rstest]
+#[case::delete(golden_success_case(
+    "external_requires_delete",
+    GoldenCommand::Delete { anchor: "1" },
+    false,
+))]
+#[case::insert(golden_success_case(
+    "external_requires_insert",
+    GoldenCommand::InsertBefore { anchor: "1.1.1" },
+    true,
+))]
+#[case::replace(golden_success_case(
+    "external_requires_replace",
+    GoldenCommand::Replace { anchor: "1.1.1" },
+    true,
+))]
+fn edits_preserve_design_document_references(
+    workspace: TestResult<GoldenWorkspace>,
+    #[case] scenario: GoldenCase,
+) -> TestResult {
+    assert_golden_case(&workspace?, scenario)
 }
 
 #[rstest]

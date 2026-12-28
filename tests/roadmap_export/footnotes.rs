@@ -211,6 +211,131 @@ fn definitions_are_not_scanned_for_dependencies(workspace: TestResult<Workspace>
     Ok(())
 }
 
+/// A footnote reference immediately after an external document number must not
+/// be read as a second document. The collector treats a footnote as whitespace,
+/// so classification must agree: `RFC-0002[^RFC-0003]` records only `RFC-0002`
+/// and leaves no stray `].` prose.
+#[rstest]
+fn footnote_after_external_number_is_not_a_second_document(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task.\n",
+        "  - Requires RFC-0002[^note].\n\n",
+        "[^note]: A note mentioning RFC-0003.\n",
+    ))?;
+
+    let exported = export(&test_workspace)?;
+
+    require(
+        !exported.contains("\"] .\"") && !exported.contains("\"].\""),
+        "a footnote must not leave stray prose after the external reference",
+    )?;
+    let external = task_value(&parse_export(&exported)?, 0)?
+        .get("design_document_requires")
+        .cloned()
+        .unwrap_or(serde_json::Value::Null);
+    require_equal(
+        &external,
+        &serde_json::json!([{ "document": "RFC-0002", "refs": [] }]),
+        "only the real document should be recorded",
+    )?;
+    Ok(())
+}
+
+/// A footnote inside a dependency clause preserves the anchors or document
+/// reference list on both sides and exports the citation exactly once.
+#[rstest]
+#[case::anchors(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task.\n",
+        "  - Requires 1.1.2[^note], 1.1.3.\n\n",
+        "- [ ] 1.1.2. First dependency.\n\n",
+        "- [ ] 1.1.3. Second dependency.\n\n",
+        "[^note]: A note.\n",
+), "requires", serde_json::json!(["1.1.2", "1.1.3"]))]
+#[case::document_refs(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task.\n",
+        "  - Requires RFC-0002[^note] G1, G2.\n\n",
+        "[^note]: A note.\n",
+), "design_document_requires", serde_json::json!([{ "document": "RFC-0002", "refs": ["G1", "G2"] }]))]
+fn footnote_keeps_the_dependency_clause_together(
+    workspace: TestResult<Workspace>,
+    #[case] source: &str,
+    #[case] field: &str,
+    #[case] expected: serde_json::Value,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(source)?;
+    let exported = export(&test_workspace)?;
+    let document = parse_export(&exported)?;
+    let task = task_value(&document, 0)?;
+    require_equal(
+        &task.get(field).cloned().unwrap_or_default(),
+        &expected,
+        "dependencies across a footnote must stay in the same clause",
+    )?;
+    let entries = task
+        .get("entries")
+        .and_then(serde_json::Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    require(
+        entries.len() == 1
+            && entries
+                .first()
+                .and_then(|entry| entry.get("value"))
+                .and_then(serde_json::Value::as_str)
+                == Some("[^note]"),
+        "only the citation should remain as prose",
+    )?;
+    Ok(())
+}
+
+/// The reported case: a citation that trails a real document must keep its
+/// marker as visible prose while its label is never read as a second document.
+/// `Requires RFC-0002[^RFC-0003].` records one document and exports the marker
+/// in the recovered prose, reading no `RFC-0003` out of the citation.
+#[rstest]
+fn footnote_label_after_a_document_is_not_a_second_document(
+    workspace: TestResult<Workspace>,
+) -> TestResult {
+    let test_workspace = workspace?;
+    test_workspace.write_target(concat!(
+        "# Roadmap\n\n",
+        "## 1. Phase\n\n",
+        "### 1.1. Step\n\n",
+        "- [ ] 1.1.1. Task.\n",
+        "  - Requires RFC-0002[^RFC-0003].\n\n",
+        "[^RFC-0003]: A citation naming another document.\n",
+    ))?;
+
+    let exported = export(&test_workspace)?;
+    let document = parse_export(&exported)?;
+    let task = task_value(&document, 0)?;
+
+    let external = task
+        .get("design_document_requires")
+        .cloned()
+        .unwrap_or_default();
+    require_equal(
+        &external,
+        &serde_json::json!([{ "document": "RFC-0002", "refs": [] }]),
+        "only the real document should be recorded, not the citation label",
+    )?;
+    require_contains(&exported, "[^RFC-0003]")?;
+    Ok(())
+}
+
 /// A definition written between two task lists must not stop the second list.
 ///
 /// The definition is citation source, so it neither closes the step nor blocks
@@ -243,3 +368,8 @@ fn a_definition_between_task_lists_keeps_both_lists(
     )?;
     Ok(())
 }
+
+#[path = "footnote_clauses.rs"]
+mod footnote_clauses;
+#[path = "footnote_marker_positions.rs"]
+mod footnote_marker_positions;

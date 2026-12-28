@@ -4,17 +4,16 @@ mod blocks;
 mod details;
 mod diagnostics;
 pub(crate) mod drift;
+mod drift_report;
 mod external;
 mod invisible;
 mod references;
 mod requires;
-mod requires_scan;
+mod requires_clause;
 mod schema;
 mod tables;
 mod text;
 
-#[cfg(test)]
-mod requires_scan_property_tests;
 #[cfg(test)]
 mod tests;
 
@@ -59,11 +58,14 @@ pub(crate) fn to_schema(roadmap: &RoadmapDocument) -> RoadmapResult<ExportDocume
         .iter()
         .map(|phase| {
             let content = [&phase.body, &phase.trailing];
+            let phase_requirements =
+                requires::from_markdown(&phase.title, &content, &known_anchors)?;
             Ok(ExportPhase {
                 number: phase.number.to_string(),
                 title: text::render_text(phase.title.nodes())?,
                 entries: blocks::entries(&phase.body)?,
-                requires: requires::from_markdown(&phase.title, &content, &known_anchors)?,
+                requires: phase_requirements.requires,
+                design_document_requires: phase_requirements.design_document_requires,
                 steps: phase
                     .steps
                     .iter()
@@ -83,12 +85,14 @@ pub(crate) fn to_schema(roadmap: &RoadmapDocument) -> RoadmapResult<ExportDocume
 fn export_step(step: &StepSection, known_anchors: &HashSet<String>) -> RoadmapResult<ExportStep> {
     let content = [&step.body, &step.trailing];
     let (question, entries) = blocks::step_content(&step.body)?;
+    let step_requirements = requires::from_markdown(&step.title, &content, known_anchors)?;
     Ok(ExportStep {
         number: step.number.to_string(),
         title: text::render_text(step.title.nodes())?,
         question,
         entries,
-        requires: requires::from_markdown(&step.title, &content, known_anchors)?,
+        requires: step_requirements.requires,
+        design_document_requires: step_requirements.design_document_requires,
         tasks: step
             .tasks()
             .iter()
@@ -116,6 +120,7 @@ fn export_task(task: &TaskEntry, known_anchors: &HashSet<String>) -> RoadmapResu
         |is_done| Ok(export_state(is_done)),
     )?;
     let (entries, details) = blocks::task_content(task, known_anchors)?;
+    let task_requirements = requires::from_task(task, known_anchors)?;
     Ok(ExportTask {
         number: task.number().to_string(),
         title: text::render_text(task.summary.nodes())?,
@@ -126,7 +131,8 @@ fn export_task(task: &TaskEntry, known_anchors: &HashSet<String>) -> RoadmapResu
                 location,
             }
         })?,
-        requires: requires::from_task(task, known_anchors)?,
+        requires: task_requirements.requires,
+        design_document_requires: task_requirements.design_document_requires,
         entries,
         details,
     })

@@ -1,9 +1,8 @@
 //! Unit coverage for dependency-reference classification branches.
 
-use proptest::prelude::*;
 use rstest::rstest;
 
-use super::{DependencyReferenceClassification, classify_dependency_reference, rewrite_text_value};
+use super::{DependencyReferenceClassification, DependencyText, rewrite_text_value};
 use crate::roadmap::{
     model::{RenumberPlan, SourceId},
     parse_anchor,
@@ -66,6 +65,21 @@ enum ExpectedClassification {
     "1.2.17.1",
     ExpectedClassification::Reference("1.2.17.1")
 )]
+#[case::punctuated_document_type(
+    "Requires RFC, 1 task-2.1.1",
+    "2.1.1",
+    ExpectedClassification::Reference("2.1.1")
+)]
+#[case::hyphenated_prefix(
+    "Requires task-2.1.1",
+    "2.1.1",
+    ExpectedClassification::Reference("2.1.1")
+)]
+#[case::hyphenated_zero_padded(
+    "Requires task-007",
+    "007",
+    ExpectedClassification::InvalidDependencyToken
+)]
 fn dependency_reference_classification_handles_candidate_context(
     #[case] value: &str,
     #[case] candidate: &str,
@@ -88,7 +102,11 @@ fn dependency_reference_classification_handles_candidate_context(
         }
     };
 
-    assert_eq!(classify_dependency_reference(value, start, end), expected);
+    assert_eq!(
+        DependencyText::new(value).classify_dependency_reference(start, end),
+        expected,
+        "classification of {candidate:?} in {value:?} must match its clause context"
+    );
 }
 
 #[rstest]
@@ -104,8 +122,9 @@ fn dependency_reference_classification_rejects_alphanumeric_boundaries(
     let end = start + candidate.len();
 
     assert_eq!(
-        classify_dependency_reference(value, start, end),
+        DependencyText::new(value).classify_dependency_reference(start, end),
         DependencyReferenceClassification::NotDependencyReference,
+        "{candidate:?} in {value:?} must remain outside standalone anchor boundaries"
     );
 }
 
@@ -163,6 +182,36 @@ fn dependency_reference_classification_rejects_alphanumeric_boundaries(
     "Requires 1.1.1 and depends on Tools 2.1.1 through 2.1.2 and local task 1.1.1.",
     2
 )]
+#[case::internal_keyword_before_compact_anchor(
+    "Requires RFC-0002 Requires-1,2.1.1.",
+    "Requires RFC-0002 Requires-1,1.1.1.",
+    1
+)]
+#[case::plain_internal_keyword_before_compact_anchor(
+    "Requires RFC-0002 Requires1,2.1.1.",
+    "Requires RFC-0002 Requires1,1.1.1.",
+    1
+)]
+#[case::internal_keyword_before_document_and_anchor(
+    "Requires RFC-0002 Requires-1,ADR-003 and 2.1.1.",
+    "Requires RFC-0002 Requires-1,ADR-003 and 1.1.1.",
+    1
+)]
+#[case::plain_internal_keyword_before_document_and_anchor(
+    "Requires RFC-0002 Requires1,ADR-003 and 2.1.1.",
+    "Requires RFC-0002 Requires1,ADR-003 and 1.1.1.",
+    1
+)]
+#[case::internal_keyword_before_dotted_reference(
+    "Requires RFC-0002 Requires-2 G-2.1.1 and local task 2.1.1.",
+    "Requires RFC-0002 Requires-2 G-2.1.1 and local task 1.1.1.",
+    1
+)]
+#[case::internal_keyword_before_later_clause(
+    "Requires RFC-0002 Requires-2 G-2.1.1. Requires 2.1.1.",
+    "Requires RFC-0002 Requires-2 G-2.1.1. Requires 1.1.1.",
+    1
+)]
 #[case::dependency_reference_ignores_blocks_clause("Blocks 2.1.1.", "Blocks 2.1.1.", 0)]
 fn dependency_reference_text_rewrite_scopes_mapped_references(
     #[case] value: &str,
@@ -208,93 +257,101 @@ fn dependency_reference_reports_unresolved_valid_reference() {
     );
 }
 
-fn generated_task_anchor() -> impl Strategy<Value = String> {
-    (1_u32..=999, 1_u32..=999, 1_u32..=999)
-        .prop_map(|(phase, step, task)| format!("{phase}.{step}.{task}"))
+/// A rewrite must reject an unsupported internal-reference range, matching
+/// export, by reporting its location rather than silently editing past it.
+#[test]
+fn rewrite_reports_an_unsupported_range() {
+    let plan = RenumberPlan::default();
+
+    let report = rewrite_text_value("Requires RFC-0002 H4-H5.", SourceId::Target, &plan);
+
+    assert_eq!(
+        report.unsupported_range,
+        Some(18..23),
+        "the range H4-H5 must be reported so the edit can be rejected"
+    );
 }
 
-proptest! {
-    #![proptest_config(ProptestConfig {
-        cases: 64,
-        .. ProptestConfig::default()
-    })]
+/// A rewrite without a range leaves the range field empty.
+#[test]
+fn rewrite_without_a_range_reports_none() {
+    let plan = RenumberPlan::default();
 
-    #[test]
-    fn rewrite_preserves_foreign_and_citation_anchors(
-        local_components in (1_u32..=50, 1_u32..=999, 1_u32..=999),
-        project_alias in "[A-Za-z][A-Za-z0-9_-]{0,8}",
-        foreign_end in generated_task_anchor(),
-        citation_kind in prop_oneof![Just("RFC"), Just("ADR")],
-        citation_anchor in generated_task_anchor(),
-        archive_anchor in generated_task_anchor(),
-        local_before_foreign in any::<bool>(),
-    ) {
-        let (phase, step, task) = local_components;
-        let old_anchor = format!("{phase}.{step}.{task}");
-        let new_anchor = format!("{}.{step}.{task}", phase + 50);
-        let foreign_clause = format!(
-            "Depends on {project_alias} {old_anchor} through {foreign_end}"
-        );
-        let citation = format!("{citation_kind} {citation_anchor}");
-        let archive_citation = format!("archive work {archive_anchor}");
-        let (local_and_foreign, rewritten_local_and_foreign) = if local_before_foreign {
-            (
-                format!("{old_anchor} and {foreign_clause}"),
-                format!("{new_anchor} and {foreign_clause}"),
-            )
-        } else {
-            (
-                format!("{foreign_clause} and local prerequisite {old_anchor}"),
-                format!("{foreign_clause} and local prerequisite {new_anchor}"),
-            )
-        };
-        let source = format!(
-            "Requires {local_and_foreign} and {citation} and reuses prototype {archive_citation} and local task {old_anchor}."
-        );
-        let expected = format!(
-            "Requires {rewritten_local_and_foreign} and {citation} and reuses prototype {archive_citation} and local task {new_anchor}."
-        );
-        let old = parse_anchor(&old_anchor)
-            .map_err(|error| TestCaseError::fail(format!("generated local anchor should parse: {error}")))?;
-        let new = parse_anchor(&new_anchor)
-            .map_err(|error| TestCaseError::fail(format!("generated mapped anchor should parse: {error}")))?;
-        let mut plan = RenumberPlan::default();
-        plan.record_mapping(SourceId::Target, old, new)
-            .map_err(|error| TestCaseError::fail(format!("generated anchor mapping should be recorded: {error}")))?;
+    let report = rewrite_text_value("Requires RFC-0002 G1.", SourceId::Target, &plan);
 
-        let report = rewrite_text_value(&source, SourceId::Target, &plan);
+    assert_eq!(
+        report.unsupported_range, None,
+        "a single internal reference must not produce an unsupported range"
+    );
+}
 
-        prop_assert_eq!(
-            &report.value,
-            &expected,
-            "only the two local anchors should change in generated clause {:?}",
-            source,
-        );
-        prop_assert!(
-            report.value.contains(&foreign_clause),
-            "foreign selector list should remain byte-identical in {:?}",
-            source,
-        );
-        prop_assert!(
-            report.value.contains(&citation),
-            "{citation_kind} citation should remain byte-identical in {:?}",
-            source,
-        );
-        prop_assert!(
-            report.value.contains(&archive_citation),
-            "archive-work citation should remain byte-identical in {:?}",
-            source,
-        );
-        prop_assert_eq!(
-            report.rewrite_count,
-            u64::from(old_anchor != new_anchor) * 2,
-            "rewrite count should equal the number of changed local anchors in {:?}",
-            source,
-        );
-        prop_assert!(
-            report.unresolved.is_empty(),
-            "mapped local anchors should leave no unresolved references in {:?}",
-            source,
+// A range of internal references is reported at the range, not the document,
+// so the diagnostic underlines `H4-H5` rather than the `RFC-0002` before it.
+mod unsupported_range_span {
+    //! The unsupported-range token must cover the range text.
+
+    use rstest::rstest;
+
+    use super::super::{ClauseTokenKind, clause_tokens};
+
+    #[rstest]
+    #[case::hyphenated("Requires RFC-0002 H4-H5")]
+    #[case::spaced("Requires RFC 0002 H4-H5")]
+    fn an_unsupported_range_token_spans_the_range_not_the_document(#[case] value: &str) {
+        let tokens = clause_tokens(value);
+
+        let unsupported = tokens
+            .iter()
+            .find(|token| matches!(token.kind, ClauseTokenKind::UnsupportedRange))
+            .unwrap_or_else(|| panic!("the range in {value:?} should yield a token"));
+        assert_eq!(
+            value.get(unsupported.range.clone()),
+            Some("H4-H5"),
+            "the token span should select the range text in {value:?}"
         );
     }
+}
+
+#[rstest]
+#[case::compact("Requires RFC-0002 Requires-1,ADR-003.")]
+#[case::plain_compact("Requires RFC-0002 Requires1,ADR-003.")]
+#[case::embedded("Requires RFC-0002 PreRequiresGate1,ADR-003.")]
+#[case::spaced("Requires RFC-0002 Requires-1, ADR-003.")]
+#[case::plain_spaced("Requires RFC-0002 Requires1, ADR-003.")]
+fn internal_keyword_does_not_hide_the_next_document(#[case] value: &str) {
+    let documents: Vec<_> = super::clause_tokens(value)
+        .into_iter()
+        .filter_map(|token| match token.kind {
+            super::ClauseTokenKind::External(reference) => Some(reference.document),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        documents,
+        ["RFC-0002", "ADR-003"],
+        "an internal Requires label must not replace the keyword that owns the next document"
+    );
+}
+
+#[test]
+fn internal_keyword_does_not_export_dotted_citation_as_an_anchor() {
+    let value = "Requires RFC-0002 Requires-2 G-2.1.1 and local task 2.1.1.";
+    let tokens = super::clause_tokens(value);
+    let anchors: Vec<_> = tokens
+        .iter()
+        .filter_map(|token| match token.kind {
+            super::ClauseTokenKind::Anchor(_) => value.get(token.range.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        anchors,
+        ["2.1.1"],
+        "the shared export scanner must collect only the separate local anchor from {value:?}"
+    );
+    assert_eq!(
+        tokens.last().map(|token| token.range.start),
+        value.rfind("2.1.1"),
+        "the collected anchor must be the separate local occurrence in {value:?}"
+    );
 }

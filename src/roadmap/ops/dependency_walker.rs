@@ -4,8 +4,9 @@ use markdown::mdast::Node;
 
 use super::{
     dependency_containers::visit_container_node,
+    dependency_group::visit_text_group,
     dependency_text::is_clause_text,
-    dependency_visitor::{DependencyVisitMode, should_skip_checkbox, visit_text_group},
+    dependency_visitor::{DependencyVisitMode, should_skip_checkbox},
 };
 
 /// Visit each Markdown node and rewrite eligible dependency text descendants.

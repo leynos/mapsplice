@@ -17,19 +17,89 @@ enum InlineMode<'source> {
     Export,
 }
 
+/// One contiguous run of rendered inline text and whether the dependency
+/// collector scans the characters that produced it.
+///
+/// Delimiters (`*`, `**`, `~~`, `[`, `](destination)`) and code-span text are
+/// rendered but never scanned, so [`scanned`](Self::scanned) is false for them.
+/// Text-node characters and hard-break whitespace are scanned, so it is true.
+///
+/// A segment carries two distinct facts. [`scanned`](Self::scanned) answers
+/// whether a clause token may be recognized inside these bytes. [`grouped`](Self::grouped)
+/// answers whether they stay inside the surrounding collector run. They differ
+/// for a footnote reference: it is citation text, so no token may be read from
+/// its label, yet the collector visits it as part of the same text run and
+/// substitutes whitespace for it, so a `Requires` keyword before it still shares
+/// a group with the anchors after it.
+pub(in crate::roadmap) struct RenderSegment {
+    /// Opening or closing edge of a Markdown formatting node, when present.
+    pub(crate) edge: Option<FormattingEdge>,
+    /// The rendered characters.
+    pub(crate) text: String,
+    /// Whether the dependency collector scans these characters as clause text.
+    pub(crate) scanned: bool,
+    /// Whether these characters continue the surrounding collector group.
+    pub(crate) grouped: bool,
+}
+
+/// Direction of a wrapper emitted by the inline renderer.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::roadmap) enum FormattingEdge {
+    /// Opening marker before the child segments.
+    Open,
+    /// Closing marker after the child segments.
+    Close,
+}
+
+impl RenderSegment {
+    /// A run the collector does not scan and that ends its current group.
+    pub(crate) fn masked(text: impl Into<String>) -> Self {
+        Self {
+            edge: None,
+            text: text.into(),
+            scanned: false,
+            grouped: false,
+        }
+    }
+
+    /// A run the collector does not scan but keeps inside its current group.
+    ///
+    /// Used for citation text such as a footnote marker: the collector folds it
+    /// into the surrounding run as whitespace, so it must not split the group,
+    /// but it is not dependency text, so no token may be recognized in it.
+    pub(crate) fn masked_continuous(text: impl Into<String>) -> Self {
+        Self {
+            edge: None,
+            text: text.into(),
+            scanned: false,
+            grouped: true,
+        }
+    }
+
+    /// A run the collector scans.
+    fn scanned(text: impl Into<String>) -> Self {
+        Self {
+            edge: None,
+            text: text.into(),
+            scanned: true,
+            grouped: true,
+        }
+    }
+}
+
 /// Render inline Markdown nodes into a single canonical Markdown string.
 pub(super) fn render_inline(nodes: &[Node]) -> RoadmapResult<String> {
     render_inline_nodes(nodes, InlineMode::Markdown(None))
+        .map(|segments| concat_segments(&segments))
 }
 
-/// Retain the original spelling of citations when their source is available.
-///
-/// For example, a parsed `[^A&amp;B]` keeps both its capitals and entity.
+/// Keep source spelling for citations such as `[^A&amp;B]` when available.
 pub(super) fn render_inline_in(nodes: &[Node], source: Option<&str>) -> RoadmapResult<String> {
-    match source {
-        Some(_) => render_inline_nodes(nodes, InlineMode::Markdown(source)),
-        None => render_inline(nodes),
-    }
+    let Some(markdown) = source else {
+        return render_inline(nodes);
+    };
+    render_inline_nodes(nodes, InlineMode::Markdown(Some(markdown)))
+        .map(|segments| concat_segments(&segments))
 }
 
 /// Render inline nodes for export, replacing hard breaks with whitespace.
@@ -38,95 +108,73 @@ pub(super) fn render_inline_in(nodes: &[Node], source: Option<&str>) -> RoadmapR
 /// Markdown source, so it must not carry the backslash escapes that
 /// [`render_inline`] needs to keep a rewritten roadmap reparsable.
 pub(crate) fn render_inline_export(nodes: &[Node]) -> RoadmapResult<String> {
+    render_inline_nodes(nodes, InlineMode::Export).map(|segments| concat_segments(&segments))
+}
+
+/// Render inline nodes for export, tagging each run with whether the collector
+/// scans it.
+///
+/// Export classification uses the tags to reject a clause token whose spelling
+/// appears only inside a code span, even when identical characters elsewhere in
+/// the paragraph would satisfy a plain substring test.
+pub(in crate::roadmap) fn render_inline_export_segments(
+    nodes: &[Node],
+) -> RoadmapResult<Vec<RenderSegment>> {
     render_inline_nodes(nodes, InlineMode::Export)
 }
 
-/// Render inline nodes for export, also reporting where each footnote marker
-/// landed.
-///
-/// The offsets are byte positions in the returned text, in document order.
-/// Recording them during rendering lets a caller select markers by position;
-/// searching the rendered text for marker spelling could be fooled by prose
-/// that happens to spell one.
-pub(crate) fn render_inline_export_with_markers(
-    nodes: &[Node],
-) -> RoadmapResult<(String, Vec<FootnoteMarker>)> {
-    let mut out = RenderOut::default();
-    render_inline_nodes_into(nodes, InlineMode::Export, &mut out)?;
-    Ok((out.text, out.markers))
-}
-
-/// A rendered footnote marker and the byte offset it occupies.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct FootnoteMarker {
-    /// Byte offset of the marker's opening `[` in the rendered text.
-    pub(crate) offset: usize,
-    /// The marker exactly as rendered, such as `[^note]`.
-    pub(crate) marker: String,
-}
-
-/// Output accumulated while rendering a sequence of inline nodes.
-#[derive(Default)]
-struct RenderOut {
-    /// The rendered text so far.
-    text: String,
-    /// Footnote markers in document order, with their offsets into `text`.
-    markers: Vec<FootnoteMarker>,
+/// Concatenate rendered segments into one string.
+fn concat_segments(segments: &[RenderSegment]) -> String {
+    segments
+        .iter()
+        .map(|segment| segment.text.as_str())
+        .collect()
 }
 
 /// Render a sequence of inline nodes in one mode.
-fn render_inline_nodes(nodes: &[Node], mode: InlineMode<'_>) -> RoadmapResult<String> {
-    let mut out = RenderOut::default();
-    render_inline_nodes_into(nodes, mode, &mut out)?;
-    Ok(out.text)
+fn render_inline_nodes(nodes: &[Node], mode: InlineMode<'_>) -> RoadmapResult<Vec<RenderSegment>> {
+    nodes
+        .iter()
+        .map(|node| render_inline_node(node, mode))
+        .collect::<RoadmapResult<Vec<_>>>()
+        .map(|groups| groups.into_iter().flatten().collect())
 }
 
-/// Append the rendering of each inline node to `out`.
-fn render_inline_nodes_into(
-    nodes: &[Node],
-    mode: InlineMode<'_>,
-    out: &mut RenderOut,
-) -> RoadmapResult<()> {
-    for node in nodes {
-        render_inline_node_into(node, mode, out)?;
-    }
-    Ok(())
-}
-
-/// Append the rendering of one supported inline Markdown node to `out`.
-fn render_inline_node_into(
-    node: &Node,
-    mode: InlineMode<'_>,
-    out: &mut RenderOut,
-) -> RoadmapResult<()> {
+/// Render one supported inline Markdown node.
+fn render_inline_node(node: &Node, mode: InlineMode<'_>) -> RoadmapResult<Vec<RenderSegment>> {
     match node {
-        Node::Text(text) => match mode {
-            InlineMode::Markdown(_) => out.text.push_str(&escape_markdown(&text.value)),
-            InlineMode::Export => out.text.push_str(&text.value),
-        },
-        Node::Emphasis(emphasis) => render_wrapped_into("*", &emphasis.children, mode, out)?,
-        Node::Strong(strong) => render_wrapped_into("**", &strong.children, mode, out)?,
-        Node::Delete(delete) => render_wrapped_into("~~", &delete.children, mode, out)?,
-        Node::InlineCode(code) => {
-            out.text.push('`');
-            out.text.push_str(&code.value);
-            out.text.push('`');
-        }
-        Node::Break(_) if mode == InlineMode::Export => out.text.push(' '),
-        Node::Break(_) => out.text.push_str("\\\n"),
+        Node::Text(text) => Ok(vec![RenderSegment::scanned(match mode {
+            InlineMode::Markdown(_) => escape_markdown(&text.value),
+            InlineMode::Export => text.value.clone(),
+        })]),
+        Node::Emphasis(emphasis) => render_wrapped("*", &emphasis.children, mode),
+        Node::Strong(strong) => render_wrapped("**", &strong.children, mode),
+        Node::Delete(delete) => render_wrapped("~~", &delete.children, mode),
+        Node::InlineCode(code) => Ok(vec![RenderSegment::masked(format!("`{}`", code.value))]),
+        // A hard break becomes whitespace the collector scans, so a clause that
+        // wraps across it is still one token.
+        Node::Break(_) if mode == InlineMode::Export => Ok(vec![RenderSegment::scanned(" ")]),
+        Node::Break(_) => Ok(vec![RenderSegment::masked("\\\n")]),
         Node::Image(image) if matches!(mode, InlineMode::Markdown(_)) => {
-            render_image_into(image, &mut out.text);
+            let mut rendered = String::new();
+            render_image_into(image, &mut rendered);
+            Ok(vec![RenderSegment::masked(rendered)])
         }
-        Node::Link(link) => render_link_into(link, mode, out)?,
-        Node::FootnoteReference(reference) => {
-            let offset = out.text.len();
-            let marker = render_footnote_reference(reference, mode);
-            out.text.push_str(&marker);
-            out.markers.push(FootnoteMarker { offset, marker });
-        }
-        other => return Err(unsupported_inline_node(other)),
+        Node::Link(link) => render_link(link, mode),
+        // The collector replaces a footnote reference with whitespace, so its
+        // rendered `[^label]` marker is citation text, not scannable dependency
+        // text. Mask it so classification never reads a document number out of
+        // a footnote label (`RFC-0002[^RFC-0003]`), matching the collector.
+        // Keep it in the surrounding group, though: the collector folds the
+        // reference into the run as one space, so `Requires 1.1.2[^note], 1.1.3.`
+        // is a single group and the anchor after the citation still belongs to
+        // the clause. A plain mask would split the run and export `1.1.3` as
+        // stray prose.
+        Node::FootnoteReference(reference) => Ok(vec![RenderSegment::masked_continuous(
+            render_footnote_reference(reference, mode),
+        )]),
+        other => Err(unsupported_inline_node(other)),
     }
-    Ok(())
 }
 
 /// Render a GFM footnote reference as the visible `[^label]` marker it stands
@@ -206,19 +254,6 @@ fn normalize_identifier_case(label: &str) -> String {
     label.to_lowercase().to_uppercase().to_lowercase()
 }
 
-/// Render children between matching delimiters, such as the `**` of strong emphasis.
-fn render_wrapped_into(
-    marker: &str,
-    children: &[Node],
-    mode: InlineMode<'_>,
-    out: &mut RenderOut,
-) -> RoadmapResult<()> {
-    out.text.push_str(marker);
-    render_inline_nodes_into(children, mode, out)?;
-    out.text.push_str(marker);
-    Ok(())
-}
-
 /// Render an image with an angle-delimited destination, so spaces and
 /// unbalanced parentheses in a URL cannot end the resource early.
 fn render_image_into(image: &Image, out: &mut String) {
@@ -253,25 +288,39 @@ fn push_image_field(value: &str, out: &mut String, is_delimiter: impl Fn(char) -
     }
 }
 
+/// Render children between matching delimiters, such as the `**` of strong emphasis.
+fn render_wrapped(
+    marker: &str,
+    children: &[Node],
+    mode: InlineMode<'_>,
+) -> RoadmapResult<Vec<RenderSegment>> {
+    let mut segments = vec![RenderSegment {
+        edge: Some(FormattingEdge::Open),
+        ..RenderSegment::masked(marker)
+    }];
+    segments.extend(render_inline_children(children, mode)?);
+    segments.push(RenderSegment {
+        edge: Some(FormattingEdge::Close),
+        ..RenderSegment::masked(marker)
+    });
+    Ok(segments)
+}
+
 /// Render an inline link with its optional quoted title.
-fn render_link_into(link: &Link, mode: InlineMode<'_>, out: &mut RenderOut) -> RoadmapResult<()> {
+fn render_link(link: &Link, mode: InlineMode<'_>) -> RoadmapResult<Vec<RenderSegment>> {
     let Link {
         children,
         url,
         title,
         ..
     } = link;
-    out.text.push('[');
-    render_inline_nodes_into(children, mode, out)?;
-    out.text.push_str("](");
-    out.text.push_str(url);
-    if let Some(link_title) = title {
-        out.text.push_str(" \"");
-        out.text.push_str(link_title);
-        out.text.push('"');
-    }
-    out.text.push(')');
-    Ok(())
+    let suffix = title
+        .as_ref()
+        .map_or_else(String::new, |link_title| format!(" \"{link_title}\""));
+    let mut segments = vec![RenderSegment::masked("[")];
+    segments.extend(render_inline_children(children, mode)?);
+    segments.push(RenderSegment::masked(format!("]({url}{suffix})")));
+    Ok(segments)
 }
 
 /// Build the located diagnostic for an inline node the renderer does not support.
@@ -283,6 +332,14 @@ fn unsupported_inline_node(node: &Node) -> RoadmapError {
         ),
         location: node.position().map(source_location),
     }
+}
+
+/// Render the children of a supported inline container in the same mode.
+fn render_inline_children(
+    nodes: &[Node],
+    mode: InlineMode<'_>,
+) -> RoadmapResult<Vec<RenderSegment>> {
+    render_inline_nodes(nodes, mode)
 }
 
 /// Return a stable mdast node name for renderer diagnostics.
@@ -325,6 +382,12 @@ pub(super) const fn node_name(node: &Node) -> &'static str {
     }
 }
 
-#[cfg(test)]
-#[path = "render_image_tests.rs"]
-mod image_tests;
+/// Render inline Markdown while collapsing source whitespace to one space.
+pub(in crate::roadmap) fn render_text(nodes: &[Node]) -> RoadmapResult<String> {
+    render_inline_export(nodes).map(|rendered| collapse_whitespace(&rendered))
+}
+
+/// Collapse every whitespace run and trim both ends.
+pub(in crate::roadmap) fn collapse_whitespace(value: &str) -> String {
+    value.split_whitespace().collect::<Vec<_>>().join(" ")
+}

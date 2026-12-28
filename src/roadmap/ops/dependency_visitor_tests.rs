@@ -12,12 +12,11 @@ use markdown::{
 use pretty_assertions::assert_eq;
 
 use super::{
-    super::{
-        dependency_text::{anchorless_dependency_keywords, dependency_candidates},
-        dependency_walker::visit_dependency_nodes,
-    },
-    CollectedDependency,
+    super::dependency_text::{anchorless_dependency_keywords, dependency_candidates},
+    CollectedToken,
     DependencyVisitMode,
+    collect_clause_tokens,
+    visit_dependency_nodes,
 };
 use crate::roadmap::{
     RoadmapAnchor,
@@ -25,15 +24,6 @@ use crate::roadmap::{
     parse_anchor,
     source_location::SourceLocation,
 };
-
-/// Build a text node with a one-line source position starting at `offset`.
-fn text_node(value: &str, offset: usize) -> Node {
-    let end = offset + value.len();
-    Node::Text(Text {
-        value: value.to_owned(),
-        position: Some(Position::new(1, offset + 1, offset, 1, end + 1, end)),
-    })
-}
 
 /// Run Rewrite mode over a node group with an empty plan.
 fn rewrite_group(
@@ -59,6 +49,7 @@ fn rewrite_group(
             rewrite_count: &mut rewrite_count,
             unresolved: &mut unresolved,
             unresolved_location: &mut unresolved_location,
+            unsupported_range_error: &mut None,
             anchorless: &mut anchorless,
         },
     );
@@ -83,7 +74,7 @@ fn collect_and_rewrite_share_candidates_but_only_rewrite_reports_anchorless() {
         },
     );
     let anchor = parse_anchor("1.1.1").expect("fixture anchor should parse");
-    let expected_candidate = CollectedDependency {
+    let expected_candidate = CollectedToken::Anchor {
         anchor: Some(anchor),
         zero_component: None,
         location: Some(SourceLocation {
@@ -104,7 +95,11 @@ fn collect_and_rewrite_share_candidates_but_only_rewrite_reports_anchorless() {
     let (rewrite_count, unresolved, unresolved_location, anchorless) =
         rewrite_group(&mut nodes, source);
     assert_eq!(
-        unresolved_location, expected_candidate.location,
+        unresolved_location,
+        Some(SourceLocation {
+            line: 1,
+            column: 10
+        }),
         "Rewrite should locate an unresolved candidate at the Collect location"
     );
     assert_eq!(
@@ -126,6 +121,15 @@ fn collect_and_rewrite_share_candidates_but_only_rewrite_reports_anchorless() {
     );
 }
 
+/// Build a text node with a one-line source position starting at `offset`.
+fn text_node(value: &str, offset: usize) -> Node {
+    let end = offset + value.len();
+    Node::Text(Text {
+        value: value.to_owned(),
+        position: Some(Position::new(1, offset + 1, offset, 1, end + 1, end)),
+    })
+}
+
 #[test]
 fn candidate_spanning_text_nodes_does_not_silence_keyword() {
     let source = "Requires 1.2";
@@ -140,6 +144,7 @@ fn candidate_spanning_text_nodes_does_not_silence_keyword() {
     let mut rewrite_count = 0_u64;
     let mut unresolved = Vec::new();
     let mut unresolved_location = None;
+    let mut unsupported_range_error = None;
     let mut anchorless = Vec::new();
     visit_dependency_nodes(
         &mut nodes,
@@ -150,6 +155,7 @@ fn candidate_spanning_text_nodes_does_not_silence_keyword() {
             rewrite_count: &mut rewrite_count,
             unresolved: &mut unresolved,
             unresolved_location: &mut unresolved_location,
+            unsupported_range_error: &mut unsupported_range_error,
             anchorless: &mut anchorless,
         },
     );
@@ -183,6 +189,7 @@ fn many_anchorless_clauses_in_one_text_node_map_in_one_pass() {
     let mut rewrite_count = 0_u64;
     let mut unresolved = Vec::new();
     let mut unresolved_location = None;
+    let mut unsupported_range_error = None;
     let mut anchorless = Vec::new();
     visit_dependency_nodes(
         &mut nodes,
@@ -193,6 +200,7 @@ fn many_anchorless_clauses_in_one_text_node_map_in_one_pass() {
             rewrite_count: &mut rewrite_count,
             unresolved: &mut unresolved,
             unresolved_location: &mut unresolved_location,
+            unsupported_range_error: &mut unsupported_range_error,
             anchorless: &mut anchorless,
         },
     );
@@ -217,5 +225,94 @@ fn many_anchorless_clauses_in_one_text_node_map_in_one_pass() {
     assert!(
         unresolved.is_empty(),
         "anchorless clauses should not produce unresolved anchors: {unresolved:?}"
+    );
+}
+
+#[rstest::rstest]
+#[case::single(false)]
+#[case::grouped(true)]
+fn positionless_internal_reference_ranges_still_fail(#[case] grouped: bool) {
+    let mut text = Text {
+        value: "Requires RFC-0002 H4-H5".to_owned(),
+        position: None,
+    };
+    let plan = RenumberPlan::default();
+    let mut rewrite_count = 0;
+    let mut unresolved = Vec::new();
+    let mut unresolved_location = None;
+    let mut unsupported_range_error = None;
+    let mut anchorless = Vec::new();
+    let mut mode = DependencyVisitMode::Rewrite {
+        source: SourceId::Target,
+        source_text: None,
+        plan: &plan,
+        rewrite_count: &mut rewrite_count,
+        unresolved: &mut unresolved,
+        unresolved_location: &mut unresolved_location,
+        unsupported_range_error: &mut unsupported_range_error,
+        anchorless: &mut anchorless,
+    };
+    if grouped {
+        let mut nodes = [
+            Node::Text(text.clone()),
+            Node::Break(markdown::mdast::Break { position: None }),
+            Node::Text(Text {
+                value: " and evidence".to_owned(),
+                position: None,
+            }),
+        ];
+        visit_dependency_nodes(&mut nodes, &mut mode);
+        assert_eq!(
+            nodes[0],
+            Node::Text(text),
+            "the unsupported range must retain its source bytes"
+        );
+    } else {
+        super::visit_single_text(&mut text, &mut mode);
+        assert_eq!(
+            text.value, "Requires RFC-0002 H4-H5",
+            "the unsupported range must retain its source bytes"
+        );
+    }
+    let error = unsupported_range_error.expect("an unlocated range must still record an error");
+    assert!(
+        matches!(
+            error,
+            crate::roadmap::error::RoadmapError::InvalidRoadmap { location: None, .. }
+        ),
+        "the range must be rejected even when its source location is absent: {error:?}"
+    );
+    assert!(
+        error.to_string().contains("each reference separately"),
+        "the diagnostic must explain the supported alternative: {error}"
+    );
+}
+
+/// Repeated documents retain their first position across paragraphs.
+#[rstest::rstest]
+#[case::distinct_lists("Requires RFC 02 G1, RFC-02 G2.\n\nRequires RFC-02 G1.", vec![vec!["G1"], vec!["G2"]])]
+#[case::empty_lists("Requires RFC-02, RFC 02 G1, RFC-02.", vec![vec![], vec!["G1"]])]
+#[case::ordered_lists("Requires RFC-02 G1 G2, RFC-02 G2 G1.", vec![vec!["G1","G2"], vec!["G2","G1"]])]
+fn collected_documents_keep_first_occurrence(
+    #[case] source: &str,
+    #[case] expected: Vec<Vec<&str>>,
+) {
+    let root = markdown::to_mdast(source, &markdown::ParseOptions::gfm())
+        .expect("document requirement fixture should parse");
+    let nodes = root.children().expect("root should have children");
+    let tokens = collect_clause_tokens(nodes, Some(source), true);
+    let lists: Vec<_> = tokens
+        .into_iter()
+        .map(|token| {
+            let CollectedToken::External { external, .. } = token else {
+                panic!("expected only design documents for {source:?}, found {token:?}");
+            };
+            assert_eq!(external.document, "RFC-02", "wrong document for {source:?}");
+            external.refs
+        })
+        .collect();
+    assert_eq!(
+        lists, expected,
+        "wrong ordered reference lists for {source:?}"
     );
 }

@@ -3,6 +3,7 @@
 mod blocks;
 mod details;
 mod drift;
+mod drift_external;
 mod invisible;
 mod references;
 mod requires;

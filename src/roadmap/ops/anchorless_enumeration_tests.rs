@@ -10,11 +10,10 @@ use std::ops::Range;
 use super::{
     DependencyCandidate,
     DependencyReferenceClassification,
+    DependencyText,
     anchorless_dependency_keywords,
-    classify_dependency_reference,
     dependency_candidates,
     dependency_keywords,
-    next_anchor_candidate,
 };
 
 /// Every lexeme in the enumeration alphabet.
@@ -54,8 +53,8 @@ fn ranges(pairs: &[(usize, usize)]) -> Vec<Range<usize>> {
 fn recognized(value: &str) -> Vec<(Range<usize>, DependencyReferenceClassification)> {
     let mut found = Vec::new();
     let mut index = 0;
-    while let Some((start, end)) = next_anchor_candidate(value, index) {
-        let classification = classify_dependency_reference(value, start, end);
+    while let Some((start, end)) = DependencyText::new(value).next_anchor_candidate(index) {
+        let classification = DependencyText::new(value).classify_dependency_reference(start, end);
         if classification != DependencyReferenceClassification::NotDependencyReference {
             found.push((start..end, classification));
         }

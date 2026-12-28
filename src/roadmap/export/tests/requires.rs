@@ -10,14 +10,16 @@ use markdown::{
 use rstest::rstest;
 
 use super::{anchors, at, list_item, markdown_nodes, paragraph, task};
-use crate::roadmap::export::requires::{
-    RequiresParagraph,
-    classify_paragraph,
-    from_checkbox,
-    from_markdown,
-    from_task,
-    node_children,
-    paragraph_entry_or_clause,
+use crate::roadmap::export::{
+    requires::{
+        ItemRequirements,
+        from_checkbox,
+        from_markdown,
+        from_task,
+        node_children,
+        paragraph_entry_or_clause,
+    },
+    requires_clause::{RequiresParagraph, classify_paragraph},
 };
 
 /// Parse a Markdown fixture and return its root node.
@@ -70,17 +72,114 @@ fn first_inline(source: &str) -> Node {
     "Requires 1.1.1. **Success**: keep this.",
     RequiresParagraph::ClauseWithProse("**Success**: keep this.".to_owned())
 )]
-#[case::citation_before_anchor(
-    "Requires [^note] 1.1.1. See source.\n\n[^note]: Source.\n",
-    RequiresParagraph::ClauseWithProse("[^note] See source.".to_owned())
+#[case::citation_before_anchor("Requires [^note] 1.1.1. See source.\n\n[^note]: Source.\n", RequiresParagraph::ClauseWithProse("[^note] See source.".to_owned()))]
+#[case::citation_after_anchor("Requires 1.1.1.[^note] See source.\n\n[^note]: Source.\n", RequiresParagraph::ClauseWithProse("[^note] See source.".to_owned()))]
+#[case::clause_only_citation("Requires 1.1.1.[^note]\n\n[^note]: Source.\n", RequiresParagraph::ClauseWithProse("[^note]".to_owned()))]
+#[case::soft_wrapped_reference("Requires 1.1.1 and RFC\n0002 G1.", RequiresParagraph::ClauseOnly)]
+#[case::doubled_space_reference("Requires 1.1.1 and RFC  0002 G1.", RequiresParagraph::ClauseOnly)]
+// The plain `RFC-0002` satisfies a substring test, but the second occurrence
+// inside the code span is not a dependency. The clause must end at the real
+// reference and keep `and \`RFC-0002\`.` as prose, not a lone backtick.
+#[case::code_span_after_real_reference(
+    "Requires RFC-0002 and `RFC-0002`.",
+    RequiresParagraph::ClauseWithProse("and `RFC-0002`.".to_owned())
 )]
-#[case::citation_after_anchor(
-    "Requires 1.1.1.[^note] See source.\n\n[^note]: Source.\n",
-    RequiresParagraph::ClauseWithProse("[^note] See source.".to_owned())
+// A reference wrapped in emphasis or a link is not scanned by the collector:
+// the formatting node breaks the `Requires` context, so it is not a dependency.
+// It must not be dropped either, so it stays whole as prose after the collected
+// token, connector and all.
+#[case::strong_reference(
+    "Requires RFC-0002 and **ADR-0003**.",
+    RequiresParagraph::ClauseWithProse("and **ADR-0003**.".to_owned())
 )]
-#[case::clause_only_citation(
-    "Requires 1.1.1.[^note]\n\n[^note]: Source.\n",
-    RequiresParagraph::ClauseWithProse("[^note]".to_owned())
+#[case::emphasis_reference(
+    "Requires RFC-0002 and *ADR-0003*.",
+    RequiresParagraph::ClauseWithProse("and *ADR-0003*.".to_owned())
+)]
+#[case::link_reference(
+    "Requires RFC-0002 and [ADR-0003](https://example.test).",
+    RequiresParagraph::ClauseWithProse("and [ADR-0003](https://example.test).".to_owned())
+)]
+// A formatted anchor is likewise not collected, so it stays whole as prose
+// rather than leaving a dangling `**`.
+#[case::strong_anchor(
+    "Requires **1.1.1**.",
+    RequiresParagraph::ClauseWithProse("**1.1.1**.".to_owned())
+)]
+// A code span after the clause is prose, not a delimiter to absorb.
+#[case::code_span_after_clause(
+    "Requires RFC-0002 and `notes`.",
+    RequiresParagraph::ClauseWithProse("and `notes`.".to_owned())
+)]
+#[case::formatted_clause_only(
+    "Requires RFC-0002. **Requires ADR-0003.**",
+    RequiresParagraph::ClauseOnly
+)]
+#[case::formatted_prose_after_second_clause(
+    "Requires RFC-0002. Requires ADR-0003. **Success:** keep.",
+    RequiresParagraph::ClauseWithProse("**Success:** keep.".to_owned())
+)]
+// Two clauses in one paragraph are both dependencies, but the sentence between
+// them is ordinary content. It must be exported, not discarded.
+#[case::two_clauses_keep_middle_prose(
+    "Requires RFC-0002. Success: keep this. Requires ADR-0003.",
+    RequiresParagraph::ClauseWithProse("Success: keep this.".to_owned())
+)]
+#[case::two_clauses_keep_tail_prose(
+    "Requires RFC-0002. Requires ADR-0003. Done: all set.",
+    RequiresParagraph::ClauseWithProse("Done: all set.".to_owned())
+)]
+// A `Requires` inside a code span is prose, not a clause boundary. The second
+// word must survive in the exported entry with its backticks intact.
+#[case::code_span_keyword_is_prose(
+    "Requires RFC-0002. Notes: `Requires`.",
+    RequiresParagraph::ClauseWithProse("Notes: `Requires`.".to_owned())
+)]
+// A formatted anchor in a multi-clause paragraph keeps its closing `**` with
+// its opening one, rather than leaving a stray marker as prose.
+#[case::adjacent_emphasis("Requires 1.1.1. **Success: keep**Requires ADR-003*Tail*", RequiresParagraph::ClauseWithProse("**Success: keep** *Tail*".to_owned()))]
+#[case::adjacent_strong("Requires 1.1.1. **Success: keep**Requires ADR-003**Tail**", RequiresParagraph::ClauseWithProse("**Success: keep** **Tail**".to_owned()))]
+#[case::two_clauses_formatted_anchor(
+    "Requires **1.1.1**. Requires 1.1.2.",
+    RequiresParagraph::ClauseWithProse("**1.1.1**.".to_owned())
+)]
+// A reference stranded after formatted text is not collected, so the text
+// around it stays prose rather than being dropped.
+#[case::reference_after_formatted_text_is_prose(
+    "Requires RFC-0002 and **notes** ADR-0003.",
+    RequiresParagraph::ClauseWithProse("and **notes** ADR-0003.".to_owned())
+)]
+// A `Requires` word inside ordinary prose owns no dependency token, so it must
+// survive in the exported entry rather than be treated as a clause boundary.
+#[case::prose_requires_word_is_kept(
+    "Requires RFC-0002. Notes: the word Requires means a dependency.",
+    RequiresParagraph::ClauseWithProse(
+        "Notes: the word Requires means a dependency.".to_owned()
+    )
+)]
+// A later `Requires` that does own a token is still a removable clause.
+#[case::genuine_second_clause_is_removed(
+    "Requires RFC-0002. Notes: done. Requires ADR-0003.",
+    RequiresParagraph::ClauseWithProse("Notes: done.".to_owned())
+)]
+// A token before a keyword that opens a later clause, split off by formatted
+// text, is not a dependency. It stays in the prose, and the genuine later
+// clause after it is still removed.
+#[case::token_before_later_keyword_is_prose(
+    "Requires RFC-0002 **Note** ADR-0003 Requires RFC-0004.",
+    RequiresParagraph::ClauseWithProse("**Note** ADR-0003".to_owned())
+)]
+// Strong-emphasis prose after a clause is preserved verbatim; the entry parser
+// then recognizes a bold label the same way it does for ordinary content.
+#[case::strong_label_prose(
+    "Requires RFC-0002. **Success:** keep this.",
+    RequiresParagraph::ClauseWithProse("**Success:** keep this.".to_owned())
+)]
+// A bold label in the first of two fragments joined around a second clause must
+// still be recognized; the joined string does not appear in the source.
+#[case::strong_label_before_second_clause(
+    "Requires RFC-0002. **Success:** keep this. Requires ADR-0003. Tail.",
+    RequiresParagraph::ClauseWithProse("**Success:** keep this. Tail.".to_owned())
 )]
 fn classify_paragraph_separates_clauses_from_content(
     #[case] source: &str,
@@ -127,6 +226,36 @@ fn formatted_prose_after_a_clause_keeps_its_label() {
     );
 }
 
+/// A bold label in the first fragment of prose joined around a second clause
+/// must still be exported as the entry key.
+#[rstest]
+#[case::strong_label_before_second_clause(
+    "Requires RFC-0002. **Success:** keep this. Requires ADR-0003. Tail."
+)]
+#[case::escaped_strong_before_second_clause(
+    "Requires RFC-0002. \\*\\*Success:\\*\\* keep this. Requires ADR-0003. Tail."
+)]
+fn a_multi_clause_bold_label_survives_joining(#[case] source: &str) {
+    let paragraph = paragraph(source);
+
+    let entry = paragraph_entry_or_clause(&paragraph)
+        .expect("text should classify")
+        .expect("prose after a clause is content");
+
+    if source.contains("\\*\\*") {
+        assert_eq!(
+            entry.0, None,
+            "escaped literal asterisks must stay unlabelled for {source:?}"
+        );
+    } else {
+        assert_eq!(
+            entry.0.as_deref(),
+            Some("Success"),
+            "a real bold label should survive fragment joining for {source:?}"
+        );
+    }
+}
+
 #[test]
 fn from_markdown_reports_a_dangling_dependency() {
     let title = markdown_nodes("Requires 9.9.9.");
@@ -154,7 +283,14 @@ fn from_task_excludes_dependencies_owned_by_nested_sub_tasks() {
     let dependencies =
         from_task(&task(source), &anchors(source)).expect("task dependencies should scan");
 
-    assert_eq!(dependencies, vec!["1.1.2".to_owned()]);
+    assert_eq!(
+        dependencies,
+        ItemRequirements {
+            requires: vec!["1.1.2".to_owned()],
+            design_document_requires: Vec::new(),
+        },
+        "a task should exclude dependencies owned by its nested sub-tasks"
+    );
 }
 
 #[test]
@@ -170,7 +306,14 @@ fn from_checkbox_deduplicates_repeated_dependencies() {
     let dependencies =
         from_checkbox(&item, None, &anchors).expect("checkbox dependencies should scan");
 
-    assert_eq!(dependencies, vec!["1.1.1".to_owned()]);
+    assert_eq!(
+        dependencies,
+        ItemRequirements {
+            requires: vec!["1.1.1".to_owned()],
+            design_document_requires: Vec::new(),
+        },
+        "a checkbox should deduplicate a repeated dependency"
+    );
 }
 
 #[test]

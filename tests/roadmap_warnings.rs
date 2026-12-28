@@ -294,3 +294,25 @@ fn multibyte_prefix_reports_byte_column() -> TestResult {
     }
     Ok(())
 }
+
+/// Only standalone keywords can introduce a new anchorless clause.
+#[rstest]
+#[case::single("Requires RFC-0002 Requires-2.", None)]
+#[case::wrapped("Requires RFC-0002\\\n    Requires-2.", None)]
+#[case::standalone("Requires-2.", Some(5))]
+#[case::following_clause("Requires RFC-0002 Requires-2. Requires none.", Some(35))]
+fn document_labels_do_not_start_warning_clauses(
+    #[case] clause: &str,
+    #[case] column: Option<usize>,
+) -> TestResult {
+    let rendered = append_warning_lines(&ANCHORLESS_TARGET.replace("Requires none.", clause))?;
+    let expected = column.map_or_else(String::new, |offset| {
+        format!("<workspace>/target.md:10:{offset}: warning: task 1.1.2: {ANCHORLESS_MESSAGE}")
+    });
+    if rendered != expected {
+        return Err(
+            format!("warnings for {clause:?}: expected {expected:?}, got {rendered:?}").into(),
+        );
+    }
+    Ok(())
+}

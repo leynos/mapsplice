@@ -24,33 +24,6 @@ pub(super) fn locate_group_ranges(
     results
 }
 
-/// Resolve source locations for optional `(node index, local range)` slots.
-///
-/// Each result stays keyed by its slot, and only populated placements form the
-/// request list, so resolving one placement class cannot shift another's
-/// locations.
-pub(super) fn locate_group_placements(
-    nodes: &[Node],
-    document: Option<&str>,
-    placements: &[Option<(usize, Range<usize>)>],
-) -> Vec<Option<SourceLocation>> {
-    let (slots, requests): (Vec<usize>, Vec<(usize, Range<usize>)>) = placements
-        .iter()
-        .enumerate()
-        .filter_map(|(slot, placement)| {
-            placement
-                .as_ref()
-                .map(|candidate| (slot, candidate.clone()))
-        })
-        .unzip();
-    let located = locate_group_ranges(nodes, document, &requests);
-    let mut results = vec![None; placements.len()];
-    for (slot, location) in slots.into_iter().zip(located) {
-        store_group_location(&mut results, slot, location);
-    }
-    results
-}
-
 /// Group requests by their owning node index in request order.
 fn group_requests(
     requests: &[(usize, Range<usize>)],

@@ -182,9 +182,29 @@ node kind, so no source spelling can promote citation text into roadmap
 structure. `src/roadmap/footnote.rs` owns that classification for both
 adapters. Its `definition_label` function supplies the normalized key shared by
 placement and pruning in `src/roadmap/footnote_rules/` and source projection in
-`src/roadmap/definition_source/`. The export projection in
-`src/roadmap/export/requires_scan.rs` masks citation spans before calling the
-shared dependency scanner from `export/requires.rs`.
+`src/roadmap/definition_source/`. The domain projection in
+`src/roadmap/ops/dependency_projection.rs` masks citation spans before calling
+the shared dependency scanner.
+
+Export classification honours both halves of that contract through the per-byte
+`ScanMask` in `src/roadmap/ops/dependency_projection.rs`. Its `RenderSegment`
+records two independent facts: `scanned`, whether a clause token may be
+recognized in a run, and `grouped`, whether the run continues the collector's
+current text group. A footnote marker is `scanned: false, grouped: true`: no
+document number is read from its label, yet the group spans it, so an anchor
+after the citation still belongs to the clause. A code span, emphasis
+delimiter, or link destination is `scanned: false, grouped: false`, because the
+collector ends its group there. Classification scans a projection in which each
+citation byte becomes a space, so a token may span a footnote — for example
+`RFC-0002[^note] G1` keeps `G1` with its document. A delimiter or code-span
+byte in a token's range still rejects it, and a `Requires` keyword must share
+the token's grouped run.
+
+The domain's `src/roadmap/ops/requires_scan.rs` uses the same rendered segments
+to retain every citation marker inside a removed dependency span at its source
+position in the output. Citation identity comes from the structural segment
+metadata, not a search of rendered prose, so repeated references remain
+repeated and literal text resembling a marker is not mistaken for one.
 
 Because a definition is citation source rather than content, the parser and the
 rewriting commands treat it as non-blocking and portable. A definition between
@@ -377,6 +397,52 @@ contract behind C3.
   context** — currently the `Requires` clause of a task body (and any future
   `Blocks` clause adopted by the grammar). Only dependency references are
   candidates for rewriting.
+- **External design documents.** A clause may name an external design
+  document such as an RFC or an ADR instead of, or alongside, roadmap anchors.
+  An external reference is `RFC` or `ADR`, matched case-sensitively, followed
+  by a hyphen or whitespace (optionally followed by a hyphen) and a number that
+  may be zero-padded (`RFC-0002`, `RFC 0002`, `RFC -0002`, `ADR-003`,
+  `ADR 007`). Optional internal references follow the number: ASCII letters, an
+  optional hyphen, then digits (`G1`, `G-2`), separated by whitespace or a
+  comma. A document type always begins its own external reference, so
+  `RFC-0002 G1, ADR-003 H2` names two documents rather than reading `ADR-003`
+  as a reference of the first. A document number and an internal reference must
+  be complete: a dotted citation (`RFC 1.1.3`) is not read as `RFC-1`, and
+  `G1.2` is not read as `G1`; such text stays prose. Documentary context takes
+  precedence over a hyphen-prefixed word connected only by whitespace, commas,
+  or `and`: the suffix in `RFC-0002,task-2.1.1` is prose, while an intervening
+  word ends that context and the base anchor scanner applies; standalone
+  `task-2.1.1` remains a base-scanning case. Leading punctuation before a
+  reference, such as `(RFC-0002 G-2.1.1)`, does not hide that documentary
+  context, and parenthesized dotted citations such as `(RFC 1.1.3)`,
+  `(ADR-1.1.4)`, `(RFC -1.1.3)`, and `(ADR -1.1.4)` also stay prose. A trailing
+  comma after the document word ends the cue: in `Requires RFC, 2.1.1.`,
+  `2.1.1` remains an anchor, and `Requires RFC, 007.` still fails validation.
+  External references may appear anywhere in the clause, including with prose
+  around them and across a hard line break, which the scanner flattens before
+  matching. They are lexical: they never resolve against the roadmap, never
+  take part in renumbering, and no rewrite edits their text. Rewriting a parent
+  summary re-renders it, so whitespace inside a reference can normalize (a CRLF
+  hard break becomes a single space) exactly as it does for any other text; the
+  reference's characters, padding and internal references are never altered.
+  The JSON export records them separately in `design_document_requires`,
+  normalizing the document to the hyphenated form while keeping source padding
+  and echoing references as written. A range of internal references (`H4-H5`)
+  is rejected by export and by rewriting with a source location rather than
+  guessed at. Anchor scanning and validation are unchanged, so the clause
+  scanner consumes a whole external reference before considering anchors and a
+  bare zero-padded number still fails as a malformed anchor.
+  [ADR 0006](adrs/adr-0006-external-design-document-requirements.md) records
+  why external references are recognized in one interleaved scan and recorded
+  in a separate `design_document_requires` array. The domain owns clause
+  keyword boundaries and reference ownership. It checks a complete
+  project-qualified selector or archive-work cue as a non-local span before
+  accepting a numeric candidate as a local anchor; an invalid project alias
+  does not hide a following roadmap anchor. RFC and ADR tokens are also
+  consumed as complete external spans before the anchor scanner sees their
+  document numbers. The export adapter maps those domain results into local
+  `requires` and `design_document_requires` fields. At the Markdown boundary,
+  the visitor maps token byte ranges to source positions for diagnostics.
 - **Clause positions.** A `Requires` clause is recognized in three source
   positions, and all three carry the same rewrite and dangling-dependency
   guarantees:
@@ -420,13 +486,15 @@ contract behind C3.
   tokens such as `Requires 1.4.0` or `Requires 1.2.3.4.5` owns its keyword and
   is silent until roadmap item 6.1.2. A clause whose only tokens are non-local
   references — a document citation such as `Requires RFC 9110.` or a
-  foreign-project selector — also owns its keyword and is silent. Warnings are
-  reported in every dependency region the rewriter scans (D11): the preamble,
-  phase and step titles, bodies, and trailing blocks, task and sub-task text,
-  and table cells. `append`, `insert`, `delete`, and `replace` warn; `complete`
-  and `export` do not. Export diverges on purpose: it already rejects
-  `**Requires**` and records `Requires none.` as a clause plus prose, and the
-  two paths stay separate until phase 6 unifies validation. See
+  foreign-project selector — also owns its keyword and is silent. Keyword
+  enumeration skips recognized document spans so an internal label such as
+  `Requires-2` cannot introduce a second clause. Warnings are reported in every
+  dependency region the rewriter scans (D11): the preamble, phase and step
+  titles, bodies, and trailing blocks, task and sub-task text, and table cells.
+  `append`, `insert`, `delete`, and `replace` warn; `complete` and `export` do
+  not. Export diverges on purpose: it already rejects `**Requires**` and records
+  `Requires none.` as a clause plus prose, and the two paths stay separate
+  until phase 6 unifies validation. See
   [ADR 0032](adrs/adr-0032-non-fatal-edit-warnings.md).
 - **Resolution.** A dependency reference is resolved against the renumber plan:
   the source-local mapping first, then, for a reference written in the
