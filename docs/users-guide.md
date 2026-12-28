@@ -294,8 +294,9 @@ syntax.
 
 The phase preamble before the first step and step content before the tasks can
 include unordered lists. A list stays with its introductory paragraph. A list
-without an introduction has a parent with null `key` and `value`. Step tasks
-still need numbered checkboxes.
+without an introduction has a parent with null `key` and `value`. If every
+bullet supplies only a dependency, such as `Requires 1.1.1.`, the list creates
+no empty parent. Step tasks still need numbered checkboxes.
 
 Before committing a version 2 or 4 export under version 5, update consumers to
 accept a null entry value. Regenerate the JSON from the Markdown and check the

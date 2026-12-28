@@ -1,4 +1,8 @@
-//! Pure adapter from the roadmap model to its versioned JSON contract.
+//! Convert the roadmap model to its versioned JSON contract without I/O.
+//!
+//! `region` owns phase and step preambles, question selection and trailing
+//! content. `blocks` maps task bodies and nested items. Both emit ordered
+//! schema entries for serialization and semantic drift comparison.
 
 mod blocks;
 mod details;

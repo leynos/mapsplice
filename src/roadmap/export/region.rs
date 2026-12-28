@@ -1,9 +1,20 @@
-//! Map phase and step regions before extracting a step question.
+//! Group phase and step blocks into ordered export entries.
+//!
+//! The export adapter calls `entries` and `step_content` for preambles and
+//! `trailing` for the stricter content after steps or tasks. Attach bullets to
+//! their introduction or give a standalone list a null key and value. Select
+//! the first eligible step question only after list ownership is known.
+//!
+//! The parent export module delegates task bodies to `blocks`. This module
+//! reuses `blocks::list_items` and `blocks::region_list_item_entries` for bullets.
+//! The `requires` and `invisible` modules identify clauses and blocks that
+//! contribute no parent. The `tables` mapper supplies separate `ExportEntry`
+//! values that break paragraph attachment. Trailing lists need an empty label.
 
 use markdown::mdast::{List, ListItem, Node};
 
 use super::{
-    blocks::{list_items, region_list_item_entries},
+    blocks::{leading_clause, list_items, region_list_item_entries},
     diagnostics::invalid_node,
     invisible::is_invisible_block,
     requires::paragraph_entry_or_clause,
@@ -161,24 +172,24 @@ fn validate_item(item: &ListItem, region: Region, source: Option<&str>) -> Roadm
             "step tasks must be numbered in N.N.N. form, for example 1.1.1."
         }
         _ if item.checked.is_some() => "checkbox details are only valid in task bodies",
-        Region::Step if has_task_prefix(item, source) => "numbered tasks require a checkbox",
+        Region::Step if has_task_prefix(item, source)? => "numbered tasks require a checkbox",
         _ => return Ok(()),
     };
     Err(invalid_node(&Node::ListItem(item.clone()), reason))
 }
 
 /// Read source bytes so escaped dots and numeric entities remain ordinary prose.
-fn has_task_prefix(item: &ListItem, source: Option<&str>) -> bool {
-    let (Some(markdown), Some(Node::Paragraph(paragraph))) = (source, item.children.first()) else {
-        return false;
+fn has_task_prefix(item: &ListItem, source: Option<&str>) -> RoadmapResult<bool> {
+    let (Some(markdown), Some((paragraph, _))) = (source, leading_clause(item)?) else {
+        return Ok(false);
     };
     let Some(Node::Text(text)) = paragraph.children.first() else {
-        return false;
+        return Ok(false);
     };
-    text.position.as_ref().is_some_and(|position| {
+    Ok(text.position.as_ref().is_some_and(|position| {
         matches!(
             split_numbered_prefix_source(markdown, position.start.offset, position.end.offset),
             Ok(Some((parts, _))) if parts.count == 3
         )
-    })
+    }))
 }

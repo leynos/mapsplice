@@ -1,4 +1,8 @@
-//! Strict mapping from roadmap Markdown blocks to ordered JSON entries.
+//! Map task bodies and nested Markdown blocks to ordered JSON entries.
+//!
+//! The `region` mapper owns phase and step content and shares this module's
+//! list validation, leading paragraph recognition and nested item conversion.
+//! Task checkboxes are delegated to `details` to preserve structural numbering.
 
 use std::sync::Arc;
 
@@ -151,7 +155,7 @@ pub(super) fn list_item_entries(item: &ListItem) -> RoadmapResult<Vec<ExportEntr
 /// bullet whose visible content is nothing but comments yields `None`, because
 /// it has no clause and no content to export. Any other leading block is still
 /// rejected: skipping it would drop rendered content without a diagnostic.
-fn leading_clause(item: &ListItem) -> RoadmapResult<Option<(&Paragraph, &[Node])>> {
+pub(super) fn leading_clause(item: &ListItem) -> RoadmapResult<Option<(&Paragraph, &[Node])>> {
     let Some(start) = item
         .children
         .iter()

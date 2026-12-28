@@ -51,12 +51,16 @@ mod tests {
         #[case] value: &str,
         #[case] expected_count: usize,
     ) {
-        let entries = [ExportEntry {
-            key: key.map(str::to_owned),
-            value: Some(value.to_owned()),
+        let standalone = ExportEntry {
+            key: None,
+            value: None,
             entries: Vec::new(),
             table: None,
-        }];
+        };
+        let entries = [
+            standalone,
+            super::super::schema::empty_entry(key.map(str::to_owned), value.to_owned()),
+        ];
         let selectors = requirements(&entries).expect("valid prose should export");
         assert_eq!(
             selectors.len(),

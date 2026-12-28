@@ -5,6 +5,7 @@ mod details;
 mod drift;
 mod invisible;
 mod references;
+mod regions;
 mod requires;
 mod schema;
 mod table_drift;
@@ -77,14 +78,10 @@ fn list(source: &str) -> List {
 
 /// Return the first list item of a Markdown fixture.
 fn list_item(source: &str) -> ListItem {
-    list(source)
-        .children
-        .into_iter()
-        .find_map(|node| match node {
-            Node::ListItem(item) => Some(item),
-            _ => None,
-        })
-        .expect("fixture should contain a list item")
+    match list(source).children.into_iter().next() {
+        Some(Node::ListItem(item)) => item,
+        _ => panic!("fixture list should begin with a list item"),
+    }
 }
 
 /// Return the first task of the first step of the first phase.

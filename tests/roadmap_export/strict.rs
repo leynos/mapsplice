@@ -360,6 +360,12 @@ struct InvalidExportCase {
     expected_location: "line 5, column 1",
     failure_reason: "bare_checkbox must fail at the list boundary",
 })]
+#[case::comment_before_number(InvalidExportCase {
+    source: "## 1. Phase\n\n### 1.1. Step\n\n- <!-- note -->\n  1.1.1. Task.\n",
+    expected_message: "numbered tasks require a checkbox",
+    expected_location: "line 5, column 1",
+    failure_reason: "a leading comment must not hide a missing checkbox",
+})]
 #[case::task_line_without_checkbox(InvalidExportCase {
     source: concat!(
         "## 1. Phase\n\n",

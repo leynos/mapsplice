@@ -1,4 +1,7 @@
 //! Exercise list ownership and version migration through the export command.
+//!
+//! Use the roadmap workspace to check nested bullets, question selection,
+//! task recognition and semantic drift against committed JSON.
 
 use serde_json::json;
 
@@ -26,8 +29,13 @@ fn phase_lists_retain_the_intro_and_both_items(
     let (key, value) = parent;
     let [first, second] = items;
     fixture.write_target(&format!(
-        "# Roadmap\n\n## 1. Phase\n\n{intro}\n\n- {first}\n- {second}\n\n### 1.1. Step\n\n- [ ] \
-         1.1.1. Task.\n"
+        concat!(
+            "# Roadmap\n\n## 1. Phase\n\n{intro}\n\n- {first}\n- {second}\n\n",
+            "### 1.1. Step\n\n- [ ] 1.1.1. Task.\n",
+        ),
+        intro = intro,
+        first = first,
+        second = second,
     ))?;
     let document = parse_export(&export(&fixture)?)?;
     let children = items.map(|item| json!({"key":null,"value":item,"entries":[],"table":null}));
@@ -51,8 +59,11 @@ fn step_lists_preserve_question_and_numbered_task(
 ) -> TestResult {
     let fixture = workspace?;
     fixture.write_target(&format!(
-        "## 1. Phase\n\n### 1.1. Step\n\n{intro}\n\n- 1\\.1.1. Example\n- &#49;.1.2. \
-         Text\n\nReady?\n\n- [ ] 1.1.1. Task.\n"
+        concat!(
+            "## 1. Phase\n\n### 1.1. Step\n\n{intro}\n\n",
+            "- 1\\.1.1. Example\n- &#49;.1.2. Text\n\nReady?\n\n- [ ] 1.1.1. Task.\n",
+        ),
+        intro = intro,
     ))?;
     let document = parse_export(&export(&fixture)?)?;
     let step = document
@@ -153,11 +164,25 @@ fn regenerate_an_older_export(
 }
 
 #[rstest]
-fn edited_child_reports_nested_drift(workspace: TestResult<Workspace>) -> TestResult {
+#[case::child(
+    "- Changed",
+    r#"~ phase 1 entry 1 entry 1 value: "First" -> "Changed""#
+)]
+#[case::parent(
+    "Intro.\n\n- First",
+    r#"~ phase 1 entry 1 value: None -> Some("Intro.")"#
+)]
+fn edited_list_reports_drift(
+    workspace: TestResult<Workspace>,
+    #[case] edited: &str,
+    #[case] expected: &str,
+) -> TestResult {
     let fixture = workspace?;
     fixture.write_target("## 1. Phase\n\n- First\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task.\n")?;
     let path = write_committed_export(&fixture, &export(&fixture)?)?;
-    fixture.write_target("## 1. Phase\n\n- Changed\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task.\n")?;
+    fixture.write_target(&format!(
+        "## 1. Phase\n\n{edited}\n\n### 1.1. Step\n\n- [ ] 1.1.1. Task.\n"
+    ))?;
     let changed = run_from_args([
         "mapsplice",
         "export",
@@ -165,9 +190,6 @@ fn edited_child_reports_nested_drift(workspace: TestResult<Workspace>) -> TestRe
         path.as_str(),
         fixture.target.as_str(),
     ])
-    .expect_err("a changed child must cause drift");
-    require_contains(
-        &changed.to_string(),
-        "~ phase 1 entry 1 entry 1 value: \"First\" -> \"Changed\"",
-    )
+    .expect_err("a changed list must cause drift");
+    require_contains(&changed.to_string(), expected)
 }

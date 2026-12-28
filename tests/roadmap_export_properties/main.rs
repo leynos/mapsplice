@@ -9,6 +9,7 @@
 mod drift;
 mod layout;
 mod model;
+mod prefixes;
 mod structural;
 
 #[path = "../support/export_workspace.rs"]
