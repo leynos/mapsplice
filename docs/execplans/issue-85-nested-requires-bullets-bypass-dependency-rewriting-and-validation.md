@@ -1128,12 +1128,12 @@ Constraints confirmed by experiment:
   that agrees with what was expected.
 - **A re-review can re-raise a settled finding, and a _checkable_ new reason
   deserves a check rather than a repeat of the old argument.** Round 6 asked
-  again for the ExecPlan in `docs/execplans` to be renamed to
-  `roadmap-1-2-1.md`, which round 1 had already raised and which the round-1
-  triage had already refused. The difference was the justification: round 6
-  said the rename was needed "so the renumber planner can classify and carry
-  the plan correctly". That is a factual claim about the repository and it is
-  false in two independent ways, both one command from being shown so —
+  again for the ExecPlan to be renamed to `docs/execplans/roadmap-1-2-1.md`,
+  which round 1 had already raised and which the round-1 triage had already
+  refused. The difference was the justification: round 6 said the rename was
+  needed "so the renumber planner can classify and carry the plan correctly".
+  That is a factual claim about the repository and it is false in two
+  independent ways, both one command from being shown so —
   `git grep -n "execplans" -- src/` finds no such subcommand, and
   `git grep -n "execplans/issue-85" -- .` finds no reference to the file. There
   is no planner, no classifier, and no link. Re-arguing the original refusal
@@ -1145,11 +1145,11 @@ Constraints confirmed by experiment:
 - **Two of round 6's six findings were the same finding stated twice, so the
   round's own count is not its issue count.** The ExecPlan rename came back
   once as "rename to the conventional roadmap name for item 1.2.1" and once as
-  "rename the file to `roadmap-1-2-1.md`"; the ledger-fixture finding came back
-  twice differing only in a subordinate clause. Six findings, four issues.
-  Deduplicate by the change requested, not by the number the report prints —
-  the count in a summary line is a measure of how many times the scanner spoke,
-  not of how many defects exist.
+  "rename the file to `docs/execplans/roadmap-1-2-1.md`"; the ledger-fixture
+  finding came back twice differing only in a subordinate clause. Six findings,
+  four issues. Deduplicate by the change requested, not by the number the
+  report prints — the count in a summary line is a measure of how many times
+  the scanner spoke, not of how many defects exist.
 - **A comment can be the defect, and the honest fix can be smaller than the
   one requested.** Round 6 noticed that `verus.yml`'s concurrency comment
   mentions "a push to `main`" and asked for a push trigger to be added so the
