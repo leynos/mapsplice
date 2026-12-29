@@ -380,9 +380,16 @@ Untouched gate-clean content remains byte-exact.
   target's source bytes and performs no in-place write, so an identical-item
   replacement is byte-identical even for CRLF input or input without a final
   newline. Content the renderer would normalize still renders, preserving the
-  F4 normalization boundary. Non-fatal warnings are written to standard error
-  after standard output in both output modes, and never alter the rendered
-  document or the exit status.
+  F4 normalization boundary. Structural edits preserve interior line
+  terminators at item granularity. A retained task keeps its original interior
+  terminators. Headings and regenerated items use LF, including unchanged
+  summary lines when a child edit invalidates its parent. The renderer cannot
+  reuse the parent as a source unit once its children change. Matching
+  individual lines by text would make repeated lines with different endings
+  ambiguous. Non-empty canonical output ends in one LF. This rule leaves the
+  no-op exception above and the source patch used by completion unchanged.
+  Non-fatal warnings are written to standard error after standard output in
+  both output modes, and never alter the rendered document or the exit status.
 
 ## 7. The dependency-reference model (normative)
 
