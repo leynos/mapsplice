@@ -52,7 +52,8 @@ the dangling dependency anchor on standard error, standard output is empty, and
   `MapspliceError::DanglingDependency` variant, or a change to the accepted
   roadmap grammar.
 - The planned implementation may touch at most these twelve source, test, and
-  documentation files: `docs/execplans/roadmap-4-1-2.md`,
+  documentation files:
+  `docs/execplans/4-1-2-report-unresolved-dependency-references.md`,
   `docs/mapsplice-design.md`, `docs/roadmap.md`, `docs/users-guide.md`,
   `src/roadmap/ops/dependency_text.rs`, `src/roadmap/ops/rewrite.rs`,
   `tests/behaviour_cli.rs`, `tests/features/mapsplice.feature`,
@@ -502,17 +503,18 @@ test "${PIPESTATUS[0]}" -eq 0
 
 Before committing this work item, update this ExecPlan with the Red, Green,
 Refactor, and commit evidence, then run the exact Markdown handling required
-because `docs/execplans/roadmap-4-1-2.md` changed:
+because `docs/execplans/4-1-2-report-unresolved-dependency-references.md`
+changed:
 
 ```bash
 branch=$(git branch --show-current)
 safe_branch=${branch//\//-}
 
-mdtablefix docs/execplans/roadmap-4-1-2.md \
+mdtablefix docs/execplans/4-1-2-report-unresolved-dependency-references.md \
   2>&1 | tee "/tmp/mdtablefix-mapsplice-${safe_branch}-4-1-2-item-1-plan.out"
 test "${PIPESTATUS[0]}" -eq 0
 
-markdownlint-cli2 --fix docs/execplans/roadmap-4-1-2.md \
+markdownlint-cli2 --fix docs/execplans/4-1-2-report-unresolved-dependency-references.md \
   2>&1 | tee "/tmp/markdownlint-fix-mapsplice-${safe_branch}-4-1-2-item-1-plan.out"
 test "${PIPESTATUS[0]}" -eq 0
 ```
@@ -584,17 +586,18 @@ test "${PIPESTATUS[0]}" -eq 0
 
 Before committing this work item, update this ExecPlan with the Red, Green,
 Refactor, and commit evidence, then run the exact Markdown handling required
-because `docs/execplans/roadmap-4-1-2.md` changed:
+because `docs/execplans/4-1-2-report-unresolved-dependency-references.md`
+changed:
 
 ```bash
 branch=$(git branch --show-current)
 safe_branch=${branch//\//-}
 
-mdtablefix docs/execplans/roadmap-4-1-2.md \
+mdtablefix docs/execplans/4-1-2-report-unresolved-dependency-references.md \
   2>&1 | tee "/tmp/mdtablefix-mapsplice-${safe_branch}-4-1-2-item-2-plan.out"
 test "${PIPESTATUS[0]}" -eq 0
 
-markdownlint-cli2 --fix docs/execplans/roadmap-4-1-2.md \
+markdownlint-cli2 --fix docs/execplans/4-1-2-report-unresolved-dependency-references.md \
   2>&1 | tee "/tmp/markdownlint-fix-mapsplice-${safe_branch}-4-1-2-item-2-plan.out"
 test "${PIPESTATUS[0]}" -eq 0
 ```
@@ -680,17 +683,18 @@ test "${PIPESTATUS[0]}" -eq 0
 
 Before committing this work item, update this ExecPlan with the Red, Green,
 Refactor, and commit evidence, then run the exact Markdown handling required
-because `docs/execplans/roadmap-4-1-2.md` changed:
+because `docs/execplans/4-1-2-report-unresolved-dependency-references.md`
+changed:
 
 ```bash
 branch=$(git branch --show-current)
 safe_branch=${branch//\//-}
 
-mdtablefix docs/execplans/roadmap-4-1-2.md \
+mdtablefix docs/execplans/4-1-2-report-unresolved-dependency-references.md \
   2>&1 | tee "/tmp/mdtablefix-mapsplice-${safe_branch}-4-1-2-item-3-plan.out"
 test "${PIPESTATUS[0]}" -eq 0
 
-markdownlint-cli2 --fix docs/execplans/roadmap-4-1-2.md \
+markdownlint-cli2 --fix docs/execplans/4-1-2-report-unresolved-dependency-references.md \
   2>&1 | tee "/tmp/markdownlint-fix-mapsplice-${safe_branch}-4-1-2-item-3-plan.out"
 test "${PIPESTATUS[0]}" -eq 0
 ```
@@ -766,11 +770,11 @@ markdownlint-cli2 --fix docs/mapsplice-design.md docs/users-guide.md docs/roadma
   2>&1 | tee "/tmp/markdownlint-fix-mapsplice-${safe_branch}-4-1-2-item-4.out"
 test "${PIPESTATUS[0]}" -eq 0
 
-mdtablefix docs/execplans/roadmap-4-1-2.md \
+mdtablefix docs/execplans/4-1-2-report-unresolved-dependency-references.md \
   2>&1 | tee "/tmp/mdtablefix-mapsplice-${safe_branch}-4-1-2-item-4-plan.out"
 test "${PIPESTATUS[0]}" -eq 0
 
-markdownlint-cli2 --fix docs/execplans/roadmap-4-1-2.md \
+markdownlint-cli2 --fix docs/execplans/4-1-2-report-unresolved-dependency-references.md \
   2>&1 | tee "/tmp/markdownlint-fix-mapsplice-${safe_branch}-4-1-2-item-4-plan.out"
 test "${PIPESTATUS[0]}" -eq 0
 ```
@@ -828,9 +832,9 @@ For every work item, follow this commit discipline:
 3. Perform any refactor inside that work item. Rerun the focused command and
    record the passing evidence in this ExecPlan.
 4. Because the ExecPlan progress evidence changes
-   `docs/execplans/roadmap-4-1-2.md`, run `mdtablefix` and
-   `markdownlint-cli2 --fix` on that exact file before every work-item commit.
-   If the work item also changes `docs/mapsplice-design.md`,
+   `docs/execplans/4-1-2-report-unresolved-dependency-references.md`, run
+   `mdtablefix` and `markdownlint-cli2 --fix` on that exact file before every
+   work-item commit. If the work item also changes `docs/mapsplice-design.md`,
    `docs/users-guide.md`, or `docs/roadmap.md`, run the direct Markdown
    formatter commands listed in work item 4 on those exact files too.
 5. Run `sem diff` to inspect the entity-level change.
@@ -965,10 +969,13 @@ Revision note: revised after design review round 3. The plan now requires
 `make all` before every work-item commit, including the code/test commits for
 work items 1, 2, and 3, instead of deferring the full code gate to the final
 commit. It also specifies exact per-commit Markdown handling whenever
-`docs/execplans/roadmap-4-1-2.md` is updated with Red-Green-Refactor evidence:
-run `mdtablefix docs/execplans/roadmap-4-1-2.md`, then
-`markdownlint-cli2 --fix docs/execplans/roadmap-4-1-2.md`, then the Markdown
-gates `make markdownlint` and `make nixie` before committing.
+`docs/execplans/4-1-2-report-unresolved-dependency-references.md` is updated
+with Red-Green-Refactor evidence: run
+`mdtablefix docs/execplans/4-1-2-report-unresolved-dependency-references.md`,
+then
+`markdownlint-cli2 --fix
+docs/execplans/4-1-2-report-unresolved-dependency-references.md`,
+then the Markdown gates `make markdownlint` and `make nixie` before committing.
 
 Revision note: revised after design review round 4. The plan no longer contains
 the contradictory tolerance that stopped at more than eight changed source,

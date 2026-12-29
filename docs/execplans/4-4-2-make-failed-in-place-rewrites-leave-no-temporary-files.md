@@ -68,7 +68,8 @@ repository gates `make all`, `make markdownlint`, and `make nixie` pass.
 - Stop and escalate if implementation requires any public API signature change,
   CLI contract change, changed roadmap grammar, new dependency, or unsafe code.
 - The planned implementation may edit only `src/fs.rs`,
-  `docs/roadmap.md`, and `docs/execplans/roadmap-4-4-2.md`.
+  `docs/roadmap.md`, and
+  `docs/execplans/4-4-2-make-failed-in-place-rewrites-leave-no-temporary-files.md`.
 - If another file appears necessary, update this ExecPlan first and escalate for
   design review before editing that file.
 - Keep `src/fs.rs` below 400 lines. It was 182 lines during planning, so the
@@ -502,7 +503,8 @@ Tests:
 Validation for this work item:
 
 ```bash
-MARKDOWN_PATHS='docs/roadmap.md docs/execplans/roadmap-4-4-2.md' make markdownfmt 2>&1 | tee /tmp/markdownfmt-docs-mapsplice-roadmap-4-4-2.out
+MARKDOWN_PATHS='docs/roadmap.md docs/execplans/4-4-2-make-failed-in-place-rewrites-leave-no-temporary-files.md' make \
+  markdownfmt 2>&1 | tee /tmp/markdownfmt-docs-mapsplice-roadmap-4-4-2.out
 make all 2>&1 | tee /tmp/make-all-docs-mapsplice-roadmap-4-4-2.out
 make markdownlint 2>&1 | tee /tmp/make-markdownlint-docs-mapsplice-roadmap-4-4-2.out
 make nixie 2>&1 | tee /tmp/make-nixie-docs-mapsplice-roadmap-4-4-2.out
@@ -510,7 +512,7 @@ make nixie 2>&1 | tee /tmp/make-nixie-docs-mapsplice-roadmap-4-4-2.out
 
 Expected evidence: `make all`, `make markdownlint`, and `make nixie` pass, and
 the Markdown formatter changes only `docs/roadmap.md` and
-`docs/execplans/roadmap-4-4-2.md`.
+`docs/execplans/4-4-2-make-failed-in-place-rewrites-leave-no-temporary-files.md`.
 
 ## Concrete steps
 
@@ -555,7 +557,7 @@ All commands run from `/home/leynos/Projects/mapsplice.worktrees/roadmap-4-4-2`.
 5. Commit work item 1 only after all gates pass:
 
    ```bash
-   git add src/fs.rs docs/execplans/roadmap-4-4-2.md
+   git add src/fs.rs docs/execplans/4-4-2-make-failed-in-place-rewrites-leave-no-temporary-files.md
    git commit
    ```
 
@@ -577,7 +579,7 @@ All commands run from `/home/leynos/Projects/mapsplice.worktrees/roadmap-4-4-2`.
 8. Commit work item 2 only after all gates pass:
 
    ```bash
-   git add src/fs.rs docs/execplans/roadmap-4-4-2.md
+   git add src/fs.rs docs/execplans/4-4-2-make-failed-in-place-rewrites-leave-no-temporary-files.md
    git commit
    ```
 
@@ -587,11 +589,12 @@ All commands run from `/home/leynos/Projects/mapsplice.worktrees/roadmap-4-4-2`.
    Markdown formatter and final repository gates, then commit:
 
    ```bash
-   MARKDOWN_PATHS='docs/roadmap.md docs/execplans/roadmap-4-4-2.md' make markdownfmt 2>&1 | tee /tmp/markdownfmt-final-mapsplice-roadmap-4-4-2.out
+   MARKDOWN_PATHS='docs/roadmap.md docs/execplans/4-4-2-make-failed-in-place-rewrites-leave-no-temporary-files.md' \
+     make markdownfmt 2>&1 | tee /tmp/markdownfmt-final-mapsplice-roadmap-4-4-2.out
    make all 2>&1 | tee /tmp/make-all-final-mapsplice-roadmap-4-4-2.out
    make markdownlint 2>&1 | tee /tmp/make-markdownlint-final-mapsplice-roadmap-4-4-2.out
    make nixie 2>&1 | tee /tmp/make-nixie-final-mapsplice-roadmap-4-4-2.out
-   git add docs/roadmap.md docs/execplans/roadmap-4-4-2.md
+   git add docs/roadmap.md docs/execplans/4-4-2-make-failed-in-place-rewrites-leave-no-temporary-files.md
    git commit
    ```
 

@@ -357,9 +357,10 @@ verified APIs:
   `/tmp/nixie-mapsplice-roadmap-1-1-3-work-item-4-mmdc.out` failed because the
   alternate `mmdc` renderer could not launch its browser process. Impact: the
   work item changed no guide diagrams; the touched ExecPlan file passed
-  `nixie --no-sandbox docs/execplans/roadmap-1-1-3.md`, so the remaining
-  full-repository Nixie failure is tracked as an unrelated renderer environment
-  issue.
+  `nixie --no-sandbox
+  docs/execplans/1-1-3-pin-the-corruption-cases-with-regression-fixtures.md`,
+  so the remaining full-repository Nixie failure is tracked as an unrelated
+  renderer environment issue.
 - Observation: CodeRabbit did not complete for work item 5.
   Evidence: `/tmp/coderabbit-mapsplice-roadmap-1-1-3-final.out` stopped at
   `connecting_to_review_service` and timed out after 120 seconds with exit
@@ -463,10 +464,10 @@ cargo test --test roadmap_golden -- section_reference --exact \
 Formatting and gate before commit:
 
 ```bash
-mdtablefix docs/execplans/roadmap-1-1-3.md \
+mdtablefix docs/execplans/1-1-3-pin-the-corruption-cases-with-regression-fixtures.md \
   tests/fixtures/reference_rewrite/section_reference.input.md \
   tests/fixtures/reference_rewrite/section_reference.expected.md
-markdownlint-cli2 --fix docs/execplans/roadmap-1-1-3.md \
+markdownlint-cli2 --fix docs/execplans/1-1-3-pin-the-corruption-cases-with-regression-fixtures.md \
   tests/fixtures/reference_rewrite/section_reference.input.md \
   tests/fixtures/reference_rewrite/section_reference.expected.md
 set -o pipefail
@@ -547,10 +548,10 @@ cargo test --test roadmap_golden -- section_reference_outside_requires --exact \
 Formatting and gate before commit:
 
 ```bash
-mdtablefix docs/execplans/roadmap-1-1-3.md \
+mdtablefix docs/execplans/1-1-3-pin-the-corruption-cases-with-regression-fixtures.md \
   tests/fixtures/reference_rewrite/version_quantity.input.md \
   tests/fixtures/reference_rewrite/version_quantity.expected.md
-markdownlint-cli2 --fix docs/execplans/roadmap-1-1-3.md \
+markdownlint-cli2 --fix docs/execplans/1-1-3-pin-the-corruption-cases-with-regression-fixtures.md \
   tests/fixtures/reference_rewrite/version_quantity.input.md \
   tests/fixtures/reference_rewrite/version_quantity.expected.md
 set -o pipefail
@@ -622,12 +623,12 @@ cargo test --test roadmap_golden -- multi_id_requires --exact \
 Formatting and gate before commit:
 
 ```bash
-mdtablefix docs/execplans/roadmap-1-1-3.md \
+mdtablefix docs/execplans/1-1-3-pin-the-corruption-cases-with-regression-fixtures.md \
   tests/fixtures/reference_rewrite/substring_non_match.input.md \
   tests/fixtures/reference_rewrite/substring_non_match.expected.md \
   tests/fixtures/reference_rewrite/multi_id_requires.input.md \
   tests/fixtures/reference_rewrite/multi_id_requires.expected.md
-markdownlint-cli2 --fix docs/execplans/roadmap-1-1-3.md \
+markdownlint-cli2 --fix docs/execplans/1-1-3-pin-the-corruption-cases-with-regression-fixtures.md \
   tests/fixtures/reference_rewrite/substring_non_match.input.md \
   tests/fixtures/reference_rewrite/substring_non_match.expected.md \
   tests/fixtures/reference_rewrite/multi_id_requires.input.md \
@@ -692,8 +693,8 @@ was required.
 Formatting and gate before commit:
 
 ```bash
-mdtablefix docs/execplans/roadmap-1-1-3.md
-markdownlint-cli2 --fix docs/execplans/roadmap-1-1-3.md
+mdtablefix docs/execplans/1-1-3-pin-the-corruption-cases-with-regression-fixtures.md
+markdownlint-cli2 --fix docs/execplans/1-1-3-pin-the-corruption-cases-with-regression-fixtures.md
 set -o pipefail
 make all | tee /tmp/make-all-mapsplice-roadmap-1-1-3-work-item-4.out
 set -o pipefail
@@ -717,8 +718,8 @@ repository gates pass.
 Formatting and final validation:
 
 ```bash
-mdtablefix docs/execplans/roadmap-1-1-3.md docs/roadmap.md
-markdownlint-cli2 --fix docs/execplans/roadmap-1-1-3.md docs/roadmap.md
+mdtablefix docs/execplans/1-1-3-pin-the-corruption-cases-with-regression-fixtures.md docs/roadmap.md
+markdownlint-cli2 --fix docs/execplans/1-1-3-pin-the-corruption-cases-with-regression-fixtures.md docs/roadmap.md
 set -o pipefail
 make all | tee /tmp/make-all-mapsplice-roadmap-1-1-3-final.out
 set -o pipefail

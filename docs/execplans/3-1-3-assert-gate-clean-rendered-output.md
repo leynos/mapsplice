@@ -86,7 +86,8 @@ gate-clean.
   `rust-router`, `rust-unit-testing`, `rust-verification`, `rust-errors`,
   `sem`, and `firecrawl-mcp` skills for planning.
 - [x] (2026-07-02 10:14+02:00) Confirmed branch leaf is
-  `roadmap-3-1-3`, so this plan path is `docs/execplans/roadmap-3-1-3.md`.
+  `roadmap-3-1-3`, so this plan path is
+  `docs/execplans/3-1-3-assert-gate-clean-rendered-output.md`.
 - [x] (2026-07-02 10:18+02:00) Verified local documentation and source
   context for roadmap task 3.1.3, design guarantee F4, golden fixtures, and
   renderer entry points.

@@ -571,8 +571,8 @@ Tests added or updated:
 Path-scoped formatting for changed Markdown files:
 
 ```bash
-mdtablefix --wrap --renumber --breaks --ellipsis --fences --in-place docs/roadmap.md docs/execplans/roadmap-3-1-2.md
-markdownlint-cli2 --fix docs/roadmap.md docs/execplans/roadmap-3-1-2.md
+mdtablefix --wrap --renumber --breaks --ellipsis --fences --in-place docs/roadmap.md docs/execplans/3-1-2-add-a-no-op-round-trip-property-test.md
+markdownlint-cli2 --fix docs/roadmap.md docs/execplans/3-1-2-add-a-no-op-round-trip-property-test.md
 ```
 
 Validation for this work item:
@@ -586,7 +586,7 @@ make nixie 2>&1 | tee /tmp/nixie-mapsplice-roadmap-3-1-2-docs.out
 Commit after all validations pass:
 
 ```bash
-git add docs/roadmap.md docs/execplans/roadmap-3-1-2.md
+git add docs/roadmap.md docs/execplans/3-1-2-add-a-no-op-round-trip-property-test.md
 git commit \
   -m "Record no-op property completion" \
   -m "Mark roadmap task 3.1.2 complete after the property and gates pass." \

@@ -103,7 +103,7 @@ The observable success criteria are:
 
 - [x] (2026-07-03 00:00+02:00) Read `AGENTS.md`, confirmed the branch is
   `roadmap-4-4-1`, and confirmed the plan path is
-  `docs/execplans/roadmap-4-4-1.md`.
+  `docs/execplans/4-4-1-escape-literal-markdown-backslashes-without-losing-text.md`.
 - [x] (2026-07-03 05:43+02:00) Loaded the `execplans`, `leta`,
   `memtrace-first`, `rust-router`, `rust-unit-testing`, `rust-verification`,
   `proptest`, `rust-errors`, and `firecrawl-mcp` skills needed for planning and
@@ -444,9 +444,11 @@ Read before editing:
 - `tests/golden/case.rs`
 - `tests/fixtures/golden/`
 - `src/roadmap/render_tests.rs`
-- `docs/execplans/roadmap-3-1-3.md` for the rendered-output gate rationale
-- `docs/execplans/roadmap-3-1-4.md` for the formatter-boundary normalization
-  boundary
+- `docs/execplans/3-1-3-assert-gate-clean-rendered-output.md` for the
+  rendered-output gate rationale
+-
+  `docs/execplans/3-1-4-pin-no-op-behaviour-for-formatter-unstable-accepted-input.md`
+  for the formatter-boundary normalization boundary
 
 Skills to load:
 
@@ -570,10 +572,10 @@ Steps:
 
    ```bash
    mdtablefix --wrap --renumber --breaks --ellipsis --fences --in-place \
-     docs/roadmap.md docs/execplans/roadmap-4-4-1.md \
+     docs/roadmap.md docs/execplans/4-4-1-escape-literal-markdown-backslashes-without-losing-text.md \
      2>&1 | tee /tmp/mdtablefix-mapsplice-roadmap-4-4-1-docs.out
    markdownlint-cli2 --fix --no-globs -- \
-     docs/roadmap.md docs/execplans/roadmap-4-4-1.md \
+     docs/roadmap.md docs/execplans/4-4-1-escape-literal-markdown-backslashes-without-losing-text.md \
      2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-4-4-1-docs.out
    ```
 
@@ -581,9 +583,10 @@ Steps:
 
    ```bash
    mdtablefix --wrap --renumber --breaks --ellipsis --fences --in-place \
-     docs/execplans/roadmap-4-4-1.md \
+     docs/execplans/4-4-1-escape-literal-markdown-backslashes-without-losing-text.md \
      2>&1 | tee /tmp/mdtablefix-mapsplice-roadmap-4-4-1-plan.out
-   markdownlint-cli2 --fix --no-globs -- docs/execplans/roadmap-4-4-1.md \
+   markdownlint-cli2 --fix --no-globs -- \
+     docs/execplans/4-4-1-escape-literal-markdown-backslashes-without-losing-text.md \
      2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-4-4-1-plan.out
    ```
 

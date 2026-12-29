@@ -104,7 +104,8 @@ after the refactor and seeing no behavioural drift.
   a new public error variant, a new crate, or any change to accepted roadmap
   grammar.
 - The planned implementation may touch only these files unless a focused test
-  proves a necessary adjacent change: `docs/execplans/roadmap-5-1-2.md`,
+  proves a necessary adjacent change:
+  `docs/execplans/5-1-2-share-fragment-root-validation-and-step-accumulation.md`,
   `docs/roadmap.md`, `src/roadmap/parse/document.rs`,
   `src/roadmap/parse/fragment.rs`, `src/roadmap/parse/mod.rs`, a new
   `src/roadmap/parse/step_accumulator.rs`, and `tests/roadmap_parse.rs`.
@@ -158,13 +159,15 @@ after the refactor and seeing no behavioural drift.
 ## Progress
 
 - [x] (2026-07-03T08:10:38Z) Confirmed the current branch is
-  `roadmap-5-1-2`, so this plan is `docs/execplans/roadmap-5-1-2.md`.
+  `roadmap-5-1-2`, so this plan is
+  `docs/execplans/5-1-2-share-fragment-root-validation-and-step-accumulation.md`.
 - [x] (2026-07-03T08:10:38Z) Loaded required skills for planning:
   `execplans`, `leta`, `rust-router`, `sem`, and `firecrawl-mcp`.
 - [x] (2026-07-03T08:10:38Z) Loaded `AGENTS.md`,
   `docs/mapsplice-design.md`, `docs/developers-guide.md`, `docs/users-guide.md`,
   `docs/contributing.md`, `docs/documentation-style-guide.md`,
-  `docs/issues/audit-4.2.2.md`, and `docs/execplans/roadmap-5-1-1.md`.
+  `docs/issues/audit-4.2.2.md`, and
+  `docs/execplans/5-1-1-share-task-and-sub-task-checklist-parsing.md`.
 - [x] (2026-07-03T08:10:38Z) Memtrace discovery failed with
   `mcp__memtrace.list_indexed_repositories -> user cancelled MCP tool call`.
 - [x] (2026-07-03T08:10:38Z) Leta workspace setup failed with
@@ -242,8 +245,12 @@ after the refactor and seeing no behavioural drift.
   `cargo test --test roadmap_parse fragment` passed with 14 tests in
   `/tmp/test-mapsplice-roadmap-5-1-2-item-1.out`.
 - [x] (2026-07-03T08:56:03Z) Formatted the changed ExecPlan with
-  `MARKDOWN_PATHS='docs/execplans/roadmap-5-1-2.md' make markdownfmt`; log:
-  `/tmp/markdownfmt-mapsplice-roadmap-5-1-2-item-1.out`.
+
+  ```sh
+  MARKDOWN_PATHS='docs/execplans/5-1-2-share-fragment-root-validation-and-step-accumulation.md' make markdownfmt
+  ```
+
+  log: `/tmp/markdownfmt-mapsplice-roadmap-5-1-2-item-1.out`.
 - [x] (2026-07-03T08:56:03Z) `scrutineer` reported green deterministic gates
   for Work Item 1: `make all`, `make markdownlint`, and `make nixie` passed
   with logs under `/tmp/*-mapsplice-roadmap-5-1-2-item-1.out`.
@@ -535,7 +542,7 @@ Documentation and skill signposts used during implementation:
 - Documentation: `AGENTS.md`, `docs/roadmap.md`,
   `docs/mapsplice-design.md`, `docs/developers-guide.md`, `docs/users-guide.md`,
   `docs/documentation-style-guide.md`, `docs/issues/audit-4.2.2.md`, and
-  `docs/execplans/roadmap-5-1-1.md`.
+  `docs/execplans/5-1-1-share-task-and-sub-task-checklist-parsing.md`.
 - Skills and tools: `execplans`, `leta`, `rust-router`,
   `rust-unit-testing`, `rust-types-and-apis`, `rust-errors`, `sem`,
   `commit-message`, Memtrace MCP attempts, and `scrutineer`.
@@ -668,7 +675,8 @@ Validation for this work item:
 
 ```bash
 cargo test --test roadmap_parse fragment 2>&1 | tee /tmp/test-mapsplice-roadmap-5-1-2-item-1.out
-MARKDOWN_PATHS='docs/execplans/roadmap-5-1-2.md' make markdownfmt 2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-5-1-2-item-1.out
+MARKDOWN_PATHS='docs/execplans/5-1-2-share-fragment-root-validation-and-step-accumulation.md' make markdownfmt 2>&1 | \
+  tee /tmp/markdownfmt-mapsplice-roadmap-5-1-2-item-1.out
 make all 2>&1 | tee /tmp/all-mapsplice-roadmap-5-1-2-item-1.out
 make markdownlint 2>&1 | tee /tmp/markdownlint-mapsplice-roadmap-5-1-2-item-1.out
 make nixie 2>&1 | tee /tmp/nixie-mapsplice-roadmap-5-1-2-item-1.out
@@ -683,9 +691,9 @@ Commit after the gates pass with a message in imperative mood, for example
 Documentation to read before editing:
 
 - The same documents as Work Item 1.
-- `docs/execplans/roadmap-5-1-1.md` sections "Constraints", "Decision log",
-  and "Outcomes & retrospective", because 5.1.1 deliberately left fragment-root
-  parsing for this task.
+- `docs/execplans/5-1-1-share-task-and-sub-task-checklist-parsing.md` sections
+  "Constraints", "Decision log", and "Outcomes & retrospective", because 5.1.1
+  deliberately left fragment-root parsing for this task.
 
 Skills to load:
 
@@ -758,7 +766,8 @@ Validation for this work item:
 
 ```bash
 cargo test --test roadmap_parse fragment 2>&1 | tee /tmp/test-mapsplice-roadmap-5-1-2-item-2.out
-MARKDOWN_PATHS='docs/execplans/roadmap-5-1-2.md' make markdownfmt 2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-5-1-2-item-2.out
+MARKDOWN_PATHS='docs/execplans/5-1-2-share-fragment-root-validation-and-step-accumulation.md' make markdownfmt 2>&1 | \
+  tee /tmp/markdownfmt-mapsplice-roadmap-5-1-2-item-2.out
 make all 2>&1 | tee /tmp/all-mapsplice-roadmap-5-1-2-item-2.out
 make markdownlint 2>&1 | tee /tmp/markdownlint-mapsplice-roadmap-5-1-2-item-2.out
 make nixie 2>&1 | tee /tmp/nixie-mapsplice-roadmap-5-1-2-item-2.out
@@ -894,7 +903,8 @@ Validation for this work item:
 ```bash
 cargo test --test roadmap_parse fragment 2>&1 | tee /tmp/test-mapsplice-roadmap-5-1-2-item-3.out
 cargo test --test roadmap_golden 2>&1 | tee /tmp/test-golden-mapsplice-roadmap-5-1-2-item-3.out
-MARKDOWN_PATHS='docs/execplans/roadmap-5-1-2.md' make markdownfmt 2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-5-1-2-item-3.out
+MARKDOWN_PATHS='docs/execplans/5-1-2-share-fragment-root-validation-and-step-accumulation.md' make markdownfmt 2>&1 | \
+  tee /tmp/markdownfmt-mapsplice-roadmap-5-1-2-item-3.out
 make all 2>&1 | tee /tmp/all-mapsplice-roadmap-5-1-2-item-3.out
 make markdownlint 2>&1 | tee /tmp/markdownlint-mapsplice-roadmap-5-1-2-item-3.out
 make nixie 2>&1 | tee /tmp/nixie-mapsplice-roadmap-5-1-2-item-3.out
@@ -927,7 +937,8 @@ After Work Items 1 through 3 are implemented, gated, and committed, update
 Validation for this work item:
 
 ```bash
-MARKDOWN_PATHS='docs/execplans/roadmap-5-1-2.md docs/roadmap.md' make markdownfmt 2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-5-1-2-item-4.out
+MARKDOWN_PATHS='docs/execplans/5-1-2-share-fragment-root-validation-and-step-accumulation.md docs/roadmap.md' make \
+  markdownfmt 2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-5-1-2-item-4.out
 make all 2>&1 | tee /tmp/all-mapsplice-roadmap-5-1-2-item-4.out
 make markdownlint 2>&1 | tee /tmp/markdownlint-mapsplice-roadmap-5-1-2-item-4.out
 make nixie 2>&1 | tee /tmp/nixie-mapsplice-roadmap-5-1-2-item-4.out

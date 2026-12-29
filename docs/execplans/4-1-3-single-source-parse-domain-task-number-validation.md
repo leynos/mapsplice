@@ -22,7 +22,7 @@ change. Focused parser tests pin the exact target and step-fragment diagnostic:
 task fragment with mixed step numbers still reports the sibling-fragment
 message. Every commit that updates this plan formats
 `docs
-/execplans/roadmap-4-1-3.md
+/execplans/4-1-3-single-source-parse-domain-task-number-validation.md
 ` directly and runs the Markdown gates; every code commit also runs `make all
 `, which includes the current Cargo typecheck target on`origin/main`.
 
@@ -72,9 +72,10 @@ message. Every commit that updates this plan formats
   new external dependency, a new error variant, or any change to accepted
   roadmap grammar.
 - The planned implementation may touch only these files:
-  `docs/execplans/roadmap-4-1-3.md`, `docs/roadmap.md`,
-  `src/roadmap/parse/document.rs`, `src/roadmap/parse/fragment.rs`,
-  `src/roadmap/parse/mod.rs`, and `tests/roadmap_parse.rs`.
+  `docs/execplans/4-1-3-single-source-parse-domain-task-number-validation.md`,
+  `docs/roadmap.md`, `src/roadmap/parse/document.rs`,
+  `src/roadmap/parse/fragment.rs`, `src/roadmap/parse/mod.rs`, and
+  `tests/roadmap_parse.rs`.
 - Stop and escalate if any seventh source, test, or documentation file is
   needed, or if the net implementation exceeds 120 changed lines excluding the
   living ExecPlan evidence.
@@ -115,7 +116,8 @@ message. Every commit that updates this plan formats
 ## Progress
 
 - [x] (2026-07-02T00:00:00Z) Confirmed the current branch is
-  `roadmap-4-1-3`, so this plan is `docs/execplans/roadmap-4-1-3.md`.
+  `roadmap-4-1-3`, so this plan is
+  `docs/execplans/4-1-3-single-source-parse-domain-task-number-validation.md`.
 - [x] (2026-07-02T00:00:00Z) Loaded the `execplans`, `leta`,
   `memtrace-first`, `rust-router`, `rust-unit-testing`, `rust-errors`, and
   `firecrawl-mcp` skills for this planning round.
@@ -370,13 +372,14 @@ Focused validation:
 make test TEST_FLAGS='--workspace --all-targets --all-features parse' 2>&1 | tee /tmp/test-mapsplice-roadmap-4-1-3-item-1.out
 ```
 
-Because this item also updates `docs/execplans/roadmap-4-1-3.md` with red and
-green evidence before committing, format that existing plan file directly and
-run the Markdown gates before the commit:
+Because this item also updates
+`docs/execplans/4-1-3-single-source-parse-domain-task-number-validation.md`
+with red and green evidence before committing, format that existing plan file
+directly and run the Markdown gates before the commit:
 
 ```bash
-mdtablefix --in-place docs/execplans/roadmap-4-1-3.md
-markdownlint-cli2 --fix docs/execplans/roadmap-4-1-3.md
+mdtablefix --in-place docs/execplans/4-1-3-single-source-parse-domain-task-number-validation.md
+markdownlint-cli2 --fix docs/execplans/4-1-3-single-source-parse-domain-task-number-validation.md
 make all 2>&1 | tee /tmp/make-all-mapsplice-roadmap-4-1-3-item-1.out
 make markdownlint 2>&1 | tee /tmp/markdownlint-mapsplice-roadmap-4-1-3-item-1.out
 make nixie 2>&1 | tee /tmp/nixie-mapsplice-roadmap-4-1-3-item-1.out
@@ -430,8 +433,8 @@ Refactor validation:
 
 ```bash
 make test TEST_FLAGS='--workspace --all-targets --all-features parse' 2>&1 | tee /tmp/test-mapsplice-roadmap-4-1-3-item-2.out
-mdtablefix --in-place docs/execplans/roadmap-4-1-3.md
-markdownlint-cli2 --fix docs/execplans/roadmap-4-1-3.md
+mdtablefix --in-place docs/execplans/4-1-3-single-source-parse-domain-task-number-validation.md
+markdownlint-cli2 --fix docs/execplans/4-1-3-single-source-parse-domain-task-number-validation.md
 make all 2>&1 | tee /tmp/make-all-mapsplice-roadmap-4-1-3-item-2.out
 make markdownlint 2>&1 | tee /tmp/markdownlint-mapsplice-roadmap-4-1-3-item-2.out
 make nixie 2>&1 | tee /tmp/nixie-mapsplice-roadmap-4-1-3-item-2.out
@@ -478,15 +481,15 @@ Format only the Markdown files changed by this work item. If both files are
 edited, run:
 
 ```bash
-mdtablefix --in-place docs/roadmap.md docs/execplans/roadmap-4-1-3.md
-markdownlint-cli2 --fix docs/roadmap.md docs/execplans/roadmap-4-1-3.md
+mdtablefix --in-place docs/roadmap.md docs/execplans/4-1-3-single-source-parse-domain-task-number-validation.md
+markdownlint-cli2 --fix docs/roadmap.md docs/execplans/4-1-3-single-source-parse-domain-task-number-validation.md
 ```
 
 If only this ExecPlan is edited, run:
 
 ```bash
-mdtablefix --in-place docs/execplans/roadmap-4-1-3.md
-markdownlint-cli2 --fix docs/execplans/roadmap-4-1-3.md
+mdtablefix --in-place docs/execplans/4-1-3-single-source-parse-domain-task-number-validation.md
+markdownlint-cli2 --fix docs/execplans/4-1-3-single-source-parse-domain-task-number-validation.md
 ```
 
 Final validation:

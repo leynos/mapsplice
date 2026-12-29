@@ -103,7 +103,8 @@ exact roadmap success case with a behavioural test, then mark only roadmap item
 ## Progress
 
 - [x] (2026-07-01T10:58:57Z) Read `AGENTS.md` and confirmed the branch is
-  `roadmap-2-1-2`, so this plan belongs at `docs/execplans/roadmap-2-1-2.md`.
+  `roadmap-2-1-2`, so this plan belongs at
+  `docs/execplans/2-1-2-renumber-sub-tasks-with-their-parent.md`.
 - [x] (2026-07-01T10:58:57Z) Loaded `execplans`, `leta`, `sem`,
   `rust-router`, `rust-unit-testing`, and `firecrawl-mcp` for this planning
   pass.
@@ -374,9 +375,9 @@ and `Outcomes & Retrospective` with the work item 1 commit hash and gate log
 paths. Format only the Markdown files touched by this work item:
 
 ```bash
-mdtablefix docs/roadmap.md docs/execplans/roadmap-2-1-2.md \
+mdtablefix docs/roadmap.md docs/execplans/2-1-2-renumber-sub-tasks-with-their-parent.md \
   | tee /tmp/mdtablefix-wi2-mapsplice-roadmap-2-1-2.out
-markdownlint-cli2 --fix docs/roadmap.md docs/execplans/roadmap-2-1-2.md \
+markdownlint-cli2 --fix docs/roadmap.md docs/execplans/2-1-2-renumber-sub-tasks-with-their-parent.md \
   | tee /tmp/markdownlint-fix-wi2-mapsplice-roadmap-2-1-2.out
 ```
 
@@ -470,8 +471,9 @@ Quality criteria:
 The planned test and roadmap edits are safe to rerun. If a focused test fails,
 leave the failure visible in this ExecPlan and do not update the roadmap status
 until the proof passes. If a Markdown formatter modifies files outside
-`docs/roadmap.md` or `docs/execplans/roadmap-2-1-2.md`, inspect the diff and
-park or discard unrelated churn with a named stash:
+`docs/roadmap.md` or
+`docs/execplans/2-1-2-renumber-sub-tasks-with-their-parent.md`, inspect the
+diff and park or discard unrelated churn with a named stash:
 
 ```bash
 git stash push -m \

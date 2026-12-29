@@ -87,7 +87,8 @@ implementation.
   a new public error variant, a new crate, or any change to accepted roadmap
   grammar.
 - The planned implementation may touch only these files unless a focused test
-  proves a necessary adjacent change: `docs/execplans/roadmap-5-1-1.md`,
+  proves a necessary adjacent change:
+  `docs/execplans/5-1-1-share-task-and-sub-task-checklist-parsing.md`,
   `docs/roadmap.md`, `src/roadmap/parse/mod.rs`,
   `src/roadmap/parse/checklist.rs`, `src/roadmap/parse/sub_task_fragment.rs`,
   `src/roadmap/parse/sub_task_body.rs`, `tests/roadmap_parse.rs`, and
@@ -134,7 +135,8 @@ implementation.
 ## Progress
 
 - [x] (2026-07-03T05:54:50Z) Confirmed the current branch is
-  `roadmap-5-1-1`, so this plan is `docs/execplans/roadmap-5-1-1.md`.
+  `roadmap-5-1-1`, so this plan is
+  `docs/execplans/5-1-1-share-task-and-sub-task-checklist-parsing.md`.
 - [x] (2026-07-03T05:54:50Z) Loaded the first-round planning skills recorded
   in the previous draft: `execplans`, `leta`, `rust-router`,
   `rust-unit-testing`, `rust-types-and-apis`, `rust-errors`,
@@ -479,7 +481,7 @@ Validation for this item:
 
 ```bash
 cargo test --test roadmap_parse checklist -- --nocapture 2>&1 | tee /tmp/test-mapsplice-roadmap-5-1-1-item-1.out
-MARKDOWN_PATHS='docs/execplans/roadmap-5-1-1.md' make markdownfmt 2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-5-1-1-item-1.out
+MARKDOWN_PATHS='docs/execplans/5-1-1-share-task-and-sub-task-checklist-parsing.md' make markdownfmt 2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-5-1-1-item-1.out
 make all 2>&1 | tee /tmp/make-all-mapsplice-roadmap-5-1-1-item-1.out
 make markdownlint 2>&1 | tee /tmp/markdownlint-mapsplice-roadmap-5-1-1-item-1.out
 make nixie 2>&1 | tee /tmp/nixie-mapsplice-roadmap-5-1-1-item-1.out
@@ -525,7 +527,7 @@ cargo test --test roadmap_sub_tasks -- --nocapture 2>&1 | tee /tmp/test-sub-task
 cargo test --test roadmap_golden -- --nocapture 2>&1 | tee /tmp/test-golden-mapsplice-roadmap-5-1-1-item-2.out
 wc -l src/roadmap/parse/mod.rs src/roadmap/parse/checklist.rs 2>&1 | tee /tmp/wc-mapsplice-roadmap-5-1-1-item-2.out
 sem diff --format json 2>&1 | tee /tmp/sem-diff-mapsplice-roadmap-5-1-1-item-2.out
-MARKDOWN_PATHS='docs/execplans/roadmap-5-1-1.md' make markdownfmt 2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-5-1-1-item-2.out
+MARKDOWN_PATHS='docs/execplans/5-1-1-share-task-and-sub-task-checklist-parsing.md' make markdownfmt 2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-5-1-1-item-2.out
 make all 2>&1 | tee /tmp/make-all-mapsplice-roadmap-5-1-1-item-2.out
 make markdownlint 2>&1 | tee /tmp/markdownlint-mapsplice-roadmap-5-1-1-item-2.out
 make nixie 2>&1 | tee /tmp/nixie-mapsplice-roadmap-5-1-1-item-2.out
@@ -550,7 +552,8 @@ changed, run the exact command below. If another Markdown file was changed in
 this work item, add only that existing path to `MARKDOWN_PATHS`.
 
 ```bash
-MARKDOWN_PATHS='docs/execplans/roadmap-5-1-1.md docs/roadmap.md' make markdownfmt 2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-5-1-1-final.out
+MARKDOWN_PATHS='docs/execplans/5-1-1-share-task-and-sub-task-checklist-parsing.md docs/roadmap.md' make markdownfmt \
+  2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-5-1-1-final.out
 ```
 
 Then run final gates:
@@ -601,7 +604,8 @@ Commit after all gates pass.
    rm -rf "$COMMIT_MSG_DIR"
    ```
 
-5. Keep `docs/execplans/roadmap-5-1-1.md` current after every work item.
+5. Keep `docs/execplans/5-1-1-share-task-and-sub-task-checklist-parsing.md`
+  current after every work item.
 
 ## Validation and acceptance
 

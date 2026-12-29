@@ -108,7 +108,8 @@ because canonical rendering differs from preserved source.
 ## Progress
 
 - [x] (2026-07-02 22:13+02:00) Confirmed branch `roadmap-3-1-4` and the plan
-  path `docs/execplans/roadmap-3-1-4.md`.
+  path
+  `docs/execplans/3-1-4-pin-no-op-behaviour-for-formatter-unstable-accepted-input.md`.
 - [x] (2026-07-02 22:15+02:00) Loaded `execplans`, `leta`, `sem`,
   `firecrawl-mcp`, `rust-router`, `rust-unit-testing`, `rust-verification`,
   `proptest`, and `en-gb-oxendict-style`.
@@ -262,8 +263,9 @@ default network route.
 
 Work item 3 marked `docs/roadmap.md` task 3.1.4 complete and formatted the
 touched Markdown paths only: `docs/roadmap.md` and
-`docs/execplans/roadmap-3-1-4.md`. `make all` passed with
-`/tmp/all-mapsplice--roadmap-3-1-4-.out`, `make markdownlint` passed with
+`docs/execplans/3-1-4-pin-no-op-behaviour-for-formatter-unstable-accepted-input.md`.
+`make all` passed with `/tmp/all-mapsplice--roadmap-3-1-4-.out`,
+`make markdownlint` passed with
 `/tmp/markdownlint-mapsplice-roadmap-3-1-4.out`, and `make nixie` passed on
 rerun with `/tmp/nixie-mapsplice-roadmap-3-1-4-wi3-rerun1.out` after the same
 unrelated `docs/rstest-bdd-users-guide.md` Mermaid timeout. CodeRabbit was
@@ -490,12 +492,13 @@ Implementation:
 2. Update this ExecPlan's `Progress`, `Decision Log`, and
    `Outcomes & Retrospective` with the commits, test names, and gate log paths.
 3. Format only touched Markdown paths. At this point the touched Markdown files
-   are expected to be `docs/roadmap.md` and `docs/execplans/roadmap-3-1-4.md`,
+   are expected to be `docs/roadmap.md` and
+   `docs/execplans/3-1-4-pin-no-op-behaviour-for-formatter-unstable-accepted-input.md`,
    both of which exist before the command:
 
    ```sh
-   mdtablefix --wrap --renumber --breaks --ellipsis --fences --in-place docs/roadmap.md docs/execplans/roadmap-3-1-4.md
-   markdownlint-cli2 --fix docs/roadmap.md docs/execplans/roadmap-3-1-4.md
+   mdtablefix --wrap --renumber --breaks --ellipsis --fences --in-place docs/roadmap.md docs/execplans/3-1-4-pin-no-op-behaviour-for-formatter-unstable-accepted-input.md
+   markdownlint-cli2 --fix docs/roadmap.md docs/execplans/3-1-4-pin-no-op-behaviour-for-formatter-unstable-accepted-input.md
    ```
 
 4. Run the final path-safe repository gates:

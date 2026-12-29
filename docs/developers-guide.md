@@ -25,6 +25,11 @@ together with the regenerated `typos.toml`, never on its own.
 
 ## 1. Normative references
 
+Completed ExecPlans remain historical records. A path-only rename may align
+their filenames with the branch-name convention, and links may be updated to
+follow that path. The plan text, decisions, and recorded outcomes must remain
+unchanged during this maintenance.
+
 The source-of-truth documents for internal changes are:
 
 - [Design document](mapsplice-design.md) for architecture boundaries and

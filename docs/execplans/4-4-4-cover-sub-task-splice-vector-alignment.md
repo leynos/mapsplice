@@ -502,7 +502,7 @@ Implementation:
    `MARKDOWN_FORMAT_FLAGS`:
 
 ```bash
-MARKDOWN_PATHS='docs/roadmap.md docs/execplans/roadmap-4-4-4.md' \
+MARKDOWN_PATHS='docs/roadmap.md docs/execplans/4-4-4-cover-sub-task-splice-vector-alignment.md' \
 make markdownfmt 2>&1 | tee /tmp/markdownfmt-roadmap-4-4-4-mapsplice-roadmap-4-4-4.out
 ```
 
@@ -523,7 +523,7 @@ Review before commit:
 
 ```bash
 sem diff --file-exts .rs .md
-git diff -- docs/roadmap.md docs/execplans/roadmap-4-4-4.md
+git diff -- docs/roadmap.md docs/execplans/4-4-4-cover-sub-task-splice-vector-alignment.md
 ```
 
 Commit message:
