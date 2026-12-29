@@ -183,14 +183,15 @@ Budget survey. The closest precedents are the dangling-dependency report (commit
 bootstrapped the Verus prover harness, the generated-roadmap oracle, and the
 dependency property suite, so most of its size was approved infrastructure, not
 missed scope; this plan reuses that infrastructure. The recent refactor plans
-`docs/execplans/roadmap-5-1-4.md` (production budget 180 lines) and
-`docs/execplans/roadmap-4-4-4.md` (production budget 80 lines) recorded no
-budget increases. No comparable plan records a repeatedly raised budget. The
-design review in this plan's `Decision log` (D4) removed an estimated 150
-production and 150 test lines by collecting warnings in the existing rewrite
-pass. The estimate below traces every affected file listed in
-`Context and orientation`: about 310 production lines (scanner kernel 50,
-non-local ownership 25, rewrite and visitor plumbing 60, edit report 30,
+`docs/execplans/5-1-4-encapsulate-roadmap-mutation-invariants.md` (production
+budget 180 lines) and
+`docs/execplans/4-4-4-cover-sub-task-splice-vector-alignment.md` (production
+budget 80 lines) recorded no budget increases. No comparable plan records a
+repeatedly raised budget. The design review in this plan's `Decision log` (D4)
+removed an estimated 150 production and 150 test lines by collecting warnings
+in the existing rewrite pass. The estimate below traces every affected file
+listed in `Context and orientation`: about 310 production lines (scanner kernel
+50, non-local ownership 25, rewrite and visitor plumbing 60, edit report 30,
 warning type 90, application and binary wiring 55; moving `RunOutcome` is net
 zero), about 1,000 test lines (unit tables 140, bounded enumeration and
 property 210, golden harness extension 50, fixtures 160, behavioural steps and

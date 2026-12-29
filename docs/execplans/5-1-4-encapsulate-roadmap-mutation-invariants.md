@@ -105,7 +105,8 @@ now-hidden task child vectors.
   `parse_fragment`, `parse_anchor`, or `metrics_snapshot` signatures would need
   to change.
 - The planned implementation may touch only these files unless a focused test
-  proves a necessary adjacent change: `docs/execplans/roadmap-5-1-4.md`,
+  proves a necessary adjacent change:
+  `docs/execplans/5-1-4-encapsulate-roadmap-mutation-invariants.md`,
   `docs/roadmap.md`, `src/roadmap/model.rs`,
   `src/roadmap/parse/task_children.rs`, `src/roadmap/parse/mod.rs`,
   `src/roadmap/ops/sub_task.rs`, `src/roadmap/ops/rewrite.rs`,
@@ -161,7 +162,8 @@ now-hidden task child vectors.
 ## Progress
 
 - [x] (2026-07-03T10:34:32Z) Confirmed the current branch is
-  `roadmap-5-1-4`, so this plan is `docs/execplans/roadmap-5-1-4.md`.
+  `roadmap-5-1-4`, so this plan is
+  `docs/execplans/5-1-4-encapsulate-roadmap-mutation-invariants.md`.
 - [x] (2026-07-03T10:34:32Z) Loaded planning, navigation, Rust design, testing,
   verification, semantic-history, Firecrawl, and commit-message guidance:
   `execplans`, `leta`, `rust-router`, `rust-types-and-apis`,
@@ -825,8 +827,8 @@ Format only the changed Markdown paths. Because both files definitely exist at
 this point, the direct path list is safe:
 
 ```bash
-mdtablefix --renumber docs/execplans/roadmap-5-1-4.md docs/roadmap.md 2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-5-1-4-final-mdtablefix.out
-markdownlint-cli2 --fix docs/execplans/roadmap-5-1-4.md docs/roadmap.md 2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-5-1-4-final-markdownlint.out
+mdtablefix --renumber docs/execplans/5-1-4-encapsulate-roadmap-mutation-invariants.md docs/roadmap.md 2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-5-1-4-final-mdtablefix.out
+markdownlint-cli2 --fix docs/execplans/5-1-4-encapsulate-roadmap-mutation-invariants.md docs/roadmap.md 2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-5-1-4-final-markdownlint.out
 ```
 
 Gate commands before committing:

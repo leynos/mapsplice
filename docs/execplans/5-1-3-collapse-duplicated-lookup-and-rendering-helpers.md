@@ -101,7 +101,8 @@ each concept. Public behaviour and public library APIs remain unchanged.
   a public re-export removal, a new public error variant, a new crate, or any
   change to accepted roadmap grammar.
 - The planned implementation may touch only these files unless a focused test
-  proves a necessary adjacent change: `docs/execplans/roadmap-5-1-3.md`,
+  proves a necessary adjacent change:
+  `docs/execplans/5-1-3-collapse-duplicated-lookup-and-rendering-helpers.md`,
   `docs/roadmap.md`, `src/lib.rs`, `src/roadmap/ops/mod.rs`,
   `src/roadmap/model.rs`, `src/roadmap/render.rs`, `tests/roadmap_parse.rs`,
   `tests/roadmap_render.rs`, `tests/roadmap_sub_tasks.rs`, and any new narrowly
@@ -158,7 +159,8 @@ each concept. Public behaviour and public library APIs remain unchanged.
 ## Progress
 
 - [x] (2026-07-03T00:00:00Z) Confirmed the current branch is
-  `roadmap-5-1-3`, so this plan is `docs/execplans/roadmap-5-1-3.md`.
+  `roadmap-5-1-3`, so this plan is
+  `docs/execplans/5-1-3-collapse-duplicated-lookup-and-rendering-helpers.md`.
 - [x] (2026-07-03T00:00:00Z) Loaded planning and navigation skills:
   `execplans`, `leta`, `sem`, `firecrawl-mcp`, `rust-router`,
   `rust-types-and-apis`, `rust-unit-testing`, `rust-errors`,
@@ -594,7 +596,7 @@ RUST_TEST_THREADS=1 cargo test --test roadmap_lookup_rendering failed_in_place -
 wc -l src/lib.rs src/roadmap/ops/mod.rs src/roadmap/render.rs \
   tests/roadmap_lookup_rendering.rs tests/roadmap_render.rs \
   2>&1 | tee /tmp/wc-mapsplice-roadmap-5-1-3-item-1.out
-MARKDOWN_PATHS='docs/execplans/roadmap-5-1-3.md' make markdownfmt 2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-5-1-3-item-1.out
+MARKDOWN_PATHS='docs/execplans/5-1-3-collapse-duplicated-lookup-and-rendering-helpers.md' make markdownfmt 2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-5-1-3-item-1.out
 make all 2>&1 | tee /tmp/make-all-mapsplice-roadmap-5-1-3-item-1.out
 make markdownlint 2>&1 | tee /tmp/markdownlint-mapsplice-roadmap-5-1-3-item-1.out
 make nixie 2>&1 | tee /tmp/nixie-mapsplice-roadmap-5-1-3-item-1.out
@@ -634,7 +636,7 @@ cargo test --test roadmap_parse parse_fragment_detects_supported_level -- --noca
 sem impact find_phase_index 2>&1 | tee /tmp/sem-impact-phase-mapsplice-roadmap-5-1-3-item-2.out
 sem diff --format json 2>&1 | tee /tmp/sem-diff-mapsplice-roadmap-5-1-3-item-2.out
 wc -l src/roadmap/ops/mod.rs src/roadmap/model.rs 2>&1 | tee /tmp/wc-mapsplice-roadmap-5-1-3-item-2.out
-MARKDOWN_PATHS='docs/execplans/roadmap-5-1-3.md' make markdownfmt 2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-5-1-3-item-2.out
+MARKDOWN_PATHS='docs/execplans/5-1-3-collapse-duplicated-lookup-and-rendering-helpers.md' make markdownfmt 2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-5-1-3-item-2.out
 make all 2>&1 | tee /tmp/make-all-mapsplice-roadmap-5-1-3-item-2.out
 make markdownlint 2>&1 | tee /tmp/markdownlint-mapsplice-roadmap-5-1-3-item-2.out
 make nixie 2>&1 | tee /tmp/nixie-mapsplice-roadmap-5-1-3-item-2.out
@@ -671,7 +673,7 @@ cargo test --test roadmap_golden -- --nocapture 2>&1 | tee /tmp/test-golden-maps
 sem impact render_task 2>&1 | tee /tmp/sem-impact-render-mapsplice-roadmap-5-1-3-item-3.out
 sem diff --format json 2>&1 | tee /tmp/sem-diff-mapsplice-roadmap-5-1-3-item-3.out
 wc -l src/roadmap/render.rs tests/roadmap_render.rs 2>&1 | tee /tmp/wc-mapsplice-roadmap-5-1-3-item-3.out
-MARKDOWN_PATHS='docs/execplans/roadmap-5-1-3.md' make markdownfmt 2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-5-1-3-item-3.out
+MARKDOWN_PATHS='docs/execplans/5-1-3-collapse-duplicated-lookup-and-rendering-helpers.md' make markdownfmt 2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-5-1-3-item-3.out
 make all 2>&1 | tee /tmp/make-all-mapsplice-roadmap-5-1-3-item-3.out
 make markdownlint 2>&1 | tee /tmp/markdownlint-mapsplice-roadmap-5-1-3-item-3.out
 make nixie 2>&1 | tee /tmp/nixie-mapsplice-roadmap-5-1-3-item-3.out
@@ -726,7 +728,7 @@ cargo test observability -- --nocapture 2>&1 | tee /tmp/test-observability-mapsp
 sem impact run_request 2>&1 | tee /tmp/sem-impact-run-request-mapsplice-roadmap-5-1-3-item-4.out
 sem diff --format json 2>&1 | tee /tmp/sem-diff-mapsplice-roadmap-5-1-3-item-4.out
 wc -l src/lib.rs 2>&1 | tee /tmp/wc-mapsplice-roadmap-5-1-3-item-4.out
-MARKDOWN_PATHS='docs/execplans/roadmap-5-1-3.md' make markdownfmt 2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-5-1-3-item-4.out
+MARKDOWN_PATHS='docs/execplans/5-1-3-collapse-duplicated-lookup-and-rendering-helpers.md' make markdownfmt 2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-5-1-3-item-4.out
 make all 2>&1 | tee /tmp/make-all-mapsplice-roadmap-5-1-3-item-4.out
 make markdownlint 2>&1 | tee /tmp/markdownlint-mapsplice-roadmap-5-1-3-item-4.out
 make nixie 2>&1 | tee /tmp/nixie-mapsplice-roadmap-5-1-3-item-4.out
@@ -751,7 +753,8 @@ changed, run the exact command below. If another Markdown file was changed in
 this work item, add only that existing path to `MARKDOWN_PATHS`.
 
 ```bash
-MARKDOWN_PATHS='docs/execplans/roadmap-5-1-3.md docs/roadmap.md' make markdownfmt 2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-5-1-3-final.out
+MARKDOWN_PATHS='docs/execplans/5-1-3-collapse-duplicated-lookup-and-rendering-helpers.md docs/roadmap.md' make \
+  markdownfmt 2>&1 | tee /tmp/markdownfmt-mapsplice-roadmap-5-1-3-final.out
 ```
 
 Then run final gates:
@@ -803,7 +806,9 @@ Commit after all gates pass.
    rm -rf "$COMMIT_MSG_DIR"
    ```
 
-5. Keep `docs/execplans/roadmap-5-1-3.md` current after every work item.
+5. Keep
+  `docs/execplans/5-1-3-collapse-duplicated-lookup-and-rendering-helpers.md`
+  current after every work item.
 
 ## Validation and acceptance
 
@@ -1007,7 +1012,7 @@ coderabbit-review-agent
 Work Item 5 final artefacts:
 
 ```plaintext
-MARKDOWN_PATHS='docs/execplans/roadmap-5-1-3.md docs/roadmap.md' make markdownfmt
+MARKDOWN_PATHS='docs/execplans/5-1-3-collapse-duplicated-lookup-and-rendering-helpers.md docs/roadmap.md' make markdownfmt
   -> /tmp/markdownfmt-mapsplice-roadmap-5-1-3-final.out, 0 errors
 make all
   -> /tmp/make-all-mapsplice-roadmap-5-1-3-final.out, passed

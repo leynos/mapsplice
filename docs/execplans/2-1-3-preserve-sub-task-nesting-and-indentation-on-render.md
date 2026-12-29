@@ -16,7 +16,8 @@ operation that does not target that sub-task block.
 
 Planning-round-2 evidence on 2026-07-01 shows current branch `HEAD` at
 `db53e09` and `origin/main` at `b502142`. The intentional branch delta before
-implementation is this added ExecPlan at `docs/execplans/roadmap-2-1-3.md`;
+implementation is this added ExecPlan at
+`docs/execplans/2-1-3-preserve-sub-task-nesting-and-indentation-on-render.md`;
 there are no planned production-code or roadmap-status deltas yet. The existing
 unit test `roadmap::render::render_tests::exact_nested_sub_task_round_trip`
 passed in planning round 1. This plan therefore does not prescribe a
@@ -62,9 +63,10 @@ item as the failing regression test.
 - If `git branch --show-current` is not `roadmap-2-1-3`, stop before editing.
 - Before implementation work starts,
   `sem diff --from origin/main --to HEAD --format json` may report only the
-  intentional added ExecPlan at `docs/execplans/roadmap-2-1-3.md`. If it
-  reports any source-code delta, roadmap-status delta, or other unexpected
-  file, inspect it and update this plan before editing.
+  intentional added ExecPlan at
+  `docs/execplans/2-1-3-preserve-sub-task-nesting-and-indentation-on-render.md`.
+  If it reports any source-code delta, roadmap-status delta, or other
+  unexpected file, inspect it and update this plan before editing.
 - If Memtrace or `leta` are unavailable, do not mark this plan blocked. Record
   the exact failure in `Surprises & Discoveries` and continue with bounded
   local evidence.
@@ -111,7 +113,8 @@ item as the failing regression test.
 ## Progress
 
 - [x] (2026-07-01T10:58:56Z) Read `AGENTS.md` and confirmed the branch is
-  `roadmap-2-1-3`, so this plan belongs at `docs/execplans/roadmap-2-1-3.md`.
+  `roadmap-2-1-3`, so this plan belongs at
+  `docs/execplans/2-1-3-preserve-sub-task-nesting-and-indentation-on-render.md`.
 - [x] (2026-07-01T10:58:56Z) Loaded `execplans`, `leta`, `sem`,
   `firecrawl-mcp`, `rust-router`, `rust-unit-testing`, `rust-errors`, and
   `rust-types-and-apis` for planning round 1.
@@ -127,11 +130,13 @@ item as the failing regression test.
   delta, and `HEAD` equalled `origin/main` at `b502142`.
 - [x] (2026-07-01T11:34:00Z) Planning round 2 verified that `HEAD` is
   `db53e09`, `origin/main` is `b502142`, and the semantic branch delta is the
-  intentional added ExecPlan at `docs/execplans/roadmap-2-1-3.md`.
+  intentional added ExecPlan at
+  `docs/execplans/2-1-3-preserve-sub-task-nesting-and-indentation-on-render.md`.
 - [x] (2026-07-01T11:34:00Z) Planning round 2 formatted and gated this
-  ExecPlan revision with `mdtablefix docs/execplans/roadmap-2-1-3.md`,
-  `markdownlint-cli2 --fix docs/execplans/roadmap-2-1-3.md`, `make all`,
-  `make markdownlint`, and `make nixie`.
+  ExecPlan revision with
+  `mdtablefix docs/execplans/2-1-3-preserve-sub-task-nesting-and-indentation-on-render.md`,
+  `markdownlint-cli2 --fix docs/execplans/2-1-3-preserve-sub-task-nesting-and-indentation-on-render.md`,
+  `make all`, `make markdownlint`, and `make nixie`.
 - [x] (2026-07-01T10:58:56Z) Verified focused baseline tests:
   `cargo test --workspace --all-targets --all-features
   exact_nested_sub_task_round_trip`
@@ -423,13 +428,14 @@ confirm `#[rstest]` remains available. For `insta` 1.48.0, record that this
 task deliberately avoids snapshot review because exact string equality is
 load-bearing and small.
 
-Update only `docs/execplans/roadmap-2-1-3.md` with any new evidence. Format and
-gate the changed Markdown file:
+Update only
+`docs/execplans/2-1-3-preserve-sub-task-nesting-and-indentation-on-render.md`
+with any new evidence. Format and gate the changed Markdown file:
 
 ```sh
-mdtablefix docs/execplans/roadmap-2-1-3.md \
+mdtablefix docs/execplans/2-1-3-preserve-sub-task-nesting-and-indentation-on-render.md \
   2>&1 | tee /tmp/mdtablefix-execplan-mapsplice-roadmap-2-1-3.out
-markdownlint-cli2 --fix docs/execplans/roadmap-2-1-3.md \
+markdownlint-cli2 --fix docs/execplans/2-1-3-preserve-sub-task-nesting-and-indentation-on-render.md \
   2>&1 | tee /tmp/markdownlint-fix-execplan-mapsplice-roadmap-2-1-3.out
 make all 2>&1 | tee /tmp/make-all-wi1-mapsplice-roadmap-2-1-3.out
 make markdownlint 2>&1 | tee /tmp/make-markdownlint-wi1-mapsplice-roadmap-2-1-3.out
@@ -497,9 +503,9 @@ test evidence before committing, format and gate the changed Markdown path
 before the work-item commit:
 
 ```sh
-mdtablefix docs/execplans/roadmap-2-1-3.md \
+mdtablefix docs/execplans/2-1-3-preserve-sub-task-nesting-and-indentation-on-render.md \
   2>&1 | tee /tmp/mdtablefix-execplan-wi2-mapsplice-roadmap-2-1-3.out
-markdownlint-cli2 --fix docs/execplans/roadmap-2-1-3.md \
+markdownlint-cli2 --fix docs/execplans/2-1-3-preserve-sub-task-nesting-and-indentation-on-render.md \
   2>&1 | tee /tmp/markdownlint-fix-execplan-wi2-mapsplice-roadmap-2-1-3.out
 ```
 
@@ -531,9 +537,9 @@ Format only the changed Markdown files. At this point both paths definitely
 exist:
 
 ```sh
-mdtablefix docs/execplans/roadmap-2-1-3.md docs/roadmap.md \
+mdtablefix docs/execplans/2-1-3-preserve-sub-task-nesting-and-indentation-on-render.md docs/roadmap.md \
   2>&1 | tee /tmp/mdtablefix-docs-mapsplice-roadmap-2-1-3.out
-markdownlint-cli2 --fix docs/execplans/roadmap-2-1-3.md docs/roadmap.md \
+markdownlint-cli2 --fix docs/execplans/2-1-3-preserve-sub-task-nesting-and-indentation-on-render.md docs/roadmap.md \
   2>&1 | tee /tmp/markdownlint-fix-docs-mapsplice-roadmap-2-1-3.out
 ```
 
@@ -639,7 +645,7 @@ git rev-parse --short origin/main
 b502142
 
 sem diff --from origin/main --to HEAD --format json
-{"summary":{"fileCount":1,"added":20,"modified":0,"deleted":0,"moved":0,"renamed":0,"reordered":0,"orphan":0,"total":20},"changes":[{"filePath":"docs/execplans/roadmap-2-1-3.md","changeType":"added"}]}
+{"summary":{"fileCount":1,"added":20,"modified":0,"deleted":0,"moved":0,"renamed":0,"reordered":0,"orphan":0,"total":20},"changes":[{"filePath":"docs/execplans/2-1-3-preserve-sub-task-nesting-and-indentation-on-render.md","changeType":"added"}]}
 
 cargo test --workspace --all-targets --all-features exact_nested_sub_task_round_trip
 test roadmap::render::render_tests::exact_nested_sub_task_round_trip ... ok
@@ -670,10 +676,10 @@ Error: Failed to start daemon
 Planning round 2 validation:
 
 ```plaintext
-mdtablefix docs/execplans/roadmap-2-1-3.md
+mdtablefix docs/execplans/2-1-3-preserve-sub-task-nesting-and-indentation-on-render.md
 completed with exit code 0
 
-markdownlint-cli2 --fix docs/execplans/roadmap-2-1-3.md
+markdownlint-cli2 --fix docs/execplans/2-1-3-preserve-sub-task-nesting-and-indentation-on-render.md
 Summary: 0 error(s)
 
 make all
@@ -694,7 +700,7 @@ git branch --show-current
 roadmap-2-1-3
 
 sem diff --from origin/main --to HEAD --format json
-{"summary":{"fileCount":1,"added":20,"modified":0,"deleted":0,"moved":0,"renamed":0,"reordered":0,"orphan":0,"total":20},"changes":[{"filePath":"docs/execplans/roadmap-2-1-3.md","changeType":"added"}]}
+{"summary":{"fileCount":1,"added":20,"modified":0,"deleted":0,"moved":0,"renamed":0,"reordered":0,"orphan":0,"total":20},"changes":[{"filePath":"docs/execplans/2-1-3-preserve-sub-task-nesting-and-indentation-on-render.md","changeType":"added"}]}
 
 cargo test --workspace --all-targets --all-features exact_nested_sub_task_round_trip
 test roadmap::render::render_tests::exact_nested_sub_task_round_trip ... ok

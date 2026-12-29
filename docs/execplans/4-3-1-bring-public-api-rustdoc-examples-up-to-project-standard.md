@@ -93,9 +93,10 @@ Observable success is:
   examples and proving them through doctests.
 - Format only Markdown files changed by this task. Do not run repository-global
   Markdown formatters such as `make fmt` or `mdformat-all`; use
-  `mdtablefix docs/execplans/roadmap-4-3-1.md` and
-  `markdownlint-cli2 --fix docs/execplans/roadmap-4-3-1.md` when this plan
-  changes.
+  `mdtablefix docs/execplans/4-3-1-bring-public-api-rustdoc-examples-up-to-project-standard.md`
+  and
+  `markdownlint-cli2 --fix docs/execplans/4-3-1-bring-public-api-rustdoc-examples-up-to-project-standard.md`
+  when this plan changes.
 - Run tests, lint, and formatting gates sequentially with `tee` logs under
   `/tmp`. Do not run test, lint, or format gates in parallel.
 - Use the shared Cargo cache. Do not create an isolated Cargo cache.
@@ -109,7 +110,8 @@ Observable success is:
   a changed CLI command shape, a changed roadmap grammar, or a new dependency.
 - The planned implementation may edit only `src/lib.rs`,
   `src/roadmap/parse/mod.rs`, `src/roadmap/parse/fragment.rs`,
-  `docs/execplans/roadmap-4-3-1.md`, and `docs/roadmap.md`.
+  `docs/execplans/4-3-1-bring-public-api-rustdoc-examples-up-to-project-standard.md`,
+  and `docs/roadmap.md`.
 - If another file appears necessary, update this ExecPlan first and escalate
   for design review before editing that file.
 - Stop and escalate if `src/lib.rs` would exceed 400 lines after the examples.
@@ -213,8 +215,10 @@ Observable success is:
   `make markdownlint`, which passed with log
   `/tmp/make-markdownlint-work-item-1-mapsplice-roadmap-4-3-1.out`.
 - [x] (2026-07-02T19:01:09Z) Work Item 1: validated this ExecPlan directly
-  with `nixie --no-sandbox docs/execplans/roadmap-4-3-1.md`, which passed with
-  log `/tmp/nixie-execplan-work-item-1-mapsplice-roadmap-4-3-1.out`.
+  with
+  `nixie --no-sandbox docs/execplans/4-3-1-bring-public-api-rustdoc-examples-up-to-project-standard.md`,
+  which passed with log
+  `/tmp/nixie-execplan-work-item-1-mapsplice-roadmap-4-3-1.out`.
 - [x] (2026-07-02T19:05:41Z) Work Item 2: added the `parse_fragment` doctest,
   observed the red assertion failure in
   `/tmp/cargo-test-doc-parse_fragment-red-mapsplice-roadmap-4-3-1.out`, fixed
@@ -430,7 +434,8 @@ Gate evidence before the final documentation update:
   `/tmp/make-all-run-request-mapsplice-roadmap-4-3-1.out`.
 - Work Item 4 `make all` passed in
   `/tmp/make-all-run-from-args-mapsplice-roadmap-4-3-1.out`.
-- Path-scoped `nixie --no-sandbox docs/execplans/roadmap-4-3-1.md`
+- Path-scoped
+  `nixie --no-sandbox docs/execplans/4-3-1-bring-public-api-rustdoc-examples-up-to-project-standard.md`
   passed for each ExecPlan update.
 
 Final gate evidence:
@@ -761,9 +766,10 @@ Tests:
 - Run path-scoped Markdown formatting for the changed Markdown files:
 
   ```bash
-  mdtablefix docs/execplans/roadmap-4-3-1.md docs/roadmap.md 2>&1 \
+  mdtablefix docs/execplans/4-3-1-bring-public-api-rustdoc-examples-up-to-project-standard.md docs/roadmap.md 2>&1 \
     | tee /tmp/mdtablefix-roadmap-docs-mapsplice-roadmap-4-3-1.out
-  markdownlint-cli2 --fix docs/execplans/roadmap-4-3-1.md docs/roadmap.md \
+  markdownlint-cli2 --fix docs/execplans/4-3-1-bring-public-api-rustdoc-examples-up-to-project-standard.md \
+    docs/roadmap.md \
     2>&1 | tee /tmp/markdownlint-fix-roadmap-docs-mapsplice-roadmap-4-3-1.out
   ```
 

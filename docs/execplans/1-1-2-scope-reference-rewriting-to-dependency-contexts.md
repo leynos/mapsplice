@@ -337,8 +337,8 @@ only the known Markdown path for this work item and run the Markdown gates
 before committing. Work item 1's only planned Markdown path is this ExecPlan:
 
 ```bash
-mdtablefix docs/execplans/roadmap-1-1-2.md
-markdownlint-cli2 --fix docs/execplans/roadmap-1-1-2.md
+mdtablefix docs/execplans/1-1-2-scope-reference-rewriting-to-dependency-contexts.md
+markdownlint-cli2 --fix docs/execplans/1-1-2-scope-reference-rewriting-to-dependency-contexts.md
 set -o pipefail
 make markdownlint 2>&1 | tee /tmp/markdownlint-work-item-1-mapsplice-roadmap-1-1-2.out
 make nixie 2>&1 | tee /tmp/nixie-work-item-1-mapsplice-roadmap-1-1-2.out
@@ -432,8 +432,8 @@ the BDD feature file is not Markdown and must not be passed to Markdown
 formatters:
 
 ```bash
-mdtablefix docs/execplans/roadmap-1-1-2.md
-markdownlint-cli2 --fix docs/execplans/roadmap-1-1-2.md
+mdtablefix docs/execplans/1-1-2-scope-reference-rewriting-to-dependency-contexts.md
+markdownlint-cli2 --fix docs/execplans/1-1-2-scope-reference-rewriting-to-dependency-contexts.md
 set -o pipefail
 make markdownlint 2>&1 | tee /tmp/markdownlint-work-item-2-mapsplice-roadmap-1-1-2.out
 make nixie 2>&1 | tee /tmp/nixie-work-item-2-mapsplice-roadmap-1-1-2.out
@@ -477,11 +477,11 @@ that exact file instead of a repository-wide Markdown file discovery pipeline.
 The path-safe commands are:
 
 ```bash
-mdtablefix docs/users-guide.md docs/roadmap.md docs/execplans/roadmap-1-1-2.md
+mdtablefix docs/users-guide.md docs/roadmap.md docs/execplans/1-1-2-scope-reference-rewriting-to-dependency-contexts.md
 if ! git diff --quiet -- docs/developers-guide.md; then
   mdtablefix docs/developers-guide.md
 fi
-markdownlint-cli2 --fix docs/users-guide.md docs/roadmap.md docs/execplans/roadmap-1-1-2.md
+markdownlint-cli2 --fix docs/users-guide.md docs/roadmap.md docs/execplans/1-1-2-scope-reference-rewriting-to-dependency-contexts.md
 if ! git diff --quiet -- docs/developers-guide.md; then
   markdownlint-cli2 --fix docs/developers-guide.md
 fi
@@ -867,8 +867,10 @@ Markdown formatting and Markdown lint completed successfully on 2026-07-01.
 validating the pre-existing sequence diagram in
 `docs/rstest-bdd-users-guide.md` with `diagram 1 timed out`. The changed
 ExecPlan file was reached and accepted before that timeout in both failed runs,
-and `nixie --no-sandbox docs/execplans/roadmap-1-1-2.md` passed for the changed
-file.
+and
+`nixie --no-sandbox
+docs/execplans/1-1-2-scope-reference-rewriting-to-dependency-contexts.md`
+passed for the changed file.
 
 Planning-round 3 validation logs:
 

@@ -116,7 +116,8 @@ required implementation fix together in one green, gated commit.
 ## Progress
 
 - [x] (2026-06-30) Read `AGENTS.md` and confirmed the branch is
-  `roadmap-2-1-1`, so this plan belongs at `docs/execplans/roadmap-2-1-1.md`.
+  `roadmap-2-1-1`, so this plan belongs at
+  `docs/execplans/2-1-1-represent-addendum-sub-tasks-in-the-roadmap-model.md`.
 - [x] (2026-06-30) Loaded `execplans`, `leta`, `rust-router`, `sem`,
   `firecrawl-mcp`, and `en-gb-oxendict-style` for this planning pass.
 - [x] (2026-06-30) Read the existing round-2 plan and the visible source docs:
@@ -426,15 +427,15 @@ Acceptance for this work item:
 - If this ExecPlan is edited to record evidence, run:
 
   ```bash
-  mdtablefix docs/execplans/roadmap-2-1-1.md \
+  mdtablefix docs/execplans/2-1-1-represent-addendum-sub-tasks-in-the-roadmap-model.md \
     2>&1 | tee /tmp/mdtablefix-execplan-audit-mapsplice-roadmap-2-1-1.out
-  markdownlint-cli2 --fix docs/execplans/roadmap-2-1-1.md \
+  markdownlint-cli2 --fix docs/execplans/2-1-1-represent-addendum-sub-tasks-in-the-roadmap-model.md \
     2>&1 | tee /tmp/markdownlint-fix-execplan-audit-mapsplice-roadmap-2-1-1.out
   make all 2>&1 | tee /tmp/make-all-audit-mapsplice-roadmap-2-1-1.out
   make markdownlint \
     2>&1 | tee /tmp/make-markdownlint-audit-mapsplice-roadmap-2-1-1.out
   make nixie 2>&1 | tee /tmp/make-nixie-audit-mapsplice-roadmap-2-1-1.out
-  git add docs/execplans/roadmap-2-1-1.md
+  git add docs/execplans/2-1-1-represent-addendum-sub-tasks-in-the-roadmap-model.md
   git commit -m "Record sub-task round-trip audit"
   ```
 
@@ -511,8 +512,9 @@ git commit -m "Prove nested sub-task round trips"
 
 Before staging, remove any file from `git add` that was not edited. If the
 ExecPlan was edited to record red/green evidence in this work item, format and
-gate `docs/execplans/roadmap-2-1-1.md` before the same commit, or make a
-separate plan-evidence commit after rerunning the Markdown gates.
+gate `docs/execplans/2-1-1-represent-addendum-sub-tasks-in-the-roadmap-model.md`
+before the same commit, or make a separate plan-evidence commit after
+rerunning the Markdown gates.
 
 ### Work item 3: Reconcile documentation and roadmap status before final gates
 
@@ -556,14 +558,14 @@ Path-safe formatting for the Markdown files this work item edits:
 
 ```bash
 mdtablefix \
-  docs/execplans/roadmap-2-1-1.md \
+  docs/execplans/2-1-1-represent-addendum-sub-tasks-in-the-roadmap-model.md \
   docs/developers-guide.md \
   docs/users-guide.md \
   docs/mapsplice-design.md \
   docs/roadmap.md \
   2>&1 | tee /tmp/mdtablefix-docs-mapsplice-roadmap-2-1-1.out
 markdownlint-cli2 --fix \
-  docs/execplans/roadmap-2-1-1.md \
+  docs/execplans/2-1-1-represent-addendum-sub-tasks-in-the-roadmap-model.md \
   docs/developers-guide.md \
   docs/users-guide.md \
   docs/mapsplice-design.md \

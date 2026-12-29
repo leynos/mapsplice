@@ -578,10 +578,10 @@ Testing and validation:
   ```bash
   safe_branch="$(git branch --show-current | tr '/ ' '--')"
   mdtablefix --wrap --renumber --breaks --ellipsis --fences --in-place \
-    docs/developers-guide.md docs/roadmap.md docs/execplans/roadmap-4-2-2.md \
+    docs/developers-guide.md docs/roadmap.md docs/execplans/4-2-2-add-path-scoped-markdown-maintenance-targets.md \
     2>&1 | tee "/tmp/mdtablefix-mapsplice-${safe_branch}-4-2-2-item-2.out"
   markdownlint-cli2 --fix \
-    docs/developers-guide.md docs/roadmap.md docs/execplans/roadmap-4-2-2.md \
+    docs/developers-guide.md docs/roadmap.md docs/execplans/4-2-2-add-path-scoped-markdown-maintenance-targets.md \
     2>&1 | tee "/tmp/markdownlint-fix-mapsplice-${safe_branch}-4-2-2-item-2.out"
   ```
 

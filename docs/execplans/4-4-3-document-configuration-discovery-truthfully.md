@@ -292,7 +292,8 @@ source.
   `after = true` and that `MAPSPLICE_CMDS_INSERT_AFTER=false` is the
   per-process way to disable a file default.
 - [x] (2026-07-03T07:15:21Z) Fix round 1 targeted Markdown formatting passed
-  for `docs/users-guide.md` and `docs/execplans/roadmap-4-4-3.md`: first
+  for `docs/users-guide.md` and
+  `docs/execplans/4-4-3-document-configuration-discovery-truthfully.md`: first
   `mdtablefix`, then `markdownlint-cli2 --fix --no-globs`.
 - [x] (2026-07-03T07:15:21Z) Scrutineer ran the deterministic fix-round gates
   sequentially. `make all` passed at `/tmp/all-mapsplice-roadmap-4-4-3.out`,
@@ -611,9 +612,11 @@ Validation before commit:
 
 ```bash
 set -o pipefail
-mdtablefix --wrap --renumber --breaks --ellipsis --fences --in-place docs/execplans/roadmap-4-4-3.md 2>&1 | tee /tmp/workitem1-mdtablefix-mapsplice-roadmap-4-4-3.out
+mdtablefix --wrap --renumber --breaks --ellipsis --fences --in-place \
+  docs/execplans/4-4-3-document-configuration-discovery-truthfully.md 2>&1 | tee \
+  /tmp/workitem1-mdtablefix-mapsplice-roadmap-4-4-3.out
 set -o pipefail
-markdownlint-cli2 --fix --no-globs -- docs/execplans/roadmap-4-4-3.md 2>&1 | tee /tmp/workitem1-markdownfix-mapsplice-roadmap-4-4-3.out
+markdownlint-cli2 --fix --no-globs -- docs/execplans/4-4-3-document-configuration-discovery-truthfully.md 2>&1 | tee /tmp/workitem1-markdownfix-mapsplice-roadmap-4-4-3.out
 set -o pipefail
 make all 2>&1 | tee /tmp/workitem1-all-mapsplice-roadmap-4-4-3.out
 set -o pipefail
@@ -625,7 +628,7 @@ make nixie 2>&1 | tee /tmp/workitem1-nixie-mapsplice-roadmap-4-4-3.out
 Commit:
 
 ```bash
-git add tests/support/config.rs tests/roadmap_config.rs docs/execplans/roadmap-4-4-3.md
+git add tests/support/config.rs tests/roadmap_config.rs docs/execplans/4-4-3-document-configuration-discovery-truthfully.md
 git commit -m "Reshape config test state guard"
 ```
 
@@ -679,9 +682,11 @@ Validation before commit:
 
 ```bash
 set -o pipefail
-mdtablefix --wrap --renumber --breaks --ellipsis --fences --in-place docs/execplans/roadmap-4-4-3.md 2>&1 | tee /tmp/workitem2-mdtablefix-mapsplice-roadmap-4-4-3.out
+mdtablefix --wrap --renumber --breaks --ellipsis --fences --in-place \
+  docs/execplans/4-4-3-document-configuration-discovery-truthfully.md 2>&1 | tee \
+  /tmp/workitem2-mdtablefix-mapsplice-roadmap-4-4-3.out
 set -o pipefail
-markdownlint-cli2 --fix --no-globs -- docs/execplans/roadmap-4-4-3.md 2>&1 | tee /tmp/workitem2-markdownfix-mapsplice-roadmap-4-4-3.out
+markdownlint-cli2 --fix --no-globs -- docs/execplans/4-4-3-document-configuration-discovery-truthfully.md 2>&1 | tee /tmp/workitem2-markdownfix-mapsplice-roadmap-4-4-3.out
 set -o pipefail
 make all 2>&1 | tee /tmp/workitem2-all-mapsplice-roadmap-4-4-3.out
 set -o pipefail
@@ -693,7 +698,7 @@ make nixie 2>&1 | tee /tmp/workitem2-nixie-mapsplice-roadmap-4-4-3.out
 Commit:
 
 ```bash
-git add tests/roadmap_config.rs docs/execplans/roadmap-4-4-3.md
+git add tests/roadmap_config.rs docs/execplans/4-4-3-document-configuration-discovery-truthfully.md
 git commit -m "Pin global configuration precedence"
 ```
 
@@ -767,9 +772,11 @@ Validation before commit:
 
 ```bash
 set -o pipefail
-mdtablefix --wrap --renumber --breaks --ellipsis --fences --in-place docs/execplans/roadmap-4-4-3.md 2>&1 | tee /tmp/workitem3-mdtablefix-mapsplice-roadmap-4-4-3.out
+mdtablefix --wrap --renumber --breaks --ellipsis --fences --in-place \
+  docs/execplans/4-4-3-document-configuration-discovery-truthfully.md 2>&1 | tee \
+  /tmp/workitem3-mdtablefix-mapsplice-roadmap-4-4-3.out
 set -o pipefail
-markdownlint-cli2 --fix --no-globs -- docs/execplans/roadmap-4-4-3.md 2>&1 | tee /tmp/workitem3-markdownfix-mapsplice-roadmap-4-4-3.out
+markdownlint-cli2 --fix --no-globs -- docs/execplans/4-4-3-document-configuration-discovery-truthfully.md 2>&1 | tee /tmp/workitem3-markdownfix-mapsplice-roadmap-4-4-3.out
 set -o pipefail
 make all 2>&1 | tee /tmp/workitem3-all-mapsplice-roadmap-4-4-3.out
 set -o pipefail
@@ -781,7 +788,7 @@ make nixie 2>&1 | tee /tmp/workitem3-nixie-mapsplice-roadmap-4-4-3.out
 Commit:
 
 ```bash
-git add tests/roadmap_config.rs docs/execplans/roadmap-4-4-3.md
+git add tests/roadmap_config.rs docs/execplans/4-4-3-document-configuration-discovery-truthfully.md
 git commit -m "Pin insert configuration precedence"
 ```
 
@@ -832,11 +839,11 @@ Validation before commit:
 ```bash
 set -o pipefail
 mdtablefix --wrap --renumber --breaks --ellipsis --fences --in-place \
-  docs/users-guide.md docs/execplans/roadmap-4-4-3.md \
+  docs/users-guide.md docs/execplans/4-4-3-document-configuration-discovery-truthfully.md \
   2>&1 | tee /tmp/workitem4-mdtablefix-mapsplice-roadmap-4-4-3.out
 set -o pipefail
 markdownlint-cli2 --fix --no-globs -- \
-  docs/users-guide.md docs/execplans/roadmap-4-4-3.md \
+  docs/users-guide.md docs/execplans/4-4-3-document-configuration-discovery-truthfully.md \
   2>&1 | tee /tmp/workitem4-markdownfix-mapsplice-roadmap-4-4-3.out
 set -o pipefail
 make all 2>&1 | tee /tmp/workitem4-all-mapsplice-roadmap-4-4-3.out
@@ -849,7 +856,7 @@ make nixie 2>&1 | tee /tmp/workitem4-nixie-mapsplice-roadmap-4-4-3.out
 Commit:
 
 ```bash
-git add docs/users-guide.md docs/execplans/roadmap-4-4-3.md
+git add docs/users-guide.md docs/execplans/4-4-3-document-configuration-discovery-truthfully.md
 git commit -m "Document user configuration discovery"
 ```
 
@@ -900,11 +907,11 @@ Validation before commit:
 ```bash
 set -o pipefail
 mdtablefix --wrap --renumber --breaks --ellipsis --fences --in-place \
-  docs/developers-guide.md docs/roadmap.md docs/execplans/roadmap-4-4-3.md \
+  docs/developers-guide.md docs/roadmap.md docs/execplans/4-4-3-document-configuration-discovery-truthfully.md \
   2>&1 | tee /tmp/workitem5-mdtablefix-mapsplice-roadmap-4-4-3.out
 set -o pipefail
 markdownlint-cli2 --fix --no-globs -- \
-  docs/developers-guide.md docs/roadmap.md docs/execplans/roadmap-4-4-3.md \
+  docs/developers-guide.md docs/roadmap.md docs/execplans/4-4-3-document-configuration-discovery-truthfully.md \
   2>&1 | tee /tmp/workitem5-markdownfix-mapsplice-roadmap-4-4-3.out
 set -o pipefail
 make all 2>&1 | tee /tmp/workitem5-all-mapsplice-roadmap-4-4-3.out
@@ -917,7 +924,7 @@ make nixie 2>&1 | tee /tmp/workitem5-nixie-mapsplice-roadmap-4-4-3.out
 Commit:
 
 ```bash
-git add docs/developers-guide.md docs/roadmap.md docs/execplans/roadmap-4-4-3.md
+git add docs/developers-guide.md docs/roadmap.md docs/execplans/4-4-3-document-configuration-discovery-truthfully.md
 git commit -m "Close configuration discovery docs"
 ```
 

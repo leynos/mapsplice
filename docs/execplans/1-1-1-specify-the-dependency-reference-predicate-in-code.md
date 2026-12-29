@@ -58,9 +58,9 @@ approved by the controlling workflow.
   this plan, then implement the green code and commit the test, code, and
   updated plan together after all gates pass.
 - Every work item that records living ExecPlan progress changes
-  `docs/execplans/roadmap-1-1-1.md`; therefore that work item must run
-  path-safe Markdown formatting for this file and then `make markdownlint` and
-  `make nixie` before committing.
+  `docs/execplans/1-1-1-specify-the-dependency-reference-predicate-in-code.md`;
+  therefore that work item must run path-safe Markdown formatting for this file
+  and then `make markdownlint` and `make nixie` before committing.
 - Commit after each logical change and gate each commit.
 - Format only changed Markdown files with path-safe commands. Do not run
   repository-global Markdown formatting such as `make fmt` or `mdformat-all`.
@@ -435,9 +435,9 @@ cargo test --workspace --all-targets --all-features dependency_reference \
   2>&1 | tee /tmp/test-dependency-reference-red-wi1-mapsplice-roadmap-1-1-1.out
 cargo test --workspace --all-targets --all-features dependency_reference \
   2>&1 | tee /tmp/test-dependency-reference-green-wi1-mapsplice-roadmap-1-1-1.out
-mdtablefix docs/execplans/roadmap-1-1-1.md \
+mdtablefix docs/execplans/1-1-1-specify-the-dependency-reference-predicate-in-code.md \
   2>&1 | tee /tmp/mdtablefix-wi1-mapsplice-roadmap-1-1-1.out
-markdownlint-cli2 --fix docs/execplans/roadmap-1-1-1.md \
+markdownlint-cli2 --fix docs/execplans/1-1-1-specify-the-dependency-reference-predicate-in-code.md \
   2>&1 | tee /tmp/markdownlint-fix-wi1-mapsplice-roadmap-1-1-1.out
 make markdownlint 2>&1 | tee /tmp/make-markdownlint-wi1-mapsplice-roadmap-1-1-1.out
 make nixie 2>&1 | tee /tmp/make-nixie-wi1-mapsplice-roadmap-1-1-1.out
@@ -509,9 +509,9 @@ cargo test --workspace --all-targets --all-features --test roadmap_ops \
   2>&1 | tee /tmp/test-roadmap-ops-green-wi2-mapsplice-roadmap-1-1-1.out
 cargo test --workspace --all-targets --all-features dependency_reference \
   2>&1 | tee /tmp/test-dependency-reference-wi2-mapsplice-roadmap-1-1-1.out
-mdtablefix docs/execplans/roadmap-1-1-1.md \
+mdtablefix docs/execplans/1-1-1-specify-the-dependency-reference-predicate-in-code.md \
   2>&1 | tee /tmp/mdtablefix-wi2-mapsplice-roadmap-1-1-1.out
-markdownlint-cli2 --fix docs/execplans/roadmap-1-1-1.md \
+markdownlint-cli2 --fix docs/execplans/1-1-1-specify-the-dependency-reference-predicate-in-code.md \
   2>&1 | tee /tmp/markdownlint-fix-wi2-mapsplice-roadmap-1-1-1.out
 make markdownlint 2>&1 | tee /tmp/make-markdownlint-wi2-mapsplice-roadmap-1-1-1.out
 make nixie 2>&1 | tee /tmp/make-nixie-wi2-mapsplice-roadmap-1-1-1.out
@@ -573,9 +573,9 @@ cargo test --workspace --all-targets --all-features --test roadmap_properties \
   2>&1 | tee /tmp/test-roadmap-properties-red-wi3-mapsplice-roadmap-1-1-1.out
 cargo test --workspace --all-targets --all-features --test roadmap_properties \
   2>&1 | tee /tmp/test-roadmap-properties-green-wi3-mapsplice-roadmap-1-1-1.out
-mdtablefix docs/execplans/roadmap-1-1-1.md \
+mdtablefix docs/execplans/1-1-1-specify-the-dependency-reference-predicate-in-code.md \
   2>&1 | tee /tmp/mdtablefix-wi3-mapsplice-roadmap-1-1-1.out
-markdownlint-cli2 --fix docs/execplans/roadmap-1-1-1.md \
+markdownlint-cli2 --fix docs/execplans/1-1-1-specify-the-dependency-reference-predicate-in-code.md \
   2>&1 | tee /tmp/markdownlint-fix-wi3-mapsplice-roadmap-1-1-1.out
 make markdownlint 2>&1 | tee /tmp/make-markdownlint-wi3-mapsplice-roadmap-1-1-1.out
 make nixie 2>&1 | tee /tmp/make-nixie-wi3-mapsplice-roadmap-1-1-1.out
@@ -613,7 +613,7 @@ Implementation steps:
    existing file.
 
 ```bash
-markdown_files="docs/execplans/roadmap-1-1-1.md docs/roadmap.md"
+markdown_files="docs/execplans/1-1-1-specify-the-dependency-reference-predicate-in-code.md docs/roadmap.md"
 if git diff --name-only -- docs/developers-guide.md \
   | grep -qx docs/developers-guide.md; then
   markdown_files="$markdown_files docs/developers-guide.md"
@@ -854,10 +854,10 @@ coderabbit review --agent
 Work item 4 evidence from 2026-07-01:
 
 ```plaintext
-mdtablefix docs/execplans/roadmap-1-1-1.md docs/roadmap.md docs/developers-guide.md
+mdtablefix docs/execplans/1-1-1-specify-the-dependency-reference-predicate-in-code.md docs/roadmap.md docs/developers-guide.md
   log: /tmp/mdtablefix-with-dev-guide-wi4-mapsplice-roadmap-1-1-1.out
   result: path-scoped formatting for changed Markdown files.
-markdownlint-cli2 --fix docs/execplans/roadmap-1-1-1.md docs/roadmap.md docs/developers-guide.md
+markdownlint-cli2 --fix docs/execplans/1-1-1-specify-the-dependency-reference-predicate-in-code.md docs/roadmap.md docs/developers-guide.md
   log: /tmp/markdownlint-fix-with-dev-guide-wi4-mapsplice-roadmap-1-1-1.out
   result: passed for 3 changed Markdown files.
 make markdownlint

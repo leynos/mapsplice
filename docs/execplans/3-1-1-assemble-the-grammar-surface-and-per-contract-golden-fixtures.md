@@ -434,9 +434,9 @@ Validation for this work item:
 
 ```bash
 set -o pipefail
-mdtablefix docs/execplans/roadmap-3-1-1.md \
+mdtablefix docs/execplans/3-1-1-assemble-the-grammar-surface-and-per-contract-golden-fixtures.md \
   2>&1 | tee /tmp/mdtablefix-mapsplice-roadmap-3-1-1-plan.out
-markdownlint-cli2 --fix docs/execplans/roadmap-3-1-1.md \
+markdownlint-cli2 --fix docs/execplans/3-1-1-assemble-the-grammar-surface-and-per-contract-golden-fixtures.md \
   2>&1 | tee /tmp/markdownlint-fix-mapsplice-roadmap-3-1-1-plan.out
 make all 2>&1 | tee /tmp/all-mapsplice-roadmap-3-1-1-plan.out
 make markdownlint 2>&1 | tee /tmp/markdownlint-mapsplice-roadmap-3-1-1-plan.out
@@ -502,13 +502,15 @@ set -o pipefail
 cargo test --workspace --all-targets --all-features --test roadmap_golden \
   2>&1 | tee /tmp/test-mapsplice-roadmap-3-1-1-contracts.out
 cp tests/fixtures/golden/f4_formatter_stability_smoke/expected.md \
-  /tmp/f4-formatter-stability-smoke-mapsplice-roadmap-3-1-1.md
-mdtablefix /tmp/f4-formatter-stability-smoke-mapsplice-roadmap-3-1-1.md \
+  /tmp/f4-formatter-stability-smoke-mapsplice-3-1-1-assemble-the-grammar-surface-and-per-contract-golden-fixtures.md
+mdtablefix \
+  /tmp/f4-formatter-stability-smoke-mapsplice-3-1-1-assemble-the-grammar-surface-and-per-contract-golden-fixtures.md \
   2>&1 | tee /tmp/mdtablefix-f4-mapsplice-roadmap-3-1-1-contracts.out
-markdownlint-cli2 --fix /tmp/f4-formatter-stability-smoke-mapsplice-roadmap-3-1-1.md \
+markdownlint-cli2 --fix \
+  /tmp/f4-formatter-stability-smoke-mapsplice-3-1-1-assemble-the-grammar-surface-and-per-contract-golden-fixtures.md \
   2>&1 | tee /tmp/markdownlint-fix-f4-mapsplice-roadmap-3-1-1-contracts.out
 diff -u tests/fixtures/golden/f4_formatter_stability_smoke/expected.md \
-  /tmp/f4-formatter-stability-smoke-mapsplice-roadmap-3-1-1.md \
+  /tmp/f4-formatter-stability-smoke-mapsplice-3-1-1-assemble-the-grammar-surface-and-per-contract-golden-fixtures.md \
   2>&1 | tee /tmp/diff-f4-mapsplice-roadmap-3-1-1-contracts.out
 git diff --name-only -z --diff-filter=ACMRT HEAD -- '*.md' \
   | xargs -0 -r mdtablefix \

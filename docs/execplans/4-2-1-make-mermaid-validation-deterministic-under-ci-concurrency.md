@@ -551,10 +551,10 @@ commit.
 
 ```bash
 mdtablefix docs/developers-guide.md docs/contributing.md docs/roadmap.md \
-  docs/execplans/roadmap-4-2-1.md \
+  docs/execplans/4-2-1-make-mermaid-validation-deterministic-under-ci-concurrency.md \
   2>&1 | tee /tmp/mdtablefix-wi2-mapsplice-roadmap-4-2-1.out
 markdownlint-cli2 --fix docs/developers-guide.md docs/contributing.md \
-  docs/roadmap.md docs/execplans/roadmap-4-2-1.md \
+  docs/roadmap.md docs/execplans/4-2-1-make-mermaid-validation-deterministic-under-ci-concurrency.md \
   2>&1 | tee /tmp/markdownlint-fix-wi2-mapsplice-roadmap-4-2-1.out
 ```
 

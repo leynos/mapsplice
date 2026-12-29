@@ -64,10 +64,11 @@ marks task 4.1.1 complete only after those tests prove the contract.
 - Stop and escalate if implementation requires a public API signature change,
   a new external dependency, or a change to the accepted roadmap grammar.
 - Stop and escalate if the audit needs changes outside these planned files:
-  `docs/execplans/roadmap-4-1-1.md`, `docs/roadmap.md`,
-  `tests/roadmap_golden/contracts.rs`, `tests/golden/assertions.rs`,
-  `tests/golden/case.rs`, `tests/golden/runner.rs`, `tests/fixtures/golden/*`,
-  `src/lib.rs`, `src/roadmap/ops/mod.rs`, `src/roadmap/parse/document.rs`,
+  `docs/execplans/4-1-1-audit-the-operations-for-fail-closed-behaviour.md`,
+  `docs/roadmap.md`, `tests/roadmap_golden/contracts.rs`,
+  `tests/golden/assertions.rs`, `tests/golden/case.rs`,
+  `tests/golden/runner.rs`, `tests/fixtures/golden/*`, `src/lib.rs`,
+  `src/roadmap/ops/mod.rs`, `src/roadmap/parse/document.rs`,
   `src/roadmap/parse/fragment.rs`, and `src/roadmap/render.rs`. The source
   files are listed because a failing audit may expose a real bug; tests and
   documentation remain the expected primary surface.
@@ -207,10 +208,10 @@ marks task 4.1.1 complete only after those tests prove the contract.
   render-failure case, and final gates were green.
 - [x] (2026-07-02T09:32:58Z) Fix round 1 complete: rebased
   `roadmap-4-1-1` onto `origin/main`, removing the branch-relative deletion of
-  `docs/execplans/roadmap-3-1-3.md`, `docs/issues/audit-3.1.3.md`, and
-  `tests/golden/format_gate.rs`; confirmed `docs/roadmap.md` keeps task 3.1.3
-  complete and `tests/golden/mod.rs` re-exports
-  `assert_gate_clean_rendered_output`.
+  `docs/execplans/3-1-3-assert-gate-clean-rendered-output.md`,
+  `docs/issues/audit-3.1.3.md`, and `tests/golden/format_gate.rs`; confirmed
+  `docs/roadmap.md` keeps task 3.1.3 complete and `tests/golden/mod.rs`
+  re-exports `assert_gate_clean_rendered_output`.
 
 ## Surprises & Discoveries
 
@@ -455,7 +456,8 @@ command. It must fail because `ExpectedError::AppendLevelMismatch` does not
 exist yet or because the assertion cannot match the actual append mismatch.
 Then add the enum mapping and rerun the focused command.
 
-Changed Markdown files for this work item: `docs/execplans/roadmap-4-1-1.md`,
+Changed Markdown files for this work item:
+`docs/execplans/4-1-1-audit-the-operations-for-fail-closed-behaviour.md`,
 `tests/fixtures/golden/f5_append_level_mismatch_failure/target.md`, and
 `tests/fixtures/golden/f5_append_level_mismatch_failure/fragment.md`.
 
@@ -547,9 +549,10 @@ temporarily skipping `parse_fragment` for one malformed-fragment case, removing
 one `validate_fragment_level` call, or returning `Ok(0)` before
 `rewrite_dependencies`.
 
-Changed Markdown files for this work item: `docs/execplans/roadmap-4-1-1.md`,
-every `target.md` and `fragment.md` under the fixture directories named above,
-and no optional snapshot files.
+Changed Markdown files for this work item:
+`docs/execplans/4-1-1-audit-the-operations-for-fail-closed-behaviour.md`, every
+`target.md` and `fragment.md` under the fixture directories named above, and no
+optional snapshot files.
 
 ### Work item 4: Add the durable render-failure case
 
@@ -596,7 +599,8 @@ temporary local mutation that moves `rewrite_utf8` above
 fail because the target changes. Revert the temporary mutation before any
 commit.
 
-Changed Markdown files for this work item: `docs/execplans/roadmap-4-1-1.md`,
+Changed Markdown files for this work item:
+`docs/execplans/4-1-1-audit-the-operations-for-fail-closed-behaviour.md`,
 `tests/fixtures/golden/f5_render_failure_in_place/target.md`, and
 `tests/fixtures/golden/f5_render_failure_in_place/fragment.md`.
 
@@ -633,7 +637,8 @@ Tests for this item are the failing focused matrix, render-failure, or staging
 test from work items 2 through 4 plus any new regression test needed to name
 the bug precisely. Do not weaken the test if it reveals a production defect.
 
-Changed Markdown files for this work item: `docs/execplans/roadmap-4-1-1.md`.
+Changed Markdown files for this work item:
+`docs/execplans/4-1-1-audit-the-operations-for-fail-closed-behaviour.md`.
 
 ### Work item 6: Reconcile documentation and roadmap status
 
@@ -652,7 +657,8 @@ Tests for this item are documentation gates plus the full repository gate. Use
 the explicit Markdown path list below for formatting, then run `make all`,
 `make markdownlint`, and `make nixie`.
 
-Changed Markdown files for this work item: `docs/execplans/roadmap-4-1-1.md` and
+Changed Markdown files for this work item:
+`docs/execplans/4-1-1-audit-the-operations-for-fail-closed-behaviour.md` and
 `docs/roadmap.md`. If, and only if, this work item also edits
 `docs/mapsplice-design.md`, `docs/developers-guide.md`, or
 `docs/users-guide.md`, add that literal path to the formatter command before
@@ -692,11 +698,11 @@ explicit paths:
 
 ```bash
 mdtablefix \
-  docs/execplans/roadmap-4-1-1.md \
+  docs/execplans/4-1-1-audit-the-operations-for-fail-closed-behaviour.md \
   tests/fixtures/golden/f5_append_level_mismatch_failure/target.md \
   tests/fixtures/golden/f5_append_level_mismatch_failure/fragment.md
 markdownlint-cli2 --fix \
-  docs/execplans/roadmap-4-1-1.md \
+  docs/execplans/4-1-1-audit-the-operations-for-fail-closed-behaviour.md \
   tests/fixtures/golden/f5_append_level_mismatch_failure/target.md \
   tests/fixtures/golden/f5_append_level_mismatch_failure/fragment.md
 ```
@@ -704,8 +710,8 @@ markdownlint-cli2 --fix \
 For work item 2, format only this explicit path:
 
 ```bash
-mdtablefix docs/execplans/roadmap-4-1-1.md
-markdownlint-cli2 --fix docs/execplans/roadmap-4-1-1.md
+mdtablefix docs/execplans/4-1-1-audit-the-operations-for-fail-closed-behaviour.md
+markdownlint-cli2 --fix docs/execplans/4-1-1-audit-the-operations-for-fail-closed-behaviour.md
 ```
 
 For work item 3, after creating every listed fixture file, format only these
@@ -713,7 +719,7 @@ explicit paths:
 
 ```bash
 mdtablefix \
-  docs/execplans/roadmap-4-1-1.md \
+  docs/execplans/4-1-1-audit-the-operations-for-fail-closed-behaviour.md \
   tests/fixtures/golden/f5_append_malformed_target_in_place/target.md \
   tests/fixtures/golden/f5_append_malformed_target_in_place/fragment.md \
   tests/fixtures/golden/f5_insert_malformed_target_in_place/target.md \
@@ -739,7 +745,7 @@ mdtablefix \
   tests/fixtures/golden/f5_delete_missing_addendum_anchor_in_place/target.md \
   tests/fixtures/golden/f5_dependency_rewrite_failure_in_place/target.md
 markdownlint-cli2 --fix \
-  docs/execplans/roadmap-4-1-1.md \
+  docs/execplans/4-1-1-audit-the-operations-for-fail-closed-behaviour.md \
   tests/fixtures/golden/f5_append_malformed_target_in_place/target.md \
   tests/fixtures/golden/f5_append_malformed_target_in_place/fragment.md \
   tests/fixtures/golden/f5_insert_malformed_target_in_place/target.md \
@@ -771,11 +777,11 @@ explicit paths:
 
 ```bash
 mdtablefix \
-  docs/execplans/roadmap-4-1-1.md \
+  docs/execplans/4-1-1-audit-the-operations-for-fail-closed-behaviour.md \
   tests/fixtures/golden/f5_render_failure_in_place/target.md \
   tests/fixtures/golden/f5_render_failure_in_place/fragment.md
 markdownlint-cli2 --fix \
-  docs/execplans/roadmap-4-1-1.md \
+  docs/execplans/4-1-1-audit-the-operations-for-fail-closed-behaviour.md \
   tests/fixtures/golden/f5_render_failure_in_place/target.md \
   tests/fixtures/golden/f5_render_failure_in_place/fragment.md
 ```
@@ -783,16 +789,16 @@ markdownlint-cli2 --fix \
 For work item 5, format only this explicit path:
 
 ```bash
-mdtablefix docs/execplans/roadmap-4-1-1.md
-markdownlint-cli2 --fix docs/execplans/roadmap-4-1-1.md
+mdtablefix docs/execplans/4-1-1-audit-the-operations-for-fail-closed-behaviour.md
+markdownlint-cli2 --fix docs/execplans/4-1-1-audit-the-operations-for-fail-closed-behaviour.md
 ```
 
 For work item 6, format only the explicit files edited by that work item. The
 minimum command is:
 
 ```bash
-mdtablefix docs/execplans/roadmap-4-1-1.md docs/roadmap.md
-markdownlint-cli2 --fix docs/execplans/roadmap-4-1-1.md docs/roadmap.md
+mdtablefix docs/execplans/4-1-1-audit-the-operations-for-fail-closed-behaviour.md docs/roadmap.md
+markdownlint-cli2 --fix docs/execplans/4-1-1-audit-the-operations-for-fail-closed-behaviour.md docs/roadmap.md
 ```
 
 If work item 6 edits another documentation file, append that existing literal
@@ -957,8 +963,8 @@ Planning evidence gathered in this round:
   `## roadmap-4-1-1...origin/main [ahead 9]`.
 - Fix round 1 branch diff:
   `git diff --name-status origin/main..HEAD` no longer lists deletions for
-  `docs/execplans/roadmap-3-1-3.md`, `docs/issues/audit-3.1.3.md`, or
-  `tests/golden/format_gate.rs`.
+  `docs/execplans/3-1-3-assert-gate-clean-rendered-output.md`,
+  `docs/issues/audit-3.1.3.md`, or `tests/golden/format_gate.rs`.
 - Fix round 1 format-gate verification:
   `tests/golden/mod.rs` contains `mod format_gate;` and
   `pub(crate) use format_gate::assert_gate_clean_rendered_output;`.

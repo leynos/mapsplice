@@ -92,8 +92,8 @@ Observable success is:
   a new external dependency, a changed accepted roadmap grammar, or a CLI
   workflow rewrite outside the existing parse/apply/render/write order.
 - The planned implementation may touch only these files:
-  `docs/execplans/roadmap-4-1-4.md`, `docs/roadmap.md`,
-  `src/roadmap/ops/sub_task.rs`, `src/roadmap/render.rs`,
+  `docs/execplans/4-1-4-fail-closed-on-renderer-model-invariant-breaches.md`,
+  `docs/roadmap.md`, `src/roadmap/ops/sub_task.rs`, `src/roadmap/render.rs`,
   `src/roadmap/render_tests.rs`, and `tests/roadmap_sub_tasks.rs`.
 - The verification checkpoint may read, but should not need to edit,
   `tests/roadmap_golden/contracts.rs` and
@@ -177,8 +177,9 @@ Observable success is:
   branch-local source and tests.
 - [x] (2026-07-02T17:17:37Z) Revised this plan for round 2.
 - [x] (2026-07-02T17:17:37Z) Formatted only
-  `docs/execplans/roadmap-4-1-4.md`, then validated the documentation change
-  with `make markdownlint` and `make nixie`.
+  `docs/execplans/4-1-4-fail-closed-on-renderer-model-invariant-breaches.md`,
+  then validated the documentation change with `make markdownlint` and
+  `make nixie`.
 - [x] (2026-07-02T17:34:10Z) Implementation approval was supplied by the
   df12-build roadmap workflow prompt for this execution round.
 - [x] (2026-07-02T17:34:10Z) Work Item 1 restored sub-task delete model
@@ -470,8 +471,8 @@ If this work item updates this ExecPlan with evidence before committing, format
 the changed plan file and run Markdown gates:
 
 ```bash
-mdtablefix docs/execplans/roadmap-4-1-4.md
-markdownlint-cli2 --fix docs/execplans/roadmap-4-1-4.md
+mdtablefix docs/execplans/4-1-4-fail-closed-on-renderer-model-invariant-breaches.md
+markdownlint-cli2 --fix docs/execplans/4-1-4-fail-closed-on-renderer-model-invariant-breaches.md
 make markdownlint | tee /tmp/markdownlint-delete-model-mapsplice-roadmap-4-1-4.out
 make nixie | tee /tmp/nixie-delete-model-mapsplice-roadmap-4-1-4.out
 ```
@@ -552,8 +553,8 @@ If this work item updates this ExecPlan with evidence before committing, format
 the changed plan file and run Markdown gates:
 
 ```bash
-mdtablefix docs/execplans/roadmap-4-1-4.md
-markdownlint-cli2 --fix docs/execplans/roadmap-4-1-4.md
+mdtablefix docs/execplans/4-1-4-fail-closed-on-renderer-model-invariant-breaches.md
+markdownlint-cli2 --fix docs/execplans/4-1-4-fail-closed-on-renderer-model-invariant-breaches.md
 make markdownlint | tee /tmp/markdownlint-renderer-invariant-mapsplice-roadmap-4-1-4.out
 make nixie | tee /tmp/nixie-renderer-invariant-mapsplice-roadmap-4-1-4.out
 ```
@@ -619,8 +620,8 @@ Update living documents:
 Format only the changed Markdown files. These paths exist at this point:
 
 ```bash
-mdtablefix docs/roadmap.md docs/execplans/roadmap-4-1-4.md
-markdownlint-cli2 --fix docs/roadmap.md docs/execplans/roadmap-4-1-4.md
+mdtablefix docs/roadmap.md docs/execplans/4-1-4-fail-closed-on-renderer-model-invariant-breaches.md
+markdownlint-cli2 --fix docs/roadmap.md docs/execplans/4-1-4-fail-closed-on-renderer-model-invariant-breaches.md
 ```
 
 Run final validation:

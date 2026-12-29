@@ -63,16 +63,17 @@ should be revisited if phase 7.1 dry-run reports show frequent renumber churn.
 ## Identity model
 
 The primary identity is a roadmap task anchor. The conventional ExecPlan path
-is:
+follows the branch name and includes the slugified task title:
 
 ```text
-docs/execplans/roadmap-<phase>-<step>-<task>.md
+docs/execplans/<phase>-<step>-<task>-<title-slug>.md
 ```
 
-For example, task `6.2.4` maps to:
+For example, task `6.2.4` maps to a filename beginning with its task number and
+followed by the slugified task title:
 
 ```text
-docs/execplans/roadmap-6-2-4.md
+docs/execplans/6-2-4-<title-slug>.md
 ```
 
 The initial implementation should treat addendum sub-tasks as review-required
@@ -125,8 +126,8 @@ The dry-run report lists proposed actions without changing files:
   "actions": [
     {
       "kind": "rename",
-      "from": "docs/execplans/roadmap-6-2-4.md",
-      "to": "docs/execplans/roadmap-6-2-5.md",
+      "from": "docs/execplans/6-2-4-<title-slug>.md",
+      "to": "docs/execplans/6-2-5-<title-slug>.md",
       "anchor_from": "6.2.4",
       "anchor_to": "6.2.5",
       "source_hash": "sha256:old-execplan",

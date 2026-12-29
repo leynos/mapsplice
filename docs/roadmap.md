@@ -578,7 +578,8 @@ review.
 - [ ] 7.1.1. Model roadmap-to-ExecPlan identity.
 
   - Requires 6.2.2.
-  - Define how task anchors map to `docs/execplans/roadmap-*.md` filenames,
+  - Define how task anchors map to branch-named
+    `docs/execplans/<phase>-<step>-<task>-<title-slug>.md` filenames,
     titles, references, and in-document roadmap citations.
   - See docs/execplan-renumbering-design.md.
   - Success: fixtures classify matching, missing, duplicate, conflicting,
