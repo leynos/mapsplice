@@ -795,7 +795,7 @@ independently of roadmap consumer migration and textual query syntax.
   - Reuse the bounded reader and sink from #338 and #340, landing their
     required primitives first. Follow the 6.2.1 envelope and keep 7.1.1
     identity external. Publish the library, CLI, guide and tagged fixtures.
-  - Success: file and stdin behavioural tests reproduce both golden reports,
+  - Success: file and stdin behavioural tests reproduce all golden reports,
     including two of four required milestones, reject excess input and
     distinguish unavailable evidence from zero. Exercise the consumer example
     against the release binary and record verification outcomes.

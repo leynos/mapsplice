@@ -153,8 +153,12 @@ override evidence. An empty value is malformed and multiple values ambiguous.
 3. Ignore unrelated entries including approval, verification and prose
    mentioning an ID later. Reserve an initial plain or inline-code `EP-M`
    prefix in either slot. Invalid tokens, missing titles or a reserved record
-   without a checkbox are malformed. Other timestamp and formatting styles are
-   outside the grammar. An ID behind unrecognized prose is never credited.
+   without a checkbox are malformed. Before ignoring a non-match, check the
+   first line for one leading parenthesized group starting with four digits and
+   a hyphen, ending at the first closing parenthesis. If a gap and a reserved
+   ID prefix follow this group but the timestamp does not match rule 2, return
+   `unsupported` with `unknown_timestamp` at the item. Never search arbitrary
+   prose for an ID.
 
 ### Reconciliation and failure precedence
 
@@ -164,6 +168,7 @@ in source order. Return one diagnostic for an unavailable result.
 1. Repeated canonical sections or status lines yield `ambiguous` with
    `duplicate_section` or `duplicate_status`. Invalid reserved syntax yields
    `malformed` with `invalid_declaration`, `invalid_record` or `empty_status`.
+   Apply `unknown_timestamp` next, before joining or counting.
 2. Without declarations, a leading ID record or a level-three ID heading
    outside the work section yields `unsupported` with `unknown_layout`.
    Otherwise a recognized Progress or work section yields `no_milestones` with
@@ -219,6 +224,12 @@ version independently of roadmap export.
   `no_required`, the orphan record for `orphan` and the first unexpected ID for
   `unknown_layout` if present. Consumers branch on codes, never prose.
 
+Compare the [date-only record](examples/execplan-status/unsupported.md) and
+[its diagnostic](examples/execplan-status/unsupported.json) with
+[an incidental reference](examples/execplan-status/zero.md) and
+[its zero count](examples/execplan-status/zero.json). Include both pairs in
+file and stdin golden tests.
+
 The following executable example runs today from the repository root with `jq`.
 In the delivery slice, pipe the command's successful stdout through the same
 filter and compare the complete output bytes with the fixture. This illustrates
@@ -273,7 +284,7 @@ Use `rstest` tables for sibling boundaries, policy decisions, ID tokens,
 timestamp shapes, optional markers, joins and failure precedence. Use
 `rstest-bdd` to run the real CLI against files and stdin, comparing exit, both
 streams, exact golden bytes, decoded invariants and untouched input. Include
-both examples, the Building case with the optional declaration and record
+all four examples, the Building case with the optional declaration and record
 removed (still two of four), a plain `- EP-M1. Done` bullet that must yield
 `malformed`, all four historical profiles, unrelated checks, approval, repeated
 and conflicting evidence, duplicate sections and IDs, missing and malformed
