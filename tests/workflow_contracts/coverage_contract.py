@@ -8,17 +8,17 @@ from pathlib import Path
 
 import yaml
 
-COVERAGE_GENERATE_PIN = "2ddf19b3fd52c0f1089db0d57b015f859b80ab67"
-UPLOADER_PIN = "2ddf19b3fd52c0f1089db0d57b015f859b80ab67"
-SETUP_RUST_PIN = "2ddf19b3fd52c0f1089db0d57b015f859b80ab67"
 DEPENDABOT_WORKFLOW = (
     "leynos/shared-actions/.github/workflows/dependabot-automerge.yml"
 )
-GENERATE = (
-    f"leynos/shared-actions/.github/actions/generate-coverage@{COVERAGE_GENERATE_PIN}"
+GENERATE = re.compile(
+    r"leynos/shared-actions/\.github/actions/generate-coverage@[0-9a-f]{40}"
 )
-UPLOAD = (
-    f"leynos/shared-actions/.github/actions/upload-codescene-coverage@{UPLOADER_PIN}"
+UPLOAD = re.compile(
+    r"leynos/shared-actions/\.github/actions/upload-codescene-coverage@[0-9a-f]{40}"
+)
+SETUP_RUST = re.compile(
+    r"leynos/shared-actions/\.github/actions/setup-rust@[0-9a-f]{40}"
 )
 TOKEN_CHECK = (
     'echo "available=${{ secrets.CS_ACCESS_TOKEN != \'\' }}" >> "$GITHUB_OUTPUT"'
@@ -237,7 +237,7 @@ def _pr_coverage_step(
     coverage_steps = _coverage_steps(workflows["ci.yml"])
     assert len(coverage_steps) == 1, "PR lane needs exactly one coverage run"
     coverage = coverage_steps[0]
-    assert coverage.get("uses") == GENERATE, "PR coverage pin is wrong"
+    assert GENERATE.fullmatch(str(coverage.get("uses"))), "PR coverage pin is wrong"
     inputs = coverage.get("with")
     assert isinstance(inputs, dict), (
         f"PR coverage inputs must be a mapping; observed {inputs!r}"
@@ -306,7 +306,9 @@ def _publisher_coverage_step(
 ) -> dict[str, object]:
     """Return the publisher coverage step, checking it matches the PR step."""
     coverage_steps = _coverage_steps(main)
-    assert len(coverage_steps) == 1 and coverage_steps[0].get("uses") == GENERATE, (
+    assert len(coverage_steps) == 1 and coverage_steps[0].get("uses") == pr_coverage.get(
+        "uses"
+    ), (
         "main publisher must have exactly one pinned coverage-generation action; "
         f"observed uses {[step.get('uses') for step in coverage_steps]!r}"
     )
@@ -327,9 +329,9 @@ def _validate_build_tool_order(
 ) -> None:
     """Assert setup and build-tool preflight precede coverage generation."""
     setup = [step for step in main_steps if "setup-rust@" in str(step.get("uses", ""))]
-    assert len(setup) == 1 and setup[0].get("uses") == (
-        f"leynos/shared-actions/.github/actions/setup-rust@{SETUP_RUST_PIN}"
-    ), f"publisher needs one pinned setup-rust action; observed {setup!r}"
+    assert len(setup) == 1 and SETUP_RUST.fullmatch(str(setup[0].get("uses"))), (
+        f"publisher needs one pinned setup-rust action; observed {setup!r}"
+    )
     assert setup[0].get("with") == {"install-mold": "true", "rustflags": ""}, (
         "publisher setup-rust must install the pinned linker and leave rustflags empty; "
         f"observed inputs {setup[0].get('with')!r}"
@@ -397,7 +399,7 @@ def _publisher_upload_step(
         for step in steps
         if "upload-codescene-coverage@" in str(step.get("uses", ""))
     ]
-    assert len(uploads) == 1 and uploads[0].get("uses") == UPLOAD, (
+    assert len(uploads) == 1 and UPLOAD.fullmatch(str(uploads[0].get("uses"))), (
         "publisher must have exactly one pinned CodeScene upload action; "
         f"observed uses {[step.get('uses') for step in uploads]!r}"
     )

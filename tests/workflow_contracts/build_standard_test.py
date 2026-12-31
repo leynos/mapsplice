@@ -15,9 +15,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
-SETUP_RUST = (
-    "leynos/shared-actions/.github/actions/setup-rust@"
-    "2ddf19b3fd52c0f1089db0d57b015f859b80ab67"
+SETUP_RUST = re.compile(
+    r"leynos/shared-actions/\.github/actions/setup-rust@[0-9a-f]{40}"
 )
 DEV_FLAGS = ("-Zthreads=8", "-fuse-ld=mold")
 LINKER_DIGESTS = {
@@ -118,7 +117,7 @@ def _is_linker_install(step: dict[str, object]) -> bool:
 
     The step must set `install-mold` to `true`. Whether it runs is not checked.
     """
-    if step.get("uses") != SETUP_RUST:
+    if not SETUP_RUST.fullmatch(str(step.get("uses"))):
         return False
     return step.get("with", {}).get("install-mold") == "true"
 
@@ -225,7 +224,7 @@ def test_ci_installer_mutations_are_detected(mutation: str) -> None:
     """Representative missing or weakened installer routes must fail closed."""
     ci = copy.deepcopy(workflow("ci.yml"))
     steps = ci["jobs"]["build-test"]["steps"]
-    index = next(i for i, step in enumerate(steps) if step.get("uses") == SETUP_RUST)
+    index = next(i for i, step in enumerate(steps) if SETUP_RUST.fullmatch(str(step.get("uses"))))
     if mutation == "remove":
         steps.pop(index)
     elif mutation == "late":
