@@ -771,3 +771,48 @@ can record progress without rewriting any surrounding prose.
     typed errors that state the item's unnumbered detail count and locate it;
     and a detail with nested bullets or paragraphs is ticked without
     disturbing them.
+
+## 9. Read declared ExecPlan progress
+
+### 9.1. Deliver a read-only milestone query
+
+Follow the [ExecPlan status design](execplan-status-design.md). The first two
+tasks unblock [Ishiban #208](https://github.com/leynos/ishiban/issues/208)
+independently of roadmap consumer migration and textual query syntax.
+
+- [ ] 9.1.1. Establish typed mdast queries and visibility.
+
+  - Requires 5.1.4.
+  - Qualify pinned child access with #335 and positions with #334. Exercise
+    bounded ordered queries, heading intervals and checklist projections
+    against real Markdown and an independent generated path oracle.
+  - Success: library tests distinguish direct and nested records and show
+    opaque examples cannot contribute matches in the supported fixtures.
+
+- [ ] 9.1.2. Ship ExecPlan status and versioned fixtures.
+
+  - Requires 9.1.1.
+  - Reuse the bounded reader and sink from #338 and #340, landing their
+    required primitives first. Follow the 6.2.1 envelope and keep 7.1.1
+    identity external. Publish the library, CLI, guide and tagged fixtures.
+  - Success: file and stdin behavioural tests reproduce both golden reports,
+    including two of four required milestones, reject excess input and
+    distinguish unavailable evidence from zero. Exercise the consumer example
+    against the release binary and record verification outcomes.
+
+- [ ] 9.1.3. Consolidate equivalent roadmap traversal.
+
+  - Requires 9.1.2.
+  - Coordinate #335 and #161. Migrate inspection before editing and remove
+    redundant traversal only where the visibility contract matches.
+  - Success: shared fixtures retain dependency locations, excluded content,
+    source bytes and exact roadmap JSON under inspection, edit and export.
+
+- [ ] 9.1.4. Evaluate additional plan conventions against consumer evidence.
+
+  - Requires 9.1.2.
+  - Collect rejected real plans and compare proposed recognition rules with
+    negative examples before widening the grammar.
+  - Success: record a compatibility decision for each candidate. Require
+    versioned fixtures and a consumer upgrade test for any accepted change.
+    Keep the macro experiment deferred until a separate use case exists.
