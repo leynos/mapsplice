@@ -93,10 +93,10 @@ fn task_array_mut(document: &mut serde_json::Value) -> TestResult<&mut Vec<serde
     document
         .get_mut("phases")
         .and_then(serde_json::Value::as_array_mut)
-        .and_then(|phases| phases.get_mut(0))
+        .and_then(|phases| phases.first_mut())
         .and_then(|phase| phase.get_mut("steps"))
         .and_then(serde_json::Value::as_array_mut)
-        .and_then(|steps| steps.get_mut(0))
+        .and_then(|steps| steps.first_mut())
         .and_then(|step| step.get_mut("tasks"))
         .and_then(serde_json::Value::as_array_mut)
         .ok_or_else(|| "the export should have an ordered task array".into())
