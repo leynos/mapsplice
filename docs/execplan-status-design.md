@@ -1,8 +1,21 @@
 # Read milestone status from one ExecPlan
 
-Proposed design for [#346](https://github.com/leynos/mapsplice/issues/346). The
-command below is a release target in [phase 9](roadmap.md), not a description
-of the installed CLI. The example JSON is available now.
+## Status and scope
+
+- **Status** — Proposed for
+  [#346](https://github.com/leynos/mapsplice/issues/346). The example JSON is
+  available now. The command is planned.
+- **Scope** — Read-only Markdown queries and a versioned projection of one
+  ExecPlan's declared milestones and completion evidence.
+- **Audience** — Mapsplice maintainers and Ishiban collector developers.
+- **Precedence** — The [roadmap](roadmap.md) governs phase 9 delivery and
+  the [users' guide](users-guide.md) governs released behaviour. The
+  [phase 6 design](validation-and-agent-output-design.md) defines shared exit
+  classes and diagnostic envelopes. The
+  [renumbering design](execplan-renumbering-design.md) governs plan identity.
+  Individual ExecPlans govern implementation steps within that scope.
+
+## Design goal
 
 A Building task with two checked records for four required declarations can show
 `2 / 4 milestones complete`. This measures what one revision of the plan says.
