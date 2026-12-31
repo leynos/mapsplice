@@ -1,0 +1,100 @@
+{
+  "schema_version": "1",
+  "kind": "mapsplice.execplan_status",
+  "plan_status": "BUILDING",
+  "state": "determinate",
+  "milestones": [
+    {
+      "id": "EP-M0",
+      "title": "Try a sample",
+      "required": false,
+      "completion": "complete",
+      "declaration": {
+        "line": 20,
+        "column": 1
+      },
+      "evidence": [
+        {
+          "checked": true,
+          "at": {
+            "line": 12,
+            "column": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "EP-M1",
+      "title": "Read input",
+      "required": true,
+      "completion": "complete",
+      "declaration": {
+        "line": 22,
+        "column": 1
+      },
+      "evidence": [
+        {
+          "checked": true,
+          "at": {
+            "line": 10,
+            "column": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "EP-M2",
+      "title": "Build index",
+      "required": true,
+      "completion": "complete",
+      "declaration": {
+        "line": 24,
+        "column": 1
+      },
+      "evidence": [
+        {
+          "checked": true,
+          "at": {
+            "line": 8,
+            "column": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "EP-M3",
+      "title": "Check output",
+      "required": true,
+      "completion": "open",
+      "declaration": {
+        "line": 26,
+        "column": 1
+      },
+      "evidence": [
+        {
+          "checked": false,
+          "at": {
+            "line": 11,
+            "column": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "EP-M4",
+      "title": "Publish",
+      "required": true,
+      "completion": "unrecorded",
+      "declaration": {
+        "line": 28,
+        "column": 1
+      },
+      "evidence": []
+    }
+  ],
+  "counts": {
+    "completed": 2,
+    "total": 4
+  },
+  "diagnostics": []
+}

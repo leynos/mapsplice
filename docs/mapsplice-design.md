@@ -62,6 +62,9 @@ plan in `docs/execplans/initial-tool.md`):
 
 ## 3. Architecture overview
 
+The [ExecPlan status proposal](execplan-status-design.md) describes a separate
+read-only projection and its shared Markdown traversal boundary.
+
 `mapsplice` is a pipeline from Markdown text to Markdown text through an
 explicit roadmap model. Only text nodes inside the model are ever rewritten,
 and only the supported grammar is ever rendered.

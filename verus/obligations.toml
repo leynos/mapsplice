@@ -638,6 +638,26 @@ mutations = []
 evidence = []
 
 [[claim]]
+id = "MDQ-SCOPE"
+title = "Open: ordered queries visit eligible paths once and exclude pruned subtrees"
+result_class = "open"
+recorded_result = "open"
+reviewed_by = ""
+completion_issue = 346
+description = "Roadmap 9.1.1 must connect the production cursor and policy to the ordered tree model. No proof exists."
+prerequisites = ["Faithful child slices and heading depths for a finite parsed tree."]
+
+[[claim]]
+id = "EP-COUNT"
+title = "Open: required milestone counts equal the unique checked intersection"
+result_class = "open"
+recorded_result = "open"
+reviewed_by = ""
+completion_issue = 346
+description = "Roadmap 9.1.2 must link the production join and checked fold to the ID relations. No proof exists."
+prerequisites = ["Classified declarations and evidence from the supported ExecPlan profile."]
+
+[[claim]]
 id = "PREFIX-LOCATION"
 title = "Open: a recognized prefix is canonical and ends after the exact separator"
 result_class = "open"

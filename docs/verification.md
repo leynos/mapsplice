@@ -549,3 +549,34 @@ for writing cannot fail with `ETXTBSY`.
   one record while surviving in the other.
 
 [`Position`]: https://docs.rs/markdown/1.0.0/markdown/unist/struct.Position.html
+
+## Proposed ExecPlan status obligations
+
+[Phase 9](execplan-status-design.md) introduces no proved claim yet. Both
+obligations below are pending. Register open obligations in the manifest alone.
+Add claim-table rows only once each non-open result has the evidence its
+category requires, including linkage to the production executable.
+
+- `MDQ-SCOPE` should refine the production cursor and visibility decisions
+  against a finite ordered tree of indexed paths. Given faithful child slices
+  and heading depths, prove by remaining siblings and subtree size that
+  admitted traversal emits each eligible path once in preorder, stops at the
+  section boundary and never enters a pruned subtree. Budget refusal cannot
+  produce success. Mutate the boundary comparison and descend into a quotation
+  to demonstrate detection.
+- `EP-COUNT` should refine the production join and checked fold against
+  finite ID relations. Given classified records, establish uniqueness before
+  aggregation, rejection of contradictions and equality to the cardinality of
+  required IDs intersected with checked IDs. Prove the prefix invariant that
+  completed never exceeds required and arithmetic cannot wrap on admitted
+  input. Count an optional ID, accept a duplicate and flip a check in separate
+  negative controls.
+
+Use the same executable bodies for Verus and ordinary builds. Trace the public
+status call through those bodies and exercise the CLI with each mutation. Trust
+Markdown parsing, accessor fidelity, token classification, positions and
+serialization only at explicit adapter boundaries covered by fixtures. Reuse
+issue #155 for production linkage, #161 for dependency recognition and #167 for
+validation and export work. None proves the ExecPlan grammar or the parser. Any
+future selector proof needs its own
+[correspondence boundary](mdast-query-grammar.md).

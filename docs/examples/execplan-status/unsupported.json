@@ -1,0 +1,19 @@
+{
+  "schema_version": "1",
+  "kind": "mapsplice.execplan_status",
+  "plan_status": null,
+  "state": "unsupported",
+  "milestones": [],
+  "counts": null,
+  "diagnostics": [
+    {
+      "code": "unknown_timestamp",
+      "at": {
+        "line": 5,
+        "column": 1
+      },
+      "related": null,
+      "help": "Use (YYYY-MM-DD HH:MMZ) or omit the timestamp."
+    }
+  ]
+}
