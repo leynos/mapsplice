@@ -104,17 +104,25 @@ NIXIE_RENDERER_THREADS ?= 1
 NIXIE_MAX_CONCURRENCY ?= 1
 NIXIE_FLAGS ?= -j $(NIXIE_MAX_CONCURRENCY)
 NIXIE_PATHS ?= $(shell git ls-files '*.md')
+# Every uv call goes through the vendored helper, which cleans the environment,
+# uses the global uv cache, runs offline first and goes online at most once. See
+# https://github.com/leynos/shared-actions/tree/main/uv_gate for the contract.
+# Called directly: typos-config-builder at a release tag, which the spelling
+# baseline requires.
+UV_GATE ?= python3 scripts/uv_gate.py
 UV ?= uv
-UV_ENV = UV_CACHE_DIR=.uv-cache UV_TOOL_DIR=.uv-tools
+# The helper finds uv on PATH, so a caller's UV=/path/to/uv is honoured by putting
+# that uv's directory first on PATH for every recipe.
+export PATH := $(if $(findstring /,$(UV)),$(patsubst %/,%,$(dir $(UV))):)$(PATH)
 TYPOS_CONFIG_BUILDER_VERSION ?= v0.1.3
-TYPOS_CONFIG_BUILDER = $(UV_ENV) $(UV) tool run --python 3.14 --from \
+TYPOS_CONFIG_BUILDER = $(UV) tool run --python 3.14 --from \
 	"git+https://github.com/leynos/typos-config-builder.git@$(TYPOS_CONFIG_BUILDER_VERSION)" \
 	typos-config-builder
 RG ?= rg
 # `rust-prover-tools` is pinned to a commit, not a release: it resolves the
 # Verus download, checksum, and invocation, and CI must get the same runner the
 # proofs were developed against. `uvx` runs it from a cached environment.
-PROVER_TOOLS ?= uvx --from git+https://github.com/leynos/rust-prover-tools@$(shell cat tools/rust-prover-tools/REF) prover-tools
+PROVER_TOOLS ?= $(UV_GATE) tool --from git+https://github.com/leynos/rust-prover-tools@$(shell cat tools/rust-prover-tools/REF) -- prover-tools
 # The pinned Verus release refuses to run under a rustup-managed toolchain
 # override, and this repository pins `nightly-2026-03-26` in
 # `rust-toolchain.toml`. The override is cleared for the proof run only; cargo
@@ -229,7 +237,7 @@ INTERROGATE_TARGETS ?= scripts tests
 # Level 2 prints a MISSED row per undocumented definition, which the
 # `interrogate` target fails on: the rounded percentage alone passes a lone gap.
 INTERROGATE_FLAGS ?= -vv --no-color --ext pyi --fail-under 100
-INTERROGATE = $(UV_ENV) $(UV) tool run --python 3.13 --from 'interrogate==$(INTERROGATE_VERSION)' interrogate
+INTERROGATE = $(UV_GATE) tool --python 3.13 --from 'interrogate==$(INTERROGATE_VERSION)' -- interrogate
 
 # CI runs this target after its uv setup step, since the Rust lint job has no
 # uv. `grep` reads the whole report, so an early exit cannot break the pipe.
