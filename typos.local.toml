@@ -38,6 +38,9 @@ accepted = []
 # marker interfaces.
 # NO_COLOR is the standard environment variable controlling child output.
 ignore = [
+  # The vendored uv_gate.py names uv's colour variables; the file is
+  # byte-for-byte canonical, so exempt those two names.
+  '\b(NO|FORCE)_COLOR\b',
     '\("mold", "mold 2\.41\.0 \(test\)"\),',
     'if missing_tool != "mold":',
     '\.env\("NO_COLOR", "1"\)',
