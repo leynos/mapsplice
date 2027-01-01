@@ -59,6 +59,7 @@ extend-ignore-re = [
     "\\.mold-\\{version\\}-\\{digest\\}",
     "\\b(?:background|theme)_color\\b",
     "\\b(?:carousel|dropdown|footer|indicator|items|navbar|toast)-center\\b",
+    "\\b(NO|FORCE)_COLOR\\b",
     "\\bAppFactory<Ser\\b",
     "\\bCARGO_TERM_COLOR\\b",
     "\\bartifact-(?:name|server-path)\\b",
