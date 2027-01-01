@@ -1,6 +1,6 @@
 # Share checked source coordinates (#334)
 
-Status: DRAFT
+Status: APPROVED
 
 ## Purpose / big picture
 
@@ -56,7 +56,7 @@ advanced with a test probe for repeated and increasing offsets.
 ## Progress
 
 - [x] (2026-12-31 15:00Z) Compared existing conventions and proof risks.
-- [ ] Obtain explicit owner approval.
+- [x] Obtain explicit owner approval.
 - [ ] EP-M1. Establish the checked primitive.
 - [ ] EP-M2. Migrate equivalent callers and verify preservation.
 
@@ -70,6 +70,9 @@ distinct scalar count.
 
 - 2026-12-31. Separate physical terminator width from the point at which a
   caller advances the line. Reuse checked line starts only where equivalent.
+- 2027-01-01. Owner approved this plan and its tolerance budget and directed
+  implementation to begin. The approved implementation base is `1157805`
+  (branch `plan-334-share-source-coordinates`, PR #352).
 
 ## Verification plan
 
