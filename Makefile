@@ -284,8 +284,8 @@ check-domain-purity: check-ripgrep ## Verify the roadmap domain reaches no infra
 	@RG='$(RG)' scripts/check-domain-purity.sh .
 
 check-prover-tools: ## Verify the configured prover-tools runner is available
-	@command -v "$(firstword $(PROVER_TOOLS))" >/dev/null 2>&1 || { \
-		echo "prover-tools runner ($(firstword $(PROVER_TOOLS))) is required for Verus verification" >&2; \
+	@command -v "$(firstword $(PROVER_TOOLS))" >/dev/null 2>&1 && command -v "$(UV)" >/dev/null 2>&1 || { \
+		echo "prover-tools runner ($(firstword $(PROVER_TOOLS)) and $(UV)) is required for Verus verification" >&2; \
 		exit 1; \
 	}
 
