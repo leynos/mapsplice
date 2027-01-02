@@ -98,20 +98,22 @@ counts scalars.
 
 The plan's code and configuration tolerances are exceeded. The implementation
 base named at approval, `1157805`, is the pre-rebase planning commit on the
-older main `144c0b4`; the branch was replayed onto `acc8109` as `473ce62` with
-the same plan text, so the attributable delta is `acc8109..HEAD` excluding
-ExecPlans. Measured there at `edea9dd`: 2,199 net code lines (production,
-tests, fixtures, proofs and scripts, including the ledger fixture; 2,130 if the
-ledger fixture is treated as documentation), 277 configuration lines
-(`verus/obligations.toml`) and 115 documentation lines (`docs/`). The earlier
-figures (about 1,752 code, 298 configuration and 148 documentation) were
-measured at `8dcf087`/`013f287`, before the round-three assessments required
-the derived theorems (124 lines), the independent byte-visit hook and test (75
-lines), the `first_ending` classifier tests (47 lines) and the escape/entity
-proptest (63 lines) — 342 net code lines implementing the approved verification
-plan. Configuration exceeds its budget because the four coordinate claims, six
-witnesses and two mutation controls each carry their full recorded fields, and
-the historical classifier fixture total is retained.
+older main `144c0b4`; the branch was replayed onto `acc8109` as `473ce62`
+carrying the same draft plan text as `1157805` (approval commit `7f05302` then
+added the `APPROVED` status and approval entry), so the attributable delta is
+`acc8109..HEAD` excluding ExecPlans. Measured there at `edea9dd`: 2,199 net
+code lines (production, tests, fixtures, proofs and scripts, including the
+ledger fixture; 2,130 if the ledger fixture is treated as documentation), 277
+configuration lines (`verus/obligations.toml`) and 115 documentation lines
+(`docs/`). The earlier figures (about 1,752 code, 298 configuration and 148
+documentation) were measured at `8dcf087`/`013f287`, before the round-three
+assessments required the derived theorems (124 lines), the independent
+byte-visit hook and test (75 lines), the `first_ending` classifier tests (47
+lines) and the escape/entity proptest (63 lines) — 342 net code lines
+implementing the approved verification plan. Configuration exceeds its budget
+because the four coordinate claims, six witnesses and two mutation controls
+each carry their full recorded fields, and the historical classifier fixture
+total is retained.
 
 Options considered:
 
