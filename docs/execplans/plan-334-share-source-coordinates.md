@@ -1,6 +1,6 @@
 # Share checked source coordinates (#334)
 
-Status: APPROVED
+Status: COMPLETE
 
 ## Purpose / big picture
 
@@ -291,3 +291,8 @@ ledger. The separate issue-334 WIP worktree remains untouched.
 
 Initial prerequisite plan for 9.1.1. Review this contract independently of
 wider roadmap migration.
+
+2027-01-02. Marked the plan `COMPLETE` once EP-M1 and EP-M2 landed in pull
+request #352 and the acceptance evidence, outcomes and recorded tolerance
+deviation were reconciled in this document. No remaining work is in scope for
+this plan.

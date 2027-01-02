@@ -2,7 +2,7 @@
 
 use proptest::prelude::*;
 
-use super::{SourceLocation, tests::expected_dependency_location};
+use super::{SourceLocation, tests::DependencyOracle};
 
 /// A generated source containing endings, tabs and multibyte scalars.
 fn coordinate_source() -> impl Strategy<Value = String> {
@@ -51,7 +51,7 @@ proptest! {
                 offset,
                 source,
             );
-            let dependency = expected_dependency_location(&source, offset);
+            let dependency = DependencyOracle::new(&source).location_at(offset);
             prop_assert_eq!(
                 actual,
                 Some(dependency),
@@ -74,7 +74,7 @@ proptest! {
             .collect();
         let batch = super::fold_offsets(&start, &source, &offsets);
         for (offset, actual) in offsets.into_iter().zip(batch) {
-            let expected = expected_dependency_location(&source, offset);
+            let expected = DependencyOracle::new(&source).location_at(offset);
             prop_assert_eq!(actual, Some(expected), "offset {} of {:?}", offset, source);
             prop_assert_eq!(
                 super::fold_offsets(&start, &source, &[offset]),
