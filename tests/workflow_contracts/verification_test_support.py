@@ -88,6 +88,22 @@ def fixture_exit(name: str) -> int:
     raise AssertionError(f"no provenance entry for fixture {name}")
 
 
+def captured_proof_root(directory: Path) -> Path:
+    """Pair archived classifier output with the module totals at capture time.
+
+    The fixtures under `tests/data/verus_output/` were captured against an
+    older manifest count, so classifying them against the live manifest would
+    report a conservation mismatch rather than the captured outcome. This
+    stages the proof entry points and the historical totals in `directory`.
+    """
+    proof = directory / "verus"
+    proof.mkdir(parents=True, exist_ok=True)
+    for module in ("lib.rs", "smoke.rs"):
+        shutil.copyfile(ROOT / "verus" / module, proof / module)
+    shutil.copyfile(FIXTURES / "captured_modules.toml", proof / "obligations.toml")
+    return directory
+
+
 def classify(
     tmp_path: Path,
     fixture: str,
@@ -97,7 +113,9 @@ def classify(
     """Classify one fixture through a fake runner."""
     status = fixture_exit(fixture) if exit_code is None else exit_code
     command = fixture_runner(tmp_path, fixture, status)
-    return run_gate(["classify", *arguments, "--", *command])
+    return run_gate(
+        ["classify", *arguments, "--", *command], cwd=captured_proof_root(tmp_path)
+    )
 
 
 def copy_repository(tmp_path: Path) -> Path:

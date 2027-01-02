@@ -104,6 +104,10 @@ pub struct FakeProverTools {
     path: Utf8PathBuf,
     /// The NUL-separated invocation log.
     log_path: Utf8PathBuf,
+    /// Wrapper that pairs captured fixtures with the captured module totals.
+    gate_path: Utf8PathBuf,
+    /// Root holding the captured module totals and proof files.
+    captured_root: Utf8PathBuf,
     /// The fixture-selection mode.
     mode: &'static str,
 }
@@ -153,6 +157,12 @@ impl FakeProverTools {
                 "FAKE_PROVER_TOOLS_FIXTURES",
                 manifest_dir().join("tests/data/verus_output"),
             )
+            .env("VERIFICATION_GATE", format!("bash {}", self.gate_path))
+            .env(
+                "FAKE_GATE_SCRIPT",
+                manifest_dir().join("scripts/verification_gate.py"),
+            )
+            .env("FAKE_CAPTURED_ROOT", &self.captured_root)
             .env_remove("MAKEFLAGS")
             .env_remove("MFLAGS")
             .env_remove("MAKELEVEL");
@@ -207,6 +217,44 @@ cat "$fixtures/$fixture"
 exit "$code"
 "#;
 
+/// Wrapper that pairs captured fixtures with their captured module totals.
+///
+/// The fixtures under `tests/data/verus_output/` were captured when
+/// `verus/lib.rs` accounted for an older number of verified items. The wrapper
+/// injects the staged root as `--repo-root` so the classifier reads
+/// `captured_modules.toml` rather than the live manifest.
+const FAKE_VERIFICATION_GATE: &str = r#"#!/usr/bin/env bash
+set -euo pipefail
+gate="${FAKE_GATE_SCRIPT:?}"
+root="${FAKE_CAPTURED_ROOT:?}"
+subcommand="${1:?}"
+shift
+exec python3 -I "$gate" "$subcommand" --repo-root "$root" "$@"
+"#;
+
+/// Stage the captured module totals beside the proof files for the harness.
+///
+/// # Errors
+///
+/// Returns an error when the scratch tree cannot be populated.
+fn stage_captured_root(directory: &Utf8Path) -> TestResult<Utf8PathBuf> {
+    let handle = open_dir(directory)?;
+    handle.create_dir_all("captured/verus")?;
+    for (destination, source) in [
+        ("captured/verus/lib.rs", "verus/lib.rs"),
+        ("captured/verus/smoke.rs", "verus/smoke.rs"),
+        (
+            "captured/verus/obligations.toml",
+            "tests/data/verus_output/captured_modules.toml",
+        ),
+    ] {
+        handle
+            .write(destination, read_repo_file(source)?)
+            .map_err(|error| format!("write captured {destination}: {error}"))?;
+    }
+    Ok(directory.join("captured"))
+}
+
 /// Create a fake `prover-tools` runner that serves the captured fixtures.
 ///
 /// # Errors
@@ -218,16 +266,26 @@ pub fn fake_prover_tools(mode: &'static str) -> TestResult<FakeProverTools> {
     let handle = open_dir(root)?;
     let path = root.join("prover-tools");
     let log_path = root.join("prover-tools.log");
+    let gate_path = root.join("verification-gate");
     handle
         .write("prover-tools", FAKE_PROVER_TOOLS)
         .map_err(|error| format!("write fake prover-tools runner: {error}"))?;
     handle
         .set_permissions("prover-tools", Permissions::from_mode(0o755))
         .map_err(|error| format!("make fake prover-tools runner executable: {error}"))?;
+    handle
+        .write("verification-gate", FAKE_VERIFICATION_GATE)
+        .map_err(|error| format!("write fake verification gate: {error}"))?;
+    handle
+        .set_permissions("verification-gate", Permissions::from_mode(0o755))
+        .map_err(|error| format!("make fake verification gate executable: {error}"))?;
+    let captured_root = stage_captured_root(root)?;
     Ok(FakeProverTools {
         _directory: directory,
         path,
         log_path,
+        gate_path,
+        captured_root,
         mode,
     })
 }

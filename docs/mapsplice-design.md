@@ -786,3 +786,27 @@ optional, is recorded in
 [ADR 0002](adrs/adr-0002-in-place-checkbox-completion.md); ordinal addressing
 for unnumbered details is recorded in
 [ADR 0030](adrs/adr-0030-unnumbered-checkbox-detail-completion.md).
+
+## Source coordinate conventions
+
+Malformed-prefix and dependency diagnostics share the forward coordinate kernel
+in `src/roadmap/source_span_kernel.rs`, which expands the shared
+`source_coordinate_*` macros beside it. Offsets denote the prefix before a
+byte, including the empty prefix at zero and the whole string at EOF. The LF of
+a CRLF pair still belongs to the preceding line for classification, matching
+`markdown::Location`; the legacy dependency locator advances at the CR and
+suppresses that LF. Both lone CR and LF end a line, and a non-boundary offset
+has no location. Prefix columns count bytes, while dependency columns expand
+tabs to four-column stops; sorted offsets share one scan. Raw alignment and
+decoded fallback keep their own conventions at the adapter in
+`src/roadmap/source_location.rs`.
+
+Completion uses `checked_line_start` for both final-line wrap width and hanging
+indent and counts Unicode scalar values. `first_ending` in
+`src/roadmap/source_location.rs` selects the first physical ending (CRLF, lone
+CR or LF) for newly inserted content, defaulting to LF. Definition slicing and
+rescue use the checked line start and each original line's ending at every
+splice boundary, so mixed endings keep their authored bytes. The retired local
+scans are `FoldCursor` and the duplicate `location_at` in
+`src/roadmap/parse/classification.rs`, and `detect_line_ending` in
+`src/roadmap/ops/complete_suffix.rs`; their callers now use the shared kernel.

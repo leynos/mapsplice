@@ -644,6 +644,22 @@ mode of the same text. `original_position_source`, `task_item_sources` and the
 line-start adapter in `src/roadmap/source_preservation.rs` call only its total
 entry points, so no caller validates an offset before handing it over.
 
+The source-coordinate kernel is the shared owner for forward line and column
+advancement. `src/roadmap/source_location.rs` owns the two adapters:
+`location_at` asks for `LineAdvance::AtLf` with `ColumnWidth::Bytes`, matching
+`markdown::Location`, and `fold_offsets` asks for `LineAdvance::AtCr` with
+`ColumnWidth::TabStops` for dependency diagnostics. Callers that need a line
+start for slicing or indentation use `checked_line_start` from the span kernel,
+and callers that need the first ending of a document use `first_ending`. Do not
+add another local newline or tab scan; add a convention argument at the kernel
+boundary if a genuinely new observation point is required, and record the
+change in the verification ledger with a witness. The reuse boundary is
+domain-only: the macro files live under `src/roadmap/` and the proof reaches
+into them from `verus/lib.rs`; no production module names `verus/`. The retired
+paths are `FoldCursor`, the duplicate `location_at` in
+`src/roadmap/parse/classification.rs`, and `detect_line_ending` in
+`src/roadmap/ops/complete_suffix.rs`.
+
 `TaskEntry::body_children_mut` in `src/roadmap/model_task_entry.rs` is what
 lets a rewrite reach a `Requires` clause in a nested task-body bullet: it
 exposes the task's structural child sequence, which is where the parser drains

@@ -23,6 +23,13 @@
 //! `checked_line_start`, `checked_line_span`, `extract_span`,
 //! `extract_line_span` and `task_item_spans` are the public surface, and
 //! each validates its inputs before reaching a precondition-bearing callee.
+//!
+//! The same module also owns the shared source-coordinate kernel: one
+//! physical terminator classification, the checked one-byte coordinate
+//! advance over one-based line and column, and the single-pass fold of sorted
+//! requested offsets. Callers choose `LineAdvance` and `ColumnWidth`
+//! explicitly, so byte columns, tab-expanded columns, and the two CRLF
+//! observation points stay distinguishable at the call site.
 
 // The macro definitions live beside this module. `verus/lib.rs` includes the
 // same files and invokes the verified modes, so the two builds expand one text.
@@ -32,10 +39,21 @@ include!("verified_function.macro.rs");
 include!("source_span_types.macro.rs");
 include!("source_span_kernel.macro.rs");
 include!("task_item_span_kernel.macro.rs");
+include!("source_coordinate_types.macro.rs");
+include!("source_coordinate_kernel.macro.rs");
+include!("source_coordinate_batch_request_kernel.macro.rs");
+include!("source_coordinate_batch_positions_kernel.macro.rs");
 
 source_span_kernel!(exec);
 task_item_span_kernel!(exec);
+source_coordinate_kernel!(exec);
+source_coordinate_batch_request_kernel!(exec);
+source_coordinate_batch_positions_kernel!(exec);
 
 #[cfg(test)]
 #[path = "source_span_kernel_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "source_coordinate_kernel_tests.rs"]
+mod coordinate_tests;

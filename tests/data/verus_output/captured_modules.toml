@@ -1,0 +1,21 @@
+# Historical module expectations for the captures in provenance.toml.
+#
+# The fixtures beside this file were captured from the pinned Verus release
+# when `verus/lib.rs` accounted for 46 verified items. Recapturing is reserved
+# for a Verus pin bump, so the classifier tests pair the archived output with
+# the module totals it was captured under rather than with the live manifest.
+[[module]]
+path = "verus/lib.rs"
+make_target = "verus"
+expected_verified = 46
+proof_total = 46
+expected_errors = 0
+
+[[module]]
+path = "verus/smoke.rs"
+make_target = "verus-selftest"
+expected_verified = 0
+proof_total = 1
+expected_errors = 1
+expected_function = "smoke_must_fail"
+expected_obligation_text = "assertion failed"

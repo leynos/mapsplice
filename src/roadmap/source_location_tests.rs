@@ -103,12 +103,9 @@ fn batch_mapping_falls_back_for_invalid_ranges() {
     let batched = source_locations_at(&text, Some(source), &ranges);
     assert_eq!(
         batched,
-        vec![
-            Some(SourceLocation { line: 3, column: 2 }),
-            Some(SourceLocation { line: 3, column: 6 }),
-            None,
-        ],
-        "invalid ranges should fall back independently to decoded-value columns"
+        vec![None, Some(SourceLocation { line: 3, column: 6 }), None,],
+        "a range inside a scalar has no location, while an in-range boundary falls back \
+         independently"
     );
 }
 
@@ -323,4 +320,46 @@ proptest! {
         prop_assert_eq!(location.line, 4);
         prop_assert_eq!(location.column, indent + 5);
     }
+}
+
+/// Compute the dependency location for `offset` from an independent line
+/// partition that advances at the CR of a CRLF pair.
+pub(super) fn expected_dependency_location(source: &str, offset: usize) -> SourceLocation {
+    let prefix = source
+        .get(..offset)
+        .expect("the oracle is called at character boundaries");
+    let line = 1 + prefix
+        .bytes()
+        .enumerate()
+        .filter(|&(index, byte)| match byte {
+            b'\n' => prefix.as_bytes().get(index.wrapping_sub(1)) != Some(&b'\r'),
+            b'\r' => true,
+            _ => false,
+        })
+        .count();
+    let line_start = prefix
+        .bytes()
+        .rposition(|byte| byte == b'\r' || byte == b'\n')
+        .map_or(0, |index| index + 1);
+    let line_prefix = source
+        .get(line_start..offset)
+        .expect("the line start is a character boundary");
+    SourceLocation {
+        line,
+        column: expanded_column(line_prefix),
+    }
+}
+
+/// Independent tab-expanded column for a dependency prefix.
+pub(super) fn expanded_column(line: &str) -> usize {
+    let mut column = 1usize;
+    for byte in line.bytes() {
+        if byte == b'\t' {
+            // Advance to the next four-column stop without integer division.
+            column = ((column + 3) & !3) + 1;
+        } else {
+            column += 1;
+        }
+    }
+    column
 }

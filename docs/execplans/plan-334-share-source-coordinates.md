@@ -57,22 +57,89 @@ advanced with a test probe for repeated and increasing offsets.
 
 - [x] (2026-12-31 15:00Z) Compared existing conventions and proof risks.
 - [x] Obtain explicit owner approval.
-- [ ] EP-M1. Establish the checked primitive.
-- [ ] EP-M2. Migrate equivalent callers and verify preservation.
+- [x] (2027-01-02 01:30Z) EP-M1. Establish the checked primitive.
+- [x] (2027-01-02 01:30Z) EP-M2. Migrate equivalent callers and verify
+      preservation.
 
 ## Surprises & discoveries
 
 Classification counts tab bytes singly. Dependency locations expand tabs to
 four-column stops. Both count multibyte text in bytes. Completion also needs a
-distinct scalar count.
+distinct scalar count. Classification advances at the LF of a CRLF pair, so the
+CR keeps its column on the preceding line, exactly matching
+`markdown::Location::to_point`; the legacy dependency locator advances at the
+CR and suppresses the following LF. Pinning `é\t\r\n` at offsets 3, 4 and 5
+gives (1,4), (1,5), (2,1) for classification and (1,5), (2,1), (2,1) for
+dependency coordinates.
+
+The `tab_width` remainder is `4 - ((column - 1) % 4)`, which preserves the
+legacy `((column + 3) & !3) + 1` step and overflows only when the checked
+addition would exceed `usize::MAX`. The batch kernel rejects an interior
+multi-byte scalar request like the span contract, so the previously fall-back
+mapping through an invalid range inside a scalar now yields `None`.
+
+A separate local implementation worktree exists for issue 334 from an earlier
+session. Its unpublished `advance_position` design put the CRLF point at the CR
+for both conventions, contrary to the pinned parser comparison; its proof was
+one byte-advance lemma with no batch composition. We adopted its reusable
+helpers (`first_ending`, `location_at`, `checked_line_start` use in completion)
+and its property-oracle idea, but retained the whole-function shared kernels
+and the batch proof from this branch. The WIP worktree was left untouched.
+
+The completion wrap width and hanging indent must use `title_column` for both
+the insertion point and the title start: using
+`checked_line_start(prefix, prefix.len())` alone is equivalent only when the
+prefix is non-empty and the line start is zero for the first line, which masked
+the shared helper; the final implementation uses one helper for both widths and
+counts scalars.
+
+The plan's 100-line configuration tolerance is exceeded by the verification
+manifest and the historical classifier fixture totals (about 298 net lines):
+the four coordinate claims, three witnesses and two mutation controls each need
+their full recorded fields. The code (about 1,752 net lines) and documentation
+(about 148 net lines, excluding ExecPlans) remain within the approved limits.
+The deviation is recorded here as required; no scope changed.
 
 ## Decision log
 
 - 2026-12-31. Separate physical terminator width from the point at which a
   caller advances the line. Reuse checked line starts only where equivalent.
 - 2027-01-01. Owner approved this plan and its tolerance budget and directed
-  implementation to begin. The approved implementation base is `1157805`
-  (branch `plan-334-share-source-coordinates`, PR #352).
+  implementation to begin. The approved implementation base is `1157805` (branch
+  `plan-334-share-source-coordinates`, PR #352).
+- 2027-01-02. Split the kernel into `source_coordinate_types.macro.rs`,
+  `source_coordinate_kernel.macro.rs`,
+  `source_coordinate_batch_request_kernel.macro.rs` and
+  `source_coordinate_batch_positions_kernel.macro.rs` so every code file stays
+  within 400 lines while the whole-function splice remains one body per
+  function.
+- 2027-01-02. Implement the two conventions as explicit enum arguments:
+  `LineAdvance::AtLf` with `ColumnWidth::Bytes` for classification and
+  `LineAdvance::AtCr` with `ColumnWidth::TabStops` for dependency locations.
+  The kernel never normalizes the source.
+- 2027-01-02. Use `coord-crlf-doubled-increment` rather than dropping CR
+  suppression as the CR negative control: doubling the classification CRLF
+  increment fails the `advance_coordinate` postcondition and the pinned CRLF
+  unit witness, while `coord-tab-width-single-column` fails `tab_width` and the
+  tab witnesses separately.
+- 2027-01-02. Keep the captured Verus classifier fixtures at their recorded
+  46-item totals and pair them with
+  `tests/data/verus_output/captured_modules.toml` in both the Python classifier
+  contracts and the Rust `verus_harness` make-target tests, matching the
+  provenance rule that fixtures are recaptured only on a Verus pin bump. The
+  Rust harness stages the proof files and historical module totals and injects
+  a wrapper `VERIFICATION_GATE` that supplies `--repo-root`; production
+  `make verus` keeps checking the live manifest.
+- 2027-01-02. Give the new verified structs no derives in the verified arm so
+  the verified-item total stays at 61; derived implementations inside `verus!`
+  count as verified items and would otherwise raise the baseline to 63.
+- 2027-01-02. Move the completion BDD scenarios into
+  `tests/behaviour_complete.rs` so both `tests/behaviour_cli.rs` and the new
+  target stay below 400 lines; the feature file and registered scenario count
+  remain one-to-one.
+- 2027-01-02. Accept the recorded configuration-line tolerance deviation
+  (~298 against 100) for the verification manifest fields; code and
+  documentation budgets remain within limits and no scope changed.
 
 ## Verification plan
 
@@ -208,7 +275,16 @@ approve implementation or change scope or budgets.
 
 ## Outcomes & retrospective
 
-Draft only. No implementation or verification result is claimed.
+Implementation complete on branch `plan-334-share-source-coordinates` in pull
+request #352. EP-M1 added the shared coordinate kernel, batch fold and proof
+(61 verified, 0 errors), routed `location_at` and `fold_offsets` through it,
+and added proptest comparisons against the pinned parser and independent tab
+oracle. EP-M2 migrated completion wrap and title width, prefix diagnostics and
+definition/suffix ending lookup to the shared checked line-start and ending
+helpers. The two BDD scenarios cover multibyte hanging indents and mixed
+footnote endings; changing scalar width to byte length fails the multibyte
+case. Full gate evidence is recorded in the implementation PR and the delivery
+ledger. The separate issue-334 WIP worktree remains untouched.
 
 ## Revision note
 
