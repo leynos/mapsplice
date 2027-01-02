@@ -39,6 +39,14 @@ macro_rules! source_coordinate_batch_positions_kernel {
             requires(true);
             ensures(result => match result {
                 Some(fold) => {
+                    &&& !spec_positions_reject(
+                        source.spec_bytes(),
+                        start.line as int,
+                        start.column as int,
+                        offsets@,
+                        rules.advance,
+                        rules.width,
+                    )
                     &&& spec_positions_match(
                         fold.points@,
                         source.spec_bytes(),
@@ -151,6 +159,7 @@ macro_rules! source_coordinate_batch_positions_kernel {
                 let mut next_column = column;
                 let mut next_cursor = cursor;
                 if cursor < target {
+                    record_byte_visit!();
                     step_byte = bytes[cursor];
                     step_prev_cr = cursor > 0 && bytes[cursor - 1] == b'\r';
                     step_next_lf = cursor + 1 < bytes.len() && bytes[cursor + 1] == b'\n';

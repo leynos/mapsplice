@@ -132,8 +132,10 @@ The deviation is recorded here as required; no scope changed.
   a wrapper `VERIFICATION_GATE` that supplies `--repo-root`; production
   `make verus` keeps checking the live manifest.
 - 2027-01-02. Give the new verified structs no derives in the verified arm so
-  the verified-item total stays at 61; derived implementations inside `verus!`
-  count as verified items and would otherwise raise the baseline to 63.
+  the verified-item total stayed at 61 during EP-M1; derived implementations
+  inside `verus!` count as verified items and would otherwise have raised the
+  baseline to 63. The later derived coordinate lemmas raise the final baseline
+  to 64.
 - 2027-01-02. Move the completion BDD scenarios into
   `tests/behaviour_complete.rs` so both `tests/behaviour_cli.rs` and the new
   target stay below 400 lines; the feature file and registered scenario count
@@ -141,6 +143,12 @@ The deviation is recorded here as required; no scope changed.
 - 2027-01-02. Accept the recorded configuration-line tolerance deviation
   (~298 against 100) for the verification manifest fields; code and
   documentation budgets remain within limits and no scope changed.
+- 2027-01-02. Define the `record_byte_visit!` test hook in the proof build
+  inside `verus/source_coordinate_proofs.rs` rather than at the top of
+  `verus/lib.rs`, because the captured selector classifier fixtures pin the
+  line numbers of `select_resolution` in `verus/lib.rs` to the revision they
+  were captured on; the hook must still precede the coordinate proofs that call
+  it.
 
 ## Verification plan
 
@@ -278,14 +286,20 @@ approve implementation or change scope or budgets.
 
 Implementation complete on branch `plan-334-share-source-coordinates` in pull
 request #352. EP-M1 added the shared coordinate kernel, batch fold and proof
-(61 verified, 0 errors), routed `location_at` and `fold_offsets` through it,
-and added proptest comparisons against the pinned parser and independent tab
-oracle. EP-M2 migrated completion wrap and title width, prefix diagnostics and
-definition/suffix ending lookup to the shared checked line-start and ending
-helpers. The two BDD scenarios cover multibyte hanging indents and mixed
-footnote endings; changing scalar width to byte length fails the multibyte
-case. Full gate evidence is recorded in the implementation PR and the delivery
-ledger. The separate issue-334 WIP worktree remains untouched.
+(64 verified, 0 errors), routed `location_at` and `fold_offsets` through it,
+and added proptest comparisons against the pinned parser, the independent tab
+oracle and generated escaped or entity-encoded prefixes. The derived theorems in
+`verus/source_coordinate_derived_proofs.rs` prove that successful fold points
+never move backwards and that a completed CRLF pair advances the line exactly
+once, and the batch success contract excludes rejected input. A test-only
+byte-visit probe confirms one pass independently of the returned cursor. EP-M2
+migrated completion wrap and title width, prefix diagnostics, `first_ending`
+terminator classification and definition/suffix ending lookup to the shared
+checked line-start, terminator and ending helpers. The two BDD scenarios cover
+multibyte hanging indents and mixed footnote endings; changing scalar width to
+byte length fails the multibyte case. Full gate evidence is recorded in the
+implementation PR and the delivery ledger. The separate issue-334 WIP worktree
+remains untouched.
 
 ## Revision note
 

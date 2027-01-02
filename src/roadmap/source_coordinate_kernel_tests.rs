@@ -3,6 +3,8 @@
 //! These cases pin the two observation conventions, the checked overflow
 //! states and the single-pass cursor property independently of the proof.
 
+use std::cell::Cell;
+
 use super::{
     ByteContext,
     ColumnWidth,
@@ -16,6 +18,20 @@ use super::{
     sorted_positions,
     tab_width,
 };
+
+thread_local! {
+    /// Byte visits recorded by the current test thread.
+    static VISITS: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Clear the recorded source-byte visits for this thread.
+pub(super) fn reset_visits() { VISITS.with(|visits| visits.set(0)); }
+
+/// Record one source byte visited by the fold.
+pub(super) fn record_byte() { VISITS.with(|visits| visits.set(visits.get() + 1)); }
+
+/// Return the source bytes visited since the last reset.
+pub(super) fn visits() -> usize { VISITS.with(Cell::get) }
 
 /// Start position at line one, column one.
 const START: SourcePoint = SourcePoint { line: 1, column: 1 };
@@ -262,5 +278,38 @@ fn sorted_positions_stops_at_the_last_request() {
         fold.points.first(),
         fold.points.get(1),
         "duplicate requests agree"
+    );
+}
+
+/// Fold `offsets` and return the independently recorded byte visits.
+fn recorded_visits(source: &str, offsets: &[usize]) -> usize {
+    reset_visits();
+    sorted_positions(
+        source,
+        START,
+        offsets,
+        rules(LineAdvance::AtLf, ColumnWidth::Bytes),
+    )
+    .expect("the sorted batch folds");
+    visits()
+}
+
+#[test]
+fn sorted_positions_visits_each_source_byte_at_most_once() {
+    let source = "abc\r\ndef trailing bytes";
+    assert_eq!(
+        recorded_visits(source, &[0, 0, 2, 8]),
+        8,
+        "repeated and increasing requests visit only the bytes up to the last request"
+    );
+    assert_eq!(
+        recorded_visits(source, &[2, 8]),
+        8,
+        "an increasing batch starts its cursor at zero and visits the same prefix"
+    );
+    assert_eq!(
+        recorded_visits(source, &[0, 0, 0]),
+        0,
+        "duplicate requests at the start visit no source byte"
     );
 }

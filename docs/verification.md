@@ -61,7 +61,7 @@ a successful one. `scripts/check-verification-ledger.sh`, wired into
 non-open claim has no row here or a row names no manifest claim.
 
 The proofs run under Verus `0.2026.09.06.8dea4a2`, the release pinned in
-`tools/verus/VERSION`, and `make verus` reports sixty-one verified items with
+`tools/verus/VERSION`, and `make verus` reports sixty-four verified items with
 no errors: the selector's existing obligations, the source-span and
 source-coordinate kernels' functions, specifications and supporting lemmas, and
 the anchor grammar kernel. The selector's four verified under the previous
@@ -102,6 +102,16 @@ diagnostics, while `LineAdvance::AtCr` with `ColumnWidth::TabStops` preserves
 the legacy dependency-location columns. The property suite over generated mixed
 sources compares every character boundary with the pinned parser and an
 independent tab-expanded partition.
+
+The derived theorems live in `verus/source_coordinate_derived_proofs.rs`:
+`lemma_step_ordered` shows one successful byte step never moves a coordinate
+pair backwards, `lemma_fold_ordered` lifts that to every successful prefix fold
+so later offsets are never before earlier ones, and `lemma_crlf_once` proves a
+completed CRLF pair advances the line exactly once and resets the column to one
+under either observation convention. The batch success contract also requires
+that a successful fold does not satisfy `spec_positions_reject`, so a
+successful result implies sorted in-range character-boundary requests and no
+overflow.
 
 **The clause recognizer is not verified.** This is the honest boundary and the
 larger surface. Deciding whether a given stretch of Markdown _is_ a `Requires`
@@ -185,10 +195,11 @@ proof from a missing test.
   with explicit multibyte fixtures.
 - **First ending and retained endings.** `first_ending` in
   `src/roadmap/source_location.rs` selects the first physical ending (CRLF,
-  lone CR or LF) for new content, while `src/roadmap/definition_source/` uses
-  the checked line start and per-line ending at each splice boundary to retain
-  an existing line's bytes. The kernel does not classify endings for retention;
-  mixed-ending fixtures pin that distinction.
+  lone CR or LF) for new content and delegates the terminator classification to
+  the shared kernel, while `src/roadmap/definition_source/` uses the checked
+  line start and per-line ending at each splice boundary to retain an existing
+  line's bytes. The kernel does not choose which endpoint of a pair a retention
+  boundary uses; mixed-ending fixtures pin that distinction.
 - **Numbered-detail recognition in body Markdown.**
   `src/roadmap/numbered_detail.rs` still reads the decoded `Text::value` for
   checkbox details inside task and sub-task bodies, while structural
@@ -259,13 +270,13 @@ conditional on the witness. The parser half is unconditional.
 
   | Injected anchor body defect                                 | Observed rejection                                                                           |
   | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-  | A leading `0` is accepted outside the phase-zero exception  | Failed the loop invariant that equates the executable with the grammar; 60 verified, 1 error |
-  | An overflowing decimal component wraps instead of failing   | Failed the same grammar invariant; 60 verified, 1 error                                      |
+  | A leading `0` is accepted outside the phase-zero exception  | Failed the loop invariant that equates the executable with the grammar; 63 verified, 1 error |
+  | An overflowing decimal component wraps instead of failing   | Failed the same grammar invariant; 63 verified, 1 error                                      |
   | Prefix recognition reads the decoded text, not source bytes | `tests/roadmap_parse.rs` escaped/entity witnesses                                            |
 
   _Table 5: Anchor-kernel body defects and the evidence that rejects them. Both
   Verus controls restored the kernel afterwards and the clean proof returned to
-  61 verified, 0 errors. The grammar invariant is the loop obligation that
+  64 verified, 0 errors. The grammar invariant is the loop obligation that
   implies `parse_anchor_range`'s postcondition, so a mutation that makes an
   inadmissible byte range parse is rejected before the postcondition is
   reached._
@@ -324,14 +335,18 @@ The coordinate kernel has two negative controls, both declared in
 `verus/obligations.toml` and run by `make verus-mutation-all`. Making the
 classification convention advance the line at both bytes of a CRLF pair fails
 the `advance_coordinate` postcondition at its ensures clause while the
-unmutated run reports `61 verified, 0 errors` and the control reports
-`60 verified, 1 errors`; the pinned CRLF unit case fails on the same defect.
+unmutated run reports `64 verified, 0 errors` and the control reports
+`63 verified, 1 errors`; the pinned CRLF unit case fails on the same defect.
 Returning a single-column tab width fails the `tab_width` postcondition at its
 ensures clause with the same counts; the dependency tab unit case and the
-property comparison with the independent tab partition fail. The controls
-therefore separate the doubled CRLF increment from the single-column tab; they
-confirm the shared kernel rejects those defects and do not by themselves
-prevent a caller from reintroducing a retired local scan.
+property comparison with the independent tab partition fail. The unit-test
+build also counts visited source bytes through a `record_byte_visit!` hook that
+production and proof builds expand to nothing, so the repeated and increasing
+request cases assert a true single pass independent of the fold's self-reported
+`bytes_advanced` cursor. The controls therefore separate the doubled CRLF
+increment from the single-column tab; they confirm the shared kernel rejects
+those defects and do not by themselves prevent a caller from reintroducing a
+retired local scan.
 
 `RenumberPlan::resolve_reference` delegates the whole decision, including the
 fragment check. It deliberately does **not** pre-filter the cross-source value

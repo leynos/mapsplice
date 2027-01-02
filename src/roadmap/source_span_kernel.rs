@@ -31,6 +31,25 @@
 //! explicitly, so byte columns, tab-expanded columns, and the two CRLF
 //! observation points stay distinguishable at the call site.
 
+// The byte-visit probe hook. Production and proof builds expand to nothing;
+// the unit-test build counts visits so the sorted fold can be checked for a
+// single pass independent of its self-reported cursor. `linkage` rejects a
+// `#[cfg]` on the shared body itself, so the hook is chosen at the invocation
+// module instead.
+/// Count one source byte visit in the unit-test build.
+#[cfg(test)]
+macro_rules! record_byte_visit {
+    () => {
+        coordinate_tests::record_byte();
+    };
+}
+
+/// Expand to nothing outside the unit-test build.
+#[cfg(not(test))]
+macro_rules! record_byte_visit {
+    () => {};
+}
+
 // The macro definitions live beside this module. `verus/lib.rs` includes the
 // same files and invokes the verified modes, so the two builds expand one text.
 // The type declarations are invoked by `source_span_kernel!`, so that kernel

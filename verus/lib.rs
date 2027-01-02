@@ -235,6 +235,7 @@ include!("source_span_proofs.rs");
 // their own file.
 include!("anchor_proofs.rs");
 include!("source_coordinate_proofs.rs");
+include!("source_coordinate_derived_proofs.rs");
 
 source_span_kernel!(verified);
 task_item_span_kernel!(verified);

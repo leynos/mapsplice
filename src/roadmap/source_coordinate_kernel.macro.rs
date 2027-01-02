@@ -18,7 +18,6 @@
 // declaration that survives only as `fn $name` would not satisfy a ledger
 // claim.
 
-/// Emit the source-coordinate classifier and byte advance for one build mode.
 /// Emit the source-coordinate classifier and checked byte advance.
 macro_rules! source_coordinate_kernel {
     ($mode:ident) => {

@@ -5,6 +5,13 @@
 // and are proven through the `verified` expansion below, so the proof and the
 // product compile the same function text.
 
+// The byte-visit probe hook expands to nothing in the verified build. It is
+// defined here, after the selector obligations in `verus/lib.rs`, so the
+// captured classifier fixtures keep their recorded line numbers.
+macro_rules! record_byte_visit {
+    () => {};
+}
+
 verus! {
 
 

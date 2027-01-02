@@ -57,15 +57,20 @@ pub(crate) fn location_at(source: &str, offset: usize) -> Option<SourceLocation>
 /// Return the first physical line ending and the byte index it starts at.
 ///
 /// The returned spelling preserves the original bytes: CRLF, lone CR or LF.
+/// Classification goes through the shared verified terminator classifier; the
+/// first terminator cannot follow a CR, so `prev_cr` is always false here.
 pub(super) fn first_ending(source: &str) -> Option<(usize, &'static str)> {
+    let bytes = source.as_bytes();
     let index = source.find(['\n', '\r'])?;
-    let tail = source.get(index..)?;
-    let ending = if tail.starts_with("\r\n") {
-        "\r\n"
-    } else if tail.starts_with('\r') {
-        "\r"
-    } else {
-        "\n"
+    let byte = bytes.get(index).copied()?;
+    let next_lf = bytes.get(index + 1) == Some(&b'\n');
+    let ending = match super::source_span_kernel::classify_terminator(byte, false, next_lf) {
+        super::source_span_kernel::Terminator::CrLfLead => "\r\n",
+        super::source_span_kernel::Terminator::LoneCr => "\r",
+        super::source_span_kernel::Terminator::LoneLf => "\n",
+        // `find` stops only at CR or LF, which never classify as content.
+        super::source_span_kernel::Terminator::Content
+        | super::source_span_kernel::Terminator::CrLfTail => return None,
     };
     Some((index, ending))
 }
@@ -253,3 +258,7 @@ mod tests;
 #[cfg(test)]
 #[path = "source_location_property_tests.rs"]
 mod property_tests;
+
+#[cfg(test)]
+#[path = "source_location_ending_tests.rs"]
+mod ending_tests;

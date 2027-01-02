@@ -44,8 +44,8 @@ open = "open"
 [[module]]
 path = "verus/lib.rs"
 make_target = "verus"
-expected_verified = 61
-proof_total = 61
+expected_verified = 64
+proof_total = 64
 expected_errors = 0
 
 [[module]]
@@ -451,7 +451,7 @@ production_registration_marker = "mod source_span_kernel;"
 specification_function = "spec_next_column"
 ensures_file = "src/roadmap/source_coordinate_kernel.macro.rs"
 ensures_contains = "spec_next_column"
-theorems = ["lemma_fold_prefix_step"]
+theorems = ["lemma_fold_prefix_step", "lemma_step_ordered"]
 input_domain = "Any one-based line and column, one byte, its CR/LF lookahead context, a LineAdvance convention and a ColumnWidth convention."
 prerequisites = ["The caller supplies the adjacent-byte booleans from the same source bytes."]
 argument_preparation = "The batch fold calls the advance with the current coordinate and the source bytes around the cursor; a non-boundary or decreasing request never reaches it."
@@ -485,7 +485,7 @@ production_registration_marker = "mod source_span_kernel;"
 specification_function = "spec_positions_match"
 ensures_file = "src/roadmap/source_coordinate_batch_positions_kernel.macro.rs"
 ensures_contains = "spec_positions_match"
-theorems = ["lemma_fold_prefix_zero", "lemma_fold_prefix_step", "lemma_fold_prefix_none_monotonic"]
+theorems = ["lemma_fold_prefix_zero", "lemma_fold_prefix_step", "lemma_fold_prefix_none_monotonic", "lemma_fold_ordered", "lemma_crlf_once"]
 input_domain = "Any UTF-8 source, one-based start line and column, a nondecreasing sequence of character-boundary offsets, and explicit LineAdvance and ColumnWidth conventions."
 prerequisites = ["The start is one-based and every request is a nondecreasing character boundary within the source; invalid, decreasing or overflowing input yields None with no successful prefix."]
 argument_preparation = "location_at asks for one offset; fold_offsets sorts and filters the decoded or raw requests before calling the kernel."
@@ -1418,7 +1418,7 @@ replace = '''        match $local {
         }'''
 description = "Drop the fragment guard from the shared selector body while the specification is unchanged. Target text then falls through to the cross-source value."
 proof_module = "verus/lib.rs"
-expected_verified = 60
+expected_verified = 63
 expected_errors = 1
 expected_obligation_text = "postcondition not satisfied"
 expected_location_file = "verus/lib.rs"
@@ -1446,7 +1446,7 @@ find = '''            Some(mapped) => Some(mapped),'''
 replace = '''            Some(_mapped) => $cross_unique,'''
 description = "Make the local branch return the cross-source value while the specification is unchanged."
 proof_module = "verus/lib.rs"
-expected_verified = 60
+expected_verified = 63
 expected_errors = 1
 expected_obligation_text = "postcondition not satisfied"
 expected_location_file = "verus/lib.rs"
@@ -1474,7 +1474,7 @@ find = '''while (index > 0 && !(bytes[index - 1] == b'\n' || bytes[index - 1] ==
 replace = '''while (index > 0 && !(bytes[index - 1] == b'\n'))'''
 description = "Remove the CR test from the scan condition while the specification is unchanged; the loop invariant rejects it first."
 proof_module = "verus/lib.rs"
-expected_verified = 60
+expected_verified = 63
 expected_errors = 1
 expected_obligation_text = "invariant not satisfied at end of loop body"
 expected_location_file = "src/roadmap/source_span_kernel.macro.rs"
@@ -1491,7 +1491,7 @@ find = '''            after { index }'''
 replace = '''            after { if index == usize::MAX { index } else { index + 1 } }'''
 description = "Return an index one past the line start while the specification is unchanged; the postcondition rejects it."
 proof_module = "verus/lib.rs"
-expected_verified = 60
+expected_verified = 63
 expected_errors = 1
 expected_obligation_text = "postcondition not satisfied"
 expected_location_file = "src/roadmap/source_span_kernel.macro.rs"
@@ -1520,7 +1520,7 @@ replace = '''                    LineAdvance::AtLf => match terminator {
                     },'''
 description = "Advance the line at both bytes of a CRLF pair under the classification convention while the specification is unchanged; a doubled CRLF increment must fail the advance postcondition and the pinned CRLF witness."
 proof_module = "verus/lib.rs"
-expected_verified = 60
+expected_verified = 63
 expected_errors = 1
 expected_obligation_text = "postcondition not satisfied"
 expected_location_file = "src/roadmap/source_coordinate_kernel.macro.rs"
@@ -1537,7 +1537,7 @@ find = "                Some(4 - remainder)"
 replace = "                Some(1)"
 description = "Treat every tab as one column under the dependency convention while the specification is unchanged."
 proof_module = "verus/lib.rs"
-expected_verified = 60
+expected_verified = 63
 expected_errors = 1
 expected_obligation_text = "postcondition not satisfied"
 expected_location_file = "src/roadmap/source_coordinate_kernel.macro.rs"
@@ -1554,7 +1554,7 @@ find = "                    if !zero_phase && (byte < b'1' || byte > b'9') {"
 replace = "                    if !zero_phase && (byte < b'0' || byte > b'9') {"
 description = "Accept a leading 0 as the first digit of any component outside the phase-zero exception while the grammar specification is unchanged."
 proof_module = "verus/lib.rs"
-expected_verified = 60
+expected_verified = 63
 expected_errors = 1
 expected_obligation_text = "invariant not satisfied at end of loop body"
 expected_location_file = "src/roadmap/anchor_kernel.macro.rs"
@@ -1695,7 +1695,7 @@ open_item = "Covered by the CLI process tests, not by a proof."
 id = "E-BASELINE-LIB"
 kind = "verus_baseline"
 module = "verus/lib.rs"
-recorded_result = "61 verified, 0 errors"
+recorded_result = "64 verified, 0 errors"
 source_revision = "5ba931347f6060985ed2b7de77375d3e9b0665e2"
 recorded_at = "2027-01-02"
 pin = "0.2026.09.06.8dea4a2"
