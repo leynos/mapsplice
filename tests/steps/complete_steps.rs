@@ -6,7 +6,30 @@
 use rstest_bdd_macros::{given, then, when};
 
 use super::cli_steps::{CliFixture, state_mut};
-use crate::support::{TARGET_COMPLETED_TASK, TARGET_WITH_DETAILS, TestResult};
+use crate::support::{
+    TARGET_COMPLETED_TASK,
+    TARGET_MIXED_FOOTNOTE_ENDINGS,
+    TARGET_MULTIBYTE_HANGING_TITLE,
+    TARGET_WITH_DETAILS,
+    TestResult,
+};
+
+/// Original title line whose multibyte characters separate byte and scalar columns.
+const MULTIBYTE_TITLE_LINE: &str =
+    "- [ ] 1.1.1. Café résumé naïve façade über piñata Ångström wraps the scope.";
+/// Completed title line whose continuation sits at the six-space hanging indent.
+const MULTIBYTE_WRAPPED_LINE: &str = concat!(
+    "- [x] 1.1.1. Café résumé naïve façade über piñata Ångström wraps the scope —\n",
+    "      done.",
+);
+/// Original title line ending in CRLF above citations with mixed endings.
+const MIXED_TITLE_LINE: &str =
+    "- [ ] 1.1.1. A wrapped task title that continues keeps the cited reference[^a].\r\n";
+/// Completed title line retaining the CRLF ending at the wrapped continuation.
+const MIXED_WRAPPED_LINE: &str = concat!(
+    "- [x] 1.1.1. A wrapped task title that continues keeps the cited reference[^a] —\r\n",
+    "      done.\r\n",
+);
 
 #[given("the target roadmap with a completed task")]
 fn target_completed_task(cli_state: &mut CliFixture) -> TestResult {
@@ -16,6 +39,16 @@ fn target_completed_task(cli_state: &mut CliFixture) -> TestResult {
 #[given("the target roadmap with unnumbered checkbox details")]
 fn target_with_unnumbered_details(cli_state: &mut CliFixture) -> TestResult {
     state_mut(cli_state)?.write_target(TARGET_WITH_DETAILS)
+}
+
+#[given("the target roadmap with a multibyte title and a citation")]
+fn target_with_multibyte_title(cli_state: &mut CliFixture) -> TestResult {
+    state_mut(cli_state)?.write_target(TARGET_MULTIBYTE_HANGING_TITLE)
+}
+
+#[given("the target roadmap with a wrapping title and mixed footnote endings")]
+fn target_with_mixed_footnote_endings(cli_state: &mut CliFixture) -> TestResult {
+    state_mut(cli_state)?.write_target(TARGET_MIXED_FOOTNOTE_ENDINGS)
 }
 
 /// Run `complete --in-place --suffix "— done"` on `anchor`, optionally
@@ -136,6 +169,69 @@ fn stderr_mentions_no_checkbox(cli_state: &mut CliFixture) -> TestResult {
     assert!(
         stderr.contains("only tasks and addendum sub-tasks have checkboxes"),
         "expected the missing-checkbox explanation, got: {stderr}"
+    );
+    Ok(())
+}
+
+/// Assert the completed target equals the original with only one title line
+/// replaced, so every untouched slice keeps its original bytes.
+fn assert_only_title_line_changed(
+    cli_state: &mut CliFixture,
+    original_line: &str,
+    completed_line: &str,
+) -> TestResult {
+    let state = state_mut(cli_state)?;
+    let rewritten = state.read_target()?;
+    let start = state
+        .original_target
+        .find(original_line)
+        .ok_or("the original target should contain the addressed title line")?;
+    let prefix = state
+        .original_target
+        .get(..start)
+        .ok_or("the title line should start at a character boundary")?;
+    let untouched = state
+        .original_target
+        .get(start + original_line.len()..)
+        .ok_or("the title line should end at a character boundary")?;
+    let expected = format!("{prefix}{completed_line}{untouched}");
+    if rewritten != expected {
+        return Err(format!(
+            "only the addressed title line may change; expected {expected:?}, got {rewritten:?}"
+        )
+        .into());
+    }
+    if !(rewritten.starts_with(prefix) && rewritten.ends_with(untouched)) {
+        return Err("the untouched prefix and suffix must keep their original bytes".into());
+    }
+    Ok(())
+}
+
+#[then("the target file wraps the done marker at the six-space hanging indent")]
+fn target_wraps_at_character_indent(cli_state: &mut CliFixture) -> TestResult {
+    assert_only_title_line_changed(cli_state, MULTIBYTE_TITLE_LINE, MULTIBYTE_WRAPPED_LINE)?;
+    let rewritten = state_mut(cli_state)?.read_target()?;
+    assert!(
+        rewritten.contains(MULTIBYTE_WRAPPED_LINE),
+        "the multibyte title should wrap at its scalar column with a six-space indent, got: \
+         {rewritten}"
+    );
+    Ok(())
+}
+
+#[then("the target file keeps the mixed footnote endings byte for byte")]
+fn target_keeps_mixed_footnote_endings(cli_state: &mut CliFixture) -> TestResult {
+    assert_only_title_line_changed(cli_state, MIXED_TITLE_LINE, MIXED_WRAPPED_LINE)?;
+    let rewritten = state_mut(cli_state)?.read_target()?;
+    let preserved = concat!(
+        "- [ ] 1.1.2. Second task citing.[^b]\r\n\r\n",
+        "[^a]: A citation definition ending in CRLF.\r\n\r\n",
+        "[^b]: A second definition ending in LF\n",
+        "    with an LF continuation.\n",
+    );
+    assert!(
+        rewritten.ends_with(preserved),
+        "mixed footnote definition endings should keep their original bytes, got: {rewritten:?}"
     );
     Ok(())
 }

@@ -108,7 +108,13 @@ its owning issue before use. Do not fork it or wait for every caller to migrate.
   line-start kernel and coordinate advancement in
   `src/roadmap/source_location.rs` and `source_location_alignment.rs`. Validate
   original UTF-8 byte offsets and project sorted starts in one pass. Never
-  normalize line endings first.
+  normalize line endings first. The coordinate kernel is `sorted_positions`,
+  `advance_coordinate` and `classify_terminator` in
+  `src/roadmap/source_span_kernel.rs` and its `source_coordinate_*` macro files;
+  `location_at` and `fold_offsets` in `src/roadmap/source_location.rs` are its
+  access boundary, and `src/roadmap/source_location_alignment.rs` stays
+  adapter-owned for decoded-to-raw alignment. The `LineAdvance` and
+  `ColumnWidth` conventions are chosen at each adapter call site.
 - [#338](https://github.com/leynos/mapsplice/issues/338) owns the bounded
   reader and `src/fs.rs` capability resolution.
   [#340](https://github.com/leynos/mapsplice/issues/340) owns checked output

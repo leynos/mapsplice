@@ -203,79 +203,6 @@ fn export_check_reports_checkbox_drift(
 
 #[scenario(
     path = "tests/features/mapsplice.feature",
-    name = "Complete ticks a task in the preview without touching the file"
-)]
-fn complete_ticks_task_in_preview(cli_state: CliFixture) -> Result<(), Box<dyn std::error::Error>> {
-    let _ = cli_state?;
-    Ok(())
-}
-
-#[scenario(
-    path = "tests/features/mapsplice.feature",
-    name = "Complete in place adds the done marker before terminal punctuation"
-)]
-fn complete_in_place_adds_done_marker(
-    cli_state: CliFixture,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let _ = cli_state?;
-    Ok(())
-}
-
-#[scenario(
-    path = "tests/features/mapsplice.feature",
-    name = "Completing an already completed task changes nothing"
-)]
-fn completing_completed_task_changes_nothing(
-    cli_state: CliFixture,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let _ = cli_state?;
-    Ok(())
-}
-
-#[scenario(
-    path = "tests/features/mapsplice.feature",
-    name = "Previewing an already completed task prints the unchanged roadmap"
-)]
-fn previewing_completed_task_prints_the_roadmap(
-    cli_state: CliFixture,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let _ = cli_state?;
-    Ok(())
-}
-
-#[scenario(
-    path = "tests/features/mapsplice.feature",
-    name = "Complete rejects a step anchor because a step has no checkbox"
-)]
-fn complete_rejects_step_anchor(cli_state: CliFixture) -> Result<(), Box<dyn std::error::Error>> {
-    let _ = cli_state?;
-    Ok(())
-}
-
-#[scenario(
-    path = "tests/features/mapsplice.feature",
-    name = "Complete ticks an unnumbered detail in place with the done marker"
-)]
-fn complete_ticks_unnumbered_detail(
-    cli_state: CliFixture,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let _ = cli_state?;
-    Ok(())
-}
-
-#[scenario(
-    path = "tests/features/mapsplice.feature",
-    name = "Complete rejects an out-of-range unnumbered detail"
-)]
-fn complete_rejects_out_of_range_detail(
-    cli_state: CliFixture,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let _ = cli_state?;
-    Ok(())
-}
-
-#[scenario(
-    path = "tests/features/mapsplice.feature",
     name = "Export records an external design-document requirement"
 )]
 fn export_records_external_requirement(
@@ -365,17 +292,6 @@ fn level_mismatch_reports_only_error(
     name = "Missing anchor with an anchor-free clause reports only the error"
 )]
 fn missing_anchor_reports_only_error(
-    cli_state: CliFixture,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let _ = cli_state?;
-    Ok(())
-}
-
-#[scenario(
-    path = "tests/features/mapsplice.feature",
-    name = "Completing a task does not diagnose anchor-free clauses"
-)]
-fn completing_task_does_not_diagnose_anchorless(
     cli_state: CliFixture,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let _ = cli_state?;

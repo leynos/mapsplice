@@ -27,7 +27,7 @@ use super::{
 use crate::roadmap::{
     anchor_kernel::AnchorParts,
     error::{RoadmapError, RoadmapResult},
-    source_location::SourceLocation,
+    source_location::location_at,
 };
 
 /// The shape of a step-level or fragment-root list.
@@ -215,39 +215,9 @@ fn classify_event(event: &BlockEvent, source: &SourceText) -> RoadmapResult<Opti
                         format!("malformed anchor prefix in `{text}`: {level} number 0 is invalid")
                     },
                 ),
-                location: Some(location_at(source, head_start)),
+                location: location_at(source, head_start),
             })
         }
-    }
-}
-
-/// Derive one-based source coordinates for a byte offset.
-///
-/// Columns are byte columns, matching `markdown` 1.0.0's `Position`. Both LF
-/// and a lone CR advance the line; a CRLF pair counts once.
-fn location_at(source: &SourceText, offset: usize) -> SourceLocation {
-    let bytes = source.as_bytes();
-    let limit = offset.min(bytes.len());
-    let mut line = 1usize;
-    let mut line_start = 0usize;
-    let mut index = 0usize;
-    while index < limit {
-        match bytes.get(index) {
-            Some(b'\n') => {
-                line += 1;
-                line_start = index + 1;
-            }
-            Some(b'\r') if bytes.get(index + 1) != Some(&b'\n') => {
-                line += 1;
-                line_start = index + 1;
-            }
-            _ => {}
-        }
-        index += 1;
-    }
-    SourceLocation {
-        line,
-        column: limit - line_start + 1,
     }
 }
 
@@ -372,7 +342,7 @@ mod tests {
         let offset = source
             .find('0')
             .expect("the fixture has a malformed prefix");
-        let location = super::location_at(&source, offset);
+        let location = super::location_at(&source, offset).expect("valid prefix boundary");
 
         assert_eq!(location.line, 2, "CRLF advances one line");
         assert_eq!(

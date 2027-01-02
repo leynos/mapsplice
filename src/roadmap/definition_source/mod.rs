@@ -53,12 +53,8 @@ fn source_lines(mut source: &str) -> impl Iterator<Item = &str> {
         if source.is_empty() {
             return None;
         }
-        let end = source.find(['\r', '\n']).map_or(source.len(), |index| {
-            let pair = source
-                .get(index..)
-                .is_some_and(|tail| tail.starts_with("\r\n"));
-            index + if pair { 2 } else { 1 }
-        });
+        let end = super::source_location::first_ending(source)
+            .map_or(source.len(), |(index, ending)| index + ending.len());
         let (line, rest) = source.split_at_checked(end)?;
         source = rest;
         Some(line)

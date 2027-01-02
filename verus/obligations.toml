@@ -44,8 +44,8 @@ open = "open"
 [[module]]
 path = "verus/lib.rs"
 make_target = "verus"
-expected_verified = 46
-proof_total = 46
+expected_verified = 64
+proof_total = 64
 expected_errors = 0
 
 [[module]]
@@ -360,6 +360,142 @@ production_callers = [
 trust_dependencies = ["VSTD-SLICE-AXIOMS", "VSTD-STR-CONTRACTS"]
 witnesses = ["W-SPAN-TASK-ITEMS", "W-SPAN-TASK-UNPOSITIONED"]
 mutations = []
+evidence = ["E-BASELINE-LIB"]
+
+[[claim]]
+id = "COORD-TERMINATOR"
+title = "Terminator classification: one physical classification distinguishes lone CR, lone LF, CRLF lead and tail, and content"
+result_class = "local_correctness"
+recorded_result = "verified"
+reviewed_by = "issue-334 review"
+executable_file = "src/roadmap/source_coordinate_kernel.macro.rs"
+executable_function = "classify_terminator"
+shared_body_file = "src/roadmap/source_coordinate_kernel.macro.rs"
+shared_macro = "source_coordinate_kernel"
+proof_module = "verus/lib.rs"
+proof_include = "../src/roadmap/source_coordinate_kernel.macro.rs"
+proof_expansion = "source_coordinate_kernel!(verified)"
+production_module = "src/roadmap/source_span_kernel.rs"
+production_include = "source_coordinate_kernel.macro.rs"
+production_expansion = "source_coordinate_kernel!(exec)"
+production_registration = "src/roadmap/mod.rs"
+production_registration_marker = "mod source_span_kernel;"
+specification_function = "spec_terminator"
+ensures_file = "src/roadmap/source_coordinate_kernel.macro.rs"
+ensures_contains = "spec_terminator"
+theorems = []
+input_domain = "One byte and its two adjacent-byte booleans: whether the previous byte is CR and whether the next byte is LF."
+prerequisites = []
+argument_preparation = "src/roadmap/source_location.rs and the batch kernel pass the preceding CR and following LF lookahead from the source bytes; no caller normalizes the source first."
+production_callers = [
+    { file = "src/roadmap/source_location.rs", function = "location_at", review_aid = true },
+    { file = "src/roadmap/source_location.rs", function = "fold_offsets", review_aid = true },
+]
+trust_dependencies = ["VSTD-STR-CONTRACTS"]
+witnesses = ["W-COORD-TERMINATOR"]
+mutations = []
+evidence = ["E-BASELINE-LIB"]
+
+[[claim]]
+id = "COORD-SORTED-REQUESTS"
+title = "Sorted-request guard: a batch is accepted exactly when every request is a nondecreasing UTF-8 character boundary within the source"
+result_class = "local_correctness"
+recorded_result = "verified"
+reviewed_by = "issue-334 review"
+executable_file = "src/roadmap/source_coordinate_batch_request_kernel.macro.rs"
+executable_function = "offsets_are_sorted_boundaries"
+shared_body_file = "src/roadmap/source_coordinate_batch_request_kernel.macro.rs"
+shared_macro = "source_coordinate_batch_request_kernel"
+proof_module = "verus/lib.rs"
+proof_include = "../src/roadmap/source_coordinate_batch_request_kernel.macro.rs"
+proof_expansion = "source_coordinate_batch_request_kernel!(verified)"
+production_module = "src/roadmap/source_span_kernel.rs"
+production_include = "source_coordinate_batch_request_kernel.macro.rs"
+production_expansion = "source_coordinate_batch_request_kernel!(exec)"
+production_registration = "src/roadmap/mod.rs"
+production_registration_marker = "mod source_span_kernel;"
+specification_function = "spec_sorted_requests"
+ensures_file = "src/roadmap/source_coordinate_batch_request_kernel.macro.rs"
+ensures_contains = "spec_sorted_requests"
+theorems = []
+input_domain = "Any UTF-8 source and any sequence of requested byte offsets."
+prerequisites = []
+argument_preparation = "sorted_positions calls the guard before walking the source; nothing normalizes the requests first."
+production_callers = [
+    { file = "src/roadmap/source_location.rs", function = "location_at", review_aid = true },
+    { file = "src/roadmap/source_location.rs", function = "fold_offsets", review_aid = true },
+]
+trust_dependencies = ["VSTD-STR-CONTRACTS", "VSTD-UTF8-LEMMAS", "VSTD-SLICE-AXIOMS"]
+witnesses = ["W-COORD-SORTED"]
+mutations = []
+evidence = ["E-BASELINE-LIB"]
+
+[[claim]]
+id = "COORD-ADVANCE"
+title = "Checked coordinate advance: one byte updates a one-based line and column under the selected CRLF and tab conventions without wrapping"
+result_class = "local_correctness"
+recorded_result = "verified"
+reviewed_by = "issue-334 review"
+executable_file = "src/roadmap/source_coordinate_kernel.macro.rs"
+executable_function = "advance_coordinate"
+shared_body_file = "src/roadmap/source_coordinate_kernel.macro.rs"
+shared_macro = "source_coordinate_kernel"
+proof_module = "verus/lib.rs"
+proof_include = "../src/roadmap/source_coordinate_kernel.macro.rs"
+proof_expansion = "source_coordinate_kernel!(verified)"
+production_module = "src/roadmap/source_span_kernel.rs"
+production_include = "source_coordinate_kernel.macro.rs"
+production_expansion = "source_coordinate_kernel!(exec)"
+production_registration = "src/roadmap/mod.rs"
+production_registration_marker = "mod source_span_kernel;"
+specification_function = "spec_next_column"
+ensures_file = "src/roadmap/source_coordinate_kernel.macro.rs"
+ensures_contains = "spec_next_column"
+theorems = ["lemma_fold_prefix_step", "lemma_step_ordered"]
+input_domain = "Any one-based line and column, one byte, its CR/LF lookahead context, a LineAdvance convention and a ColumnWidth convention."
+prerequisites = ["The caller supplies the adjacent-byte booleans from the same source bytes."]
+argument_preparation = "The batch fold calls the advance with the current coordinate and the source bytes around the cursor; a non-boundary or decreasing request never reaches it."
+production_callers = [
+    { file = "src/roadmap/source_location.rs", function = "location_at", review_aid = true },
+    { file = "src/roadmap/source_location.rs", function = "fold_offsets", review_aid = true },
+]
+trust_dependencies = ["VSTD-STR-CONTRACTS"]
+witnesses = ["W-COORD-CRLF", "W-COORD-TABS", "W-COORD-OVERFLOW"]
+mutations = ["coord-crlf-doubled-increment", "coord-tab-width-single-column"]
+evidence = ["E-BASELINE-LIB"]
+
+[[claim]]
+id = "COORD-SORTED-POSITIONS"
+title = "Sorted-position fold: one pass produces the recursive prefix fold at every nondecreasing character-boundary request and stops at the last request"
+result_class = "local_correctness"
+recorded_result = "verified"
+reviewed_by = "issue-334 review"
+executable_file = "src/roadmap/source_coordinate_batch_positions_kernel.macro.rs"
+executable_function = "sorted_positions"
+shared_body_file = "src/roadmap/source_coordinate_batch_positions_kernel.macro.rs"
+shared_macro = "source_coordinate_batch_positions_kernel"
+proof_module = "verus/lib.rs"
+proof_include = "../src/roadmap/source_coordinate_batch_positions_kernel.macro.rs"
+proof_expansion = "source_coordinate_batch_positions_kernel!(verified)"
+production_module = "src/roadmap/source_span_kernel.rs"
+production_include = "source_coordinate_batch_positions_kernel.macro.rs"
+production_expansion = "source_coordinate_batch_positions_kernel!(exec)"
+production_registration = "src/roadmap/mod.rs"
+production_registration_marker = "mod source_span_kernel;"
+specification_function = "spec_positions_match"
+ensures_file = "src/roadmap/source_coordinate_batch_positions_kernel.macro.rs"
+ensures_contains = "spec_positions_match"
+theorems = ["lemma_fold_prefix_zero", "lemma_fold_prefix_step", "lemma_fold_prefix_none_monotonic", "lemma_fold_ordered", "lemma_crlf_once"]
+input_domain = "Any UTF-8 source, one-based start line and column, a nondecreasing sequence of character-boundary offsets, and explicit LineAdvance and ColumnWidth conventions."
+prerequisites = ["The start is one-based and every request is a nondecreasing character boundary within the source; invalid, decreasing or overflowing input yields None with no successful prefix."]
+argument_preparation = "location_at asks for one offset; fold_offsets sorts and filters the decoded or raw requests before calling the kernel."
+production_callers = [
+    { file = "src/roadmap/source_location.rs", function = "location_at", review_aid = true },
+    { file = "src/roadmap/source_location.rs", function = "fold_offsets", review_aid = true },
+]
+trust_dependencies = ["VSTD-STR-CONTRACTS", "VSTD-UTF8-LEMMAS", "VSTD-SLICE-AXIOMS"]
+witnesses = ["W-COORD-PINNED", "W-COORD-SORTED", "W-COORD-OVERFLOW"]
+mutations = ["coord-crlf-doubled-increment", "coord-tab-width-single-column"]
 evidence = ["E-BASELINE-LIB"]
 
 [[claim]]
@@ -1184,6 +1320,83 @@ cargo_target = "roadmap_parse"
 cargo_filter = "parse_anchor_rejects_a_leading_zero_component"
 demonstrates = "Leading-zero and out-of-range component spellings are rejected by the public parser, so accepting a leading 0 changes shipped behaviour."
 
+[[witness]]
+id = "W-COORD-TERMINATOR"
+claim = "COORD-TERMINATOR"
+kind = "unit"
+file = "src/roadmap/source_coordinate_kernel_tests.rs"
+function = "terminated_classification_and_tab_width_are_total"
+attribute = "test"
+registered_by = "src/roadmap/source_span_kernel.rs"
+cargo_target = "lib"
+cargo_filter = "roadmap::source_span_kernel::coordinate_tests::terminated_classification_and_tab_width_are_total"
+demonstrates = "A CR before LF and an LF after CR classify as a split pair, and column-zero tab width is absent."
+
+[[witness]]
+id = "W-COORD-CRLF"
+claim = "COORD-ADVANCE"
+also_supports = ["COORD-SORTED-POSITIONS"]
+kind = "unit"
+file = "src/roadmap/source_coordinate_kernel_tests.rs"
+function = "coordinate_crlf_advances_once_under_each_convention"
+attribute = "test"
+registered_by = "src/roadmap/source_span_kernel.rs"
+cargo_target = "lib"
+cargo_filter = "roadmap::source_span_kernel::coordinate_tests::coordinate_crlf_advances_once_under_each_convention"
+demonstrates = "The CRLF pair advances the line once under both observation conventions; dropping LF suppression changes the dependency points."
+
+[[witness]]
+id = "W-COORD-TABS"
+claim = "COORD-ADVANCE"
+also_supports = ["COORD-SORTED-POSITIONS"]
+kind = "unit"
+file = "src/roadmap/source_coordinate_kernel_tests.rs"
+function = "dependency_tabs_expand_to_four_column_stops"
+attribute = "test"
+registered_by = "src/roadmap/source_span_kernel.rs"
+cargo_target = "lib"
+cargo_filter = "roadmap::source_span_kernel::coordinate_tests::dependency_tabs_expand_to_four_column_stops"
+demonstrates = "Dependency columns expand a tab to the next four-column stop while byte columns count it singly."
+
+[[witness]]
+id = "W-COORD-OVERFLOW"
+claim = "COORD-ADVANCE"
+also_supports = ["COORD-SORTED-POSITIONS"]
+kind = "unit"
+file = "src/roadmap/source_coordinate_kernel_tests.rs"
+function = "sorted_positions_reject_overflowing_advances"
+attribute = "test"
+registered_by = "src/roadmap/source_span_kernel.rs"
+cargo_target = "lib"
+cargo_filter = "roadmap::source_span_kernel::coordinate_tests::sorted_positions_reject_overflowing_advances"
+demonstrates = "Invalid boundaries, decreasing requests and overflowing line, column or tab increments are rejected without a successful prefix."
+
+[[witness]]
+id = "W-COORD-PINNED"
+claim = "COORD-SORTED-POSITIONS"
+also_supports = ["COORD-ADVANCE", "COORD-TERMINATOR"]
+kind = "unit"
+file = "src/roadmap/source_coordinate_kernel_tests.rs"
+function = "pinned_multibyte_tab_crlf_coordinates_match_each_convention"
+attribute = "test"
+registered_by = "src/roadmap/source_span_kernel.rs"
+cargo_target = "lib"
+cargo_filter = "roadmap::source_span_kernel::coordinate_tests::pinned_multibyte_tab_crlf_coordinates_match_each_convention"
+demonstrates = "The pinned multibyte, tab and CRLF fixture matches classification bytes-at-LF and dependency tab-stop-at-CR coordinates."
+
+[[witness]]
+id = "W-COORD-SORTED"
+claim = "COORD-SORTED-POSITIONS"
+kind = "unit"
+file = "src/roadmap/source_coordinate_kernel_tests.rs"
+function = "sorted_positions_stops_at_the_last_request"
+attribute = "test"
+registered_by = "src/roadmap/source_span_kernel.rs"
+also_supports = ["COORD-SORTED-REQUESTS"]
+cargo_target = "lib"
+cargo_filter = "roadmap::source_span_kernel::coordinate_tests::sorted_positions_stops_at_the_last_request"
+demonstrates = "One pass stops at the last request and duplicate requests agree; the guard and the fold share the batch contract."
+
 # ---------------------------------------------------------------------------
 # Negative controls
 # ---------------------------------------------------------------------------
@@ -1205,7 +1418,7 @@ replace = '''        match $local {
         }'''
 description = "Drop the fragment guard from the shared selector body while the specification is unchanged. Target text then falls through to the cross-source value."
 proof_module = "verus/lib.rs"
-expected_verified = 45
+expected_verified = 63
 expected_errors = 1
 expected_obligation_text = "postcondition not satisfied"
 expected_location_file = "verus/lib.rs"
@@ -1233,7 +1446,7 @@ find = '''            Some(mapped) => Some(mapped),'''
 replace = '''            Some(_mapped) => $cross_unique,'''
 description = "Make the local branch return the cross-source value while the specification is unchanged."
 proof_module = "verus/lib.rs"
-expected_verified = 45
+expected_verified = 63
 expected_errors = 1
 expected_obligation_text = "postcondition not satisfied"
 expected_location_file = "verus/lib.rs"
@@ -1261,7 +1474,7 @@ find = '''while (index > 0 && !(bytes[index - 1] == b'\n' || bytes[index - 1] ==
 replace = '''while (index > 0 && !(bytes[index - 1] == b'\n'))'''
 description = "Remove the CR test from the scan condition while the specification is unchanged; the loop invariant rejects it first."
 proof_module = "verus/lib.rs"
-expected_verified = 45
+expected_verified = 63
 expected_errors = 1
 expected_obligation_text = "invariant not satisfied at end of loop body"
 expected_location_file = "src/roadmap/source_span_kernel.macro.rs"
@@ -1278,13 +1491,59 @@ find = '''            after { index }'''
 replace = '''            after { if index == usize::MAX { index } else { index + 1 } }'''
 description = "Return an index one past the line start while the specification is unchanged; the postcondition rejects it."
 proof_module = "verus/lib.rs"
-expected_verified = 45
+expected_verified = 63
 expected_errors = 1
 expected_obligation_text = "postcondition not satisfied"
 expected_location_file = "src/roadmap/source_span_kernel.macro.rs"
 expected_location_symbol = "line_start_offset"
 recorded_evidence = "E-MUTATION-RETURN"
 cargo_witnesses = ["W-SPAN-EXTRACTION"]
+
+[[mutation]]
+id = "coord-crlf-doubled-increment"
+claim = "COORD-ADVANCE"
+mandatory = false
+file = "src/roadmap/source_coordinate_kernel.macro.rs"
+find = '''                    LineAdvance::AtLf => match terminator {
+                        Terminator::Content => false,
+                        Terminator::LoneCr => true,
+                        Terminator::LoneLf => true,
+                        Terminator::CrLfLead => false,
+                        Terminator::CrLfTail => true,
+                    },'''
+replace = '''                    LineAdvance::AtLf => match terminator {
+                        Terminator::Content => false,
+                        Terminator::LoneCr => true,
+                        Terminator::LoneLf => true,
+                        Terminator::CrLfLead => true,
+                        Terminator::CrLfTail => true,
+                    },'''
+description = "Advance the line at both bytes of a CRLF pair under the classification convention while the specification is unchanged; a doubled CRLF increment must fail the advance postcondition and the pinned CRLF witness."
+proof_module = "verus/lib.rs"
+expected_verified = 63
+expected_errors = 1
+expected_obligation_text = "postcondition not satisfied"
+expected_location_file = "src/roadmap/source_coordinate_kernel.macro.rs"
+expected_location_symbol = "advance_coordinate"
+recorded_evidence = "E-MUTATION-COORD-CR"
+cargo_witnesses = ["W-COORD-CRLF", "W-COORD-PINNED"]
+
+[[mutation]]
+id = "coord-tab-width-single-column"
+claim = "COORD-ADVANCE"
+mandatory = false
+file = "src/roadmap/source_coordinate_kernel.macro.rs"
+find = "                Some(4 - remainder)"
+replace = "                Some(1)"
+description = "Treat every tab as one column under the dependency convention while the specification is unchanged."
+proof_module = "verus/lib.rs"
+expected_verified = 63
+expected_errors = 1
+expected_obligation_text = "postcondition not satisfied"
+expected_location_file = "src/roadmap/source_coordinate_kernel.macro.rs"
+expected_location_symbol = "tab_width"
+recorded_evidence = "E-MUTATION-COORD-TAB"
+cargo_witnesses = ["W-COORD-TABS", "W-COORD-PINNED"]
 
 [[mutation]]
 id = "anchor-leading-zero-accepted"
@@ -1295,7 +1554,7 @@ find = "                    if !zero_phase && (byte < b'1' || byte > b'9') {"
 replace = "                    if !zero_phase && (byte < b'0' || byte > b'9') {"
 description = "Accept a leading 0 as the first digit of any component outside the phase-zero exception while the grammar specification is unchanged."
 proof_module = "verus/lib.rs"
-expected_verified = 45
+expected_verified = 63
 expected_errors = 1
 expected_obligation_text = "invariant not satisfied at end of loop body"
 expected_location_file = "src/roadmap/anchor_kernel.macro.rs"
@@ -1436,9 +1695,9 @@ open_item = "Covered by the CLI process tests, not by a proof."
 id = "E-BASELINE-LIB"
 kind = "verus_baseline"
 module = "verus/lib.rs"
-recorded_result = "24 verified, 0 errors"
-source_revision = "aebf1d71b649d24ccdf9198463f1caf667ccfd5d"
-recorded_at = "2026-12-08"
+recorded_result = "64 verified, 0 errors"
+source_revision = "e8e955857702471186761d16ed63ab55ee3c359f"
+recorded_at = "2027-01-02"
 pin = "0.2026.09.06.8dea4a2"
 
 [[evidence]]
@@ -1493,6 +1752,24 @@ mutation = "anchor-leading-zero-accepted"
 recorded_result = "expected_rejection"
 source_revision = "61534d1379381a361e73827f9d2ab864b0f5fab3"
 recorded_at = "2026-12-14"
+pin = "0.2026.09.06.8dea4a2"
+
+[[evidence]]
+id = "E-MUTATION-COORD-CR"
+kind = "mutation_control"
+mutation = "coord-crlf-doubled-increment"
+recorded_result = "expected_rejection"
+source_revision = "e8e955857702471186761d16ed63ab55ee3c359f"
+recorded_at = "2027-01-02"
+pin = "0.2026.09.06.8dea4a2"
+
+[[evidence]]
+id = "E-MUTATION-COORD-TAB"
+kind = "mutation_control"
+mutation = "coord-tab-width-single-column"
+recorded_result = "expected_rejection"
+source_revision = "e8e955857702471186761d16ed63ab55ee3c359f"
+recorded_at = "2027-01-02"
 pin = "0.2026.09.06.8dea4a2"
 
 # ---------------------------------------------------------------------------

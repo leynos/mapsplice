@@ -110,6 +110,30 @@ pub const TARGET_ANCHORLESS_AND_DANGLING: &str = concat!(
 /// Task fragment whose summary carries an anchor-free `Requires` clause.
 pub const TASK_FRAGMENT_ANCHORLESS: &str = "- [ ] 1.1.1. Inserted task. Requires none.\n";
 
+/// Roadmap whose title carries multibyte text so its character column and
+/// byte column diverge, with a citation whose bytes must survive.
+pub const TARGET_MULTIBYTE_HANGING_TITLE: &str = concat!(
+    "# Example\n\n",
+    "## 1. Phase one\n\n",
+    "### 1.1. Step one\n\n",
+    "- [ ] 1.1.1. Café résumé naïve façade über piñata Ångström wraps the scope.\n",
+    "- [ ] 1.1.2. Second task citing.[^a]\n\n",
+    "[^a]: Owned citation definition with its own bytes.\n",
+);
+
+/// Roadmap whose wrapped title line ends in CRLF while a later definition and
+/// task end in LF, so mixed endings must be retained byte for byte.
+pub const TARGET_MIXED_FOOTNOTE_ENDINGS: &str = concat!(
+    "# Example\r\n\r\n",
+    "## 1. Phase one\r\n\r\n",
+    "### 1.1. Step one\r\n\r\n",
+    "- [ ] 1.1.1. A wrapped task title that continues keeps the cited reference[^a].\r\n",
+    "- [ ] 1.1.2. Second task citing.[^b]\r\n\r\n",
+    "[^a]: A citation definition ending in CRLF.\r\n\r\n",
+    "[^b]: A second definition ending in LF\n",
+    "    with an LF continuation.\n",
+);
+
 impl Workspace {
     pub fn read_target(&self) -> TestResult<String> { Ok(self.dir.read_to_string("target.md")?) }
 }

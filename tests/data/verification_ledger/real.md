@@ -9,64 +9,68 @@ implementation unless a refinement proof connects it to the production function.
 
 ## Claim ledger
 
-| Claim ID                      | Executable function              | Claim                                                                                                                                                              | Input domain                                                                                       | Unverified external contracts                                                                                           | Result class               |
-| ----------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| `SEL-IDENTITY`                | `select_resolution`              | Identity preservation: a target-text reference never resolves through the cross-source fallback                                                                    | `Option<T>` and `Option<T>` for any `T: Copy`, plus a `bool` source flag; no allocation, no lookup | None: the function has no external calls                                                                                | Proved (local correctness) |
-| `SEL-LOCAL-PRECEDENCE`        | `select_resolution`              | Local-mapping precedence: a target-text reference with its own mapping keeps it                                                                                    | As above                                                                                           | None                                                                                                                    | Proved (local correctness) |
-| `SEL-FRAGMENT-FALLBACK`       | `select_resolution`              | Non-vacuity: fragment text does consult the cross-source fallback                                                                                                  | As above, with the local option absent and the cross-source option present                         | None                                                                                                                    | Proved (local correctness) |
-| `SPAN-LINE-START`             | `line_start_offset`              | Line start: the scan returns exactly the offset after the last CR or LF before the offset                                                                          | Any `&str` and a byte offset at or below its byte length                                           | `str::as_bytes`, `str::len`                                                                                             | Proved (local correctness) |
-| `SPAN-LINE-START-REJECTION`   | `checked_line_start`             | Line-start rejection: an out-of-range or non-boundary offset yields `None`                                                                                         | Any `&str` and any `usize`                                                                         | `str::is_char_boundary`                                                                                                 | Proved (local correctness) |
-| `SPAN-VALIDATION`             | `checked_line_span`              | Span validation: the first failing check is the one reported, in the documented order                                                                              | Any `&str` and any pair of `usize` offsets                                                         | `str::is_char_boundary`                                                                                                 | Proved (local correctness) |
-| `SPAN-BOUNDS`                 | `checked_line_span`              | Span bounds and boundaries: a successful span is ordered, in range and boundary-aligned                                                                            | As above                                                                                           | `str::is_char_boundary`                                                                                                 | Proved (local correctness) |
-| `SPAN-EXTRACTION`             | `extract_line_span`              | Extraction: the copied text is exactly the source subrange of the line-widened span                                                                                | Any `&str` and a validated span                                                                    | `str::split_at`, `str::to_owned`                                                                                        | Proved (local correctness) |
-| `SPAN-TASK-ITEMS`             | `task_item_spans`                | Task-item spans: each item resolves to the next checked line start or the list end                                                                                 | Any slice of optional item starts, an optional list end and a source                               | `str::split_at`, `str::to_owned`, slice `len`/`get`, `Vec::with_capacity`, `Vec::push`                                  | Proved (local correctness) |
-| `ANCHOR-GRAMMAR-SOUND`        | `parse_anchor_range`             | Anchor grammar soundness: `parse_anchor_range` refines the recursive specification, accepting one to four canonical decimal components with zero only as the phase | Any `&str` and any byte range; out-of-range ranges are rejected                                    | `str::as_bytes`, `str::len`, `u32` checked arithmetic                                                                   | Proved (local correctness) |
-| `ANCHOR-GRAMMAR-COMPLETE`     | `parse_anchor_range`             | Anchor grammar completeness: the executable accepts exactly the ranges the recursive grammar accepts                                                               | As above                                                                                           | As above                                                                                                                | Proved (local correctness) |
-| `RENDER-BOUNDS`               | `render_component`               | Decimal rendering bounds: the renderer reports a one-to-ten byte slice of a ten-byte buffer                                                                        | Any positive `u32` and a ten-byte buffer                                                           | `u32` division and remainder                                                                                            | Proved (local correctness) |
-| `RENDER-VALUE`                | `render_component`               | Decimal rendering value: the rendered digits evaluate to the supplied value                                                                                        | As above                                                                                           | Standard decimal spelling; witnessed by a property test over generated `u32` values and explicit digit-count boundaries | Sampled                    |
-| `LIST-CLASSIFICATION-SAMPLED` | `classify_event`                 | List classification: a checkbox item is structural exactly when its source head carries a canonical anchor prefix                                                  | A validated list-item event and source text                                                        | The mdast-to-event relation; `split_numbered_prefix_source`                                                             | Sampled (conditional)      |
-| `LIST-HOMOGENEITY-SAMPLED`    | `classify_step_list`             | List homogeneity: a step-level or fragment-root list is wholly structural or wholly ordinary                                                                       | A parsed list and its source                                                                       | As above; the adapter relation                                                                                          | Sampled (conditional)      |
-| `CHILD-PARTITION-SAMPLED`     | `child_slots`                    | Child partition conservation: every nested item has exactly one owner in source order                                                                              | Any slice of structural flags                                                                      | None                                                                                                                    | Sampled                    |
-| `SEL-CONST-CONTEXT`           | `select_resolution`              | Type-enforced usability: the kernel evaluates in a constant context                                                                                                | The three input classes exercised by the const block                                               | None                                                                                                                    | Type-enforced              |
-| `INPLACE-FAIL-CLOSED`         | `apply_command`                  | Checked output: a rejected in-place edit leaves the target byte-identical                                                                                          | Any edit whose dependency rewrite reports an unresolved anchor                                     | Filesystem and output-stream semantics, outside the proof                                                               | Checked output             |
-| `RECOGNIZER-SAMPLED`          | `rewrite_dependencies`           | Sampled: the dependency-clause recognizer covers the documented positions                                                                                          | Nested bullets, continuations, inline clauses, fenced examples, sigils and version-like numbers    | The markdown parser's positions                                                                                         | Sampled                    |
-| `ORACLE-SAMPLED-166`          | `task_item_spans`                | Sampled: independent oracles and generated edits agree with the production pipeline                                                                                | Generated roadmaps and edits from the property suites                                              | The markdown parser and the filesystem                                                                                  | Sampled                    |
-| `ANCHORLESS-SAMPLED`          | `anchorless_dependency_keywords` | Sampled: a `Requires` keyword with no owned anchor is reported as an anchorless clause                                                                             | Dependency text groups and their separated inline-group segments                                   | The markdown parser's text extraction and inline-group boundaries                                                       | Sampled                    |
+| Claim ID                      | Executable function              | Claim                                                                                                                                                                                              | Input domain                                                                                        | Unverified external contracts                                                                                           | Result class               |
+| ----------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| `SEL-IDENTITY`                | `select_resolution`              | Identity preservation: a target-text reference never resolves through the cross-source fallback                                                                                                    | `Option<T>` and `Option<T>` for any `T: Copy`, plus a `bool` source flag; no allocation, no lookup  | None: the function has no external calls                                                                                | Proved (local correctness) |
+| `SEL-LOCAL-PRECEDENCE`        | `select_resolution`              | Local-mapping precedence: a target-text reference with its own mapping keeps it                                                                                                                    | As above                                                                                            | None                                                                                                                    | Proved (local correctness) |
+| `SEL-FRAGMENT-FALLBACK`       | `select_resolution`              | Non-vacuity: fragment text does consult the cross-source fallback                                                                                                                                  | As above, with the local option absent and the cross-source option present                          | None                                                                                                                    | Proved (local correctness) |
+| `SPAN-LINE-START`             | `line_start_offset`              | Line start: the scan returns exactly the offset after the last CR or LF before the offset                                                                                                          | Any `&str` and a byte offset at or below its byte length                                            | `str::as_bytes`, `str::len`                                                                                             | Proved (local correctness) |
+| `SPAN-LINE-START-REJECTION`   | `checked_line_start`             | Line-start rejection: an out-of-range or non-boundary offset yields `None`                                                                                                                         | Any `&str` and any `usize`                                                                          | `str::is_char_boundary`                                                                                                 | Proved (local correctness) |
+| `SPAN-VALIDATION`             | `checked_line_span`              | Span validation: the first failing check is the one reported, in the documented order                                                                                                              | Any `&str` and any pair of `usize` offsets                                                          | `str::is_char_boundary`                                                                                                 | Proved (local correctness) |
+| `SPAN-BOUNDS`                 | `checked_line_span`              | Span bounds and boundaries: a successful span is ordered, in range and boundary-aligned                                                                                                            | As above                                                                                            | `str::is_char_boundary`                                                                                                 | Proved (local correctness) |
+| `SPAN-EXTRACTION`             | `extract_line_span`              | Extraction: the copied text is exactly the source subrange of the line-widened span                                                                                                                | Any `&str` and a validated span                                                                     | `str::split_at`, `str::to_owned`                                                                                        | Proved (local correctness) |
+| `SPAN-TASK-ITEMS`             | `task_item_spans`                | Task-item spans: each item resolves to the next checked line start or the list end                                                                                                                 | Any slice of optional item starts, an optional list end and a source                                | `str::split_at`, `str::to_owned`, slice `len`/`get`, `Vec::with_capacity`, `Vec::push`                                  | Proved (local correctness) |
+| `COORD-TERMINATOR`            | `classify_terminator`            | Terminator classification: one byte with its CR/LF lookahead context is classified as content, lone CR, lone LF, CRLF lead or CRLF tail, matching the recursive specification                      | Any byte and its two adjacent-byte booleans                                                         | None                                                                                                                    | Proved (local correctness) |
+| `COORD-ADVANCE`               | `advance_coordinate`             | Checked byte advance: one byte advances a one-based line and column exactly as the specification prescribes under the chosen line and column-width conventions, rejecting column zero and overflow | Any one-based line and column, one byte with its adjacent-byte booleans, and two convention enums   | `usize` checked arithmetic and `%`/`-`                                                                                  | Proved (local correctness) |
+| `COORD-SORTED-REQUESTS`       | `offsets_are_sorted_boundaries`  | Sorted-request guard: a batch is accepted exactly when every request is a nondecreasing UTF-8 character boundary within the source                                                                 | Any UTF-8 source and any sequence of requested byte offsets                                         | `str::as_bytes`, `str::is_char_boundary`, slice `len`/`get`                                                             | Proved (local correctness) |
+| `COORD-SORTED-POSITIONS`      | `sorted_positions`               | Sorted-position fold: one pass produces the recursive prefix fold at every nondecreasing character-boundary request and stops at the last request                                                  | Any UTF-8 source, one-based start, a nondecreasing boundary offset sequence and the two conventions | `str::as_bytes`, `str::is_char_boundary`, slice `len`/`get`, `Vec::push`, checked `usize` arithmetic                    | Proved (local correctness) |
+| `ANCHOR-GRAMMAR-SOUND`        | `parse_anchor_range`             | Anchor grammar soundness: `parse_anchor_range` refines the recursive specification, accepting one to four canonical decimal components with zero only as the phase                                 | Any `&str` and any byte range; out-of-range ranges are rejected                                     | `str::as_bytes`, `str::len`, `u32` checked arithmetic                                                                   | Proved (local correctness) |
+| `ANCHOR-GRAMMAR-COMPLETE`     | `parse_anchor_range`             | Anchor grammar completeness: the executable accepts exactly the ranges the recursive grammar accepts                                                                                               | As above                                                                                            | As above                                                                                                                | Proved (local correctness) |
+| `RENDER-BOUNDS`               | `render_component`               | Decimal rendering bounds: the renderer reports a one-to-ten byte slice of a ten-byte buffer                                                                                                        | Any positive `u32` and a ten-byte buffer                                                            | `u32` division and remainder                                                                                            | Proved (local correctness) |
+| `RENDER-VALUE`                | `render_component`               | Decimal rendering value: the rendered digits evaluate to the supplied value                                                                                                                        | As above                                                                                            | Standard decimal spelling; witnessed by a property test over generated `u32` values and explicit digit-count boundaries | Sampled                    |
+| `LIST-CLASSIFICATION-SAMPLED` | `classify_event`                 | List classification: a checkbox item is structural exactly when its source head carries a canonical anchor prefix                                                                                  | A validated list-item event and source text                                                         | The mdast-to-event relation; `split_numbered_prefix_source`                                                             | Sampled (conditional)      |
+| `LIST-HOMOGENEITY-SAMPLED`    | `classify_step_list`             | List homogeneity: a step-level or fragment-root list is wholly structural or wholly ordinary                                                                                                       | A parsed list and its source                                                                        | As above; the adapter relation                                                                                          | Sampled (conditional)      |
+| `CHILD-PARTITION-SAMPLED`     | `child_slots`                    | Child partition conservation: every nested item has exactly one owner in source order                                                                                                              | Any slice of structural flags                                                                       | None                                                                                                                    | Sampled                    |
+| `SEL-CONST-CONTEXT`           | `select_resolution`              | Type-enforced usability: the kernel evaluates in a constant context                                                                                                                                | The three input classes exercised by the const block                                                | None                                                                                                                    | Type-enforced              |
+| `INPLACE-FAIL-CLOSED`         | `apply_command`                  | Checked output: a rejected in-place edit leaves the target byte-identical                                                                                                                          | Any edit whose dependency rewrite reports an unresolved anchor                                      | Filesystem and output-stream semantics, outside the proof                                                               | Checked output             |
+| `RECOGNIZER-SAMPLED`          | `rewrite_dependencies`           | Sampled: the dependency-clause recognizer covers the documented positions                                                                                                                          | Nested bullets, continuations, inline clauses, fenced examples, sigils and version-like numbers     | The markdown parser's positions                                                                                         | Sampled                    |
+| `ORACLE-SAMPLED-166`          | `task_item_spans`                | Sampled: independent oracles and generated edits agree with the production pipeline                                                                                                                | Generated roadmaps and edits from the property suites                                               | The markdown parser and the filesystem                                                                                  | Sampled                    |
+| `ANCHORLESS-SAMPLED`          | `anchorless_dependency_keywords` | Sampled: a `Requires` keyword with no owned anchor is reported as an anchorless clause                                                                                                             | Dependency text groups and their separated inline-group segments                                    | The markdown parser's text extraction and inline-group boundaries                                                       | Sampled                    |
 
 _Table 1: The verification claim ledger._
 
 Proved rows are discharged by the executable function's own `ensures` clause in
 the verified expansion, supported by the named lemmas in `verus/lib.rs`,
-`verus/source_span_proofs.rs` or `verus/anchor_proofs.rs`, all of which run
-under `make verus`. The manifest records each proved claim's theorem names, and
-the manifest gate requires them to exist inside a `verus!` block in the proof
-closure. `Sampled` rows rely on named tests, properties, or generators over a
-sampled input space, and `Sampled (conditional)` rows hold only relative to the
-named adapter relation or witness. Open obligations live only in the manifest,
-so they carry no ledger row here. An open obligation may leave the open set
-only through the evidence its category names: a reviewed theorem for `Proved`,
-a compile-time check for `Type-enforced`, a named runtime guard for
-`Checked output`, or a named witness set for `Sampled`. The titles above name
-the obligation; the specification comment in the proof states its premise.
-`make verus-selftest` runs `verus/smoke.rs`, whose assertion is deliberately
-unprovable, and fails unless Verus rejects it — so a run in which the verifier
-never started cannot pass as a successful one.
-`scripts/check-verification-ledger.sh`, wired into `make lint`, fails when a
-claim names a function that no longer exists in `src/`;
-`scripts/verification_gate.py check-manifest` also fails when a non-open claim
-has no row here or a row names no manifest claim.
+`verus/source_span_proofs.rs`, `verus/source_coordinate_proofs.rs` or
+`verus/anchor_proofs.rs`, all of which run under `make verus`. The manifest
+records each proved claim's theorem names, and the manifest gate requires them
+to exist inside a `verus!` block in the proof closure. `Sampled` rows rely on
+named tests, properties, or generators over a sampled input space, and
+`Sampled (conditional)` rows hold only relative to the named adapter relation
+or witness. Open obligations live only in the manifest, so they carry no ledger
+row here. An open obligation may leave the open set only through the evidence
+its category names: a reviewed theorem for `Proved`, a compile-time check for
+`Type-enforced`, a named runtime guard for `Checked output`, or a named witness
+set for `Sampled`. The titles above name the obligation; the specification
+comment in the proof states its premise. `make verus-selftest` runs
+`verus/smoke.rs`, whose assertion is deliberately unprovable, and fails unless
+Verus rejects it — so a run in which the verifier never started cannot pass as
+a successful one. `scripts/check-verification-ledger.sh`, wired into
+`make lint`, fails when a claim names a function that no longer exists in
+`src/`; `scripts/verification_gate.py check-manifest` also fails when a
+non-open claim has no row here or a row names no manifest claim.
 
 The proofs run under Verus `0.2026.09.06.8dea4a2`, the release pinned in
-`tools/verus/VERSION`, and `make verus` reports forty-six verified items with
-no errors: the selector's existing obligations, the source-span kernel's
-functions, specifications and supporting lemmas, and the anchor grammar kernel.
-The selector's four verified under the previous release, `2025.04.19.1b16620`,
-so that bump changed no result; the source-span and anchor rows are newer. The
-completeness lemma proves that the defensive widened-boundary guard can never
-reject a legitimate span, so the error specification describes both soundness
-and completeness. The selector's four verified under the previous release,
-`0.2025.04.19.1b16620`, so that bump changed no result; the source-span rows
-are new.
+`tools/verus/VERSION`, and `make verus` reports sixty-four verified items with
+no errors: the selector's existing obligations, the source-span and
+source-coordinate kernels' functions, specifications and supporting lemmas, and
+the anchor grammar kernel. The selector's four verified under the previous
+release, `2025.04.19.1b16620`, so that bump changed no result; the source-span
+and anchor rows are newer. The completeness lemma proves that the defensive
+widened-boundary guard can never reject a legitimate span, so the error
+specification describes both soundness and completeness. The selector's four
+verified under the previous release, `0.2025.04.19.1b16620`, so that bump
+changed no result; the source-span rows are new.
 
 Deleted-target rejection is a further obligation that has no row here, because
 it has no theorem that can fail; the policy at the end of this document records
@@ -84,6 +88,30 @@ The source-span kernel decides **where a preserved span starts and what bytes
 it contains**. `original_position_source`, `task_item_sources` and the former
 `line_start` adapter in `src/roadmap/source_preservation.rs` now call only its
 total entry points, so the executable the product runs is the one under proof.
+
+The source-coordinate kernel decides **how one physical byte changes a
+one-based line and column**, and folds a sorted batch of requested offsets in
+one pass. `src/roadmap/source_coordinate_kernel.macro.rs` owns the terminator
+classifier, the tab width and the checked byte advance.
+`src/roadmap/source_coordinate_batch_request_kernel.macro.rs` validates the
+request batch, and
+`src/roadmap/source_coordinate_batch_positions_kernel.macro.rs` folds it. The
+two observation conventions are explicit enum arguments: `LineAdvance::AtLf`
+with `ColumnWidth::Bytes` matches `markdown::Location` for malformed-prefix
+diagnostics, while `LineAdvance::AtCr` with `ColumnWidth::TabStops` preserves
+the legacy dependency-location columns. The property suite over generated mixed
+sources compares every character boundary with the pinned parser and an
+independent tab-expanded partition.
+
+The derived theorems live in `verus/source_coordinate_derived_proofs.rs`:
+`lemma_step_ordered` shows one successful byte step never moves a coordinate
+pair backwards, `lemma_fold_ordered` lifts that to every successful prefix fold
+so later offsets are never before earlier ones, and `lemma_crlf_once` proves a
+completed CRLF pair advances the line exactly once and resets the column to one
+under either observation convention. The batch success contract also requires
+that a successful fold does not satisfy `spec_positions_reject`, so a
+successful result implies sorted in-range character-boundary requests and no
+overflow.
 
 **The clause recognizer is not verified.** This is the honest boundary and the
 larger surface. Deciding whether a given stretch of Markdown _is_ a `Requires`
@@ -154,8 +182,24 @@ proof from a missing test.
 - **Decoded-text coordinates.** `src/roadmap/source_location.rs` maps a byte
   offset inside the decoded `Text::value` back across character references,
   backslash escapes, removed whitespace, and blockquote continuation markers,
-  then folds byte columns and tab stops over the raw source. The kernel's
-  `ByteSpan` does not perform this mapping.
+  then calls the coordinate kernel for the chosen conventions. The kernel
+  starts from a caller-supplied line and column on the decoded value or the
+  aligned raw node slice, so alignment and the choice of starting point are
+  adapter-owned; the parser's positions and the decoded-to-raw relation are not
+  proved here. Offset boundary rejection follows the span contract: an
+  out-of-range offset or one inside a multi-byte scalar has no location.
+- **Completion scalar width.** `src/roadmap/ops/complete_suffix.rs` counts
+  Unicode scalar values for wrap width and hanging indent while locating the
+  line start through `checked_line_start`. The kernel proves byte-column
+  advances, not scalar counts; the property tests compare completion output
+  with explicit multibyte fixtures.
+- **First ending and retained endings.** `first_ending` in
+  `src/roadmap/source_location.rs` selects the first physical ending (CRLF,
+  lone CR or LF) for new content and delegates the terminator classification to
+  the shared kernel, while `src/roadmap/definition_source/` uses the checked
+  line start and per-line ending at each splice boundary to retain an existing
+  line's bytes. The kernel does not choose which endpoint of a pair a retention
+  boundary uses; mixed-ending fixtures pin that distinction.
 - **Numbered-detail recognition in body Markdown.**
   `src/roadmap/numbered_detail.rs` still reads the decoded `Text::value` for
   checkbox details inside task and sub-task bodies, while structural
@@ -226,13 +270,13 @@ conditional on the witness. The parser half is unconditional.
 
   | Injected anchor body defect                                 | Observed rejection                                                                           |
   | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-  | A leading `0` is accepted outside the phase-zero exception  | Failed the loop invariant that equates the executable with the grammar; 45 verified, 1 error |
-  | An overflowing decimal component wraps instead of failing   | Failed the same grammar invariant; 45 verified, 1 error                                      |
+  | A leading `0` is accepted outside the phase-zero exception  | Failed the loop invariant that equates the executable with the grammar; 63 verified, 1 error |
+  | An overflowing decimal component wraps instead of failing   | Failed the same grammar invariant; 63 verified, 1 error                                      |
   | Prefix recognition reads the decoded text, not source bytes | `tests/roadmap_parse.rs` escaped/entity witnesses                                            |
 
   _Table 5: Anchor-kernel body defects and the evidence that rejects them. Both
   Verus controls restored the kernel afterwards and the clean proof returned to
-  46 verified, 0 errors. The grammar invariant is the loop obligation that
+  64 verified, 0 errors. The grammar invariant is the loop obligation that
   implies `parse_anchor_range`'s postcondition, so a mutation that makes an
   inadmissible byte range parse is rejected before the postcondition is
   reached._
@@ -240,12 +284,15 @@ conditional on the witness. The parser half is unconditional.
 ## How the kernels connect to production
 
 `verus/lib.rs` proves the macro-defined bodies in
-`src/roadmap/ops/select_resolution.macro.rs` and the shared source-span macro
-files beside it. `src/roadmap/ops/remap_kernel.rs` and
-`src/roadmap/source_span_kernel.rs` include the same files and expand the
-`exec` mode, and `verus/lib.rs` expands the `verified` mode. The verified text
-and the compiled text are therefore one artefact per kernel, not two
-implementations that can drift.
+`src/roadmap/ops/select_resolution.macro.rs`, the shared source-span macro
+files beside it, and the shared source-coordinate macro files
+(`source_coordinate_types.macro.rs`, `source_coordinate_kernel.macro.rs`,
+`source_coordinate_batch_request_kernel.macro.rs` and
+`source_coordinate_batch_positions_kernel.macro.rs`).
+`src/roadmap/ops/remap_kernel.rs` and `src/roadmap/source_span_kernel.rs`
+include the same files and expand the `exec` mode, and `verus/lib.rs` expands
+the `verified` mode. The verified text and the compiled text are therefore one
+artefact per kernel, not two implementations that can drift.
 
 The shared bodies live beside the domain modules that expand them, and the
 proofs are what cross the tree to reach them. The dependency therefore runs
@@ -282,6 +329,25 @@ The trade is recorded in `src/roadmap/ops/select_resolution.macro.rs` and
 small, but a future kernel with genuinely nested conditionals would go
 unflagged by that lint.
 
+### Coordinate kernel controls
+
+The coordinate kernel has two negative controls, both declared in
+`verus/obligations.toml` and run by `make verus-mutation-all`. Making the
+classification convention advance the line at both bytes of a CRLF pair fails
+the `advance_coordinate` postcondition at its ensures clause while the
+unmutated run reports `64 verified, 0 errors` and the control reports
+`63 verified, 1 errors`; the pinned CRLF unit case fails on the same defect.
+Returning a single-column tab width fails the `tab_width` postcondition at its
+ensures clause with the same counts; the dependency tab unit case and the
+property comparison with the independent tab partition fail. The unit-test
+build also counts visited source bytes through a `record_byte_visit!` hook that
+production and proof builds expand to nothing, so the repeated and increasing
+request cases assert a true single pass independent of the fold's self-reported
+`bytes_advanced` cursor. The controls therefore separate the doubled CRLF
+increment from the single-column tab; they confirm the shared kernel rejects
+those defects and do not by themselves prevent a caller from reintroducing a
+retired local scan.
+
 `RenumberPlan::resolve_reference` delegates the whole decision, including the
 fragment check. It deliberately does **not** pre-filter the cross-source value
 for target text: doing so would enforce the rule in the caller instead and
@@ -317,9 +383,12 @@ The diagnostic text is an observed interface, not a supported one. The fixtures
 under `tests/data/verus_output/` are captured from the pinned release and carry
 a `provenance.toml` record of the command, exit status, observed markers, and
 the mutation diffs. After a Verus pin bump, recapture them with the same
-procedure; a classifier change is a review item, not a fixture edit. A stub
-that serves a fixture is launched through its interpreter, so a file still open
-for writing cannot fail with `ETXTBSY`.
+procedure; a classifier change is a review item, not a fixture edit. When the
+live proof baseline moves without a pin change, the contract tests pair the
+captured output with the recorded module totals in
+`tests/data/verus_output/captured_modules.toml` rather than editing the
+fixtures. A stub that serves a fixture is launched through its interpreter, so
+a file still open for writing cannot fail with `ETXTBSY`.
 
 ## Policy
 

@@ -21,8 +21,8 @@ import pytest
 from verification_test_support import (
     FIXTURES,
     GATE,
-    ROOT,
     TIMEOUT_SECONDS,
+    captured_proof_root,
     classify,
     controlled_environment,
     run_gate,
@@ -188,7 +188,7 @@ def test_stub_runner_survives_an_open_write_descriptor(tmp_path: Path) -> None:
                 sys.executable,
                 str(path),
             ],
-            cwd=str(ROOT),
+            cwd=str(captured_proof_root(tmp_path)),
             env=controlled_environment(),
             capture_output=True,
             text=True,

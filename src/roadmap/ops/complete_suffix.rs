@@ -13,7 +13,11 @@
 
 pub(super) use super::complete_text::title_has_suffix;
 use super::{
-    super::model::ItemSourceSpan,
+    super::{
+        model::ItemSourceSpan,
+        source_location::first_ending,
+        source_span_kernel::checked_line_start,
+    },
     complete_text::{plain_suffix_text, suffix_supplies_punctuation, trailing_punctuation_len},
     complete_wrap::{
         SuffixWrap,
@@ -82,20 +86,14 @@ fn suffix_wrap<'source>(
     span: ItemSourceSpan,
     slot: &SuffixSlot<'source>,
 ) -> SuffixWrap<'source> {
-    let line_start = source
-        .get(..slot.insert_at)
-        .and_then(|prefix| prefix.rfind(['\n', '\r']).map(|index| index + 1))
-        .unwrap_or(0);
     SuffixWrap {
-        width: source
-            .get(line_start..slot.insert_at)
-            .map_or(0, |line| line.chars().count()),
+        width: title_column(source, slot.insert_at),
         leading_space: !source
             .get(..slot.insert_at)
             .is_some_and(|prefix| prefix.ends_with([' ', '\t'])),
         terminal: slot.terminal,
         hanging: " ".repeat(title_column(source, span.title_start)),
-        line_ending: detect_line_ending(source),
+        line_ending: first_ending(source).map_or("\n", |(_, ending)| ending),
     }
 }
 
@@ -348,25 +346,14 @@ fn suffix_ends_with_marker(suffix: &str) -> bool {
         .is_some_and(|character| INLINE_MARKERS.contains(&character))
 }
 
-/// Return the character column at which the numbered title begins.
-fn title_column(source: &str, title_start: usize) -> usize {
-    let line_start = source
-        .get(..title_start)
-        .and_then(|prefix| prefix.rfind(['\n', '\r']).map(|index| index + 1))
-        .unwrap_or(0);
-    source
-        .get(line_start..title_start)
+/// Return the zero-based character column of `offset` within its source line.
+///
+/// Completion counts Unicode scalar values rather than bytes, so a multibyte
+/// title before the insertion point must not widen the wrap width or the
+/// hanging indent. The line start comes from the checked span kernel; a
+/// non-boundary offset has no column and falls back to zero.
+fn title_column(source: &str, offset: usize) -> usize {
+    checked_line_start(source, offset)
+        .and_then(|start| source.get(start..offset))
         .map_or(0, |indent| indent.chars().count())
-}
-
-/// Return the line ending used by the document, defaulting to a newline.
-fn detect_line_ending(source: &str) -> &'static str {
-    let Some(index) = source.find(['\n', '\r']) else {
-        return "\n";
-    };
-    match source.as_bytes().get(index) {
-        Some(b'\r') if source.as_bytes().get(index + 1) == Some(&b'\n') => "\r\n",
-        Some(b'\r') => "\r",
-        _ => "\n",
-    }
 }

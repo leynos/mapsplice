@@ -103,12 +103,9 @@ fn batch_mapping_falls_back_for_invalid_ranges() {
     let batched = source_locations_at(&text, Some(source), &ranges);
     assert_eq!(
         batched,
-        vec![
-            Some(SourceLocation { line: 3, column: 2 }),
-            Some(SourceLocation { line: 3, column: 6 }),
-            None,
-        ],
-        "invalid ranges should fall back independently to decoded-value columns"
+        vec![None, Some(SourceLocation { line: 3, column: 6 }), None,],
+        "a range inside a scalar has no location, while an in-range boundary falls back \
+         independently"
     );
 }
 
@@ -322,5 +319,64 @@ proptest! {
             .expect("a token inside the node's span should have a location");
         prop_assert_eq!(location.line, 4);
         prop_assert_eq!(location.column, indent + 5);
+    }
+}
+
+/// Dependency coordinates computed from an independent line partition.
+///
+/// The dependency grid advances at the carriage return of a CRLF pair, so the
+/// line feed that follows it does not step again. Each query rescans the
+/// source instead of sharing the kernel's fold, keeping the oracle independent
+/// of the implementation under test.
+pub(super) struct DependencyOracle<'a> {
+    source: &'a str,
+}
+
+impl<'a> DependencyOracle<'a> {
+    /// Build an oracle over `source`.
+    pub(super) fn new(source: &'a str) -> Self { Self { source } }
+
+    /// Compute the dependency location at a character-boundary `offset`.
+    pub(super) fn location_at(&self, offset: usize) -> SourceLocation {
+        let prefix = self
+            .source
+            .get(..offset)
+            .expect("the oracle is called at character boundaries");
+        let line = 1 + prefix
+            .bytes()
+            .enumerate()
+            .filter(|&(index, byte)| match byte {
+                b'\n' => prefix.as_bytes().get(index.wrapping_sub(1)) != Some(&b'\r'),
+                b'\r' => true,
+                _ => false,
+            })
+            .count();
+        let line_start = prefix
+            .bytes()
+            .rposition(|byte| byte == b'\r' || byte == b'\n')
+            .map_or(0, |index| index + 1);
+        SourceLocation {
+            line,
+            column: self.expanded_column(line_start, offset),
+        }
+    }
+
+    /// Independent tab-expanded column for the dependency prefix from
+    /// `line_start` to `offset`.
+    fn expanded_column(&self, line_start: usize, offset: usize) -> usize {
+        let line_prefix = self
+            .source
+            .get(line_start..offset)
+            .expect("the line start is a character boundary");
+        let mut column = 1usize;
+        for byte in line_prefix.bytes() {
+            if byte == b'\t' {
+                // Advance to the next four-column stop without integer division.
+                column = ((column + 3) & !3) + 1;
+            } else {
+                column += 1;
+            }
+        }
+        column
     }
 }

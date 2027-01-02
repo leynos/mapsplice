@@ -266,3 +266,19 @@ Feature: Mapsplice roadmap editing
     When I complete task 1.1.1 in place with the done marker
     Then the command succeeds
     And stderr is empty
+
+  Scenario: Completing a multibyte title wraps the done marker at its character column
+    Given the target roadmap with a multibyte title and a citation
+    When I complete task 1.1.1 in place with the done marker
+    Then the command succeeds
+    And stdout is empty
+    And stderr is empty
+    And the target file wraps the done marker at the six-space hanging indent
+
+  Scenario: Completing a task preserves mixed footnote endings byte for byte
+    Given the target roadmap with a wrapping title and mixed footnote endings
+    When I complete task 1.1.1 in place with the done marker
+    Then the command succeeds
+    And stdout is empty
+    And stderr is empty
+    And the target file keeps the mixed footnote endings byte for byte

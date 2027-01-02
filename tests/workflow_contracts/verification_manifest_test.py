@@ -306,8 +306,8 @@ def test_manifest_rejects_an_unregistered_mutation_module(tmp_path: Path) -> Non
     repo = copy_repository(tmp_path)
     edit(
         repo / "verus" / "obligations.toml",
-        'proof_module = "verus/lib.rs"\nexpected_verified = 45',
-        'proof_module = "verus/other.rs"\nexpected_verified = 45',
+        'proof_module = "verus/lib.rs"\nexpected_verified = 63',
+        'proof_module = "verus/other.rs"\nexpected_verified = 63',
         1,
     )
     assert_rejected(repo, "proof module 'verus/other.rs' is not registered")

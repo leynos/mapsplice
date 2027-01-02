@@ -30,6 +30,51 @@ impl std::fmt::Display for SourceLocation {
     }
 }
 
+/// Derive one-based source coordinates for a byte offset in `source`.
+///
+/// Columns are byte columns, matching `markdown` 1.0.0's `Position`. A CRLF
+/// pair advances the line at its LF, so the CR column still belongs to the
+/// preceding line. Non-boundary offsets and offsets past the source length
+/// have no location.
+pub(crate) fn location_at(source: &str, offset: usize) -> Option<SourceLocation> {
+    let requests = [offset];
+    let fold = super::source_span_kernel::sorted_positions(
+        source,
+        super::source_span_kernel::SourcePoint { line: 1, column: 1 },
+        &requests,
+        super::source_span_kernel::CoordinateRules {
+            advance: super::source_span_kernel::LineAdvance::AtLf,
+            width: super::source_span_kernel::ColumnWidth::Bytes,
+        },
+    )?;
+    let point = fold.points.first()?;
+    Some(SourceLocation {
+        line: point.line,
+        column: point.column,
+    })
+}
+
+/// Return the first physical line ending and the byte index it starts at.
+///
+/// The returned spelling preserves the original bytes: CRLF, lone CR or LF.
+/// Classification goes through the shared verified terminator classifier; the
+/// first terminator cannot follow a CR, so `prev_cr` is always false here.
+pub(super) fn first_ending(source: &str) -> Option<(usize, &'static str)> {
+    let bytes = source.as_bytes();
+    let index = source.find(['\n', '\r'])?;
+    let byte = bytes.get(index).copied()?;
+    let next_lf = bytes.get(index + 1) == Some(&b'\n');
+    let ending = match super::source_span_kernel::classify_terminator(byte, false, next_lf) {
+        super::source_span_kernel::Terminator::CrLfLead => "\r\n",
+        super::source_span_kernel::Terminator::LoneCr => "\r",
+        super::source_span_kernel::Terminator::LoneLf => "\n",
+        // `find` stops only at CR or LF, which never classify as content.
+        super::source_span_kernel::Terminator::Content
+        | super::source_span_kernel::Terminator::CrLfTail => return None,
+    };
+    Some((index, ending))
+}
+
 /// Convert a Markdown parser position to one-based roadmap coordinates.
 pub(crate) const fn source_location(position: &Position) -> SourceLocation {
     SourceLocation {
@@ -165,95 +210,55 @@ fn store_location(
 /// Fold several byte-prefix offsets of `value` from `start` in one pass.
 ///
 /// Each result matches folding the prefix ending at that byte offset from
-/// `start`. Offsets beyond the value length produce `None`.
+/// `start`. Out-of-range offsets and offsets inside a multi-byte scalar
+/// produce `None`; the kernel rejects the whole batch if any remaining request
+/// is invalid, and this adapter maps that rejection to per-slot absence.
 fn fold_offsets(start: &Point, value: &str, offsets: &[usize]) -> Vec<Option<SourceLocation>> {
     let mut ordered: Vec<(usize, usize)> = offsets
         .iter()
         .copied()
         .enumerate()
-        .filter(|&(_, offset)| offset <= value.len())
+        .filter(|&(_, offset)| offset <= value.len() && value.is_char_boundary(offset))
         .map(|(result_index, offset)| (offset, result_index))
         .collect();
     ordered.sort_unstable_by_key(|&(offset, _)| offset);
-    let mut locations = vec![None; offsets.len()];
-    let mut cursor = FoldCursor::new(start, value.as_bytes());
-    for (target, result_index) in ordered {
-        cursor.advance(target);
-        store_location(&mut locations, result_index, Some(cursor.location()));
-    }
-    locations
-}
-
-/// Cursor that folds byte prefixes of one value into source coordinates.
-struct FoldCursor<'a> {
-    /// Bytes being folded.
-    bytes: &'a [u8],
-    /// Next byte index to fold.
-    index: usize,
-    /// Current one-based line.
-    line: usize,
-    /// Current one-based column.
-    column: usize,
-    /// Whether the previous folded byte was a carriage return.
-    pending_carriage_return: bool,
-}
-
-impl<'a> FoldCursor<'a> {
-    /// Start folding `bytes` from `start`.
-    const fn new(start: &Point, bytes: &'a [u8]) -> Self {
-        Self {
-            bytes,
-            index: 0,
+    let sorted: Vec<usize> = ordered.iter().map(|&(offset, _)| offset).collect();
+    let Some(fold) = super::source_span_kernel::sorted_positions(
+        value,
+        super::source_span_kernel::SourcePoint {
             line: start.line,
             column: start.column,
-            pending_carriage_return: false,
-        }
+        },
+        &sorted,
+        super::source_span_kernel::CoordinateRules {
+            advance: super::source_span_kernel::LineAdvance::AtCr,
+            width: super::source_span_kernel::ColumnWidth::TabStops,
+        },
+    ) else {
+        return vec![None; offsets.len()];
+    };
+    let mut locations = vec![None; offsets.len()];
+    for ((_, result_index), point) in ordered.into_iter().zip(fold.points) {
+        store_location(
+            &mut locations,
+            result_index,
+            Some(SourceLocation {
+                line: point.line,
+                column: point.column,
+            }),
+        );
     }
-
-    /// Fold bytes up to `target`, matching prefix folding for carriage returns.
-    fn advance(&mut self, target: usize) {
-        while self.index < target {
-            let Some(byte) = self.bytes.get(self.index).copied() else {
-                break;
-            };
-            self.index += 1;
-            if self.pending_carriage_return && byte == b'\n' {
-                self.pending_carriage_return = false;
-                continue;
-            }
-            self.pending_carriage_return = false;
-            self.fold_byte(byte);
-        }
-    }
-
-    /// Apply one byte to the line and column counters.
-    const fn fold_byte(&mut self, byte: u8) {
-        match byte {
-            b'\n' => self.advance_line(),
-            b'\r' => {
-                self.advance_line();
-                self.pending_carriage_return = true;
-            }
-            b'\t' => self.column = ((self.column + 3) & !3) + 1,
-            _ => self.column += 1,
-        }
-    }
-
-    /// Move to column one on the next line.
-    const fn advance_line(&mut self) {
-        self.line += 1;
-        self.column = 1;
-    }
-
-    /// Return the location at the current folded prefix.
-    const fn location(&self) -> SourceLocation {
-        SourceLocation {
-            line: self.line,
-            column: self.column,
-        }
-    }
+    locations
 }
 
 #[cfg(test)]
 #[path = "source_location_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "source_location_property_tests.rs"]
+mod property_tests;
+
+#[cfg(test)]
+#[path = "source_location_ending_tests.rs"]
+mod ending_tests;

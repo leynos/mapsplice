@@ -122,14 +122,12 @@ fn start_continuation_line(
 /// The first line follows the title text already on it, so its width adds
 /// `first_line_width`; continuation lines carry their own hanging indent.
 pub(super) fn last_line_width(rendered: &str, first_line_width: usize) -> usize {
-    rendered.rfind(['\n', '\r']).map_or_else(
-        || first_line_width + rendered.chars().count(),
-        |index| {
-            rendered
-                .get(index + 1..)
-                .map_or(0, |line| line.chars().count())
-        },
-    )
+    match super::super::source_span_kernel::checked_line_start(rendered, rendered.len()) {
+        Some(0) | None => first_line_width + rendered.chars().count(),
+        Some(line_start) => rendered
+            .get(line_start..)
+            .map_or(0, |line| line.chars().count()),
+    }
 }
 
 /// Report whether `text` ends with a backslash that is not itself escaped.
