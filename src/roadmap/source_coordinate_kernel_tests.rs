@@ -242,7 +242,7 @@ fn sorted_positions_reject_overflowing_advances() {
 
 #[test]
 fn sorted_positions_stops_at_the_last_request() {
-    let source = "abc\r\ndef";
+    let source = "abc\r\ndef trailing bytes";
     let fold = sorted_positions(
         source,
         START,
@@ -253,6 +253,10 @@ fn sorted_positions_stops_at_the_last_request() {
     assert_eq!(
         fold.bytes_advanced, 8,
         "the cursor stops at the last request instead of rescanning the tail"
+    );
+    assert!(
+        fold.bytes_advanced < source.len(),
+        "the unrequested tail must not be advanced"
     );
     assert_eq!(
         fold.points.first(),
