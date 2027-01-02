@@ -329,9 +329,9 @@ unmutated run reports `61 verified, 0 errors` and the control reports
 Returning a single-column tab width fails the `tab_width` postcondition at its
 ensures clause with the same counts; the dependency tab unit case and the
 property comparison with the independent tab partition fail. The controls
-therefore separate the doubled CRLF increment from the single-column tab, and
-the retired `FoldCursor` and classification scans cannot reappear without
-changing the shared body.
+therefore separate the doubled CRLF increment from the single-column tab; they
+confirm the shared kernel rejects those defects and do not by themselves
+prevent a caller from reintroducing a retired local scan.
 
 `RenumberPlan::resolve_reference` delegates the whole decision, including the
 fragment check. It deliberately does **not** pre-filter the cross-source value

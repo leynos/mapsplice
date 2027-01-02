@@ -164,7 +164,7 @@ fn sorted_requests_reject_invalid_boundaries_and_order() {
         "an offset inside a scalar is rejected"
     );
     assert!(
-        !offsets_are_sorted_boundaries(source, &[3, 1]),
+        !offsets_are_sorted_boundaries(source, &[3, 0]),
         "a decreasing request is rejected"
     );
     assert!(
@@ -175,7 +175,7 @@ fn sorted_requests_reject_invalid_boundaries_and_order() {
         sorted_positions(
             source,
             START,
-            &[3, 1],
+            &[3, 0],
             rules(LineAdvance::AtLf, ColumnWidth::Bytes),
         )
         .is_none(),

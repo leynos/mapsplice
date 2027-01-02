@@ -91,10 +91,20 @@ def fixture_exit(name: str) -> int:
 def captured_proof_root(directory: Path) -> Path:
     """Pair archived classifier output with the module totals at capture time.
 
-    The fixtures under `tests/data/verus_output/` were captured against an
+    The fixtures under ``tests/data/verus_output/`` were captured against an
     older manifest count, so classifying them against the live manifest would
-    report a conservation mismatch rather than the captured outcome. This
-    stages the proof entry points and the historical totals in `directory`.
+    report a conservation mismatch rather than the captured outcome.
+
+    Parameters
+    ----------
+    directory : Path
+        Scratch directory that receives the staged ``verus`` tree.
+
+    Returns
+    -------
+    Path
+        The supplied ``directory``, populated with the proof entry points and
+        historical module totals.
     """
     proof = directory / "verus"
     proof.mkdir(parents=True, exist_ok=True)

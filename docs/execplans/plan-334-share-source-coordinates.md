@@ -81,10 +81,11 @@ mapping through an invalid range inside a scalar now yields `None`.
 A separate local implementation worktree exists for issue 334 from an earlier
 session. Its unpublished `advance_position` design put the CRLF point at the CR
 for both conventions, contrary to the pinned parser comparison; its proof was
-one byte-advance lemma with no batch composition. We adopted its reusable
-helpers (`first_ending`, `location_at`, `checked_line_start` use in completion)
-and its property-oracle idea, but retained the whole-function shared kernels
-and the batch proof from this branch. The WIP worktree was left untouched.
+one byte-advance lemma with no batch composition. The implementation adopted
+its reusable helpers (`first_ending`, `location_at`, `checked_line_start` use
+in completion) and its property-oracle idea, but retained the whole-function
+shared kernels and the batch proof from this branch. The WIP worktree was left
+untouched.
 
 The completion wrap width and hanging indent must use `title_column` for both
 the insertion point and the title start: using
